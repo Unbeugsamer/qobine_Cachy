@@ -770,13 +770,7 @@ impl QobuzClient {
                 )
                 .await?;
 
-                let info = serde_json::from_str::<TrackInfo>(&response).map_err(|error| {
-                    tracing::debug!("TrackInfo deserialize error: {error}");
-
-                    Error::DeserializeJSON {
-                        message: error.to_string(),
-                    }
-                })?;
+                let info: TrackInfo = decode_response(&response)?;
 
                 Ok(StreamingInfo {
                     inner: StreamingInfoInner::Session(info),
@@ -1091,13 +1085,7 @@ impl QobuzClient {
                 message: error.to_string(),
             })?;
 
-        serde_json::from_str(&response).map_err(|err| Error::DeserializeJSON {
-            message: format!(
-                "Invalid Qobuz response at line {}, column {}",
-                err.line(),
-                err.column()
-            ),
-        })
+        decode_response(&response)
     }
 
     async fn post<T>(&self, endpoint: &str, params: HashMap<&str, &str>) -> Result<T>
@@ -1111,13 +1099,7 @@ impl QobuzClient {
                 message: error.to_string(),
             })?;
 
-        let item = serde_json::from_str::<T>(response.as_str()).map_err(|error| {
-            Error::DeserializeJSON {
-                message: error.to_string(),
-            }
-        })?;
-
-        Ok(item)
+        decode_response(&response)
     }
 
     async fn post_json<TResponse, TBody>(&self, endpoint: &str, body: &TBody) -> Result<TResponse>
@@ -1132,13 +1114,7 @@ impl QobuzClient {
                 message: error.to_string(),
             })?;
 
-        let item = serde_json::from_str::<TResponse>(response.as_str()).map_err(|error| {
-            Error::DeserializeJSON {
-                message: error.to_string(),
-            }
-        })?;
-
-        Ok(item)
+        decode_response(&response)
     }
 
     pub async fn similar_artists(
@@ -1251,6 +1227,16 @@ struct StartResponse {
     expires_at: u32,
     #[serde(default)]
     infos: Option<String>,
+}
+
+fn decode_response<T: serde::de::DeserializeOwned>(response: &str) -> Result<T> {
+    serde_json::from_str(response).map_err(|err| Error::DeserializeJSON {
+        message: format!(
+            "Invalid Qobuz response at line {}, column {}",
+            err.line(),
+            err.column()
+        ),
+    })
 }
 
 async fn handle_response(response: Response) -> Result<String> {
@@ -1681,6 +1667,13 @@ pub struct SuccessfulResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invalid_response_errors_do_not_include_response_values() {
+        let result = decode_response::<u32>(r#""private-test-value""#);
+        assert!(matches!(result, Err(Error::DeserializeJSON { ref message })
+            if message.contains("line 1") && !message.contains("private-test-value")));
+    }
 
     #[test]
     fn authentication_headers_are_sensitive() -> Result<()> {
