@@ -46,6 +46,10 @@ pub enum PlayerError {
     DatabaseMigrationError,
     #[snafu(display("Unable to find database location"))]
     DatabaseLocationError,
+    #[snafu(display("{source}"))]
+    ProtectedStorage {
+        source: crate::protected_store::StorageError,
+    },
     #[snafu(display("Database error: {source}"))]
     DatabaseError {
         #[snafu(source)]
@@ -183,5 +187,11 @@ impl From<qobuz_client::Error> for PlayerError {
 impl From<tokio::sync::broadcast::error::SendError<Notification>> for PlayerError {
     fn from(_value: tokio::sync::broadcast::error::SendError<Notification>) -> Self {
         Self::Notification
+    }
+}
+
+impl From<crate::protected_store::StorageError> for PlayerError {
+    fn from(source: crate::protected_store::StorageError) -> Self {
+        Self::ProtectedStorage { source }
     }
 }

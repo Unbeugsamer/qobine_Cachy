@@ -474,8 +474,8 @@ impl Connect {
                 self.publish();
                 Ok(())
             }
-            other => {
-                tracing::debug!("Ignoring Qobuz Connect event: {other:?}");
+            _ => {
+                tracing::debug!("Ignoring an unhandled Qobuz Connect event");
                 Ok(())
             }
         }

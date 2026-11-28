@@ -34,12 +34,21 @@ futures.workspace = true
 futures-util.workspace = true
 num-traits.workspace = true
 
+async-trait = "0.1"
+zeroize = "1"
+
 # binary dependencies
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
 [target.'cfg(any(windows, target_os = "linux", target_os = "macos"))'.dependencies]
 keepawake = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libsecret = "0.9"
+ring = "0.17"
+libc.workspace = true
+tempfile = "3"
 
 [dev-dependencies]
 tempfile = "3"

@@ -97,11 +97,17 @@ pub struct DisconnectArgs {
     disconnect_server_url: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ParsedDisconnect {
     pub device_name: String,
     pub password: String,
     pub server_url: String,
+}
+
+impl std::fmt::Debug for ParsedDisconnect {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ParsedDisconnect").finish_non_exhaustive()
+    }
 }
 
 impl TryFrom<DisconnectArgs> for Option<ParsedDisconnect> {

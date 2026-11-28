@@ -4,7 +4,6 @@ use std::sync::Arc;
 
 use cli_module::ParsedDisconnect;
 use cli_module::SharedPlaybackConfig;
-use futures::executor::block_on;
 use gtk::gio;
 use gtk::prelude::*;
 use gtk4 as gtk;
@@ -143,53 +142,45 @@ fn show_preferences_dialog(
     audio_cache_ttl_sender: mpsc::UnboundedSender<u32>,
     ui_event_sender: &UiEventSender,
 ) {
-    let dialog = adw::PreferencesDialog::new();
+    let app = app.clone();
+    let appearance = appearance.clone();
+    let ui_event_sender = ui_event_sender.clone();
+    glib::MainContext::default().spawn_local(async move {
+        let page = adw::PreferencesPage::new();
+        page.set_title("Preferences");
+        page.add(&appearance.preferences());
+        if let Ok(mut configuration) = database.get_configuration().await {
+            let storage_error = match database.protected_disconnect().await {
+                Ok(Some((server_url, password))) => {
+                    configuration.disconnect_server_url = Some(server_url);
+                    configuration.disconnect_password = Some(password);
+                    None
+                }
+                Ok(None) => None,
+                Err(error) => Some(error.to_string()),
+            };
+            page.add(&cache_group(
+                &app,
+                &controls,
+                audio_cache_ttl_sender,
+                &configuration,
+            ));
+            page.add(&audio_group(controls.clone(), &configuration));
+            page.add(&queue_group(controls, &configuration));
+            page.add(&shared_playback_group(
+                &configuration,
+                &ui_event_sender,
+                database,
+                storage_error.as_deref(),
+            ));
+        }
 
-    dialog.add(&preferences_page(
-        app,
-        appearance,
-        controls,
-        database,
-        audio_cache_ttl_sender,
-        ui_event_sender,
-    ));
-    dialog.present(app.active_window().as_ref());
-}
-
-fn preferences_page(
-    app: &adw::Application,
-    appearance: &Rc<Appearance>,
-    controls: Controls,
-    database: Arc<Database>,
-    audio_cache_ttl_sender: mpsc::UnboundedSender<u32>,
-    ui_event_sender: &UiEventSender,
-) -> adw::PreferencesPage {
-    let page = adw::PreferencesPage::new();
-    page.set_title("Preferences");
-    page.add(&appearance.preferences());
-
-    let Ok(configuration) = block_on(database.get_configuration()) else {
-        return page;
-    };
-
-    page.add(&cache_group(
-        app,
-        &controls,
-        audio_cache_ttl_sender,
-        &configuration,
-    ));
-
-    page.add(&audio_group(controls.clone(), &configuration));
-
-    page.add(&queue_group(controls, &configuration));
-
-    page.add(&shared_playback_group(
-        &configuration,
-        ui_event_sender,
-        database,
-    ));
-
-    page
+        if let Some(window) = app.active_window() {
+            let dialog = adw::PreferencesDialog::new();
+            dialog.add(&page);
+            dialog.present(Some(&window));
+        }
+    });
 }
 
 fn cache_group(
@@ -377,6 +368,7 @@ fn shared_playback_group(
     configuration: &Configuration,
     ui_event_sender: &UiEventSender,
     database: Arc<Database>,
+    storage_error: Option<&str>,
 ) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::new();
     group.set_title("Shared playback");
@@ -427,6 +419,7 @@ fn shared_playback_group(
 
     playback_type.add(disabled_toggle);
     playback_type.add(connect_toggle);
+    disconnect_toggle.set_enabled(storage_error.is_none());
     playback_type.add(disconnect_toggle);
 
     let initial_type = if configuration.enable_connect {
@@ -677,101 +670,69 @@ fn shared_playback_group(
      * Apply and persist the configuration.
      */
 
+    let feedback = adw::ActionRow::new();
+    feedback.set_title("Disconnect storage");
+    feedback.set_subtitle(storage_error.unwrap_or(""));
+    feedback.set_visible(storage_error.is_some());
     save.connect_activated({
         let playback_type = playback_type.clone();
         let saved_state = saved_state.clone();
         let current_state = current_state.clone();
         let validate = validate.clone();
         let ui_event_sender = ui_event_sender.clone();
+        let feedback = feedback.downgrade();
 
-        move |_| {
+        move |button| {
             let (config, connect_device_name, server_url, password, disconnect_device_name) =
                 current_state();
-
             let active_name = playback_type.active_name();
-
             let enable_connect = active_name.as_deref() == Some("connect");
-
             let enable_disconnect = active_name.as_deref() == Some("disconnect");
+            let edit = {
+                let saved = saved_state.borrow();
+                server_url != saved.2 || password != saved.3
+            };
 
-            /*
-             * Apply the new runtime configuration immediately.
-             */
-
-            if let Err(error) =
-                ui_event_sender.send(crate::UiEvent::SharedPlaybackConfig(config.clone()))
-            {
-                tracing::error!("Failed to apply shared playback configuration: {error}");
-                return;
-            }
-
-            saved_state.borrow_mut().clone_from(&(
-                config,
-                connect_device_name.clone(),
-                server_url.clone(),
-                password.clone(),
-                disconnect_device_name.clone(),
-            ));
-
-            validate();
-
-            /*
-             * Persist the configuration asynchronously.
-             */
-
-            let database = Arc::clone(&database);
-
+            button.set_sensitive(false);
+            let database = database.clone();
+            let ui_event_sender = ui_event_sender.clone();
+            let saved_state = saved_state.clone();
+            let validate = validate.clone();
+            let feedback = feedback.clone();
             glib::MainContext::default().spawn_local(async move {
-                /*
-                 * Preserve the values for both implementations, even when
-                 * they are not currently selected.
-                 */
-
-                if let Err(error) = database.set_device_name(&connect_device_name).await {
-                    tracing::error!("Failed to save Connect device name: {error}");
-                    return;
-                }
-
-                if let Err(error) = database
-                    .set_disconnect_config(&server_url, &password, &disconnect_device_name)
-                    .await
-                {
-                    tracing::error!("Failed to save Disconnect configuration: {error}");
-                    return;
-                }
-
-                /*
-                 * Disable the inactive implementation before enabling the
-                 * selected implementation.
-                 */
-
-                if enable_connect {
-                    if let Err(error) = database.set_disconnect_enabled(false).await {
-                        tracing::error!("Failed to disable Disconnect: {error}");
-                        return;
-                    }
-
-                    if let Err(error) = database.set_connect_enabled(true).await {
-                        tracing::error!("Failed to enable Connect: {error}");
-                    }
-                } else if enable_disconnect {
-                    if let Err(error) = database.set_connect_enabled(false).await {
-                        tracing::error!("Failed to disable Connect: {error}");
-                        return;
-                    }
-
-                    if let Err(error) = database.set_disconnect_enabled(true).await {
-                        tracing::error!("Failed to enable Disconnect: {error}");
-                    }
+                let name = if enable_disconnect {
+                    &disconnect_device_name
                 } else {
-                    if let Err(error) = database.set_connect_enabled(false).await {
-                        tracing::error!("Failed to disable Connect: {error}");
+                    &connect_device_name
+                };
+                let result: player_module::AppResult<()> = async {
+                    if edit {
+                        database
+                            .set_disconnect_config(&server_url, &password, name)
+                            .await?;
                     }
-
-                    if let Err(error) = database.set_disconnect_enabled(false).await {
-                        tracing::error!("Failed to disable Disconnect: {error}");
+                    database
+                        .set_shared_playback_mode(name, enable_connect, enable_disconnect)
+                        .await
+                }
+                .await;
+                if let Some(feedback) = feedback.upgrade() {
+                    feedback.set_visible(result.is_err());
+                    if let Err(error) = &result {
+                        feedback.set_subtitle(&error.to_string());
                     }
                 }
+                if result.is_ok() {
+                    saved_state.replace((
+                        config.clone(),
+                        connect_device_name,
+                        server_url,
+                        password,
+                        disconnect_device_name,
+                    ));
+                    let _ = ui_event_sender.send(crate::UiEvent::SharedPlaybackConfig(config));
+                }
+                validate();
             });
         }
     });
@@ -781,6 +742,7 @@ fn shared_playback_group(
     group.add(&server_row);
     group.add(&password_row);
     group.add(&disconnect_device_row);
+    group.add(&feedback);
     group.add(&save);
 
     validate();

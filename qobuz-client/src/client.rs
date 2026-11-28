@@ -1388,7 +1388,10 @@ struct StatusResponse {
 
 /// Exchange an OAuth authorization code for a `user_auth_token`.
 pub async fn exchange_oauth_code(code: &str, app_id: &str) -> Result<OAuthResult> {
-    let http_client = reqwest::Client::new();
+    let http_client = reqwest::Client::builder()
+        .referer(false)
+        .build()
+        .map_err(|_| Error::Login)?;
     let endpoint = format!("{API_URL}oauth/callback");
     let params = vec![("code", code), ("private_key", OAUTH_PRIVATE_KEY)];
 

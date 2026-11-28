@@ -5,6 +5,8 @@ use libadwaita::{self as adw, prelude::*};
 use player_module::{
     client::{StreamClient, exchange_oauth_code},
     database::{Credentials, Database},
+    error::PlayerError,
+    protected_store::StorageError,
 };
 use tokio::sync::mpsc;
 use webkit6::{
@@ -54,8 +56,20 @@ impl State {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum StorageState {
+    Checking,
+    Ready,
+    Failed(StorageError),
+}
+
 pub(super) struct Account {
     state: Cell<State>,
+    storage: Cell<StorageState>,
+    remembered: Cell<bool>,
+    storage_label: gtk4::Label,
+    remember: gtk4::CheckButton,
+    retry_storage: gtk4::Button,
     parent: glib::WeakRef<adw::ApplicationWindow>,
     browser: glib::WeakRef<gtk4::Window>,
     dialog: adw::Dialog,
@@ -74,11 +88,14 @@ impl Account {
         parent: &adw::ApplicationWindow,
         client: Arc<StreamClient>,
         database: Arc<Database>,
-        signed_in: bool,
         events: &UiEventSender,
     ) -> Rc<Self> {
         let status = gtk4::Label::new(None);
         let message = gtk4::Label::builder().wrap(true).build();
+        let storage_label = gtk4::Label::builder().wrap(true).build();
+        let remember = gtk4::CheckButton::with_label("Stay signed in");
+        remember.set_active(true);
+        let retry_storage = gtk4::Button::with_label("Check protected storage again");
         let login = gtk4::Button::with_label("Sign in to Qobuz");
         let logout = gtk4::Button::with_label("Sign out and quit");
         logout.add_css_class("destructive-action");
@@ -92,6 +109,9 @@ impl Account {
             .build();
         for widget in [
             status.upcast_ref::<gtk4::Widget>(),
+            storage_label.upcast_ref(),
+            remember.upcast_ref(),
+            retry_storage.upcast_ref(),
             message.upcast_ref(),
             login.upcast_ref(),
             logout.upcast_ref(),
@@ -107,11 +127,12 @@ impl Account {
             .child(&toolbar)
             .build();
         let account = Rc::new(Self {
-            state: Cell::new(if signed_in {
-                State::SignedIn
-            } else {
-                State::SignedOut
-            }),
+            state: Cell::new(State::SignedOut),
+            storage: Cell::new(StorageState::Checking),
+            remembered: Cell::new(false),
+            storage_label,
+            remember,
+            retry_storage,
             parent: parent.downgrade(),
             browser: glib::WeakRef::new(),
             dialog,
@@ -137,6 +158,14 @@ impl Account {
             move |_| {
                 if let Some(account) = account.upgrade() {
                     account.sign_out();
+                }
+            }
+        });
+        account.retry_storage.connect_clicked({
+            let account = Rc::downgrade(&account);
+            move |_| {
+                if let Some(account) = account.upgrade() {
+                    account.restore();
                 }
             }
         });
@@ -168,13 +197,91 @@ impl Account {
             State::SignedIn => "Signed in to Qobuz",
             State::SigningOut => "Signing out…",
         });
-        self.login.set_visible(state == State::SignedOut);
+        let storage = self.storage.get();
+        self.storage_label.set_label(&match storage {
+            StorageState::Checking => "Checking protected storage…".into(),
+            StorageState::Ready if state == State::SignedIn && !self.remembered.get() => {
+                "This sign-in is kept in memory until you quit.".into()
+            }
+            StorageState::Ready => "Protected storage is available.".into(),
+            StorageState::Failed(error) => error.to_string(),
+        });
+        self.remember.set_visible(state == State::SignedOut);
+        self.remember.set_sensitive(storage == StorageState::Ready);
+        self.login
+            .set_visible(state == State::SignedOut && storage == StorageState::Ready);
+        self.retry_storage.set_visible(
+            matches!(storage, StorageState::Failed(_))
+                && matches!(state, State::SignedOut | State::SignedIn),
+        );
         self.logout.set_visible(state == State::SignedIn);
         self.message.set_label(message);
         self.message.set_visible(!message.is_empty());
     }
 
-    pub(super) fn sign_in(self: &Rc<Self>) {
+    pub(super) fn restore(self: &Rc<Self>) {
+        self.storage.set(StorageState::Checking);
+        self.render("");
+        let account = self.clone();
+        glib::MainContext::default().spawn_local(async move {
+            let stored = account.database.get_credentials().await;
+            let status = match stored {
+                Ok(Some(credentials)) if account.state.get() == State::SignedOut => {
+                    if account.client.set_credentials(credentials).await.is_ok() {
+                        account.remembered.set(true);
+                        account.state.set(State::SignedIn);
+                        let _ = account.events.send(UiEvent::SignedIn);
+                        StorageState::Ready
+                    } else {
+                        StorageState::Failed(StorageError::Unreadable)
+                    }
+                }
+                Ok(None) if account.remembered.get() => {
+                    StorageState::Failed(StorageError::Integrity)
+                }
+                Ok(_) => StorageState::Ready,
+                Err(error) => StorageState::Failed(storage_error(&error)),
+            };
+            account.storage.set(status);
+            account.render("");
+            if status == StorageState::Ready {
+                account.restore_disconnect().await;
+            }
+        });
+    }
+
+    async fn restore_disconnect(&self) {
+        let Ok(configuration) = self.database.get_configuration().await else {
+            return;
+        };
+        if !configuration.enable_connect && configuration.enable_disconnect {
+            match self.database.protected_disconnect().await {
+                Ok(Some((server_url, password))) => {
+                    if let Some(device_name) = configuration.device_name {
+                        let config = cli_module::SharedPlaybackConfig::Disconnect(
+                            cli_module::ParsedDisconnect {
+                                server_url,
+                                password,
+                                device_name,
+                            },
+                        );
+                        let _ = self.events.send(UiEvent::SharedPlaybackConfig(config));
+                    }
+                }
+                Ok(None) | Err(_) => {
+                    let _ = self.events.send(UiEvent::Toast(
+                        "Disconnect could not load its protected settings. Check Shared playback preferences.".into(),
+                    ));
+                }
+            }
+        }
+    }
+
+    fn sign_in(self: &Rc<Self>) {
+        if self.storage.get() != StorageState::Ready {
+            self.present();
+            return;
+        }
         let mut state = self.state.get();
         if !state.begin_login() {
             self.present();
@@ -309,12 +416,20 @@ impl Account {
                 let (valid, message) = match exchanged {
                     Ok(Ok(oauth)) => {
                         let credentials: Credentials = oauth.into();
-                        if account.database.set_credentials(Some(credentials.clone())).await.is_err() {
-                            (false, "Sign-in succeeded, but the session could not be saved. Check your local storage and try again.")
+                        let remember = account.remember.is_active();
+                        let save = if remember {
+                            account.database.set_credentials(Some(credentials.clone())).await
+                        } else {
+                            Ok(())
+                        };
+                        if let Err(error) = save {
+                            account.storage.set(StorageState::Failed(storage_error(&error)));
+                            (false, "Sign-in was not saved. Check protected storage and try again.")
                         } else if account.client.set_credentials(credentials).await.is_err() {
-                            let _ = account.database.set_credentials(None).await;
+                            account.storage.set(StorageState::Failed(StorageError::Unreadable));
                             (false, "The session could not be opened. Restart Qobine Plasma and try again.")
                         } else {
+                            account.remembered.set(remember);
                             (true, "")
                         }
                     }
@@ -368,13 +483,30 @@ impl Account {
         self.render("");
         let account = self.clone();
         glib::MainContext::default().spawn_local(async move {
-            if account.database.set_credentials(None).await.is_ok() {
-                let _ = account.events.send(UiEvent::Exit);
+            let removed = if account.remembered.get() {
+                account.database.set_credentials(None).await
             } else {
+                Ok(())
+            };
+            if let Err(error) = removed {
+                account
+                    .storage
+                    .set(StorageState::Failed(storage_error(&error)));
                 account.state.set(State::SignedIn);
-                account.render("Sign-out failed. Check your local storage and try again.");
+                account.render(
+                    "Sign-out failed. The saved session was not cleared. Try signing out again.",
+                );
+            } else {
+                let _ = account.events.send(UiEvent::Exit);
             }
         });
+    }
+}
+
+fn storage_error(error: &PlayerError) -> StorageError {
+    match error {
+        PlayerError::ProtectedStorage { source } => *source,
+        _ => StorageError::Unreadable,
     }
 }
 
@@ -423,7 +555,10 @@ pub(super) fn check_account_widgets() -> Result<(), Box<dyn std::error::Error>> 
         database.clone(),
     ));
     let (events, _receiver) = mpsc::unbounded_channel();
-    let account = Account::install(&app, &parent, client, database, false, &events);
+    let account = Account::install(&app, &parent, client, database, &events);
+    assert!(!account.login.is_visible());
+    account.storage.set(StorageState::Ready);
+    account.render("");
     assert!(account.login.is_visible() && !account.logout.is_visible());
     account.open_browser("about:blank", "fixture".into());
     let first = account.browser.upgrade().ok_or("missing login window")?;

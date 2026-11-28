@@ -1,4 +1,4 @@
-use cli_module::{ParsedDisconnect, SharedPlaybackConfig, create_player, spawn_clean_up_mut};
+use cli_module::{SharedPlaybackConfig, create_player, spawn_clean_up_mut};
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use controls_module::StatusReceiver;
 #[cfg(target_os = "linux")]
@@ -23,15 +23,20 @@ async fn main() {
 pub async fn run() -> AppResult<()> {
     tracing_subscriber::fmt().compact().init();
 
-    let database = Arc::new(Database::new_for_app(gtk_module::PROFILE_NAME).await?);
+    let database = Arc::new(
+        Database::new_for_protected_app(
+            gtk_module::PROFILE_NAME,
+            gtk_module::credential_store::system_store(),
+        )
+        .await?,
+    );
 
     let (exit_sender, exit_receiver) = broadcast::channel(5);
 
-    let credentials = database.get_credentials().await?;
     let configuration = database.get_configuration().await?;
 
     let client = Arc::new(StreamClient::new(
-        credentials,
+        None,
         configuration.max_audio_quality,
         configuration.use_file_based_streaming,
         database.clone(),
@@ -79,21 +84,6 @@ pub async fn run() -> AppResult<()> {
         match configuration.device_name.clone() {
             Some(device_name) => SharedPlaybackConfig::Connect(device_name),
             None => SharedPlaybackConfig::None,
-        }
-    } else if configuration.enable_disconnect {
-        match (
-            configuration.disconnect_server_url.clone(),
-            configuration.disconnect_password.clone(),
-            configuration.device_name.clone(),
-        ) {
-            (Some(server_url), Some(password), Some(device_name)) => {
-                SharedPlaybackConfig::Disconnect(ParsedDisconnect {
-                    server_url,
-                    password,
-                    device_name,
-                })
-            }
-            _ => SharedPlaybackConfig::None,
         }
     } else {
         SharedPlaybackConfig::None

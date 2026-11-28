@@ -1,4 +1,7 @@
-use crate::{AppResult, AudioQuality, PlayerError};
+use crate::{
+    AppResult, AudioQuality, PlayerError,
+    protected_store::{MAX_SECRET_BYTES, ProtectedStore, SecretRecord, StorageError},
+};
 use controls_module::tracklist::Tracklist;
 use num_traits::ToPrimitive;
 use qobuz_client::client::{OAuthResult, Secrets, delegated_user_id};
@@ -7,10 +10,13 @@ use sqlx::types::Json;
 use sqlx::{Pool, Sqlite, SqlitePool, sqlite::SqliteConnectOptions};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
+use std::sync::Arc;
+use zeroize::Zeroizing;
 
 pub struct Database {
     pool: Pool<Sqlite>,
     default_cache_directory: PathBuf,
+    protected: Option<Arc<dyn ProtectedStore>>,
 }
 
 impl Database {
@@ -31,6 +37,52 @@ impl Database {
             cache.join(profile).join("audio"),
         )
         .await
+    }
+
+    /// Use a dedicated profile and keep all account and Disconnect secrets out of SQLite.
+    pub async fn new_for_protected_app(
+        profile: &str,
+        store: Arc<dyn ProtectedStore>,
+    ) -> AppResult<Self> {
+        let cache = dirs::cache_dir().ok_or(PlayerError::DatabaseLocationError)?;
+        let path = Self::profile_database_path(profile)?;
+        #[cfg(unix)]
+        prepare_private_database(&path)?;
+        let mut database = Self::open(path, cache.join(profile).join("audio")).await?;
+        database.protected = Some(store);
+        Ok(database)
+    }
+
+    async fn read_protected<T: serde::de::DeserializeOwned>(
+        store: &dyn ProtectedStore,
+        record: SecretRecord,
+    ) -> AppResult<Option<T>> {
+        store
+            .read(record)
+            .await?
+            .map(|bytes| serde_json::from_slice(&bytes).map_err(|_| StorageError::Integrity.into()))
+            .transpose()
+    }
+
+    async fn write_protected<T: serde::Serialize>(
+        store: &dyn ProtectedStore,
+        record: SecretRecord,
+        value: &T,
+    ) -> AppResult<()> {
+        let bytes = Zeroizing::new(serde_json::to_vec(value).map_err(|_| StorageError::Write)?);
+        if bytes.len() > MAX_SECRET_BYTES {
+            return Err(StorageError::Write.into());
+        }
+        store.write(record, bytes).await?;
+        Ok(())
+    }
+
+    /// Load the saved Disconnect settings separately so a locked keyring cannot block ordinary settings.
+    pub async fn protected_disconnect(&self) -> AppResult<Option<(String, String)>> {
+        match &self.protected {
+            Some(store) => Self::read_protected(store.as_ref(), SecretRecord::Disconnect).await,
+            None => Ok(None),
+        }
     }
 
     fn profile_database_path(profile: &str) -> AppResult<PathBuf> {
@@ -72,10 +124,19 @@ impl Database {
         Ok(Self {
             pool,
             default_cache_directory,
+            protected: None,
         })
     }
 
     pub async fn set_credentials(&self, credentials: Option<Credentials>) -> AppResult<()> {
+        if let Some(store) = &self.protected {
+            if let Some(credentials) = credentials {
+                return Self::write_protected(store.as_ref(), SecretRecord::Qobuz, &credentials)
+                    .await;
+            }
+            store.remove(SecretRecord::Qobuz).await?;
+            return Ok(());
+        }
         let token = credentials.as_ref().map(|c| c.user_auth_token.as_str());
         let user_id = credentials.as_ref().map(|c| c.user_id);
 
@@ -91,6 +152,9 @@ impl Database {
     }
 
     pub async fn clear_user_auth_token(&self) -> AppResult<()> {
+        if self.protected.is_some() {
+            return self.set_credentials(None).await;
+        }
         sqlx::query!("update credentials set user_auth_token = null where rowid = 1")
             .execute(&self.pool)
             .await?;
@@ -139,6 +203,21 @@ impl Database {
         password: &str,
         device_name: &str,
     ) -> AppResult<()> {
+        let (server_url, password) = if let Some(store) = &self.protected {
+            if server_url.is_empty() && password.is_empty() {
+                store.remove(SecretRecord::Disconnect).await?;
+            } else {
+                Self::write_protected(
+                    store.as_ref(),
+                    SecretRecord::Disconnect,
+                    &(server_url, password),
+                )
+                .await?;
+            }
+            (None, None)
+        } else {
+            (Some(server_url), Some(password))
+        };
         sqlx::query!(
             r#"
         UPDATE configuration
@@ -186,6 +265,17 @@ impl Database {
         .execute(&self.pool)
         .await?;
 
+        Ok(())
+    }
+
+    pub async fn set_shared_playback_mode(
+        &self,
+        device: &str,
+        connect: bool,
+        disconnect: bool,
+    ) -> AppResult<()> {
+        sqlx::query("UPDATE configuration SET device_name = ?, enable_connect = ?, enable_disconnect = ? WHERE rowid = 1")
+            .bind(device).bind(connect).bind(disconnect).execute(&self.pool).await?;
         Ok(())
     }
 
@@ -299,6 +389,9 @@ impl Database {
     }
 
     pub async fn get_credentials(&self) -> AppResult<Option<Credentials>> {
+        if let Some(store) = &self.protected {
+            return Self::read_protected(store.as_ref(), SecretRecord::Qobuz).await;
+        }
         let credentials = sqlx::query_as!(
             DatabaseCredentials,
             "select user_auth_token, user_id from credentials where rowid = 1"
@@ -319,6 +412,9 @@ impl Database {
 
     /// The app id and secrets read from the web player bundle last time, with the bundle path.
     pub async fn get_secrets(&self) -> AppResult<Option<Secrets>> {
+        if self.protected.is_some() {
+            return Ok(None);
+        }
         let row = sqlx::query!(
             "select bundle, app_id, timezone_secrets from credentials where rowid = 1"
         )
@@ -340,6 +436,10 @@ impl Database {
     }
 
     pub async fn set_secrets(&self, secrets: &Secrets) -> AppResult<()> {
+        // This cache is optional. The protected frontend keeps it in StreamClient memory.
+        if self.protected.is_some() {
+            return Ok(());
+        }
         let timezone_secrets = to_string(&secrets.timezone_secrets)?;
         sqlx::query!(
             "update credentials set bundle = ?, app_id = ?, timezone_secrets = ? where rowid = 1",
@@ -401,8 +501,12 @@ impl Database {
             enable_disconnect: configuration.enable_disconnect,
             device_name: configuration.device_name,
             enable_connect: configuration.enable_connect,
-            disconnect_server_url: configuration.disconnect_server_url,
-            disconnect_password: configuration.disconnect_password,
+            disconnect_server_url: configuration
+                .disconnect_server_url
+                .filter(|_| self.protected.is_none()),
+            disconnect_password: configuration
+                .disconnect_password
+                .filter(|_| self.protected.is_none()),
             auto_play,
         })
     }
@@ -548,12 +652,57 @@ impl From<i64> for ReferenceTypeDatabase {
     }
 }
 
+#[cfg(unix)]
+fn prepare_private_database(path: &Path) -> AppResult<()> {
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+
+    let parent = path.parent().ok_or(PlayerError::DatabaseLocationError)?;
+    let info = parent
+        .symlink_metadata()
+        .map_err(|_| PlayerError::DatabaseLocationError)?;
+    // SAFETY: geteuid has no arguments and cannot fail.
+    let uid = unsafe { libc::geteuid() };
+    if !info.is_dir() || info.uid() != uid || info.permissions().mode() & 0o777 != 0o700 {
+        return Err(PlayerError::DatabaseLocationError);
+    }
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+        .map_err(|_| PlayerError::DatabaseLocationError)?;
+    let protected = |metadata: &std::fs::Metadata| {
+        metadata.is_file()
+            && metadata.nlink() == 1
+            && metadata.uid() == uid
+            && metadata.permissions().mode() & 0o777 == 0o600
+    };
+    if !protected(
+        &file
+            .metadata()
+            .map_err(|_| PlayerError::DatabaseLocationError)?,
+    ) {
+        return Err(PlayerError::DatabaseLocationError);
+    }
+    for extension in ["db-wal", "db-shm", "db-journal"] {
+        match path.with_extension(extension).symlink_metadata() {
+            Ok(metadata) if protected(&metadata) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            _ => return Err(PlayerError::DatabaseLocationError),
+        }
+    }
+    Ok(())
+}
+
 struct DatabaseCredentials {
     user_auth_token: Option<String>,
     user_id: Option<i64>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Credentials {
     pub user_auth_token: String,
     pub user_id: i64,
@@ -593,7 +742,7 @@ struct DatabaseConfiguration {
     auto_play: Option<bool>,
 }
 
-#[derive(Default, Debug)]
+#[derive(Default)]
 pub struct Configuration {
     pub max_audio_quality: AudioQuality,
     pub use_file_based_streaming: bool,
@@ -640,6 +789,105 @@ async fn create_configuration(pool: &Pool<Sqlite>) -> AppResult<()> {
 mod tests {
     use super::*;
     use time::{Duration, OffsetDateTime};
+
+    #[derive(Default)]
+    struct FixtureStore {
+        records: tokio::sync::Mutex<std::collections::HashMap<&'static str, Zeroizing<Vec<u8>>>>,
+        locked: std::sync::atomic::AtomicBool,
+    }
+
+    #[async_trait::async_trait]
+    impl ProtectedStore for FixtureStore {
+        async fn read(
+            &self,
+            record: SecretRecord,
+        ) -> Result<Option<Zeroizing<Vec<u8>>>, StorageError> {
+            if self.locked.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err(StorageError::Locked);
+            }
+            Ok(self.records.lock().await.get(record.name()).cloned())
+        }
+
+        async fn write(
+            &self,
+            record: SecretRecord,
+            data: Zeroizing<Vec<u8>>,
+        ) -> Result<(), StorageError> {
+            self.records.lock().await.insert(record.name(), data);
+            Ok(())
+        }
+
+        async fn remove(&self, record: SecretRecord) -> Result<(), StorageError> {
+            if self.locked.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err(StorageError::Locked);
+            }
+            self.records.lock().await.remove(record.name());
+            Ok(())
+        }
+    }
+
+    #[sqlx::test]
+    async fn protected_profile_keeps_credentials_and_disconnect_out_of_sqlite(pool: Pool<Sqlite>) {
+        const FIXTURE_TOKEN: &str = "synthetic-oauth-fixture";
+        let store = Arc::new(FixtureStore::default());
+        let mut db = Database::init(pool.clone(), PathBuf::new()).await.unwrap();
+        db.protected = Some(store.clone());
+        db.set_credentials(Some(Credentials {
+            user_id: 42,
+            user_auth_token: FIXTURE_TOKEN.into(),
+        }))
+        .await
+        .unwrap();
+        db.set_disconnect_config("https://example.test", "synthetic-disconnect", "fixture")
+            .await
+            .unwrap();
+        db.set_secrets(&Secrets {
+            bundle: "fixture-bundle".into(),
+            app_id: "fixture-app".into(),
+            timezone_secrets: [("test".into(), "synthetic-service-key".into())].into(),
+        })
+        .await
+        .unwrap();
+        let empty: i64 = sqlx::query_scalar("SELECT count(*) FROM credentials WHERE user_auth_token IS NULL AND user_id IS NULL AND timezone_secrets IS NULL AND bundle IS NULL AND app_id IS NULL")
+            .fetch_one(&pool).await.unwrap();
+        assert_eq!(empty, 1);
+        let empty: i64 = sqlx::query_scalar("SELECT count(*) FROM configuration WHERE disconnect_password IS NULL AND disconnect_server_url IS NULL")
+            .fetch_one(&pool).await.unwrap();
+        assert_eq!(empty, 1);
+
+        let mut reopened = Database::init(pool, PathBuf::new()).await.unwrap();
+        reopened.protected = Some(store.clone());
+        assert_eq!(
+            reopened
+                .get_credentials()
+                .await
+                .unwrap()
+                .unwrap()
+                .user_auth_token,
+            FIXTURE_TOKEN
+        );
+        assert_eq!(
+            reopened.protected_disconnect().await.unwrap().unwrap().1,
+            "synthetic-disconnect"
+        );
+        store
+            .locked
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        assert!(matches!(
+            reopened.get_credentials().await,
+            Err(PlayerError::ProtectedStorage {
+                source: StorageError::Locked
+            })
+        ));
+        assert!(reopened.set_credentials(None).await.is_err());
+        store
+            .locked
+            .store(false, std::sync::atomic::Ordering::Relaxed);
+        assert!(reopened.get_credentials().await.unwrap().is_some());
+        reopened.set_credentials(None).await.unwrap();
+        assert!(reopened.get_credentials().await.unwrap().is_none());
+        assert!(reopened.protected_disconnect().await.unwrap().is_some());
+    }
 
     #[sqlx::test]
     async fn profile_cache_defaults_allow_explicit_overrides(pool: Pool<Sqlite>) {

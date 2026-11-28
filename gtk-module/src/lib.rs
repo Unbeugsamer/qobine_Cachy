@@ -24,12 +24,13 @@ use crate::{
     ui::{DetailPage, app_shell::AppShell, appearance::Appearance, now_playing_bar::NowPlayingBar},
 };
 
-pub const APP_NAME: &str = "Qobine Plasma";
-pub const PROFILE_NAME: &str = "qobine-plasma";
-pub const APP_ID: &str = "io.github.unbeugsamer.QobinePlasma";
+pub const APP_NAME: &str = "Qobine Plasma Secure Test";
+pub const PROFILE_NAME: &str = "qobine-plasma-secure-test-v1";
+pub const APP_ID: &str = "io.github.unbeugsamer.QobinePlasma.SecureTest";
 
 mod account;
 mod callbacks;
+pub mod credential_store;
 #[cfg(target_os = "linux")]
 mod playback_inhibit;
 mod ui;
@@ -57,8 +58,6 @@ pub fn init(
     let application = libadwaita::Application::builder()
         .application_id(APP_ID)
         .build();
-
-    let is_logged_in = client.credentials_is_set()?;
 
     let (ui_sender, ui_receiver) = mpsc::unbounded_channel::<UiEvent>();
     let ui_receiver = RefCell::new(Some(ui_receiver));
@@ -113,7 +112,6 @@ pub fn init(
                 shared_devices_rx.clone(),
                 &set_active_device_tx,
                 shared_playback_config_sender.clone(),
-                is_logged_in,
             );
         }
     });
@@ -155,7 +153,6 @@ fn build_ui(
     shared_devices_rx: watch::Receiver<Vec<SharedPlaybackDevice>>,
     set_active_device_tx: &mpsc::UnboundedSender<SharedPlaybackDeviceId>,
     shared_playback_config_sender: watch::Sender<SharedPlaybackConfig>,
-    is_logged_in: bool,
 ) {
     let window = adw::ApplicationWindow::builder()
         .application(app)
@@ -165,14 +162,8 @@ fn build_ui(
         .hide_on_close(true)
         .build();
 
-    let account = account::Account::install(
-        app,
-        &window,
-        client.clone(),
-        database.clone(),
-        is_logged_in,
-        ui_sender,
-    );
+    let account =
+        account::Account::install(app, &window, client.clone(), database.clone(), ui_sender);
     let appearance = Appearance::install(&window);
     let app_nav = adw::NavigationView::new();
 
@@ -273,11 +264,7 @@ fn build_ui(
         exit_sender,
         window,
     );
-    if is_logged_in {
-        let _ = ui_sender.send(UiEvent::SignedIn);
-    } else {
-        account.sign_in();
-    }
+    account.restore();
 }
 
 fn setup_listener(
