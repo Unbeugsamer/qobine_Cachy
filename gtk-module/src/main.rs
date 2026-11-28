@@ -36,7 +36,6 @@ pub async fn run() -> AppResult<()> {
         configuration.use_file_based_streaming,
         database.clone(),
     ));
-    let app_id = client.app_id().await?;
 
     let broadcast = Arc::new(NotificationBroadcast::new());
 
@@ -136,7 +135,6 @@ pub async fn run() -> AppResult<()> {
     tokio::task::spawn_blocking(move || {
         if let Err(err) = gtk_module::init(
             client,
-            app_id,
             tracklist_receiver,
             status_receiver,
             position_receiver,

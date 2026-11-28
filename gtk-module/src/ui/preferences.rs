@@ -10,7 +10,6 @@ use gtk::prelude::*;
 use gtk4 as gtk;
 
 use adw::prelude::*;
-use controls_module::ExitSender;
 use controls_module::controls::Controls;
 use libadwaita as adw;
 use player_module::AudioQuality;
@@ -25,11 +24,11 @@ pub fn build_preferences_menu(
     appearance: &Rc<Appearance>,
     controls: &Controls,
     database: Arc<Database>,
-    exit_sender: &ExitSender,
     audio_cache_ttl_sender: &mpsc::UnboundedSender<u32>,
     ui_event_sender: &UiEventSender,
 ) -> gtk::MenuButton {
     let menu = gio::Menu::new();
+    menu.append(Some("Qobuz Account"), Some("app.account"));
     menu.append(Some("Preferences"), Some("app.preferences"));
     menu.append(Some("Keyboard Shortcuts"), Some("app.shortcuts"));
     menu.append(Some("About Qobine Plasma"), Some("app.about"));
@@ -59,7 +58,6 @@ pub fn build_preferences_menu(
         let app = app.clone();
         let appearance = appearance.clone();
         let controls = controls.clone();
-        let exit_sender = exit_sender.clone();
         let audio_cache_ttl_sender = audio_cache_ttl_sender.clone();
         let ui_event_sender = ui_event_sender.clone();
 
@@ -69,7 +67,6 @@ pub fn build_preferences_menu(
                 &appearance,
                 controls.clone(),
                 database.clone(),
-                exit_sender.clone(),
                 audio_cache_ttl_sender.clone(),
                 &ui_event_sender,
             );
@@ -86,6 +83,10 @@ pub fn build_preferences_menu(
             };
 
             let section = adw::ShortcutsSection::new(Some("General"));
+            section.add(adw::ShortcutsItem::from_action(
+                "Qobuz Account",
+                "app.account",
+            ));
             section.add(adw::ShortcutsItem::from_action(
                 "Show Keyboard Shortcuts",
                 "app.shortcuts",
@@ -139,7 +140,6 @@ fn show_preferences_dialog(
     appearance: &Rc<Appearance>,
     controls: Controls,
     database: Arc<Database>,
-    exit_sender: ExitSender,
     audio_cache_ttl_sender: mpsc::UnboundedSender<u32>,
     ui_event_sender: &UiEventSender,
 ) {
@@ -150,7 +150,6 @@ fn show_preferences_dialog(
         appearance,
         controls,
         database,
-        exit_sender,
         audio_cache_ttl_sender,
         ui_event_sender,
     ));
@@ -162,7 +161,6 @@ fn preferences_page(
     appearance: &Rc<Appearance>,
     controls: Controls,
     database: Arc<Database>,
-    exit_sender: ExitSender,
     audio_cache_ttl_sender: mpsc::UnboundedSender<u32>,
     ui_event_sender: &UiEventSender,
 ) -> adw::PreferencesPage {
@@ -188,9 +186,8 @@ fn preferences_page(
     page.add(&shared_playback_group(
         &configuration,
         ui_event_sender,
-        database.clone(),
+        database,
     ));
-    page.add(&logout_group(exit_sender, database));
 
     page
 }
@@ -373,28 +370,6 @@ fn queue_group(controls: Controls, configuration: &Configuration) -> adw::Prefer
     });
 
     group.add(&auto_play);
-    group
-}
-
-fn logout_group(exit_sender: ExitSender, database: Arc<Database>) -> adw::PreferencesGroup {
-    let group = adw::PreferencesGroup::new();
-
-    let logout = adw::ButtonRow::new();
-    logout.set_title("Log out");
-    logout.add_css_class("destructive-action");
-
-    logout.connect_activated(move |_| {
-        let database = database.clone();
-        let exit_sender = exit_sender.clone();
-
-        glib::MainContext::default().spawn_local(async move {
-            if database.set_credentials(None).await.is_ok() {
-                _ = exit_sender.send(true);
-            }
-        });
-    });
-
-    group.add(&logout);
     group
 }
 

@@ -9,8 +9,8 @@ use controls_module::{
 use libadwaita::{self as adw, ApplicationWindow};
 use player_module::{
     AppResult,
-    client::{StreamClient, exchange_oauth_code},
-    database::{Credentials, Database},
+    client::StreamClient,
+    database::Database,
     error::PlayerError,
     notification::{Notification, NotificationBroadcast},
 };
@@ -18,7 +18,6 @@ use tokio::sync::{
     mpsc::{self, UnboundedSender},
     watch,
 };
-use webkit6::{WebView, prelude::*};
 
 use crate::{
     callbacks::{CallbackHandles, build_callbacks},
@@ -29,6 +28,7 @@ pub const APP_NAME: &str = "Qobine Plasma";
 pub const PROFILE_NAME: &str = "qobine-plasma";
 pub const APP_ID: &str = "io.github.unbeugsamer.QobinePlasma";
 
+mod account;
 mod callbacks;
 #[cfg(target_os = "linux")]
 mod playback_inhibit;
@@ -36,7 +36,6 @@ mod ui;
 
 pub fn init(
     client: Arc<StreamClient>,
-    app_id: String,
     tracklist_receiver: TracklistReceiver,
     status_receiver: StatusReceiver,
     position_receiver: PositionReceiver,
@@ -61,7 +60,6 @@ pub fn init(
 
     let is_logged_in = client.credentials_is_set()?;
 
-    let (login_sender, mut login_receiver) = mpsc::unbounded_channel::<String>();
     let (ui_sender, ui_receiver) = mpsc::unbounded_channel::<UiEvent>();
     let ui_receiver = RefCell::new(Some(ui_receiver));
 
@@ -76,39 +74,27 @@ pub fn init(
         });
     }
 
-    let app_id_for_window = app_id.clone();
-
     application.connect_activate({
-        let client = client.clone();
-        let database = database.clone();
         let tracklist_receiver = tracklist_receiver;
         let status_receiver = status_receiver;
         let position_receiver = position_receiver;
         let controls = controls;
         let exit_sender = exit_sender.clone();
-        let login_sender = login_sender;
         let ui_sender = ui_sender.clone();
 
         move |app| {
-            if let Some(window) = app.active_window().or_else(|| app.windows().into_iter().next()) {
+            if let Some(window) = app
+                .active_window()
+                .or_else(|| app.windows().into_iter().next())
+            {
                 window.present();
                 return;
             }
 
-            if !is_logged_in {
-                let oauth_url = format!(
-                    "https://www.qobuz.com/signin/oauth?ext_app_id={app_id_for_window}&redirect_url=http://localhost"
-                );
-
-                oauth_login_window(app, &oauth_url, login_sender.clone());
-            }
-
-            let Some(ui_receiver) = ui_receiver
-                .borrow_mut()
-                .take() else {
-                    tracing::error!("activate called more than once");
-                    return ;
-                };
+            let Some(ui_receiver) = ui_receiver.borrow_mut().take() else {
+                tracing::error!("activate called more than once");
+                return;
+            };
 
             build_ui(
                 app,
@@ -121,12 +107,13 @@ pub fn init(
                 database.clone(),
                 &exit_sender,
                 &audio_cache_ttl_sender,
-                ui_sender.clone(),
+                &ui_sender,
                 ui_receiver,
                 &broadcast,
                 shared_devices_rx.clone(),
                 &set_active_device_tx,
                 shared_playback_config_sender.clone(),
+                is_logged_in,
             );
         }
     });
@@ -142,45 +129,6 @@ pub fn init(
                     application.activate();
                 }
             }
-        }
-    });
-
-    let client_clone = client;
-    let database_clone = database;
-    let app_id_for_exchange = app_id;
-    let ui_sender = ui_sender;
-
-    glib::MainContext::default().spawn_local(async move {
-        if is_logged_in {
-            if let Err(err) = ui_sender.send(UiEvent::FavoritesChanged) {
-                tracing::error!("{err}");
-            }
-
-            return;
-        }
-
-        let result: AppResult<()> = async {
-            let Some(code) = login_receiver.recv().await else {
-                return Err(PlayerError::Login {
-                    message: "Error receiving login token".to_string(),
-                });
-            };
-
-            let oauth = exchange_oauth_code(&code, &app_id_for_exchange).await?;
-            let credentials: Credentials = oauth.into();
-            client_clone.set_credentials(credentials.clone()).await?;
-            database_clone.set_credentials(Some(credentials)).await?;
-
-            if let Err(err) = ui_sender.send(UiEvent::FavoritesChanged) {
-                tracing::error!("{err}");
-            }
-
-            Ok(())
-        }
-        .await;
-
-        if result.is_err() {
-            tracing::error!("Qobuz sign-in failed");
         }
     });
 
@@ -201,12 +149,13 @@ fn build_ui(
     database: Arc<Database>,
     exit_sender: &ExitSender,
     audio_cache_ttl_sender: &mpsc::UnboundedSender<u32>,
-    ui_sender: mpsc::UnboundedSender<UiEvent>,
+    ui_sender: &UiEventSender,
     ui_receiver: mpsc::UnboundedReceiver<UiEvent>,
     broadcast: &NotificationBroadcast,
     shared_devices_rx: watch::Receiver<Vec<SharedPlaybackDevice>>,
     set_active_device_tx: &mpsc::UnboundedSender<SharedPlaybackDeviceId>,
     shared_playback_config_sender: watch::Sender<SharedPlaybackConfig>,
+    is_logged_in: bool,
 ) {
     let window = adw::ApplicationWindow::builder()
         .application(app)
@@ -216,6 +165,14 @@ fn build_ui(
         .hide_on_close(true)
         .build();
 
+    let account = account::Account::install(
+        app,
+        &window,
+        client.clone(),
+        database.clone(),
+        is_logged_in,
+        ui_sender,
+    );
     let appearance = Appearance::install(&window);
     let app_nav = adw::NavigationView::new();
 
@@ -235,7 +192,7 @@ fn build_ui(
         client.clone(),
         detail_pages.clone(),
         &tracklist_receiver,
-        &ui_sender,
+        ui_sender,
     ));
 
     let on_open_album = callback_handles.album.clone();
@@ -248,12 +205,11 @@ fn build_ui(
         client,
         &controls,
         database,
-        exit_sender,
         audio_cache_ttl_sender,
         &on_open_album,
         &on_open_artist,
         &on_open_playlist,
-        &ui_sender,
+        ui_sender,
     );
 
     if let Ok(condition) = adw::BreakpointCondition::parse("max-width: 760sp") {
@@ -300,7 +256,7 @@ fn build_ui(
     shell.tracklist_updated(&tracklist_value);
 
     setup_listener(
-        ui_sender,
+        ui_sender.clone(),
         ui_receiver,
         tracklist_receiver,
         status_receiver,
@@ -317,6 +273,11 @@ fn build_ui(
         exit_sender,
         window,
     );
+    if is_logged_in {
+        let _ = ui_sender.send(UiEvent::SignedIn);
+    } else {
+        account.sign_in();
+    }
 }
 
 fn setup_listener(
@@ -431,6 +392,9 @@ fn setup_listener(
                 UiEvent::Volume(volume) => {
                     now_playing_bar.set_volume(volume);
                 }
+                UiEvent::SignedIn => {
+                    shell.signed_in();
+                }
                 UiEvent::FavoritesChanged => {
                     shell.reload();
                 }
@@ -463,53 +427,10 @@ enum UiEvent {
     Status(Status),
     Position(Duration),
     Volume(f32),
+    SignedIn,
     FavoritesChanged,
     Exit,
     Toast(String),
     SharedPlaybackConfig(SharedPlaybackConfig),
     Connect(Vec<SharedPlaybackDevice>),
-}
-
-fn oauth_login_window(
-    app: &Application,
-    oauth_url: &str,
-    sender: tokio::sync::mpsc::UnboundedSender<String>,
-) {
-    let window = ApplicationWindow::builder()
-        .application(app)
-        .title("Sign in to Qobuz")
-        .default_width(480)
-        .default_height(720)
-        .build();
-
-    let webview = WebView::new();
-    webview.load_uri(oauth_url);
-
-    let window_weak = window.downgrade();
-
-    webview.connect_load_changed(move |webview, event| {
-        if event == webkit6::LoadEvent::Committed
-            && let Some(uri) = webview.uri()
-            && uri.starts_with("http://localhost/")
-            && let Some(code) = extract_code_from_uri(&uri)
-        {
-            if let Err(err) = sender.send(code) {
-                tracing::error!("{err}");
-            }
-
-            if let Some(window) = window_weak.upgrade() {
-                window.close();
-            }
-        }
-    });
-
-    window.set_content(Some(&webview));
-    window.present();
-}
-
-fn extract_code_from_uri(uri: &str) -> Option<String> {
-    let url = url::Url::parse(uri).ok()?;
-    url.query_pairs()
-        .find(|(k, _)| k == "code_autorisation")
-        .map(|(_, v)| v.to_string())
 }

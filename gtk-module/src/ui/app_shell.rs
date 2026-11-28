@@ -7,7 +7,6 @@ use libadwaita as adw;
 
 use adw::prelude::*;
 
-use controls_module::ExitSender;
 use controls_module::controls::Controls;
 use controls_module::models::PlaylistSimple;
 use controls_module::tracklist::Tracklist;
@@ -48,6 +47,7 @@ pub struct AppShell {
     client: Arc<StreamClient>,
     spinner: gtk4::Spinner,
     waiting_label: gtk4::Label,
+    discover_page: DiscoverPage,
     albums_page: Rc<RefCell<AlbumsPage>>,
     artists_page: Rc<RefCell<ArtistsPage>>,
     playlists_page: Rc<RefCell<PlaylistsPage>>,
@@ -62,7 +62,6 @@ impl AppShell {
         client: Arc<StreamClient>,
         controls: &Controls,
         database: Arc<Database>,
-        exit_sender: &ExitSender,
         audio_cache_ttl_sender: &mpsc::UnboundedSender<u32>,
         on_open_album: &Rc<dyn Fn(AlbumHeaderInfo)>,
         on_open_artist: &Rc<dyn Fn(ArtistHeaderInfo)>,
@@ -80,7 +79,6 @@ impl AppShell {
             on_open_album.clone(),
             on_open_playlist.clone(),
         );
-        discover_page.load();
 
         let search_page = SearchPage::new(
             client.clone(),
@@ -105,11 +103,10 @@ impl AppShell {
         stack.add_named(search_page.widget(), Some("search"));
 
         let spinner = gtk4::Spinner::new();
-        spinner.start();
-        spinner.set_visible(true);
+        spinner.set_visible(false);
 
         let waiting_label = gtk4::Label::builder()
-            .label("Waiting for login...")
+            .label("Sign in to Qobuz to load your library.")
             .halign(gtk4::Align::Center)
             .valign(gtk4::Align::Center)
             .visible(true)
@@ -123,6 +120,13 @@ impl AppShell {
 
         spinner_box.append(&spinner);
         spinner_box.append(&waiting_label);
+        let account_button = gtk4::Button::with_label("Qobuz Account");
+        account_button.set_action_name(Some("app.account"));
+        waiting_label.connect_visible_notify({
+            let account_button = account_button.clone();
+            move |label| account_button.set_visible(label.is_visible())
+        });
+        spinner_box.append(&account_button);
 
         let sidebar = adw::Sidebar::new();
 
@@ -309,7 +313,6 @@ impl AppShell {
             appearance,
             controls,
             database,
-            exit_sender,
             audio_cache_ttl_sender,
             ui_event_sender,
         );
@@ -454,6 +457,7 @@ impl AppShell {
             client,
             spinner,
             waiting_label,
+            discover_page,
             albums_page,
             artists_page,
             playlists_page,
@@ -542,6 +546,11 @@ impl AppShell {
         });
         window.add_action(&filter);
         app.set_accels_for_action("win.library-filter", &["<Control>f"]);
+    }
+
+    pub fn signed_in(&self) {
+        self.discover_page.load();
+        self.reload();
     }
 
     pub fn reload(&self) {

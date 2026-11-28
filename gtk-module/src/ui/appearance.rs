@@ -442,5 +442,7 @@ mod tests {
         assert!(errors.borrow().is_empty(), "{:?}", errors.borrow());
         let search = super::super::search_page::check_gtk_results();
         assert!(search.is_ok(), "Search fixture failed: {search:?}");
+        let account = crate::account::check_account_widgets();
+        assert!(account.is_ok(), "Account fixture failed: {account:?}");
     }
 }
