@@ -63,6 +63,19 @@ Phase 3B liegt als [Sicherheitskonzept](docs/SECURITY-CONCEPT.md) zur
 Abstimmung vor. Speicherarchitektur und Disconnect-Protokoll warten auf
 ausdrückliche Freigabe. Der Praxistest der neuen Anmeldung steht aus.
 
+- **Phase 3C.1** erprobt Secret Service und XDG Secret Portal mit
+  synthetischen Werten in einem [separaten Wallet-Prototyp](docs/PHASE-3C.md).
+  Plattformabnahme unter KDE Plasma steht aus. Produktive Umstellung,
+  Migration und Änderungen an Disconnect brauchen separate Freigaben.
+- Dauerhaft geschützt anmelden, eine vorhandene Sitzung nach Neustart und
+  regulärem Update wiederherstellen und entsperrte System-Wallets ohne
+  zusätzliche Abfragen nutzen. Token nur mit belegter Qobuz-Unterstützung
+  automatisch erneuern. Sicherheits- und Anmeldestatus sichtbar machen.
+- Kleinste Rechte, intakte TLS-Prüfung, etablierte Kryptografie, getrennte
+  Schlüssel, redigierte Diagnosen und regelmäßige Abhängigkeitsprüfung
+  vorsehen. Fehlende oder gesperrte Wallets sichtbar melden und Wiederholung
+  anbieten. Ein flüchtiger Modus ist ausdrücklich freiwillig und muss
+  sämtliche dauerhaften Geheimnispfade ausschließen.
 - Konkrete Lösungen für Klartext-Token und Zugangsdaten, Secret Service bzw.
   KDE Wallet, sichere Migration, OAuth- und Sitzungsdaten erarbeiten.
 - Query-Passwort bei Disconnect und Authentifizierungsheader mit

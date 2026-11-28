@@ -1,8 +1,18 @@
-# Sicherheitskonzept · Phase 3B
+# Sicherheitskonzept · Phase 3B und 3C.1
 
 Entscheidungsvorlage für Qobine Plasma. Phase 3A liefert den GTK-Kontobereich.
 Die hier beschriebenen Speicher- und Protokolländerungen brauchen eine
-separate Freigabe.
+separate Freigabe. Phase 3C.1 prüft ausschließlich synthetische Testwerte.
+Ergebnisse und Architekturvergleich stehen im [Wallet-Prototyp-Bericht](PHASE-3C.md).
+
+Dauerhaft geschützte Anmeldung ist das Ziel für den Standardfall. Ein
+reguläres Update oder Neustart soll eine gültige Sitzung über den bereits
+entsperrten Systemdienst laden. Automatische Erneuerung muss auf belegter
+Qobuz-Unterstützung beruhen. Sicherheitsstatus und Sperrgrund gehören in
+den Kontobereich. Diagnosen und Exporte dürfen keine Geheimnisse
+enthalten. Abhängigkeiten und Laufzeiten werden regelmäßig mit den
+bekannten Advisories abgeglichen. Schlüssellose Zustände schlagen sicher
+fehl und bleiben wiederholbar.
 
 ## Schutzbedarf und Befunde
 
@@ -54,8 +64,13 @@ dauerhaftes Anmelden gesperrt. Ein ausdrücklich gewählter reiner
 Sitzungsmodus ist eine getrennte spätere Entscheidung und müsste alle
 Persistenzpfade einschließlich Fehler- und Shutdownpfade ausschließen.
 
-Im SQLite-Profil liegt künftig nur ein versionierter, authentifiziert
-verschlüsselter Umschlag für Kontodaten und getrennt davon für Disconnect.
+Die frühere Empfehlung für einen einheitlichen SQLite-Umschlag wird
+präzisiert. Nativ sind direkte Einträge in einem funktionsfähigen Secret
+Service die bevorzugte, einfachere Variante. Für das Secret-Portal im
+Flatpak bleibt ein versionierter, authentifiziert verschlüsselter
+SQLite-Umschlag die bevorzugte Variante, da das Portal ausschließlich
+einen app-gebundenen Schlüssel liefert. Kontodaten und Disconnect
+getrennt ablegen.
 Eine etablierte AEAD-Implementierung mit frischem Nonce pro Schreibvorgang
 nutzen. Schlüssel per HKDF für Anwendung, Profil und Datentyp ableiten.
 Formatversion und Datentyp authentifizieren. Kontotoken und zugehörige ID

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unveröffentlicht · Phase 3C.1
+
+- Separater Wallet-Prototyp mit ausschließlich synthetischen Schlüsseln.
+  Native Prüfung über Secret Service und isoliertes Flatpak über das
+  XDG Secret Portal. [Testanleitung und Grenzen](docs/PHASE-3C.md)
+
 ## Unveröffentlicht · Phase 3A
 
 - **Qobuz Account** zeigt den Anmeldestatus und erlaubt erneute Anmeldeversuche

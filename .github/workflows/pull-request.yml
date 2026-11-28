@@ -158,3 +158,19 @@ jobs:
           cache: false
           upload-artifact: true
           artifact-name: qobine-plasma-test-${{ matrix.variant.arch }}
+
+      - name: Build wallet probe Flatpak
+        uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        if: matrix.variant.arch == 'x86_64'
+        with:
+          bundle: qobine-wallet-probe-x86_64.flatpak
+          manifest-path: flatpak/wallet-probe/io.github.unbeugsamer.QobinePlasma.WalletProbe.json
+          arch: x86_64
+          branch: test
+          run-tests: true
+          cache: false
+          build-dir: wallet-probe-build
+          repo-dir: wallet-probe-repo
+          state-dir: .wallet-probe-builder
+          upload-artifact: true
+          artifact-name: qobine-wallet-probe-test-x86_64

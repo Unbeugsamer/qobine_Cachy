@@ -18,6 +18,9 @@
 
 - Halte Zugangsdaten, Token, Sitzungsschlüssel und persönliche Benutzerdaten aus Repository, Artefakten und Protokollen heraus. Verwende synthetische Testdaten.
 - Erhalte TLS-Zertifikatsprüfung, Prüfsummen und die engstmöglichen Flatpak-Berechtigungen. Ergänze keine Telemetrie oder Tracking-Funktionen.
+- Gestalte Sicherheit und Datenschutz von Anfang an mit geringsten Rechten, ausfallsicherer Ablehnung und mehreren Schutzschichten. Verwende etablierte kryptografische Bibliotheken und halte Schlüssel getrennt von verschlüsselten Daten. Speichere Passwörter, Token und Sitzungsschlüssel niemals dauerhaft im Klartext. Prüfe bekannte Schwachstellen der Abhängigkeiten und der Laufzeit regelmäßig.
+- Plane dauerhaft geschützte Anmeldung als Standard. Stelle eine vorhandene Sitzung nach Neustart oder regulärem Update ohne erneute Eingabe wieder her, sofern der Schlüsselspeicher entsperrt und das Token gültig ist. Automatische Token-Erneuerung setzt dokumentierte Anbieterunterstützung voraus.
+- Halte Status und Fehler des Schlüsselspeichers im Kontobereich sichtbar. Ermögliche einen erneuten Versuch nach Entsperrung. Bei fehlender Wallet gibt es keinen Klartext-Fallback. Eine freiwillige flüchtige Anmeldung braucht separate Freigabe und muss alle dauerhaften Geheimnispfade ausschließen.
 - Trenne Datenpfade, App-ID und Desktop-Integration von Qobine und dem früheren Qobine Cachy. Migrationen sind optional. Überschreibe oder lösche keine bestehenden Benutzerprofile automatisch.
 - Dokumentiere Sicherheitsbefunde und Risiken. Stoppe bei grundlegenden Architektur- oder Sicherheitsproblemen und erläutere die tragfähigen Optionen. Stimme größere sicherheitsrelevante Architekturänderungen und Protokolländerungen vor der Umsetzung ab.
 
