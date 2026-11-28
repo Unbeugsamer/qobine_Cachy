@@ -26,6 +26,24 @@ zugreifen. Wallet und Sandbox begrenzen diese Risiken nur teilweise.
 | Flatpak | `org.freedesktop.portal.Secret.RetrieveSecret` über das Desktop-Portal. Die Anwendung liest den app-gebundenen Schlüssel über einen Dateideskriptor. | Unter KDE Plasma prüfen, ob ein installiertes Backend den Schlüssel zuverlässig über App-Neustarts und Paketupdates liefert. Keine zusätzliche direkte Freigabe für KWallet oder Secret Service. |
 | Nativ | Standardisierte Secret-Service-Schnittstelle. Dort pro Plasma-Profil einen zufälligen Schlüssel in der gewählten Collection speichern. | KDE Wallet nur dann über diesen Weg verwenden, wenn das installierte Backend Secret Service tatsächlich anbietet und zuverlässig entsperrt. Einen KDE-spezifischen Fallback gesondert bewerten. |
 
+Die aktuelle KDE-Backend-Definition meldet das Secret-Portal nicht selbst
+an. Unter Plasma ist deshalb ein zusätzliches kompatibles Backend mit
+passender Portal-Konfiguration zu verifizieren. Die Verfügbarkeit von
+KWallet oder des KDE-Inhibit-Portals allein belegt keinen funktionsfähigen
+Secret-Portal-Pfad. Bei fehlendem Backend greift derselbe sichtbare
+Fehlerzustand wie bei fehlender Wallet. Eine direkte D-Bus-Freigabe für
+den Host-Schlüsseldienst wäre eine eigene Sicherheitsentscheidung, weil
+sie den Zugriff über den app-gebundenen Portalpfad hinaus erweitert.
+[KDE-Backend-Definition](https://github.com/KDE/xdg-desktop-portal-kde/blob/master/data/kde.portal)
+· [Secret-Portal-Schnittstelle](https://github.com/flatpak/xdg-desktop-portal/blob/main/data/org.freedesktop.portal.Secret.xml)
+
+Für das Portal auch die asynchrone `Request.Response` und einen eventuell
+zurückgegebenen Wiederaufruf-Token auswerten. Ein erwartetes vorhandenes
+Profil mit abweichendem Schlüssel ist ein Fehlerfall. Die Portal-Zusage
+für denselben Schlüssel gilt während der Installation. Neuinstallation,
+Backend-Wechsel und Wechsel zwischen nativer und Flatpak-Installation
+brauchen deshalb gesonderte Wiederherstellungstests.
+
 Die GTK-Kontoverwaltung erhält eine gemeinsame, typisierte Schnittstelle
 für das Öffnen des Speichers. Sie unterscheidet **bereit**, **gesperrt**,
 **nicht verfügbar**, **Entsperrung abgebrochen** und **Lesefehler**. Eine
