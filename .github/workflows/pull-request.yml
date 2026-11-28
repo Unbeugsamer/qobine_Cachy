@@ -1,4 +1,7 @@
-name: On Pull Request To Main
+name: Checks and test Flatpak
+permissions:
+  contents: read
+
 on:
   workflow_dispatch:
   pull_request:
@@ -7,6 +10,9 @@ on:
     paths:
       - "**.rs"
       - "**.html"
+      - "web-module/package*.json"
+      - "player-module/migrations/**"
+      - "player-module/.sqlx/**"
       - "**/Cargo.lock"
       - "**/Cargo.toml"
       - ".github/**"
@@ -14,13 +20,15 @@ on:
       - "flatpak/**"
       - "io.github.unbeugsamer.QobineCachy.json"
       - "cargo-sources.json"
-      - ".sqlx/**"
   push:
     branches:
       - main
     paths:
       - "**.rs"
       - "**.html"
+      - "web-module/package*.json"
+      - "player-module/migrations/**"
+      - "player-module/.sqlx/**"
       - "**/Cargo.lock"
       - "**/Cargo.toml"
       - ".github/**"
@@ -31,6 +39,7 @@ on:
 
 jobs:
   format-check:
+    if: github.event_name != 'workflow_dispatch'
     name: Format Check
     runs-on: ubuntu-latest
 
@@ -47,7 +56,7 @@ jobs:
 
       - name: Web install dependencies
         working-directory: web-module
-        run: npm i
+        run: npm ci
 
       - name: Web format check
         working-directory: web-module
@@ -57,6 +66,7 @@ jobs:
         run: cargo fmt --check
 
   pre-merge:
+    if: github.event_name != 'workflow_dispatch'
     name: Pre-merge checks
     strategy:
       fail-fast: false
@@ -81,11 +91,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Update apt
-        if: startsWith(matrix.os, 'ubuntu')
-        run: |
-          sudo apt-get update
-
       - name: Install dependencies
         if: startsWith(matrix.os, 'ubuntu')
         run: |
@@ -93,26 +98,26 @@ jobs:
           sudo apt-get install -y pkg-config libasound2-dev
 
       - name: Test
-        run: cargo test --workspace --exclude qobuz-client --exclude gtk-module
+        run: cargo test --locked --workspace --exclude qobuz-client --exclude gtk-module
 
       - name: Clippy
         if: startsWith(matrix.os, 'ubuntu')
-        run: cargo clippy --workspace --features gpio --exclude gtk-module -- -D warnings
+        run: cargo clippy --locked --workspace --features gpio --exclude gtk-module -- -D warnings
 
       - name: Clippy
         if: startsWith(matrix.os, 'windows')
-        run: cargo clippy --workspace --exclude gtk-module -- -D warnings
+        run: cargo clippy --locked --workspace --exclude gtk-module -- -D warnings
 
       - name: Clippy
         if: startsWith(matrix.os, 'mac')
-        run: cargo clippy --workspace --exclude gtk-module -- -D warnings
+        run: cargo clippy --locked --workspace --exclude gtk-module -- -D warnings
 
       - name: Build optional features
         if: startsWith(matrix.os, 'ubuntu')
-        run: cargo build --workspace --features gpio --exclude gtk-module
+        run: cargo build --locked --workspace --features gpio --exclude gtk-module
 
   build-flatpak:
-    name: "Flatpak ${{ matrix.variant.arch }}"
+    name: "Test Flatpak ${{ matrix.variant.arch }}"
     runs-on: ${{ matrix.variant.runner }}
 
     container:
@@ -121,18 +126,23 @@ jobs:
 
     strategy:
       matrix:
-        variant:
-          - arch: x86_64
-            runner: ubuntu-latest
-          - arch: aarch64
-            runner: ubuntu-24.04-arm
+        variant: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[{"arch":"x86_64","runner":"ubuntu-latest"}]' || '[{"arch":"x86_64","runner":"ubuntu-latest"},{"arch":"aarch64","runner":"ubuntu-24.04-arm"}]') }}
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Validate Flatpak metadata
+        run: |
+          desktop-file-validate flatpak/io.github.unbeugsamer.QobineCachy.desktop
+          appstreamcli validate --no-net flatpak/io.github.unbeugsamer.QobineCachy.metainfo.xml
 
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
           bundle: qobine-cachy-${{ matrix.variant.arch }}.flatpak
           manifest-path: io.github.unbeugsamer.QobineCachy.json
-          cache-key: flatpak-builder-${{ matrix.variant.arch }}-${{ github.sha }}
           arch: ${{ matrix.variant.arch }}
+          branch: test
+          run-tests: true
+          cache: false
+          upload-artifact: true
+          artifact-name: qobine-cachy-test-${{ matrix.variant.arch }}

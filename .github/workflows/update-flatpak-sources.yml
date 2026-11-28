@@ -27,8 +27,7 @@ jobs:
 
       - name: Download flatpak-cargo-generator
         run: |
-          mkdir -p gtk-module/flatpak
-          curl -L \
+          curl --fail --show-error --location \
             https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/9d86d336a39b9af38b86f114b6ce5820fe260f91/cargo/flatpak-cargo-generator.py \
             -o flatpak-cargo-generator.py
           chmod +x flatpak-cargo-generator.py
@@ -37,7 +36,7 @@ jobs:
         run: python3 flatpak-cargo-generator.py Cargo.lock -o cargo-sources.json
 
       - name: Clean up
-        run: rm flatpak-cargo-generator.py 
+        run: rm flatpak-cargo-generator.py
 
       - name: Create pull request
         uses: peter-evans/create-pull-request@v6

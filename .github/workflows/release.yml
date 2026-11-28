@@ -107,6 +107,7 @@ jobs:
           manifest-path: io.github.unbeugsamer.QobineCachy.json
           cache-key: flatpak-builder-${{ matrix.variant.arch }}-${{ github.sha }}
           arch: ${{ matrix.variant.arch }}
+          run-tests: true
 
       - name: Upload Flatpak
         uses: softprops/action-gh-release@v2

@@ -9,18 +9,57 @@ des Ausgangsprojekts.
 
 ## Installation und Bedienung
 
-Das Fork-Paket verwendet die App-ID `io.github.unbeugsamer.QobineCachy` und
-das Startprogramm `qobine-cachy`. Ein vorhandenes Qobine-Paket kann parallel
-installiert bleiben. Der Flatpak-Build benötigt GNOME SDK und Platform 50 sowie
-die zum SDK passende Rust-Erweiterung. Flatpak Builder lädt die in
-`cargo-sources.json` verzeichneten Quellen mit Prüfsummen. Cargo verwendet
-anschließend diese Quellen und die eingecheckten SQLx-Metadaten offline.
+Das Fork-Paket verwendet die App-ID `io.github.unbeugsamer.QobineCachy`.
+Das Original verwendet weiterhin `io.github.sofusa.qobine`.
+
+### Testversion unter CachyOS installieren
+
+1. Öffne den **Actions**-Lauf von PR #1. Für einen neuen Lauf wähle den
+   Workflow **Checks and test Flatpak** (auf `main` ggf. noch **On Pull
+   Request To Main**) und starte **Run workflow** auf
+   `codex/cachy-gtk-modernization`. Die manuelle Ausführung erzeugt nur
+   das x86_64-Testpaket. Dafür sind Schreibrechte für Actions erforderlich.
+2. Lade unter **Artifacts** `qobine-cachy-test-x86_64` herunter und entpacke
+   das ZIP. Der Dateiname im ZIP kann einen Architekturzusatz tragen.
+   Verwende beim folgenden Befehl den tatsächlichen Dateinamen.
+3. Installiere das Bundle und starte gezielt die Testbranch.
 
 ```sh
-flatpak-builder --force-clean --repo=out/flatpak-repo out/flatpak-build io.github.unbeugsamer.QobineCachy.json
-flatpak build-bundle out/flatpak-repo out/qobine-cachy.flatpak io.github.unbeugsamer.QobineCachy
-flatpak install --user ./out/qobine-cachy.flatpak
-flatpak run io.github.unbeugsamer.QobineCachy
+sudo pacman -S flatpak
+flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+flatpak install --user ./qobine-cachy-x86_64.flatpak
+flatpak run io.github.unbeugsamer.QobineCachy//test
+```
+
+Bei einer neuen Testversion die Datei aus dem neueren Actions-Lauf verwenden
+und mit `flatpak install --user --reinstall ./qobine-cachy-x86_64.flatpak`
+einspielen. Der Datenbereich gehört zur App-ID und bleibt bei einem Update
+erhalten. Das Test-Flatpak ist ein GitHub-Actions-Artefakt.
+
+### Testversion deinstallieren
+
+```sh
+flatpak uninstall --user io.github.unbeugsamer.QobineCachy//test
+```
+
+Der Befehl behält die lokalen Fork-Daten. Wenn keine weitere Installation
+dieser App-ID verwendet wird und du das Fork-Profil mitsamt Anmeldung,
+Einstellungen und Cache löschen willst, kannst du bei der Deinstallation
+`--delete-data` ergänzen. Der Datenordner ist
+`~/.var/app/io.github.unbeugsamer.QobineCachy`. Sichere ihn bei Bedarf vor
+dem Löschen. Die separate App-ID des Originals bleibt installierbar.
+
+### Paket selbst bauen
+
+Der Build verwendet GNOME SDK und Platform 50 sowie die passende
+Rust-Erweiterung. Flatpak Builder lädt die in `cargo-sources.json` gelisteten
+Quellen mit Prüfsummen. Cargo baut und testet mit diesen Quellen und den
+eingecheckten SQLx-Metadaten offline.
+
+```sh
+sudo pacman -S flatpak-builder
+flatpak-builder --user --install-deps-from=flathub --force-clean --default-branch=test --repo=out/flatpak-repo out/flatpak-build io.github.unbeugsamer.QobineCachy.json
+flatpak build-bundle out/flatpak-repo out/qobine-cachy-x86_64.flatpak io.github.unbeugsamer.QobineCachy test
 ```
 
 Melde dich beim ersten Start im integrierten WebKit-Fenster bei Qobuz an. Für
@@ -38,9 +77,10 @@ die getrennte Paketidentität bleiben dabei erhalten.
 Der native GTK-Fork verwendet eigene XDG-Standardpfade für die SQLite-Datenbank
 (`qobine-cachy/data.db`), den Audiocache (`qobine-cachy/audio`) und die
 Darstellung (`qobine-cachy/appearance.ini`). Flatpak führt diese Pfade im
-anwendungseigenen Datenbereich. Ein explizites `DATABASE_URL` oder ein manuell
-gewählter Cachepfad hat weiterhin Vorrang. Für getrennte Profile keine
-Datenbank- oder Cachepfade gemeinsam verwenden.
+anwendungseigenen Datenbereich. Das GTK-Profil ignoriert `DATABASE_URL`
+zur Laufzeit. Der Cargo-/SQLx-Build und die übrigen Frontends können die
+Variable weiterhin nutzen. Ein manuell gewählter Cachepfad hat Vorrang.
+Wähle dafür einen eigenen Ordner für die Testversion.
 
 OAuth-Codes, Token, Sitzungsdaten, Anfrageparameter und ein Streaming-Rohpayload
 wurden aus konkreten Protokollstellen entfernt. Sensible HTTP-Header sind als
@@ -74,6 +114,9 @@ wie Xvfb. Er verwendet synthetische Testdaten.
 cargo test --locked --workspace --exclude qobuz-client --exclude gtk-module
 cargo test --locked -p gtk-module --lib -- --include-ignored
 ```
+
+Details zu Fehlern, Rechteprüfung, verbleibenden Risiken und Teststatus stehen
+im [QA-Bericht](QA.md).
 
 Vor einer Veröffentlichung gehören ein frisch installiertes Flatpak, ein Update
 vom vorherigen Fork-Paket und ein Durchlauf mit Qobuz-Anmeldung und Wiedergabe
