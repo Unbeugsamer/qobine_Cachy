@@ -24,13 +24,13 @@ Lade dort unter **Artifacts** `qobine-plasma-test-x86_64` herunter.
 
 | Stand | Umfang |
 | --- | --- |
-| **Implementiert** | Bibliothek, Favoriten, Warteschlange, Playlist-Aktionen und Wiedergabesteuerung. Adaptive GTK-Navigation, Vollbildplayer, System/Hell/Dunkel/AMOLED, Originalprofil, individuelle und dynamische Akzente. Die GTK-Katalogsuche zeigt Alben, Künstler und Playlists. |
+| **Implementiert** | Bibliothek, Favoriten, Warteschlange, Playlist-Aktionen und Wiedergabesteuerung. Adaptive GTK-Navigation, Vollbildplayer, System/Hell/Dunkel/AMOLED, Originalprofil, individuelle und dynamische Akzente. Cover ohne GVfs. GTK-Katalogsuche mit Titeln, Alben, Künstlern und Playlists. Tastaturkürzel für Katalog und Bibliotheksfilter. MPRIS-Fensteraktivierung und Flatpak-Standby-Sperre über das Desktop-Portal. |
 | **Experimentell** | Qobuz Connect und die Entwicklungspakete des Forks. Der Connect-Status hängt von Client und Gerät ab. |
-| **Geplant** | Cover ohne GVfs, dauerhaft erreichbare GTK-Suche mit Titeltreffern, verbesserte Plasma-Integration, sicherere Speicherung und die Profile Classic, Frosted und Manga. |
+| **Geplant** | Praxistest der neuen Plasma-Integration, sicherere Speicherung und die Profile Classic, Frosted und Manga. |
 
 Die [Roadmap](ROADMAP.md) und der [Phase-1-Vergleich](docs/PHASE-1.md) zeigen,
 was bereits aus dem Original übernommen und was im Fork hinzugefügt wurde.
-[Changelog](CHANGELOG.md) · [Branding-Vorschläge](docs/BRANDING.md) · [Entwicklungsregeln](AGENTS.md)
+[Phase-2-Bericht](docs/PHASE-2.md) · [Changelog](CHANGELOG.md) · [Branding-Vorschläge](docs/BRANDING.md) · [Entwicklungsregeln](AGENTS.md)
 
 ## Weitere Frontends und Dienste
 

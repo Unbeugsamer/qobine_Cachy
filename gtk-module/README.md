@@ -74,6 +74,21 @@ abweichen. **Original appearance** stellt die Libadwaita-Standardstile und die
 ursprüngliche Anordnung der Zeitleiste wieder her. Die schmale Navigation und
 die getrennte Paketidentität bleiben dabei erhalten.
 
+### Katalog und Bibliothek durchsuchen
+
+**Search** oder **Ctrl+K** öffnet die globale Qobuz-Suche. Der Ergebnisfilter
+bietet **All**, **Tracks**, **Albums**, **Artists** und **Playlists**. Aktiviere
+einen abspielbaren Titel für die direkte Wiedergabe. Das Titelmenü bietet
+Aktionen für Favoriten, Playlists und Warteschlange. **Ctrl+F** öffnet den
+lokalen Filter auf einer Bibliotheksseite. Jede Bibliotheksseite behält ihren
+eigenen Suchbegriff während der Sitzung.
+
+Cover werden direkt per HTTPS geladen. Der separate Bildcache liegt im
+XDG-Cacheverzeichnis unter `qobine-plasma/artwork-v1`. Er benötigt kein GVfs.
+Unter KDE Plasma mit Wayland nutzt das Flatpak für die Standby-Sperre bei
+Wiedergabe das Desktop-Portal. Die praktische Abnahme unter Plasma ist offen.
+[Phase-2-Bericht](../docs/PHASE-2.md)
+
 ## Optionaler Umstieg von Qobine Cachy
 
 Ein Qobine-Cachy-Flatpak wird durch die neue App-ID nicht als Paketupdate

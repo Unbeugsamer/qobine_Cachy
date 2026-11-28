@@ -1,5 +1,21 @@
 # Changelog
 
+## Unveröffentlicht · Phase 2
+
+- Cover werden zentral über HTTPS geladen. Größenbegrenzte Speicher- und
+  Dateicaches, Deduplizierung und Abbruch verhindern unnötige Arbeit. Das
+  Testpaket benötigt keine GVfs-Freigabe.
+- Die globale GTK-Suche ist über eine beschriftete Schaltfläche und **Ctrl+K**
+  erreichbar. Titeltreffer können direkt abgespielt oder über ihr Menü zu
+  Favoriten, Playlists und Warteschlange hinzugefügt werden. Der lokale
+  Bibliotheksfilter ist mit **Ctrl+F** erreichbar und hält seinen Suchbegriff
+  beim Wechsel der Bibliotheksseite.
+- Plasmas Mediensteuerung kann das Hauptfenster über MPRIS anzeigen. Flatpak
+  fordert die Standby-Sperre bei laufender Wiedergabe über das Desktop-Portal
+  an. Besondere GNOME-Symbole sind für Suche und Optionen entbehrlich.
+
+[Prüfungen und offene Plasma-Abnahme](docs/PHASE-2.md)
+
 ## 0.1.0-alpha.1 · Phase 1 · 2026-11-28
 
 Entwicklungsstand für Test-Flatpaks.

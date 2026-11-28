@@ -12,7 +12,7 @@ noch ein offizieller Qobuz-Client.
 
 **Status:** Produktidentität und Dokumentation im Branch umgesetzt. Paket und
 Profilwechsel sind in der [Phase-1-Übersicht](docs/PHASE-1.md) nachvollziehbar.
-Die Freigabe für Phase 2 ist ausstehend.
+Phase 2 ist freigegeben und separat dokumentiert.
 
 - Anzeigename **Qobine Plasma**, Programmdatei `qobine-plasma`, Flatpak-ID
   `io.github.unbeugsamer.QobinePlasma`. Der zukünftige Repository-Name ist
@@ -32,32 +32,30 @@ Die Freigabe für Phase 2 ist ausstehend.
 
 ## Phase 2 · KDE-Integration, Bilder und Suche
 
-**Status:** geplant. Cover benötigen derzeit GVfs. Die GTK-Katalogsuche zeigt
-Alben, Künstler und Playlists. Das gemeinsame Qobuz-Suchmodell liefert bereits
-Titel.
+**Status:** Die drei Teilaufgaben sind implementiert. Build, Regressionstests
+und offene Plasma-Abnahme stehen im [Phase-2-Bericht](docs/PHASE-2.md).
 
-- Bilder zentral und asynchron mit dem bestehenden reqwest abrufen. Einen
-  begrenzten lokalen Cache, Deduplizierung und Grenzen für Parallelität, Größe
-  und Wartezeit einführen. Netzwerk- und Dekodierfehler behandeln, Platzhalter,
-  Wiederholbarkeit und Coverakzente erhalten, alte Ergebnisse bei schnellen
-  Titelwechseln verwerfen. GTK-Hauptthread, sensible URL-Parameter und
-  Authentifizierungsdaten vom Bildtransport beziehungsweise Logging freihalten.
-  Nach Abnahme GVfs-Berechtigung erneut bewerten.
-- Plasma und Wayland, PipeWire, MPRIS, Medientasten, Systemfarben/Akzentfarben,
-  Auflösung/Skalierung, Portale und Dateiauswahl, Standby/Wiederaufwachen und
-  Desktopintegration prüfen. GNOME-Hintergrunddienste vermeiden, Audioengine
-  nur bei technischer Notwendigkeit anfassen.
-- Globale Suche dauerhaft sichtbar und in allen Profilen erreichbar machen.
-  Symbolverfügbarkeit unter Plasma prüfen. Vorhandene Qobuz-Schnittstelle
-  wiederverwenden. Ergebnisse in **Alle, Titel, Alben, Künstler, Playlists**
-  gliedern. Titel direkt abspielen sowie Favoriten, Playlists und Warteschlange
-  unterstützen. Lokalen Bibliotheksfilter verbessern. **Ctrl+K** öffnet
-  die globale Suche, **Ctrl+F** den lokalen Filter. Anfragen verzögern und
-  veraltete abbrechen. Ladezustand, Fehler und leere Treffer berücksichtigen.
-- **Komplexität:** hoch. Unabhängige Codex-Aufgaben für Bildpipeline, Suche
-  und Desktopabnahme. Risiken sind falsche Cover, veraltete Suchergebnisse
-  und fehlende Portale. Regressionstests mit künstlichen Netzwerkfehlern,
-  schnellen Wechseln und realen Plasma-/Qobuz-Abläufen.
+1. **Bildabruf.** Ein eigener reqwest-Client lädt Cover asynchron per HTTPS.
+   Parallelität, Wartezeit, Transfergröße und Caches sind begrenzt. Platzhalter,
+   erneute Versuche und Coverakzente bleiben erhalten. Abgebrochene Anfragen
+   können bei schnellen Wechseln keine alten Cover einsetzen. Die
+   GVfs-Berechtigung ist aus dem Flatpak entfernt.
+2. **Suche.** Die gemeinsame GTK-Oberfläche bietet eine sichtbare globale
+   Katalogsuche mit **Alle, Titel, Alben, Künstler, Playlists**. **Ctrl+K**
+   fokussiert die Suche. Titel nutzen die vorhandenen Wiedergabe-, Favoriten-,
+   Playlist- und Warteschlangenaktionen. **Ctrl+F** öffnet auf Bibliotheksseiten
+   den lokalen Filter. Kataloganfragen werden verzögert und bei neuen Eingaben
+   abgebrochen. Suchstatus und Wiederholung werden im Suchbereich angezeigt.
+3. **Desktopintegration.** MPRIS kann das GTK-Fenster anzeigen. Flatpak nutzt
+   für die Sperre während der Wiedergabe das Desktop-Portal. Headless-Wayland
+   und X11 wurden geprüft. Die praktische Abnahme unter KDE Plasma mit
+   PipeWire, Medientasten, Systemfarben, Skalierung, Dateiportal und
+   Standby/Wiederaufwachen steht aus.
+4. **Komplexität und Abnahme.** Hoch, auf drei getrennt geprüfte
+   Codex-Aufgaben verteilt. Die wichtigsten offenen Prüfungen sind der reale
+   Qobuz-Betrieb, schnelle Coverwechsel in einer großen Bibliothek und das
+   Zusammenspiel von KWin, Plasma-Portalen und Audioausgabe. Phase 3 wartet
+   auf ausdrückliche Freigabe.
 
 ## Phase 3 · Sicherheit und Datenschutz
 
