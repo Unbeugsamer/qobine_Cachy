@@ -150,7 +150,45 @@ jobs:
           desktop-file-validate flatpak/io.github.unbeugsamer.QobinePlasma.SecureTest.desktop
           appstreamcli validate --no-net flatpak/io.github.unbeugsamer.QobinePlasma.SecureTest.metainfo.xml
 
+      - name: Build Secure Test x86_64
+        id: secure_x86
+        if: matrix.variant.arch == 'x86_64'
+        shell: bash
+        run: |
+          mkdir -p out
+          flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          python3 - <<'PYTHON'
+          import json
+          from pathlib import Path
+          path = Path("io.github.unbeugsamer.QobinePlasma.SecureTest.json")
+          manifest = json.loads(path.read_text())
+          manifest["modules"][0]["run-tests"] = True
+          Path(".secure-test-ci.json").write_text(json.dumps(manifest))
+          PYTHON
+          if flatpak-builder --disable-rofiles-fuse --install-deps-from=flathub \
+              --force-clean --default-branch=test --arch=x86_64 \
+              --repo=out/secure-repo --subject="Built from ${GITHUB_SHA}" \
+              out/secure-build .secure-test-ci.json >out/secure-build.log 2>&1; then
+            flatpak build-bundle out/secure-repo out/qobine-plasma-secure-test-x86_64.flatpak \
+              io.github.unbeugsamer.QobinePlasma.SecureTest test
+          else
+            status=$?
+            grep -Ei '^error|fatal|segmentation fault|^caused by|^failed|can.t (build|download)|^ *error\[' \
+              out/secure-build.log | tail -12 | sed -E 's#https?://[^ ]+#[URL]#g; s/^/::error::/' || true
+            echo "::error::Secure Test flatpak-builder exit code $status"
+            exit "$status"
+          fi
+
+      - name: Upload Secure Test x86_64
+        if: steps.secure_x86.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: qobine-plasma-secure-test-x86_64
+          path: out/qobine-plasma-secure-test-x86_64.flatpak
+          if-no-files-found: error
+
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        if: matrix.variant.arch != 'x86_64'
         with:
           bundle: qobine-plasma-secure-test-${{ matrix.variant.arch }}.flatpak
           manifest-path: io.github.unbeugsamer.QobinePlasma.SecureTest.json
