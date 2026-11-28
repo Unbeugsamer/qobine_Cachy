@@ -18,10 +18,11 @@ use player_module::database::Configuration;
 use player_module::database::Database;
 use tokio::sync::mpsc;
 
-use crate::UiEventSender;
+use crate::{UiEventSender, ui::appearance::Appearance};
 
 pub fn build_preferences_menu(
     app: &adw::Application,
+    appearance: &Rc<Appearance>,
     controls: &Controls,
     database: Arc<Database>,
     exit_sender: &ExitSender,
@@ -31,7 +32,7 @@ pub fn build_preferences_menu(
     let menu = gio::Menu::new();
     menu.append(Some("Preferences"), Some("app.preferences"));
     menu.append(Some("Keyboard Shortcuts"), Some("app.shortcuts"));
-    menu.append(Some("About Qobine"), Some("app.about"));
+    menu.append(Some("About Qobine Cachy"), Some("app.about"));
     menu.append(Some("Quit"), Some("app.exit"));
 
     let menu_model = gtk::PopoverMenu::from_model(Some(&menu));
@@ -56,6 +57,7 @@ pub fn build_preferences_menu(
 
     preferences_action.connect_activate({
         let app = app.clone();
+        let appearance = appearance.clone();
         let controls = controls.clone();
         let exit_sender = exit_sender.clone();
         let audio_cache_ttl_sender = audio_cache_ttl_sender.clone();
@@ -64,6 +66,7 @@ pub fn build_preferences_menu(
         move |_, _| {
             show_preferences_dialog(
                 &app,
+                &appearance,
                 controls.clone(),
                 database.clone(),
                 exit_sender.clone(),
@@ -105,11 +108,11 @@ pub fn build_preferences_menu(
             };
 
             let dialog = adw::AboutDialog::builder()
-                .application_name("Qobine")
-                .application_icon("io.github.sofusa.qobine")
+                .application_name("Qobine Cachy")
+                .application_icon(crate::APP_ID)
                 .developers(["Sofus Addington"])
-                .website("https://github.com/sofusa/qobine")
-                .issue_url("https://github.com/sofusa/qobine/issues")
+                .website("https://github.com/Unbeugsamer/qobine_Cachy")
+                .issue_url("https://github.com/Unbeugsamer/qobine_Cachy/issues")
                 .build();
 
             dialog.present(Some(&window));
@@ -130,6 +133,7 @@ pub fn build_preferences_menu(
 
 fn show_preferences_dialog(
     app: &adw::Application,
+    appearance: &Rc<Appearance>,
     controls: Controls,
     database: Arc<Database>,
     exit_sender: ExitSender,
@@ -140,6 +144,7 @@ fn show_preferences_dialog(
 
     dialog.add(&preferences_page(
         app,
+        appearance,
         controls,
         database,
         exit_sender,
@@ -151,6 +156,7 @@ fn show_preferences_dialog(
 
 fn preferences_page(
     app: &adw::Application,
+    appearance: &Rc<Appearance>,
     controls: Controls,
     database: Arc<Database>,
     exit_sender: ExitSender,
@@ -159,6 +165,7 @@ fn preferences_page(
 ) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
     page.set_title("Preferences");
+    page.add(&appearance.preferences());
 
     let Ok(configuration) = block_on(database.get_configuration()) else {
         return page;

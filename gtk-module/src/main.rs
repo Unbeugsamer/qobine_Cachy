@@ -23,7 +23,7 @@ async fn main() {
 pub async fn run() -> AppResult<()> {
     tracing_subscriber::fmt().compact().init();
 
-    let database = Arc::new(Database::new().await?);
+    let database = Arc::new(Database::new_for_app("qobine-cachy").await?);
 
     let (exit_sender, exit_receiver) = broadcast::channel(5);
 
@@ -52,7 +52,7 @@ pub async fn run() -> AppResult<()> {
     .await?;
 
     #[cfg(target_os = "linux")]
-    spawn_mpris(&player, &exit_sender, "io.github.sofusa.qobine".to_string());
+    spawn_mpris(&player, &exit_sender, gtk_module::APP_ID.to_string());
 
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     {

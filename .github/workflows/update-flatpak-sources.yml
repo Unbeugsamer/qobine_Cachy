@@ -29,7 +29,7 @@ jobs:
         run: |
           mkdir -p gtk-module/flatpak
           curl -L \
-            https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/refs/heads/master/cargo/flatpak-cargo-generator.py \
+            https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/9d86d336a39b9af38b86f114b6ce5820fe260f91/cargo/flatpak-cargo-generator.py \
             -o flatpak-cargo-generator.py
           chmod +x flatpak-cargo-generator.py
 

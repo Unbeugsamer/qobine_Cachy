@@ -22,8 +22,10 @@ use webkit6::{WebView, prelude::*};
 
 use crate::{
     callbacks::{CallbackHandles, build_callbacks},
-    ui::{DetailPage, app_shell::AppShell, now_playing_bar::NowPlayingBar},
+    ui::{DetailPage, app_shell::AppShell, appearance::Appearance, now_playing_bar::NowPlayingBar},
 };
+
+pub const APP_ID: &str = "io.github.unbeugsamer.QobineCachy";
 
 mod callbacks;
 mod ui;
@@ -49,7 +51,7 @@ pub fn init(
     })?;
 
     let application = libadwaita::Application::builder()
-        .application_id("io.github.sofusa.qobine")
+        .application_id(APP_ID)
         .build();
 
     let is_logged_in = client.credentials_is_set()?;
@@ -147,8 +149,8 @@ pub fn init(
         }
         .await;
 
-        if let Err(err) = result {
-            tracing::error!("login flow failed: {:?}", err);
+        if result.is_err() {
+            tracing::error!("Qobuz sign-in failed");
         }
     });
 
@@ -178,12 +180,13 @@ fn build_ui(
 ) {
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("Qobine")
-        .default_width(800)
-        .default_height(1000)
+        .title("Qobine Cachy")
+        .default_width(1060)
+        .default_height(760)
         .hide_on_close(true)
         .build();
 
+    let appearance = Appearance::install(&window);
     let app_nav = adw::NavigationView::new();
 
     let detail_pages: Rc<RefCell<Vec<Rc<dyn DetailPage>>>> = Rc::new(RefCell::new(Vec::new()));
@@ -211,6 +214,7 @@ fn build_ui(
 
     let shell = AppShell::new(
         app,
+        &appearance,
         client,
         &controls,
         database,
@@ -222,13 +226,22 @@ fn build_ui(
         &ui_sender,
     );
 
+    if let Ok(condition) = adw::BreakpointCondition::parse("max-width: 760sp") {
+        let breakpoint = adw::Breakpoint::new(condition);
+        breakpoint.add_setter(shell.widget(), "collapsed", Some(&true.to_value()));
+        window.add_breakpoint(breakpoint);
+    }
+
     let root_page = adw::NavigationPage::builder()
-        .title("Qobine")
+        .title("Qobine Cachy")
         .child(shell.widget())
         .build();
     app_nav.add(&root_page);
 
     let now_playing = NowPlayingBar::new(
+        &window,
+        &app_nav,
+        &appearance,
         controls,
         set_active_device_tx.clone(),
         on_open_album,

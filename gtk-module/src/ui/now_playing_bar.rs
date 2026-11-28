@@ -6,7 +6,7 @@ use std::{
 
 use adw::prelude::*;
 use cli_module::{SharedPlaybackDevice, SharedPlaybackDeviceId};
-use gtk4 as gtk;
+use gtk4::{self as gtk, gdk, gio};
 use libadwaita as adw;
 
 use num_traits::ToPrimitive;
@@ -19,8 +19,9 @@ use controls_module::{
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::ui::{
-    album_detail_page::AlbumHeaderInfo, artist_detail_page::ArtistHeaderInfo, clickable_tile,
-    format_time, playlist_detail_page::PlaylistHeaderInfo, set_picture_from_url,
+    album_detail_page::AlbumHeaderInfo, appearance::Appearance,
+    artist_detail_page::ArtistHeaderInfo, clickable_tile, format_time, load_picture,
+    playlist_detail_page::PlaylistHeaderInfo,
 };
 
 #[derive(Clone)]
@@ -29,6 +30,8 @@ pub struct NowPlayingBar {
     track_title_label: gtk::Label,
     subtitle_box: gtk::Box,
     cover: gtk::Picture,
+    artwork_request: Rc<RefCell<Option<(String, gio::Cancellable)>>>,
+    quality: gtk::Label,
     play_button: gtk::Button,
     volume_scale: gtk::Scale,
 
@@ -48,6 +51,9 @@ pub struct NowPlayingBar {
 
 impl NowPlayingBar {
     pub fn new(
+        window: &adw::ApplicationWindow,
+        navigation: &adw::NavigationView,
+        appearance: &Rc<Appearance>,
         controls: Controls,
         set_connect_active_device: UnboundedSender<SharedPlaybackDeviceId>,
         on_open_album: Rc<dyn Fn(AlbumHeaderInfo)>,
@@ -62,7 +68,7 @@ impl NowPlayingBar {
             .halign(gtk::Align::Fill)
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .wrap(false)
-            .xalign(0.5)
+            .xalign(0.0)
             .css_classes(vec!["title-3"])
             .max_width_chars(30)
             .build();
@@ -83,6 +89,12 @@ impl NowPlayingBar {
         track_info_box.append(&title_label);
         track_info_box.append(&track_info_spacer);
         track_info_box.append(&subtitle_box);
+
+        let quality = gtk::Label::builder()
+            .xalign(0.0)
+            .css_classes(["player-quality", "dim-label"])
+            .build();
+        track_info_box.append(&quality);
 
         let connect_button = gtk::MenuButton::builder()
             .icon_name("audio-speakers-symbolic")
@@ -175,6 +187,7 @@ impl NowPlayingBar {
             .build();
 
         volume_scale.set_range(0.0, 1.0);
+        volume_scale.set_increments(0.05, 0.10);
         volume_scale.set_value(f64::from(volume));
 
         volume_scale.connect_value_changed({
@@ -222,14 +235,15 @@ impl NowPlayingBar {
 
         let controls_box = gtk::Box::builder()
             .orientation(gtk::Orientation::Horizontal)
-            .spacing(12)
+            .spacing(4)
             .halign(gtk::Align::Center)
             .valign(gtk::Align::End)
             .build();
 
         let controls_prev = controls.clone();
         let prev_button = gtk::Button::builder()
-            .icon_name("media-seek-backward-symbolic")
+            .icon_name("media-skip-backward-symbolic")
+            .tooltip_text("Previous track")
             .css_classes(vec!["flat"])
             .build();
         prev_button.connect_clicked(move |_| controls_prev.previous());
@@ -237,22 +251,32 @@ impl NowPlayingBar {
         let controls_play_pause = controls.clone();
         let play_button = gtk::Button::builder()
             .icon_name("media-playback-start-symbolic")
+            .tooltip_text("Play / Pause")
             .css_classes(vec!["flat"])
             .build();
         play_button.connect_clicked(move |_| controls_play_pause.play_pause());
 
         let controls_next = controls.clone();
         let next_button = gtk::Button::builder()
-            .icon_name("media-seek-forward-symbolic")
+            .icon_name("media-skip-forward-symbolic")
+            .tooltip_text("Next track")
             .css_classes(vec!["flat"])
             .build();
         next_button.connect_clicked(move |_| controls_next.next());
 
-        controls_box.append(&volume_button);
         controls_box.append(&prev_button);
         controls_box.append(&play_button);
         controls_box.append(&next_button);
+        controls_box.append(&volume_button);
         controls_box.append(&connect_button);
+
+        let fullscreen_button = gtk::Button::builder()
+            .icon_name("view-fullscreen-symbolic")
+            .tooltip_text("Full-screen player (F11)")
+            .action_name("win.player-fullscreen")
+            .css_classes(["flat"])
+            .build();
+        controls_box.append(&fullscreen_button);
 
         let progress_current_label = gtk::Label::builder()
             .label("0:00")
@@ -273,12 +297,13 @@ impl NowPlayingBar {
         let progress_scale = gtk::Scale::builder()
             .orientation(gtk::Orientation::Horizontal)
             .hexpand(true)
-            .width_request(300)
             .draw_value(false)
-            .focusable(false)
+            .tooltip_text("Playback position")
             .valign(gtk::Align::Center)
             .build();
 
+        progress_scale.adjustment().set_step_increment(5_000.0);
+        progress_scale.adjustment().set_page_increment(15_000.0);
         let controls_seek = controls;
         progress_scale.connect_change_value(move |_, _, value| {
             if let Some(value) = value.to_u64() {
@@ -291,10 +316,14 @@ impl NowPlayingBar {
         let cover = gtk::Picture::builder()
             .content_fit(gtk::ContentFit::Contain)
             .can_shrink(true)
+            .width_request(56)
+            .height_request(56)
+            .css_classes(["player-cover"])
             .hexpand(false)
             .vexpand(false)
             .build();
 
+        appearance.watch_cover(&cover);
         let clamp = adw::Clamp::builder().child(&cover).maximum_size(70).build();
 
         let cover_frame = gtk::Frame::builder()
@@ -337,6 +366,7 @@ impl NowPlayingBar {
             .orientation(gtk::Orientation::Horizontal)
             .spacing(12)
             .valign(gtk::Align::Fill)
+            .hexpand(true)
             .build();
 
         left_box.append(&cover_frame);
@@ -351,14 +381,13 @@ impl NowPlayingBar {
 
         let bar = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
-            .css_classes(vec!["view"])
+            .css_classes(["view", "player-bar"])
             .build();
 
         bar.append(&separator);
         bar.append(&content);
 
         let revealer = gtk::Revealer::builder()
-            .transition_type(gtk::RevealerTransitionType::SlideUp)
             .child(&bar)
             .reveal_child(false)
             .halign(gtk::Align::Fill)
@@ -367,8 +396,144 @@ impl NowPlayingBar {
             .vexpand(false)
             .build();
 
+        let toggle = gio::SimpleAction::new("player-fullscreen", None);
+        let leave = gio::SimpleAction::new("leave-player-fullscreen", None);
+        toggle.set_enabled(false);
+        leave.set_enabled(false);
+        toggle.connect_activate({
+            let window = window.downgrade();
+            move |_, _| {
+                if let Some(window) = window.upgrade() {
+                    if window.is_fullscreen() {
+                        window.unfullscreen();
+                    } else {
+                        window.fullscreen();
+                    }
+                }
+            }
+        });
+        leave.connect_activate({
+            let window = window.downgrade();
+            move |_, _| {
+                if let Some(window) = window.upgrade() {
+                    window.unfullscreen();
+                }
+            }
+        });
+        window.add_action(&toggle);
+        window.add_action(&leave);
+        if let Some(app) = window.application() {
+            app.set_accels_for_action("win.player-fullscreen", &["F11"]);
+            app.set_accels_for_action("win.leave-player-fullscreen", &["Escape"]);
+        }
+        revealer.connect_reveal_child_notify({
+            let window = window.downgrade();
+            move |revealer| {
+                toggle.set_enabled(revealer.reveals_child());
+                if !revealer.reveals_child()
+                    && let Some(window) = window.upgrade()
+                    && window.is_fullscreen()
+                {
+                    window.unfullscreen();
+                }
+            }
+        });
+
+        let layout = {
+            let navigation = navigation.clone();
+            let revealer = revealer.clone();
+            let cover = cover.clone();
+            let quality = quality.clone();
+            let play_button = play_button.clone();
+            let title = title_label.clone();
+            move |window: &adw::ApplicationWindow| {
+                let modern = window.has_css_class("cachy");
+                let fullscreen = window.is_fullscreen();
+                navigation.set_visible(!fullscreen);
+                leave.set_enabled(fullscreen);
+                revealer.set_vexpand(fullscreen);
+                revealer.set_valign(if fullscreen {
+                    gtk::Align::Fill
+                } else {
+                    gtk::Align::End
+                });
+                bar.set_valign(if fullscreen {
+                    gtk::Align::Center
+                } else {
+                    gtk::Align::Fill
+                });
+                content.set_orientation(if fullscreen {
+                    gtk::Orientation::Vertical
+                } else {
+                    gtk::Orientation::Horizontal
+                });
+                left_box.set_orientation(if fullscreen {
+                    gtk::Orientation::Vertical
+                } else {
+                    gtk::Orientation::Horizontal
+                });
+                clamp.set_maximum_size(if fullscreen { 360 } else { 70 });
+                cover.set_size_request(
+                    if fullscreen { 240 } else { 56 },
+                    if fullscreen { 240 } else { 56 },
+                );
+                fullscreen_button.set_icon_name(if fullscreen {
+                    "view-restore-symbolic"
+                } else {
+                    "view-fullscreen-symbolic"
+                });
+                fullscreen_button.set_tooltip_text(Some(if fullscreen {
+                    "Exit full-screen player (Esc)"
+                } else {
+                    "Full-screen player (F11)"
+                }));
+                fullscreen_button.set_visible(modern || fullscreen);
+                quality.set_visible(modern);
+                title.set_xalign(if modern && !fullscreen { 0.0 } else { 0.5 });
+                if modern || fullscreen {
+                    controls_box.set_spacing(4);
+                    controls_box.reorder_child_after(&volume_button, Some(&next_button));
+                } else {
+                    controls_box.set_spacing(12);
+                    controls_box.reorder_child_after(&volume_button, None::<&gtk::Widget>);
+                }
+                let inset = if modern && window.has_css_class("compact") {
+                    6
+                } else {
+                    12
+                };
+                content.set_margin_top(inset);
+                content.set_margin_bottom(inset);
+                if modern {
+                    play_button.add_css_class("player-primary");
+                } else {
+                    play_button.remove_css_class("player-primary");
+                }
+                if modern || fullscreen {
+                    if progress_box.parent().as_ref() == Some(playback_box.upcast_ref()) {
+                        playback_box.remove(&progress_box);
+                        bar.append(&progress_box);
+                    }
+                    progress_box.set_margin_start(16);
+                    progress_box.set_margin_end(16);
+                    progress_box.set_margin_bottom(8);
+                } else if progress_box.parent().as_ref() == Some(bar.upcast_ref()) {
+                    bar.remove(&progress_box);
+                    playback_box.append(&progress_box);
+                    progress_box.set_margin_start(0);
+                    progress_box.set_margin_end(0);
+                    progress_box.set_margin_bottom(0);
+                }
+            }
+        };
+        layout(window);
+        window.connect_css_classes_notify(layout.clone());
+        window.connect_fullscreened_notify(layout);
+
         Self {
             revealer,
+            artwork_request: Rc::new(RefCell::new(None)),
+            quality,
             track_title_label: title_label,
             subtitle_box,
             cover,
@@ -407,6 +572,8 @@ impl NowPlayingBar {
 
     pub fn update(&self, tracklist: &Tracklist) {
         let Some(track) = tracklist.current_track() else {
+            self.update_artwork(None);
+            self.revealer.set_reveal_child(false);
             return;
         };
 
@@ -518,14 +685,45 @@ impl NowPlayingBar {
         self.progress_total_label
             .set_text(&format_time(track.duration_seconds));
 
-        set_picture_from_url(image.as_deref(), &self.cover);
+        let mut available = Vec::new();
+        if let Some(bits) = track.bit_depth.filter(|bits| *bits > 0) {
+            available.push(format!("{bits} bit"));
+        }
+        if let Some(rate) = track
+            .sampling_rate
+            .filter(|rate| rate.is_finite() && *rate > 0.0)
+        {
+            available.push(format!("{rate} kHz"));
+        }
+        self.quality.set_label(&if available.is_empty() {
+            String::new()
+        } else {
+            format!("Available · {}", available.join(" / "))
+        });
+        self.update_artwork(image.as_deref());
 
         self.revealer.set_reveal_child(true);
     }
 
+    fn update_artwork(&self, url: Option<&str>) {
+        let mut pending = self.artwork_request.borrow_mut();
+        if pending.as_ref().map(|(url, _)| url.as_str()) == url {
+            return;
+        }
+        if let Some((_, request)) = pending.take() {
+            request.cancel();
+        }
+        self.cover.set_paintable(None::<&gdk::Paintable>);
+        if let Some(url) = url {
+            let request = gio::Cancellable::new();
+            load_picture(url, &self.cover, Some(&request));
+            *pending = Some((url.to_owned(), request));
+        }
+    }
+
     pub fn update_progress(&self, position: &Duration) {
         if let Some(position_ms) = position.as_millis().to_f64() {
-            animate_scale_to(&self.progress_scale, position_ms, 120);
+            self.progress_scale.set_value(position_ms);
         }
 
         if let Some(position_s) = position.as_secs().to_u32() {
@@ -545,30 +743,4 @@ impl NowPlayingBar {
                 .set_icon_name("media-playback-start-symbolic"),
         }
     }
-}
-
-fn animate_scale_to(scale: &gtk::Scale, target: f64, duration_ms: u32) {
-    let adjustment = scale.adjustment();
-    let start = adjustment.value();
-    let delta = target - start;
-
-    let start_time = std::time::Instant::now();
-
-    scale.add_tick_callback(move |_, _| {
-        if let Some(elapsed) = start_time.elapsed().as_millis().to_u32() {
-            let t = (f64::from(elapsed) / f64::from(duration_ms)).min(1.0);
-
-            let eased = 1.0 - (1.0 - t).powi(3);
-
-            adjustment.set_value(delta.mul_add(eased, start));
-
-            if t >= 1.0 {
-                gtk::glib::ControlFlow::Break
-            } else {
-                gtk::glib::ControlFlow::Continue
-            }
-        } else {
-            gtk::glib::ControlFlow::Break
-        }
-    });
 }

@@ -10,6 +10,10 @@ on:
       - "**/Cargo.lock"
       - "**/Cargo.toml"
       - ".github/**"
+      - "gtk-module/**/*.css"
+      - "flatpak/**"
+      - "io.github.unbeugsamer.QobineCachy.json"
+      - "cargo-sources.json"
       - ".sqlx/**"
   push:
     branches:
@@ -20,6 +24,10 @@ on:
       - "**/Cargo.lock"
       - "**/Cargo.toml"
       - ".github/**"
+      - "gtk-module/**/*.css"
+      - "flatpak/**"
+      - "io.github.unbeugsamer.QobineCachy.json"
+      - "cargo-sources.json"
 
 jobs:
   format-check:
@@ -108,7 +116,7 @@ jobs:
     runs-on: ${{ matrix.variant.runner }}
 
     container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
       options: --privileged
 
     strategy:
@@ -124,7 +132,7 @@ jobs:
 
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
-          bundle: qobine-${{ matrix.variant.arch }}.flatpak
-          manifest-path: io.github.sofusa.qobine.json
+          bundle: qobine-cachy-${{ matrix.variant.arch }}.flatpak
+          manifest-path: io.github.unbeugsamer.QobineCachy.json
           cache-key: flatpak-builder-${{ matrix.variant.arch }}-${{ github.sha }}
           arch: ${{ matrix.variant.arch }}

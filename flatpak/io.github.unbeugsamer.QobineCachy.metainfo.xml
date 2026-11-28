@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Copyright 2026 Sofus Addington -->
 <component type="desktop-application">
-  <id>io.github.sofusa.qobine</id>
-  <name>Qobine</name>
+  <id>io.github.unbeugsamer.QobineCachy</id>
+  <name>Qobine Cachy</name>
   <summary>Unofficial client for Qobuz</summary>
 
   <description>
-    <p>Powered by [Qobuz](https://www.qobuz.com). Requires a paid subscription. This does not allow you to listen for free.
+    <p>Powered by Qobuz. Requires a paid subscription.
     This application uses the Qobuz API but is not certified by Qobuz, and is not affiliated with Qobuz in any way.</p>
 
     <p>Qobine implements streaming reporting using Qobuz API to ensure compliance and fair artist compensation.</p>
 
-    <p>Listening to your Qobuz music with Qobine: a Qobuz client designed for GNOME.</p>
-    <p>Upon first launch, a browser spawns where you will need to login to Qobuz with your active streaming subscription.</p>
+    <p>Qobine Cachy is based on Qobine by Sofus Addington. It uses GTK and Libadwaita and is designed for KDE Plasma on CachyOS.</p>
+    <p>On first launch, sign in to Qobuz in the application window.</p>
 
     <p>Qobine supports full Qobuz audio quality. But make sure that your pipewire configuration is correct.</p>
 
@@ -30,7 +30,7 @@
 
   <screenshots>
     <screenshot type="default">
-      <image>https://github.com/SofusA/qobine/blob/main/assets/qobine-gtk.png?raw=true</image>
+      <image>https://github.com/SofusA/qobine/blob/main/assets/qobine-cachy.png?raw=true</image>
     </screenshot>
     <screenshot>
       <image>https://github.com/SofusA/qobine/blob/main/assets/qobine-album.png?raw=true</image>
@@ -49,7 +49,7 @@
     </screenshot>
   </screenshots>
 
-  <launchable type="desktop-id">io.github.sofusa.qobine.desktop</launchable>
+  <launchable type="desktop-id">io.github.unbeugsamer.QobineCachy.desktop</launchable>
 
   <branding>
     <color type="primary" scheme_preference="light">#E0AE5B</color>
@@ -67,7 +67,7 @@
     <control>pointing</control>
   </recommends>
 
-  <url type="homepage">https://github.com/SofusA/qobine</url>
+  <url type="homepage">https://github.com/Unbeugsamer/qobine_Cachy</url>
   <url type="contribute">https://github.com/SofusA/qobine</url>
   <url type="vcs-browser">https://github.com/SofusA/qobine/gtk-module</url>
 

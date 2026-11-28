@@ -10,23 +10,39 @@ use std::str::FromStr;
 
 pub struct Database {
     pool: Pool<Sqlite>,
+    default_cache_directory: PathBuf,
 }
 
 impl Database {
     pub async fn new() -> AppResult<Self> {
+        Self::open("qobine", std::env::temp_dir().join("qobine-cache")).await
+    }
+
+    /// Open a separate local profile for a packaged frontend.
+    pub async fn new_for_app(profile: &str) -> AppResult<Self> {
+        let cache = dirs::cache_dir().ok_or(PlayerError::DatabaseLocationError)?;
+        Self::open(profile, cache.join(profile).join("audio")).await
+    }
+
+    async fn open(profile: &str, default_cache_directory: PathBuf) -> AppResult<Self> {
         let database_url = if let Ok(url) = std::env::var("DATABASE_URL") {
             PathBuf::from(url.replace("sqlite://", ""))
         } else {
             let Some(mut url) = dirs::data_local_dir() else {
                 return Err(PlayerError::DatabaseLocationError);
             };
-            url.push("qobine");
+            url.push(profile);
 
-            if !url.exists() {
-                let Ok(()) = std::fs::create_dir_all(&url) else {
-                    return Err(PlayerError::DatabaseLocationError);
-                };
+            let mut directory = std::fs::DirBuilder::new();
+            directory.recursive(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::DirBuilderExt;
+                directory.mode(0o700);
             }
+            directory
+                .create(&url)
+                .map_err(|_| PlayerError::DatabaseLocationError)?;
 
             url.push("data.db");
 
@@ -40,16 +56,19 @@ impl Database {
 
         let pool = SqlitePool::connect_with(options).await?;
 
-        Self::init(pool).await
+        Self::init(pool, default_cache_directory).await
     }
 
-    async fn init(pool: sqlx::Pool<sqlx::Sqlite>) -> AppResult<Self> {
+    async fn init(pool: Pool<Sqlite>, default_cache_directory: PathBuf) -> AppResult<Self> {
         sqlx::migrate!("./migrations").run(&pool).await?;
 
         create_credentials_row(&pool).await?;
         create_configuration(&pool).await?;
 
-        Ok(Self { pool })
+        Ok(Self {
+            pool,
+            default_cache_directory,
+        })
     }
 
     pub async fn set_credentials(&self, credentials: Option<Credentials>) -> AppResult<()> {
@@ -355,11 +374,7 @@ impl Database {
         let cache_directory = configuration
             .cache_directory
             .and_then(|x| PathBuf::from_str(&x).ok())
-            .unwrap_or_else(|| {
-                let mut cache_dir = std::env::temp_dir();
-                cache_dir.push("qobine-cache");
-                cache_dir
-            });
+            .unwrap_or_else(|| self.default_cache_directory.clone());
 
         let cache_ttl_hours = match configuration.cache_ttl_hours {
             Some(value) => {
@@ -623,8 +638,25 @@ mod tests {
     use time::{Duration, OffsetDateTime};
 
     #[sqlx::test]
+    async fn profile_cache_defaults_allow_explicit_overrides(pool: Pool<Sqlite>) {
+        let default_path = PathBuf::from("profile-cache");
+        let selected_path = std::env::temp_dir().canonicalize().unwrap();
+        let db = Database::init(pool, default_path.clone()).await.unwrap();
+
+        assert_eq!(
+            db.get_configuration().await.unwrap().cache_directory,
+            default_path
+        );
+        db.set_cache_directory(&selected_path).await.unwrap();
+        assert_eq!(
+            db.get_configuration().await.unwrap().cache_directory,
+            selected_path
+        );
+    }
+
+    #[sqlx::test]
     async fn secrets_round_trip(pool: sqlx::Pool<sqlx::Sqlite>) {
-        let db = Database::init(pool).await.unwrap();
+        let db = Database::init(pool, std::env::temp_dir()).await.unwrap();
         assert_eq!(db.get_secrets().await.unwrap(), None);
 
         let secrets = qobuz_client::client::Secrets {
@@ -641,7 +673,7 @@ mod tests {
 
     #[sqlx::test]
     async fn clean_up_cache_entries(pool: sqlx::Pool<sqlx::Sqlite>) {
-        let db = Database::init(pool).await.unwrap();
+        let db = Database::init(pool, std::env::temp_dir()).await.unwrap();
 
         let old_path_str = "path/old";
         let old_path = Path::new(old_path_str);

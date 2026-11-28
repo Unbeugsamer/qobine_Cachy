@@ -16,6 +16,7 @@ use player_module::database::Database;
 use tokio::sync::mpsc;
 
 use crate::ui::albums_page::{AlbumsPage, new_albums_page};
+use crate::ui::appearance::Appearance;
 use crate::ui::artists_page::{ArtistsPage, new_artists_page};
 use crate::ui::discover_page::DiscoverPage;
 use crate::ui::favorite_tracks_page::FavoriteTracksPage;
@@ -53,6 +54,7 @@ pub struct AppShell {
 impl AppShell {
     pub fn new(
         app: &libadwaita::Application,
+        appearance: &Rc<Appearance>,
         client: Arc<StreamClient>,
         controls: &Controls,
         database: Arc<Database>,
@@ -180,7 +182,7 @@ impl AppShell {
 
         let filter_button: gtk4::ToggleButton = gtk4::ToggleButton::builder()
             .icon_name("system-search-symbolic")
-            .tooltip_text("Filter")
+            .tooltip_text("Filter this library view")
             .css_classes(vec!["flat"])
             .visible(true)
             .build();
@@ -228,7 +230,7 @@ impl AppShell {
         content_header.pack_end(&sort_dropdown);
 
         let filter_entry = gtk4::SearchEntry::builder()
-            .placeholder_text("Filter…")
+            .placeholder_text("Filter this view…")
             .hexpand(true)
             .build();
 
@@ -288,11 +290,12 @@ impl AppShell {
 
         let search_button = gtk4::ToggleButton::builder()
             .icon_name("system-search-symbolic")
-            .tooltip_text("Search")
+            .tooltip_text("Search Qobuz")
             .build();
 
         let preferences_button = build_preferences_menu(
             app,
+            appearance,
             controls,
             database,
             exit_sender,
@@ -341,18 +344,36 @@ impl AppShell {
 
         search_button.connect_clicked({
             let stack = stack.clone();
+            let split_view = split_view.downgrade();
 
             move |button| {
                 if button.is_active() {
                     stack.set_visible_child_name("search");
+                    if let Some(view) = split_view.upgrade() {
+                        view.set_show_content(true);
+                    }
                 } else {
                     stack.set_visible_child_name("albums");
                 }
             }
         });
 
+        sidebar.connect_activated({
+            let split_view = split_view.downgrade();
+            move |_, _| {
+                if let Some(view) = split_view.upgrade() {
+                    view.set_show_content(true);
+                }
+            }
+        });
+        split_view
+            .bind_property("collapsed", &sidebar_header, "show-end-title-buttons")
+            .sync_create()
+            .build();
+
         sidebar.connect_selected_notify({
             let stack = stack.clone();
+            let split_view = split_view.downgrade();
             let search_button = search_button.clone();
 
             move |sb| {
@@ -363,6 +384,9 @@ impl AppShell {
                 }
 
                 search_button.set_active(false);
+                if let Some(view) = split_view.upgrade() {
+                    view.set_show_content(true);
+                }
 
                 match idx {
                     SIDEBAR_QUEUE => stack.set_visible_child_name("queue"),

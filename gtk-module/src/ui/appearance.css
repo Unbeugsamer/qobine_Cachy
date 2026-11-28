@@ -1,0 +1,74 @@
+.cachy .library-tile {
+  padding: 8px;
+  border-radius: 12px;
+}
+
+.cachy .library-tile:hover,
+.cachy .library-tile:focus-within {
+  background-color: color-mix(in srgb, currentColor 7%, transparent);
+}
+
+.cachy .library-cover,
+.cachy .player-cover {
+  border-radius: 8px;
+  background-color: var(--card-bg-color);
+}
+
+.cachy .player-bar {
+  background-color: var(--headerbar-bg-color);
+}
+
+.cachy .player-primary {
+  background-color: var(--accent-bg-color);
+  color: var(--accent-fg-color);
+  border-radius: 999px;
+  min-width: 38px;
+  min-height: 38px;
+}
+
+.cachy .player-primary:hover {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 87%, currentColor);
+}
+
+.cachy .player-quality {
+  font-size: 0.85em;
+}
+
+.cachy.compact .library-tile {
+  padding: 3px;
+}
+
+.cachy.amoled {
+  --window-bg-color: #000;
+  --view-bg-color: #000;
+  --headerbar-bg-color: #101014;
+  --sidebar-bg-color: #0a0a0d;
+  --secondary-sidebar-bg-color: #0a0a0d;
+  --card-bg-color: #15151a;
+  --popover-bg-color: #15151a;
+  --dialog-bg-color: #101014;
+  background-color: #000;
+}
+
+.library-tile {
+  margin: 12px;
+}
+
+.library-cover {
+  min-width: 200px;
+  min-height: 200px;
+}
+
+.cachy .library-tile {
+  margin: 2px;
+}
+
+.cachy .library-cover {
+  min-width: 156px;
+  min-height: 156px;
+}
+
+.cachy.compact .library-cover {
+  min-width: 128px;
+  min-height: 128px;
+}

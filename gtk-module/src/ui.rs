@@ -23,6 +23,7 @@ use crate::{
 pub mod album_detail_page;
 pub mod albums_page;
 pub mod app_shell;
+pub mod appearance;
 pub mod artist_detail_page;
 pub mod artists_page;
 pub mod detail_page;
@@ -37,21 +38,27 @@ pub mod queue;
 pub mod search_page;
 
 pub fn set_picture_from_url(url: Option<&str>, picture: &gtk::Picture) {
-    let Some(url) = url else {
-        return;
-    };
+    if let Some(url) = url {
+        load_picture(url, picture, None);
+    }
+}
 
+fn load_picture(url: &str, picture: &gtk::Picture, request: Option<&gio::Cancellable>) {
     let file = gio::File::for_uri(url);
-    let picture = picture.clone();
+    let picture = picture.downgrade();
+    let cancellation = request.cloned();
 
-    file.load_bytes_async(gio::Cancellable::NONE, move |result| match result {
-        Ok((bytes, _)) => {
-            if let Ok(texture) = gdk::Texture::from_bytes(&bytes) {
-                picture.set_paintable(Some(&texture));
-            }
+    file.load_bytes_async(request, move |result| {
+        if cancellation
+            .as_ref()
+            .is_some_and(gio::Cancellable::is_cancelled)
+        {
+            return;
         }
-        Err(err) => {
-            tracing::error!("Failed to load image: {err}");
+        if let (Some(picture), Ok((bytes, _))) = (picture.upgrade(), result)
+            && let Ok(texture) = gdk::Texture::from_bytes(&bytes)
+        {
+            picture.set_paintable(Some(&texture));
         }
     });
 }
@@ -63,17 +70,30 @@ pub fn build_album_tile(album: &AlbumSimple) -> adw::Bin {
         .build();
 
     let cover = gtk::Picture::builder()
-        .width_request(200)
-        .height_request(200)
+        .can_shrink(true)
+        .content_fit(gtk::ContentFit::Cover)
         .build();
 
     set_picture_from_url(Some(&album.image), &cover);
-    let cover_frame = gtk::Frame::builder().child(&cover).build();
+    let placeholder = gtk::Image::from_icon_name("media-optical-symbolic");
+    placeholder.set_pixel_size(32);
+    placeholder.add_css_class("dim-label");
+    let artwork_content = gtk::Overlay::builder().child(&placeholder).build();
+    artwork_content.add_overlay(&cover);
+    let artwork = gtk::AspectFrame::builder()
+        .ratio(1.0)
+        .obey_child(false)
+        .child(&artwork_content)
+        .overflow(gtk::Overflow::Hidden)
+        .css_classes(["library-cover"])
+        .build();
 
     let title = gtk::Label::builder()
         .label(&album.title)
         .xalign(0.0)
         .wrap(true)
+        .lines(2)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
         .max_width_chars(20)
         .build();
 
@@ -82,19 +102,18 @@ pub fn build_album_tile(album: &AlbumSimple) -> adw::Bin {
         .xalign(0.0)
         .css_classes(vec!["dim-label"])
         .wrap(true)
+        .lines(2)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
         .max_width_chars(20)
         .build();
 
-    vbox.append(&cover_frame);
+    vbox.append(&artwork);
     vbox.append(&title);
     vbox.append(&artist);
 
     adw::Bin::builder()
         .child(&vbox)
-        .margin_end(12)
-        .margin_bottom(12)
-        .margin_top(12)
-        .margin_start(12)
+        .css_classes(["library-tile"])
         .build()
 }
 

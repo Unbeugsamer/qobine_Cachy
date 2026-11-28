@@ -1,0 +1,53 @@
+{
+  "app-id": "io.github.unbeugsamer.QobineCachy",
+  "runtime": "org.gnome.Platform",
+  "runtime-version": "50",
+  "sdk": "org.gnome.Sdk",
+  "sdk-extensions": ["org.freedesktop.Sdk.Extension.rust-stable"],
+  "command": "qobine-cachy",
+
+  "finish-args": [
+    "--share=network",
+    "--share=ipc",
+    "--socket=wayland",
+    "--socket=fallback-x11",
+    "--socket=pulseaudio",
+    "--talk-name=org.gtk.vfs.*",
+    "--own-name=org.mpris.MediaPlayer2.io.github.unbeugsamer.QobineCachy",
+    "--device=dri"
+  ],
+
+  "modules": [
+    {
+      "name": "gtk-module",
+      "buildsystem": "simple",
+
+      "build-options": {
+        "append-path": "/usr/lib/sdk/rust-stable/bin",
+
+        "env": {
+          "CARGO_HOME": "/run/build/gtk-module/cargo",
+          "SQLX_OFFLINE": "true"
+        }
+      },
+
+      "build-commands": [
+        "cargo build --locked --offline --release --manifest-path gtk-module/Cargo.toml",
+
+        "install -Dm755 ./target/release/qobine-cachy /app/bin/qobine-cachy",
+        "install -Dm644 flatpak/icon.svg /app/share/icons/hicolor/scalable/apps/io.github.unbeugsamer.QobineCachy.svg",
+        "install -Dm644 flatpak/io.github.unbeugsamer.QobineCachy.desktop /app/share/applications/io.github.unbeugsamer.QobineCachy.desktop",
+        "install -Dm644 flatpak/io.github.unbeugsamer.QobineCachy.metainfo.xml /app/share/metainfo/io.github.unbeugsamer.QobineCachy.metainfo.xml"
+      ],
+
+      "sources": [
+        {
+          "type": "dir",
+          "path": ".",
+          "skip": [".git", ".flatpak-builder", "target", "out", "web-module/node_modules", ".env", ".envrc"]
+        },
+        "cargo-sources.json"
+      ]
+    }
+  ]
+}
