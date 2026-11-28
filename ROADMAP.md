@@ -54,13 +54,14 @@ und offene Plasma-Abnahme stehen im [Phase-2-Bericht](docs/PHASE-2.md).
 4. **Komplexität und Abnahme.** Hoch, auf drei getrennt geprüfte
    Codex-Aufgaben verteilt. Die wichtigsten offenen Prüfungen sind der reale
    Qobuz-Betrieb, schnelle Coverwechsel in einer großen Bibliothek und das
-   Zusammenspiel von KWin, Plasma-Portalen und Audioausgabe. Phase 3 wartet
-   auf ausdrückliche Freigabe.
+   Zusammenspiel von KWin, Plasma-Portalen und Audioausgabe. Phase 3 ist für Kontoverwaltung und Analyse freigegeben.
 
 ## Phase 3 · Sicherheit und Datenschutz
 
-**Status:** Analyse und Entscheidung geplant. Der [Sicherheitsstand](gtk-module/QA.md#sicherheit-und-rechte)
-hält die bisherigen Redigierungen und verbleibende SQLite- und Disconnect-Risiken fest.
+**Status:** Phase 3A ist [umgesetzt und getestet](docs/PHASE-3A.md).
+Phase 3B liegt als [Sicherheitskonzept](docs/SECURITY-CONCEPT.md) zur
+Abstimmung vor. Speicherarchitektur und Disconnect-Protokoll warten auf
+ausdrückliche Freigabe. Der Praxistest der neuen Anmeldung steht aus.
 
 - Konkrete Lösungen für Klartext-Token und Zugangsdaten, Secret Service bzw.
   KDE Wallet, sichere Migration, OAuth- und Sitzungsdaten erarbeiten.

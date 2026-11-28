@@ -1,5 +1,15 @@
 # Changelog
 
+## Unveröffentlicht · Phase 3A
+
+- **Qobuz Account** zeigt den Anmeldestatus und erlaubt erneute Anmeldeversuche
+  nach Abbruch oder Fehler. Der Kontobereich ist auch über **Ctrl+Shift+A**
+  erreichbar. Eine erfolgreiche Anmeldung lädt Bibliothek und Entdecken neu.
+- Qobuz-Anmeldung mit temporärer WebKit-Sitzung und abgefangenem OAuth-Rücksprung.
+  Der bestehende Abmeldeablauf ist als **Sign out and quit** beschriftet.
+
+[Funktionsprüfung und offene Praxistests](docs/PHASE-3A.md) · [Sicherheitskonzept](docs/SECURITY-CONCEPT.md)
+
 ## Unveröffentlicht · Phase 2
 
 - Cover werden zentral über HTTPS geladen. Größenbegrenzte Speicher- und
