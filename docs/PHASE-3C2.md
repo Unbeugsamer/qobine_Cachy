@@ -143,5 +143,9 @@ wird das separate WalletProbe-Bundle auch nach einem Fehler im
 Secure-Test-Build versucht. Ein weiterer Runner meldete in beiden
 Flatpak-Schritten Exitcode 139. Der x86_64-Test verwendet deshalb
 Ubuntu 24.04, dieselbe Runner-Version wie der Flatpak-Release-Workflow.
+Die detaillierte Ausgabe des unabhängigen x86_64-Builds wies danach einen
+HTTP-404 beim Abruf der Build-Quellen aus. Die drei durch das Audit
+aktualisierten Cargo-Archive werden mit den Lockdatei-Prüfsummen
+[im Repository bereitgestellt](../flatpak/vendor-patches/README.md).
 Die veröffentlichten Testartefakte
 gehören zum jeweiligen Commit in PR #1.
