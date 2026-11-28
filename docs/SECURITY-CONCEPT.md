@@ -1,4 +1,4 @@
-# Sicherheitskonzept · Phase 3B und 3C.1
+# Sicherheitskonzept · Phase 3B bis 3C.2
 
 Entscheidungsvorlage für Qobine Plasma. Phase 3A liefert den GTK-Kontobereich.
 Die hier beschriebenen Speicher- und Protokolländerungen brauchen eine
@@ -13,6 +13,16 @@ den Kontobereich. Diagnosen und Exporte dürfen keine Geheimnisse
 enthalten. Abhängigkeiten und Laufzeiten werden regelmäßig mit den
 bekannten Advisories abgeglichen. Schlüssellose Zustände schlagen sicher
 fehl und bleiben wiederholbar.
+
+## Umsetzungsstand im sicheren Testprofil
+
+[Phase 3C.2](PHASE-3C2.md) verwendet nativ direkte Secret-Service-Einträge
+und unter Flatpak eine versionierte ChaCha20-Poly1305-Datei pro Record.
+Die SQLite-Variante aus dem Entwurf wurde für das Testprofil durch
+separate atomar geschriebene Ciphertextdateien ersetzt. Der Player schreibt
+Qobuz- und Disconnect-Geheimnisse im Testprofil außerhalb von SQLite.
+Die Kompatibilität des App-gebundenen Portal-Schlüssels mit vollständiger
+Anmeldung und wiederholten Secure-Test-Updates bleibt eine Praxisprüfung.
 
 ## Schutzbedarf und Befunde
 
@@ -68,7 +78,7 @@ Die frühere Empfehlung für einen einheitlichen SQLite-Umschlag wird
 präzisiert. Nativ sind direkte Einträge in einem funktionsfähigen Secret
 Service die bevorzugte, einfachere Variante. Für das Secret-Portal im
 Flatpak bleibt ein versionierter, authentifiziert verschlüsselter
-SQLite-Umschlag die bevorzugte Variante, da das Portal ausschließlich
+lokaler AEAD-Umschlag die bevorzugte Variante, da das Portal ausschließlich
 einen app-gebundenen Schlüssel liefert. Kontodaten und Disconnect
 getrennt ablegen.
 Eine etablierte AEAD-Implementierung mit frischem Nonce pro Schreibvorgang

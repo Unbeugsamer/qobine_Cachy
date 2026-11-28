@@ -7,9 +7,10 @@ Der Quellcode steht unter GPL-3.0-or-later.
 
 ## Installation und Bedienung
 
-Das Fork-Paket verwendet die App-ID `io.github.unbeugsamer.QobinePlasma`.
+Der aktuelle Secure-Test-Build verwendet `io.github.unbeugsamer.QobinePlasma.SecureTest`.
+Die frühere Qobine-Plasma-Testversion behält `io.github.unbeugsamer.QobinePlasma`.
 Das Original verwendet `io.github.sofusa.qobine`. Der Vorgänger Qobine Cachy
-verwendet `io.github.unbeugsamer.QobineCachy`. Alle drei IDs können parallel
+verwendet `io.github.unbeugsamer.QobineCachy`. Alle IDs können parallel
 installiert werden.
 
 ### Testversion auf Linux installieren
@@ -19,7 +20,7 @@ installiert werden.
    Request To Main**) und starte **Run workflow** auf
    `codex/cachy-gtk-modernization`. Die manuelle Ausführung erzeugt nur
    das x86_64-Testpaket. Dafür sind Schreibrechte für Actions erforderlich.
-2. Lade unter **Artifacts** `qobine-plasma-test-x86_64` herunter und entpacke
+2. Lade unter **Artifacts** `qobine-plasma-secure-test-x86_64` herunter und entpacke
    das ZIP. Der Dateiname im ZIP kann einen Architekturzusatz tragen.
    Verwende beim folgenden Befehl den tatsächlichen Dateinamen.
 3. Installiere Flatpak aus der Paketverwaltung deiner Distribution. Auf
@@ -29,26 +30,26 @@ installiert werden.
 
 ```sh
 flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-flatpak install --user ./qobine-plasma-x86_64.flatpak
-flatpak run io.github.unbeugsamer.QobinePlasma//test
+flatpak install --user ./qobine-plasma-secure-test-x86_64.flatpak
+flatpak run io.github.unbeugsamer.QobinePlasma.SecureTest//test
 ```
 
 Bei einer neuen Testversion die Datei aus dem neueren Actions-Lauf verwenden
-und mit `flatpak install --user --reinstall ./qobine-plasma-x86_64.flatpak`
+und mit `flatpak install --user --reinstall ./qobine-plasma-secure-test-x86_64.flatpak`
 einspielen. Der Datenbereich gehört zur App-ID und bleibt bei einem Update
 erhalten. Das Test-Flatpak ist ein GitHub-Actions-Artefakt.
 
 ### Testversion deinstallieren
 
 ```sh
-flatpak uninstall --user io.github.unbeugsamer.QobinePlasma//test
+flatpak uninstall --user io.github.unbeugsamer.QobinePlasma.SecureTest//test
 ```
 
 Der Befehl behält die lokalen Fork-Daten. Wenn keine weitere Installation
 dieser App-ID verwendet wird und du das Fork-Profil mitsamt Anmeldung,
 Einstellungen und Cache löschen willst, kannst du bei der Deinstallation
 `--delete-data` ergänzen. Der Datenordner ist
-`~/.var/app/io.github.unbeugsamer.QobinePlasma`. Sichere ihn bei Bedarf vor
+`~/.var/app/io.github.unbeugsamer.QobinePlasma.SecureTest`. Sichere ihn bei Bedarf vor
 dem Löschen. Die separate App-ID des Originals bleibt installierbar.
 
 ### Paket selbst bauen
@@ -60,11 +61,13 @@ Quellen mit Prüfsummen. Cargo baut und testet mit diesen Quellen und den
 eingecheckten SQLx-Metadaten offline.
 
 ```sh
-flatpak-builder --user --install-deps-from=flathub --force-clean --default-branch=test --repo=out/flatpak-repo out/flatpak-build io.github.unbeugsamer.QobinePlasma.json
-flatpak build-bundle out/flatpak-repo out/qobine-plasma-x86_64.flatpak io.github.unbeugsamer.QobinePlasma test
+flatpak-builder --user --install-deps-from=flathub --force-clean --default-branch=test --repo=out/flatpak-repo out/flatpak-build io.github.unbeugsamer.QobinePlasma.SecureTest.json
+flatpak build-bundle out/flatpak-repo out/qobine-plasma-secure-test-x86_64.flatpak io.github.unbeugsamer.QobinePlasma.SecureTest test
 ```
 
-Melde dich beim ersten Start im integrierten WebKit-Fenster bei Qobuz an. Für
+Öffne beim ersten Start **Qobuz Account** und melde dich im integrierten
+WebKit-Fenster bei Qobuz an, sobald der Kontodialog den sicheren Speicher
+als verfügbar meldet. Für
 Streaming ist ein aktives Qobuz-Abonnement erforderlich. Unter **Preferences →
 Appearance** lassen sich Theme, Kachelabstände und Akzentquelle ändern. Die
 Wiedergabeleiste öffnet mit **F11** die Vollbildansicht. **Esc** stellt die
@@ -89,41 +92,15 @@ Unter KDE Plasma mit Wayland nutzt das Flatpak für die Standby-Sperre bei
 Wiedergabe das Desktop-Portal. Die praktische Abnahme unter Plasma ist offen.
 [Phase-2-Bericht](../docs/PHASE-2.md)
 
-## Optionaler Umstieg von Qobine Cachy
-
-Ein Qobine-Cachy-Flatpak wird durch die neue App-ID nicht als Paketupdate
-ersetzt. Installiere Qobine Plasma daneben. Der optionale Import in der
-[Profilwechsel-Anleitung](../docs/PHASE-1.md#darstellung-einmalig-übernehmen)
-kopiert ausschließlich die Darstellung in ein frisches Plasma-Profil.
-Melde dich mit Qobuz neu an. Serverseitige Favoriten und Playlists werden
-über das Konto geladen. Lokale Warteschlange, Audioeinstellungen und
-Gerätezuordnungen werden nicht aus der alten Datenbank übernommen. Die
-alte Installation bleibt als Rückweg verfügbar.
-
 ## Lokale Daten und Datenschutz
 
-Der native GTK-Fork verwendet eigene XDG-Standardpfade für die SQLite-Datenbank
-(`qobine-plasma/data.db`), den Audiocache (`qobine-plasma/audio`) und die
-Darstellung (`qobine-plasma/appearance.ini`). Flatpak führt diese Pfade im
-anwendungseigenen Datenbereich. Das GTK-Profil ignoriert `DATABASE_URL`
-zur Laufzeit. Der Cargo-/SQLx-Build und die übrigen Frontends können die
-Variable weiterhin nutzen. Ein manuell gewählter Cachepfad hat Vorrang.
-Wähle dafür einen eigenen Ordner für die Testversion.
-
-OAuth-Codes, Token, Sitzungsdaten, Anfrageparameter und ein Streaming-Rohpayload
-wurden aus konkreten Protokollstellen entfernt. Sensible HTTP-Header sind als
-solche markiert. Die vorhandene SQLite-Speicherung von Qobuz-Token,
-anwendungsbezogenen Dienstwerten und optionalen Disconnect-Passwörtern erfolgt
-weiterhin im Klartext. Behandle die Datenbank und Sicherungen als vertraulich.
-Neue Standard-Datenverzeichnisse werden unter Unix mit Zugriff für den
-Eigentümer angelegt. Bestehende Dateirechte und benutzerdefinierte Pfade müssen
-bei einer Sicherheitsprüfung gesondert betrachtet werden. Eine Migration zu
-Secret Service oder KWallet würde einen eigenen, abzustimmenden Entwurf für
-native und Flatpak-Profile erfordern. Das Disconnect-Protokoll transportiert
-sein gemeinsames Passwort in URL-Parametern. Server und Reverse Proxies können
-diese Parameter protokollieren. Der Client entfernt die URL aus
-HTTP-Fehlern und protokolliert keine Tracklisten oder Gerätenamen. Diese Protokolleigenschaft betrifft den
-bestehenden Client und Server und wird separat bewertet.
+Das Secure-Test-Profil verwendet eigene XDG-Pfade unter
+`qobine-plasma-secure-test-v1`. Der Kontobereich prüft bei jedem Start die
+geschützte Speicherung. Frühere SQLite-Profile werden separat verwaltet.
+Vorhandene Daten aus Qobine Cachy oder der regulären Plasma-Testversion
+bleiben bis zur gesondert freizugebenden Migration erhalten. Details zu
+Schlüsselspeicher, Offline-Fehlern, Disconnect und Profilgrenzen stehen
+im [Bericht zu Phase 3C.2](../docs/PHASE-3C2.md).
 
 ## Entwicklung und Freigabe
 

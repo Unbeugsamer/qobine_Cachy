@@ -1,0 +1,105 @@
+# Phase 3C.2 · Geschützte Anmeldung im Testprofil
+
+**Qobine Plasma Secure Test** hat die Flatpak-ID
+`io.github.unbeugsamer.QobinePlasma.SecureTest` und den XDG-Profilnamen
+`qobine-plasma-secure-test-v1`. Die ältere Qobine-Plasma-App, Qobine Cachy
+und Qobine können parallel installiert bleiben. Der neue Build öffnet
+ausschließlich sein eigenes Profil und ignoriert `DATABASE_URL`.
+Für vorhandene Profile ist noch kein Übergang vereinbart. Datenmigration,
+Rollback-Strategie, Übernahme vorhandener Warteschlangen und die spätere
+Umstellung des regulären App-Namens müssen gesondert abgestimmt werden.
+
+## Bedienung und Fehlerverhalten
+
+- Im Anwendungsmenü oder mit **Ctrl+Shift+A** den Bereich **Qobuz Account**
+  öffnen. Die Prüfung der geschützten Speicherung startet automatisch.
+  Ein bereits gespeicherter Qobuz-Login wird wiederhergestellt, sobald
+  das Backend den Datensatz erfolgreich gelesen hat. Danach laden
+  Bibliothek und Entdecken.
+- **Stay signed in** ist bei verfügbarem Speicher voreingestellt. Wer die
+  Option vor dem Login bewusst deaktiviert, verwendet die Anmeldung bis
+  zum Beenden nur im Arbeitsspeicher. Bei fehlendem Backend ist auch
+  dieser Anmeldeweg gesperrt. Ein Fehler startet keinen alternativen
+  Speicherpfad und löscht keine Dateien oder Wallet-Einträge.
+- Nach Entsperrung **Check protected storage again** wählen. Unter
+  Flatpak unterscheidet der Player Abbruch, fehlende Schnittstelle und
+  allgemeinen Portalfehler entsprechend den vom Portal gelieferten
+  Angaben. Ein veränderter Schlüssel oder beschädigter Umschlag ergibt
+  einen Integritätsfehler und bleibt für die weitere Prüfung erhalten.
+- **Sign out and quit** entfernt den gespeicherten Qobuz-Datensatz vor
+  dem Beenden. Wenn das Backend die Entfernung nicht bestätigt, bleibt
+  der Player offen und meldet den Fehler. Die separat konfigurierte
+  Disconnect-Verbindung gehört nicht zum Qobuz-Konto. Ihr Passwort lässt
+  sich in **Shared playback** verwalten. Token im Speicher laufen mit dem
+  Prozessende aus der lokalen Sitzung.
+- Der Player stellt eine lokal gespeicherte Sitzung wieder her. Qobuz
+  kann ein Token widerrufen oder ablaufen lassen. Für den manuell
+  eingegebenen OAuth-Login ist kein Erneuerungsverfahren nachgewiesen.
+  Die bestehende Erneuerung delegierter Connect-Token bleibt im
+  Arbeitsspeicher.
+
+## Speicherformat und Grenzen
+
+`Database` verwendet für das Testprofil eine gemeinsame Schnittstelle mit
+eigenen Records für Qobuz und Disconnect. Der Qobuz-Record enthält Token
+und Benutzer-ID. Der Disconnect-Record enthält Serveradresse und
+Passwort, weil auch eine URL vertrauliche Bestandteile haben kann.
+Die alten SQLite-Spalten bleiben im isolierten Schema leer. Webplayer-
+Signaturwerte, Stream- und Connect-Sitzungsdaten bleiben im Speicher.
+Das alte Schema und die Zugriffspfade der übrigen Frontends behalten ihr
+bisheriges Verhalten.
+
+| Umgebung | Verfahren |
+| --- | --- |
+| Flatpak | Das Secret-Portal liefert den Masterschlüssel per Unix-Dateideskriptor. HKDF-SHA-256 leitet daraus pro App-ID und Record einen Schlüssel ab. `ring` verschlüsselt und authentifiziert mit ChaCha20-Poly1305. Der Umschlag besteht aus Formatkennung, zufälligem 96-Bit-Nonce, Ciphertext und Tag. Auf der Platte landen Umschläge und atomar geschriebene temporäre Ciphertextdateien. Der Schlüssel bleibt im Prozess. |
+| Natives Linux | `libsecret` speichert jeden Datensatz direkt in einem separaten Eintrag der Default-Collection von Secret Service. Die Suche verwendet App-ID und Record-Typ als Attribute. Ein gesperrter Dienst wird gemeldet. Der Player richtet keinen eigenen Daemon ein und erzeugt keine eigene Collection. KWallet muss Secret Service in der jeweiligen Sitzung bereitstellen. |
+
+Im Flatpak werden keine zusätzlichen Bus- oder Dateisystemrechte
+vergeben. Das Portal entscheidet über Host-Backend und Entsperrverhalten.
+Falls ein Backend einen zusätzlichen Fortsetzungstoken verlangt, liefert
+das Programm einen Speicherfehler. Der KDE-Portaladapter allein bietet
+Secret Service weiterhin nicht an. Bei Standardpfaden werden private
+Verzeichnisse und reguläre Dateien geprüft. Die Zugriffssicherung setzt
+ein unverändertes Betriebssystem und ein vertrauenswürdiges lokales
+Benutzerkonto voraus.
+
+Der bestehende Disconnect-Transport ist unverändert und kann das Passwort
+weiter als URL-Parameter übermitteln. TLS- und Protokollumstellung stehen
+aus. Vorhandene Klartext-DBs, WAL-Dateien und Sicherungen liegen außerhalb
+dieses Tests und behalten ihr bekanntes Risiko. Ausgaben und
+Fehlerdiagnosen des neuen Speicherpfads verwenden feste Texte. Vollständig
+kompromittierte Prozesse, Swap, Crash-Dumps und historische Sicherungen
+benötigen gegebenenfalls Schutz auf Systemebene.
+
+## Installation und Prüfungen
+
+Das Paket `qobine-plasma-secure-test-x86_64` aus dem
+[PR-Workflow](https://github.com/Unbeugsamer/qobine_Cachy/pull/1/checks)
+herunterladen und entpacken.
+
+```sh
+flatpak install --user ./qobine-plasma-secure-test-x86_64.flatpak
+flatpak run io.github.unbeugsamer.QobinePlasma.SecureTest//test
+```
+
+Für den Portal-Update-Test das neuere **WalletProbe**-Paket derselben
+Probe-ID über das Paket aus Phase 3C.1 installieren und dort **check**
+ausführen. Die Anleitung und der Vergleich der Flatpak-Commits stehen im
+[Probe-Bericht](PHASE-3C.md#ablauf-unter-cachyos-kde-plasma-und-wayland).
+
+Die automatisierten Tests verwenden synthetische Qobuz- und
+Disconnect-Werte. Sie prüfen AEAD, veränderte Schlüssel, Manipulation an
+Header, Nonce, Inhalt oder Tag, Dateirechte, atomare Speicherung, Löschen,
+Abbruch ohne Datenverlust und leere Klartextspalten einschließlich
+Webplayer-Material. Zusätzlich laufen die vorhandenen GTK- und
+Workspace-Regressionstests. Für reale Prüfung unter KDE Plasma bleiben
+Login, Verhalten bei gesperrter Wallet, Abbruch des Systemdialogs, Neustart
+und späterer Update-Wechsel des Secure-Test-Pakets offen. Die erfolgreiche
+Initialisierung und der Wiederabruf des separaten Wallet-Prototyps unter
+CachyOS sind bereits bestätigt.
+
+Neue Registry-Pakete sind `libsecret` und `libsecret-sys` 0.9.0.
+`ring`, `zeroize` und `async-trait` wurden aus der bestehenden Lockdatei
+übernommen. Das native Linux-Paket benötigt libsecret und einen
+Secret-Service-Anbieter. Flatpak bringt die Bibliothek im GNOME-50-Runtime-Stack
+mit und wählt das Desktop-Portal.

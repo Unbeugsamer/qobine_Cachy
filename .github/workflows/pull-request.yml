@@ -24,7 +24,7 @@ on:
       - "CHANGELOG.md"
       - "docs/**"
       - "gtk-module/*.md"
-      - "io.github.unbeugsamer.QobinePlasma.json"
+      - "io.github.unbeugsamer.QobinePlasma.SecureTest.json"
       - "cargo-sources.json"
   push:
     branches:
@@ -46,7 +46,7 @@ on:
       - "CHANGELOG.md"
       - "docs/**"
       - "gtk-module/*.md"
-      - "io.github.unbeugsamer.QobinePlasma.json"
+      - "io.github.unbeugsamer.QobinePlasma.SecureTest.json"
       - "cargo-sources.json"
 
 jobs:
@@ -145,19 +145,19 @@ jobs:
 
       - name: Validate Flatpak metadata
         run: |
-          desktop-file-validate flatpak/io.github.unbeugsamer.QobinePlasma.desktop
-          appstreamcli validate --no-net flatpak/io.github.unbeugsamer.QobinePlasma.metainfo.xml
+          desktop-file-validate flatpak/io.github.unbeugsamer.QobinePlasma.SecureTest.desktop
+          appstreamcli validate --no-net flatpak/io.github.unbeugsamer.QobinePlasma.SecureTest.metainfo.xml
 
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
-          bundle: qobine-plasma-${{ matrix.variant.arch }}.flatpak
-          manifest-path: io.github.unbeugsamer.QobinePlasma.json
+          bundle: qobine-plasma-secure-test-${{ matrix.variant.arch }}.flatpak
+          manifest-path: io.github.unbeugsamer.QobinePlasma.SecureTest.json
           arch: ${{ matrix.variant.arch }}
           branch: test
           run-tests: true
           cache: false
           upload-artifact: true
-          artifact-name: qobine-plasma-test-${{ matrix.variant.arch }}
+          artifact-name: qobine-plasma-secure-test-${{ matrix.variant.arch }}
 
       - name: Build wallet probe Flatpak
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unveröffentlicht · Phase 3C.2
+
+- Separates Secure-Test-Profil mit XDG Secret Portal und authentifizierter
+  Verschlüsselung für Flatpak sowie direkten Secret-Service-Einträgen unter
+  nativem Linux. Qobuz- und Disconnect-Geheimnisse bleiben aus SQLite heraus.
+- Kontodialog mit Speicherstatus, Wiederholung nach Entsperrung,
+  optionaler Sitzungsanmeldung und geschützter lokaler Abmeldung.
+  [Testprofil und Abnahme](docs/PHASE-3C2.md)
+
 ## Unveröffentlicht · Phase 3C.1
 
 - Separater Wallet-Prototyp mit ausschließlich synthetischen Schlüsseln.

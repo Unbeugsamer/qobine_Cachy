@@ -59,14 +59,15 @@ und offene Plasma-Abnahme stehen im [Phase-2-Bericht](docs/PHASE-2.md).
 ## Phase 3 · Sicherheit und Datenschutz
 
 **Status:** Phase 3A ist [umgesetzt und getestet](docs/PHASE-3A.md).
-Phase 3B liegt als [Sicherheitskonzept](docs/SECURITY-CONCEPT.md) zur
-Abstimmung vor. Speicherarchitektur und Disconnect-Protokoll warten auf
-ausdrückliche Freigabe. Der Praxistest der neuen Anmeldung steht aus.
+Phase 3B ist als [Sicherheitskonzept](docs/SECURITY-CONCEPT.md) dokumentiert.
+Phase 3C.2 implementiert geschützte Speicherung im
+[isolierten Testprofil](docs/PHASE-3C2.md). Migration, Rollback und
+Disconnect-Protokoll warten auf gesonderte Freigabe.
 
 - **Phase 3C.1** erprobt Secret Service und XDG Secret Portal mit
   synthetischen Werten in einem [separaten Wallet-Prototyp](docs/PHASE-3C.md).
-  Plattformabnahme unter KDE Plasma steht aus. Produktive Umstellung,
-  Migration und Änderungen an Disconnect brauchen separate Freigaben.
+  Initialisierung und Wiederabruf sind unter CachyOS mit KDE Plasma und
+  Wayland bestätigt. Der Update-Praxistest der Probe steht aus.
 - Dauerhaft geschützt anmelden, eine vorhandene Sitzung nach Neustart und
   regulärem Update wiederherstellen und entsperrte System-Wallets ohne
   zusätzliche Abfragen nutzen. Token nur mit belegter Qobuz-Unterstützung

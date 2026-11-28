@@ -2,11 +2,11 @@
 Type=Application
 Version=1.0
 
-Name=Qobine Plasma
+Name=Qobine Plasma Secure Test
 Comment=Independent Qobuz player for KDE Plasma
 
 Exec=qobine-plasma
-Icon=io.github.unbeugsamer.QobinePlasma
+Icon=io.github.unbeugsamer.QobinePlasma.SecureTest
 
 Categories=AudioVideo;Audio;Music;Player;
 StartupNotify=true
