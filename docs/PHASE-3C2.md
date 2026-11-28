@@ -140,5 +140,8 @@ aarch64 im Flatpak-Schritt. Die öffentliche Ansicht meldete Exitcode 1
 und eine gegenseitige Matrix-Stornierung. Der x86_64-Lauf wird jetzt
 unabhängig von aarch64 ausgeführt. Bei erfolgreicher Metadatenprüfung
 wird das separate WalletProbe-Bundle auch nach einem Fehler im
-Secure-Test-Build versucht. Die veröffentlichten Testartefakte
+Secure-Test-Build versucht. Ein weiterer Runner meldete in beiden
+Flatpak-Schritten Exitcode 139. Der x86_64-Test verwendet deshalb
+Ubuntu 24.04, dieselbe Runner-Version wie der Flatpak-Release-Workflow.
+Die veröffentlichten Testartefakte
 gehören zum jeweiligen Commit in PR #1.
