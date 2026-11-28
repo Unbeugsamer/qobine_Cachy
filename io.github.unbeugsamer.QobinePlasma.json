@@ -12,7 +12,6 @@
     "--socket=wayland",
     "--socket=fallback-x11",
     "--socket=pulseaudio",
-    "--talk-name=org.gtk.vfs.*",
     "--own-name=org.mpris.MediaPlayer2.io.github.unbeugsamer.QobinePlasma",
     "--device=dri"
   ],

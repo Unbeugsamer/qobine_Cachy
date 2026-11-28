@@ -26,6 +26,9 @@ glib = "0.22"
 webkit6 = "0.6"
 
 url.workspace = true
+image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+moka.workspace = true
+reqwest.workspace = true
 tokio.workspace = true
 futures.workspace = true
 futures-util.workspace = true
@@ -37,3 +40,6 @@ tracing-subscriber.workspace = true
 
 [target.'cfg(any(windows, target_os = "linux", target_os = "macos"))'.dependencies]
 keepawake = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"

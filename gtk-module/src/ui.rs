@@ -9,7 +9,7 @@ use controls_module::{
     models::{AlbumSimple, Artist, PlaylistSimple, Track},
     tracklist::PlayingEntity,
 };
-use gtk::{gdk, gio, prelude::*};
+use gtk::{gio, prelude::*};
 use player_module::client::StreamClient;
 
 use crate::{
@@ -24,6 +24,8 @@ pub mod album_detail_page;
 pub mod albums_page;
 pub mod app_shell;
 pub mod appearance;
+mod artwork;
+use artwork::load_picture;
 pub mod artist_detail_page;
 pub mod artists_page;
 pub mod detail_page;
@@ -41,33 +43,6 @@ pub fn set_picture_from_url(url: Option<&str>, picture: &gtk::Picture) {
     if let Some(url) = url.filter(|url| !url.is_empty()) {
         load_picture(url, picture, &gio::Cancellable::new());
     }
-}
-
-fn load_picture(url: &str, picture: &gtk::Picture, request: &gio::Cancellable) {
-    let file = gio::File::for_uri(url);
-    let cancel_on_destroy = request.clone();
-    let handler = picture.connect_destroy(move |_| cancel_on_destroy.cancel());
-    let picture = picture.downgrade();
-    let cancellation = request.clone();
-
-    file.load_bytes_async(Some(request), move |result| {
-        let Some(picture) = picture.upgrade() else {
-            return;
-        };
-        picture.disconnect(handler);
-
-        if cancellation.is_cancelled() {
-            return;
-        }
-        if let Ok((bytes, _)) = result
-            && let Ok(texture) = gdk::Texture::from_bytes(&bytes)
-        {
-            picture.set_paintable(Some(&texture));
-        } else {
-            // Mark a failed request as no longer reusable so the player can retry.
-            cancellation.cancel();
-        }
-    });
 }
 
 pub fn build_album_tile(album: &AlbumSimple) -> adw::Bin {

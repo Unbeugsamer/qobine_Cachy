@@ -440,40 +440,5 @@ mod tests {
         cover.set_paintable(Some(&texture));
         assert!(sample_cover(&cover).is_some_and(|color| color.red() > 0.99));
         assert!(errors.borrow().is_empty(), "{:?}", errors.borrow());
-
-        use gtk::gio;
-        let (file, _) = gio::File::new_tmp(None::<&std::path::Path>)
-            .unwrap_or_else(|err| panic!("Could not create artwork fixture: {err}"));
-        let path = file.path().unwrap_or_default();
-        let picture = gtk::Picture::new();
-
-        let request = gio::Cancellable::new();
-        crate::ui::load_picture(&file.uri(), &picture, &request);
-        wait_until(|| request.is_cancelled());
-        assert!(picture.paintable().is_none());
-
-        assert!(std::fs::write(path, texture.save_to_png_bytes()).is_ok());
-        let retry = gio::Cancellable::new();
-        crate::ui::load_picture(&file.uri(), &picture, &retry);
-        wait_until(|| picture.paintable().is_some());
-
-        let pending = gio::Cancellable::new();
-        let disposable = gtk::Picture::new();
-        crate::ui::load_picture(&file.uri(), &disposable, &pending);
-        drop(disposable);
-        assert!(pending.is_cancelled());
-        assert!(file.delete(gio::Cancellable::NONE).is_ok());
-    }
-
-    fn wait_until(ready: impl Fn() -> bool) {
-        glib::MainContext::default().block_on(async {
-            for _ in 0..100 {
-                if ready() {
-                    return;
-                }
-                glib::timeout_future(std::time::Duration::from_millis(20)).await;
-            }
-            panic!("GTK artwork request did not finish");
-        });
     }
 }
