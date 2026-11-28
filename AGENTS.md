@@ -1,0 +1,28 @@
+# Entwicklungsregeln für Qobine Plasma
+
+## Auftrag und Projektgrenzen
+
+- Prüfe zu Beginn den Git-Stand, bestehende Änderungen, `ROADMAP.md`, diese Datei und die betroffene Dokumentation.
+- Arbeite innerhalb der ausdrücklich freigegebenen Phase. Teile größere Änderungen in unabhängig prüfbare Aufgaben auf. Beginne keine weitere Phase ohne Freigabe.
+- Verwende derzeit das Repository `Unbeugsamer/qobine_Cachy`, den Branch `codex/cachy-gtk-modernization` und PR #1. Eine Repository-Umbenennung, weitere PRs, Merges oder stabile Releases erfordern eine Freigabe. Respektiere Branch-Schutzregeln.
+- Qobine Plasma ist ein unabhängiger Linux-Fork für KDE Plasma und Wayland. Halte Bereitstellung und Dokumentation distributionsübergreifend. Behalte Rust, GTK4 und Libadwaita sowie die Lizenz und Upstream-Attributionen bei.
+
+## Implementierung
+
+- Erhalte die vorhandenen Funktionen und ihre normalen Einstiegspunkte. Halte frontend-spezifische Änderungen möglichst im GTK-Modul und übernimm bestehende Komponenten, Modelle und APIs.
+- Ändere Audioengine, Streamingqualität, Authentifizierung und Qobuz-Kommunikation nur bei technischer Notwendigkeit. Die Streaming-Berichterstattung zur Künstlervergütung muss erhalten bleiben. Vermeide unnötige Abhängigkeiten und ungeprüfte Upstream-Merges.
+- Stelle gemeinsame UI-Komponenten und Anwendungslogik für alle Designprofile bereit. Verwende unterstützte GTK-/GSK-Funktionen und eigene oder entsprechend lizenzierte Grafiken. Berücksichtige Kontrast, Tastaturbedienung, Skalierung und geringe CPU-, GPU- und Speicherlast.
+- Gib eine unvollständige Lösung nicht als fertige Funktion aus. Behebe festgestellte Fehler, bevor du den davon abhängigen Entwicklungsschritt beginnst.
+
+## Datenschutz und Sicherheit
+
+- Halte Zugangsdaten, Token, Sitzungsschlüssel und persönliche Benutzerdaten aus Repository, Artefakten und Protokollen heraus. Verwende synthetische Testdaten.
+- Erhalte TLS-Zertifikatsprüfung, Prüfsummen und die engstmöglichen Flatpak-Berechtigungen. Ergänze keine Telemetrie oder Tracking-Funktionen.
+- Trenne Datenpfade, App-ID und Desktop-Integration von Qobine und dem früheren Qobine Cachy. Migrationen sind optional. Überschreibe oder lösche keine bestehenden Benutzerprofile automatisch.
+- Dokumentiere Sicherheitsbefunde und Risiken. Stoppe bei grundlegenden Architektur- oder Sicherheitsproblemen und erläutere die tragfähigen Optionen. Stimme größere sicherheitsrelevante Architekturänderungen und Protokolländerungen vor der Umsetzung ab.
+
+## Prüfung und Übergabe
+
+- Prüfe nach jeder Änderung die Auswirkungen auf bestehendes Verhalten. Führe passende Regressionstests und relevante Build-Prüfungen aus. Halte Ergebnisse, Fehlversuche und nicht praktisch ausgeführte Prüfungen getrennt fest.
+- Führe nachvollziehbare, getrennte Commits. Aktualisiere Roadmap, relevante Dokumentation und Versionshistorie. Bewerte den Aufwand anhand von Komplexität, Abhängigkeiten, Fehlerrisiko, Codex-Aufgaben und manueller Abnahme.
+- Erstelle nach jeder abgeschlossenen Implementierungsphase ein überprüfbares, separat installierbares x86_64-Test-Flatpak und verlinke das Artefakt. Ein stabiler Release setzt erfolgreiche Praxistests und ausdrückliche Freigabe voraus.

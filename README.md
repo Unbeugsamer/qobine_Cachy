@@ -1,116 +1,58 @@
-# qobine
+# Qobine Plasma
 
-## High resolution audio player backed by Qobuz
+<img src="flatpak/icon.svg" alt="Qobine Plasma" width="96" align="right">
 
-Powered by [Qobuz](https://www.qobuz.com). Requires a paid subscription. This
-does not allow you to listen for free.
+Qobine Plasma ist ein unabhängiger Musikplayer für Qobuz unter Linux mit
+Schwerpunkt auf KDE Plasma und Wayland. Technische Grundlage sind Rust, GTK4
+und Libadwaita. Das Projekt basiert auf [Qobine von Sofus Addington](https://github.com/SofusA/qobine)
+und ist weder eine offizielle KDE-Anwendung noch ein offizieller Qobuz-Client.
+Für Streaming ist ein aktives Qobuz-Abonnement erforderlich. Die vorhandene
+Streaming-Berichterstattung zur Künstlervergütung bleibt erhalten.
 
-This application uses the Qobuz API but
-is not certified by Qobuz, and is not affiliated with Qobuz in any way.
+## Testen und installieren
 
-The core player, regardless of UI, implements streaming reporting using Qobuz
-API to ensure compliance and fair artist compensation.
+Die aktuelle Testversion heißt **Qobine Plasma** und verwendet die eigene
+Flatpak-ID `io.github.unbeugsamer.QobinePlasma`. Qobine und Qobine Cachy
+können daneben installiert bleiben. Die Paketquelle ist derzeit der
+GitHub-Actions-Lauf von [PR #1](https://github.com/Unbeugsamer/qobine_Cachy/pull/1/checks).
+Lade dort unter **Artifacts** `qobine-plasma-test-x86_64` herunter.
 
-This is a mono repo for multiple third party apps for Qobuz.
+[Installation, Aktualisierung, Deinstallation und optionaler Profilwechsel](gtk-module/README.md)
+· [Bekannte Einschränkungen und Sicherheit](gtk-module/QA.md)
 
-This includes a terminal app, a web server and web-ui, a RFID player, and a
-minimal Qobuz Connect player.
+## Funktionsstand
 
-The web interface is ideal for a setup with a single board computer,
-e.g. Raspberry Pi, connected to the speaker system and controlled with a
-smartphone or tablet.
+| Stand | Umfang |
+| --- | --- |
+| **Implementiert** | Bibliothek, Favoriten, Warteschlange, Playlist-Aktionen und Wiedergabesteuerung. Adaptive GTK-Navigation, Vollbildplayer, System/Hell/Dunkel/AMOLED, Originalprofil, individuelle und dynamische Akzente. Die GTK-Katalogsuche zeigt Alben, Künstler und Playlists. |
+| **Experimentell** | Qobuz Connect und die Entwicklungspakete des Forks. Der Connect-Status hängt von Client und Gerät ab. |
+| **Geplant** | Cover ohne GVfs, dauerhaft erreichbare GTK-Suche mit Titeltreffern, verbesserte Plasma-Integration, sicherere Speicherung und die Profile Classic, Frosted und Manga. |
 
-### Terminal UI
+Die [Roadmap](ROADMAP.md) und der [Phase-1-Vergleich](docs/PHASE-1.md) zeigen,
+was bereits aus dem Original übernommen und was im Fork hinzugefügt wurde.
+[Changelog](CHANGELOG.md) · [Branding-Vorschläge](docs/BRANDING.md) · [Entwicklungsregeln](AGENTS.md)
 
-![TUI screenshot](/assets/qobine-tui.png)
+## Weitere Frontends und Dienste
 
-[More info](/tui-module)
+Das Repository enthält die von Qobine übernommenen [Terminal-](/tui-module),
+[Web-](/web-module) und [RFID-Clients](/rfid-module), den
+[Connect-Player](/connect-module) und den [Disconnect-Dienst](/disconnect-server-module).
+Projektname und Flatpak-Identität dieser Phase betreffen die GTK-Anwendung.
+Die CLI-Einstiegspunkte der anderen Frontends behalten ihre bisherigen Namen.
 
-### GNOME player
+Für Linux-Builds werden ALSA-Entwicklungsdateien und pkg-config gebraucht. Für
+GTK ist der dokumentierte Flatpak-Build mit GNOME SDK 50 die Referenz. Die
+Weboberfläche verwendet Node.js und die eingecheckte npm-Lockdatei.
+SQLx kann gegen die eingecheckten Metadaten offline bauen. Die `justfile`-Rezepte
+richten bei Bedarf eine Entwicklungsdatenbank ein.
 
-![GTK screenshot](/assets/qobine-gtk.png)
+## Herkunft und Lizenz
 
-[More info](/gtk-module)
+Qobine stammt von Sofus Addington und begann als Fork von
+[hifi.rs](https://github.com/iamdb/hifi.rs). Der Quellcode steht unter
+[GPL-3.0-or-later](LICENSE). Die AppStream-Metadaten stehen unter CC0-1.0.
+Die frühere GTK-Oberfläche ist in den historischen Upstream-Abbildungen
+dokumentiert. Eigene aktuelle Screenshots gehören zur Release-Abnahme.
 
-### Web UI
-
-[More info](/web-module)
-
-### RFID player
-
-![RFID player](/assets/rfid-player.gif?raw=true)
-
-[More info](/rfid-module)
-
-## Connect
-
-### Qobuz Connect
-
-Qobuz Connect is supported in the web, tui and rfid players, and in a standalone
-minimal connect player: qobine shows up as a playback device in the Qobuz apps,
-and the tui can switch playback between devices.
-
-This can be enabled with the `--connect` flag and the `connect` cargo
-feature. It is still experimental; the module README lists what works and the
-limitations.
-
-[More info on Connect player](/connect-module)
-
-### Qobine Disconnect
-
-The web player and the rfid player has support for custom self-hostable connect
-service, `Disconnect`, which allows activating and deactivating multiple running
-players.
-
-This does **not** work with the official qobuz smartphone app or web
-player.
-
-This can be used if you are running multiple players in your home, but would
-like to control all players centrally on your smartphone through one web player
-instance.
-
-[More info on Disconnect](/disconnect-module)
-
-### Raspberry pi
-
-Web, rfid and connect connect players, support setting `GPIO 23` high when music
-is playing.
-
-This is hidden behind a feature `GPIO`. Prebuild binaries for
-aarm64 linux has this enable.
-
-Enable with `--gpio`.
-
-This can be used to control power to amplifier when music is playing.
-
-### Build from source
-
-Linux dependencies: `alsa-sys-devel`.
-
-```sh
-cargo build
-```
-
-## Development
-
-Linux dependencies: `alsa-sys-devel`, `just`, `sqlx-cli`, `npm`.
-
-1. Setup sqlx: `just create-env-file`. Only needed once.
-2. Init sqlite database: `init-database`.
-3. Additional for webui development: In `web-module`:
-   - `npm i`. Install npm dependencies.
-   - `npm run watch`. Watch for style changes.
-
-## Get started
-
-Install your favorites app.
-
-Run `--help` or `<subcommand> --help` to see all available options.
-
-## Contribution
-
-Feature requests, issues and contributions are very welcome.
-
-## Credits
-
-Qobine started as a fork of [hifi.rs](https://github.com/iamdb/hifi.rs) but has since diverged.
+Das GitHub-Repository bleibt bis zur Abstimmung unter
+[Unbeugsamer/qobine_Cachy](https://github.com/Unbeugsamer/qobine_Cachy).

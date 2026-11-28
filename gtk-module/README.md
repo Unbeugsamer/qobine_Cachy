@@ -1,65 +1,67 @@
-# Qobine Cachy
+# Qobine Plasma
 
-Qobine Cachy ist die GTK-Oberfläche des Qobine-Forks für CachyOS und KDE Plasma.
+Qobine Plasma ist ein distributionsübergreifender GTK-Fork für KDE Plasma
+und Wayland.
 Sie basiert auf [Qobine von Sofus Addington](https://github.com/SofusA/qobine).
-Der Quellcode steht unter GPL-3.0-or-later. Das Bild unten zeigt die Oberfläche
-des Ausgangsprojekts.
-
-![GTK-Oberfläche des Ausgangsprojekts](/assets/qobine-gtk.png)
+Der Quellcode steht unter GPL-3.0-or-later.
 
 ## Installation und Bedienung
 
-Das Fork-Paket verwendet die App-ID `io.github.unbeugsamer.QobineCachy`.
-Das Original verwendet weiterhin `io.github.sofusa.qobine`.
+Das Fork-Paket verwendet die App-ID `io.github.unbeugsamer.QobinePlasma`.
+Das Original verwendet `io.github.sofusa.qobine`. Der Vorgänger Qobine Cachy
+verwendet `io.github.unbeugsamer.QobineCachy`. Alle drei IDs können parallel
+installiert werden.
 
-### Testversion unter CachyOS installieren
+### Testversion auf Linux installieren
 
 1. Öffne den **Actions**-Lauf von PR #1. Für einen neuen Lauf wähle den
    Workflow **Checks and test Flatpak** (auf `main` ggf. noch **On Pull
    Request To Main**) und starte **Run workflow** auf
    `codex/cachy-gtk-modernization`. Die manuelle Ausführung erzeugt nur
    das x86_64-Testpaket. Dafür sind Schreibrechte für Actions erforderlich.
-2. Lade unter **Artifacts** `qobine-cachy-test-x86_64` herunter und entpacke
+2. Lade unter **Artifacts** `qobine-plasma-test-x86_64` herunter und entpacke
    das ZIP. Der Dateiname im ZIP kann einen Architekturzusatz tragen.
    Verwende beim folgenden Befehl den tatsächlichen Dateinamen.
-3. Installiere das Bundle und starte gezielt die Testbranch.
+3. Installiere Flatpak aus der Paketverwaltung deiner Distribution. Auf
+   CachyOS und Arch geht das mit `sudo pacman -S flatpak`, auf Fedora mit
+   `sudo dnf install flatpak` und auf Debian/Ubuntu mit `sudo apt install
+   flatpak`. Installiere danach das Bundle und starte gezielt die Testbranch.
 
 ```sh
-sudo pacman -S flatpak
 flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-flatpak install --user ./qobine-cachy-x86_64.flatpak
-flatpak run io.github.unbeugsamer.QobineCachy//test
+flatpak install --user ./qobine-plasma-x86_64.flatpak
+flatpak run io.github.unbeugsamer.QobinePlasma//test
 ```
 
 Bei einer neuen Testversion die Datei aus dem neueren Actions-Lauf verwenden
-und mit `flatpak install --user --reinstall ./qobine-cachy-x86_64.flatpak`
+und mit `flatpak install --user --reinstall ./qobine-plasma-x86_64.flatpak`
 einspielen. Der Datenbereich gehört zur App-ID und bleibt bei einem Update
 erhalten. Das Test-Flatpak ist ein GitHub-Actions-Artefakt.
 
 ### Testversion deinstallieren
 
 ```sh
-flatpak uninstall --user io.github.unbeugsamer.QobineCachy//test
+flatpak uninstall --user io.github.unbeugsamer.QobinePlasma//test
 ```
 
 Der Befehl behält die lokalen Fork-Daten. Wenn keine weitere Installation
 dieser App-ID verwendet wird und du das Fork-Profil mitsamt Anmeldung,
 Einstellungen und Cache löschen willst, kannst du bei der Deinstallation
 `--delete-data` ergänzen. Der Datenordner ist
-`~/.var/app/io.github.unbeugsamer.QobineCachy`. Sichere ihn bei Bedarf vor
+`~/.var/app/io.github.unbeugsamer.QobinePlasma`. Sichere ihn bei Bedarf vor
 dem Löschen. Die separate App-ID des Originals bleibt installierbar.
 
 ### Paket selbst bauen
 
 Der Build verwendet GNOME SDK und Platform 50 sowie die passende
-Rust-Erweiterung. Flatpak Builder lädt die in `cargo-sources.json` gelisteten
+Rust-Erweiterung. Installiere dazu `flatpak-builder` aus der Paketverwaltung
+deiner Distribution. Flatpak Builder lädt die in `cargo-sources.json` gelisteten
 Quellen mit Prüfsummen. Cargo baut und testet mit diesen Quellen und den
 eingecheckten SQLx-Metadaten offline.
 
 ```sh
-sudo pacman -S flatpak-builder
-flatpak-builder --user --install-deps-from=flathub --force-clean --default-branch=test --repo=out/flatpak-repo out/flatpak-build io.github.unbeugsamer.QobineCachy.json
-flatpak build-bundle out/flatpak-repo out/qobine-cachy-x86_64.flatpak io.github.unbeugsamer.QobineCachy test
+flatpak-builder --user --install-deps-from=flathub --force-clean --default-branch=test --repo=out/flatpak-repo out/flatpak-build io.github.unbeugsamer.QobinePlasma.json
+flatpak build-bundle out/flatpak-repo out/qobine-plasma-x86_64.flatpak io.github.unbeugsamer.QobinePlasma test
 ```
 
 Melde dich beim ersten Start im integrierten WebKit-Fenster bei Qobuz an. Für
@@ -72,11 +74,22 @@ abweichen. **Original appearance** stellt die Libadwaita-Standardstile und die
 ursprüngliche Anordnung der Zeitleiste wieder her. Die schmale Navigation und
 die getrennte Paketidentität bleiben dabei erhalten.
 
+## Optionaler Umstieg von Qobine Cachy
+
+Ein Qobine-Cachy-Flatpak wird durch die neue App-ID nicht als Paketupdate
+ersetzt. Installiere Qobine Plasma daneben. Der optionale Import in der
+[Profilwechsel-Anleitung](../docs/PHASE-1.md#darstellung-einmalig-übernehmen)
+kopiert ausschließlich die Darstellung in ein frisches Plasma-Profil.
+Melde dich mit Qobuz neu an. Serverseitige Favoriten und Playlists werden
+über das Konto geladen. Lokale Warteschlange, Audioeinstellungen und
+Gerätezuordnungen werden nicht aus der alten Datenbank übernommen. Die
+alte Installation bleibt als Rückweg verfügbar.
+
 ## Lokale Daten und Datenschutz
 
 Der native GTK-Fork verwendet eigene XDG-Standardpfade für die SQLite-Datenbank
-(`qobine-cachy/data.db`), den Audiocache (`qobine-cachy/audio`) und die
-Darstellung (`qobine-cachy/appearance.ini`). Flatpak führt diese Pfade im
+(`qobine-plasma/data.db`), den Audiocache (`qobine-plasma/audio`) und die
+Darstellung (`qobine-plasma/appearance.ini`). Flatpak führt diese Pfade im
 anwendungseigenen Datenbereich. Das GTK-Profil ignoriert `DATABASE_URL`
 zur Laufzeit. Der Cargo-/SQLx-Build und die übrigen Frontends können die
 Variable weiterhin nutzen. Ein manuell gewählter Cachepfad hat Vorrang.
@@ -118,9 +131,13 @@ cargo test --locked -p gtk-module --lib -- --include-ignored
 Details zu Fehlern, Rechteprüfung, verbleibenden Risiken und Teststatus stehen
 im [QA-Bericht](QA.md).
 
-Vor einer Veröffentlichung gehören ein frisch installiertes Flatpak, ein Update
-vom vorherigen Fork-Paket und ein Durchlauf mit Qobuz-Anmeldung und Wiedergabe
+Vor einer Veröffentlichung gehören ein frisch installiertes Flatpak, ein
+paralleler Start mit dem Vorgänger, ein Update innerhalb derselben App-ID und ein Durchlauf mit Qobuz-Anmeldung und Wiedergabe
 zur Abnahme. Das Design lässt sich in den Einstellungen zurückschalten. Für
 einen Versionsrollback das letzte veröffentlichte Flatpak und eine lokale
 Sicherung des Fork-Profils behalten. Profil-Sicherungen gehören außerhalb des
 Repositories in ein geschütztes Verzeichnis.
+
+Stabile Veröffentlichungen erfordern in `release.yml` eine manuelle
+Bestätigung auf einem freigegebenen Versionstag. Ein Testlauf veröffentlicht
+ausschließlich ein Actions-Artefakt.
