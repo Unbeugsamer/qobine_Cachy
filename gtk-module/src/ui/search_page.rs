@@ -53,7 +53,7 @@ impl SearchRevision {
         if !retry && query == self.query {
             return None;
         }
-        self.query = query.to_owned();
+        query.clone_into(&mut self.query);
         self.revision = self.revision.wrapping_add(1);
         Some((self.revision, self.query.clone()))
     }
@@ -354,34 +354,7 @@ impl Drop for SearchPage {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn repeated_input_is_ignored_and_older_responses_become_stale() {
-        let mut revision = SearchRevision::default();
-        let first = revision.submit("   first   ", false);
-        assert_eq!(
-            first.as_ref().map(|(_, query)| query.as_str()),
-            Some("first")
-        );
-        assert_eq!(revision.submit("first", false), None);
-        let second = revision.submit("second", false);
-        assert_ne!(first, second);
-        let retry = revision.submit("second", true);
-        assert_ne!(second, retry);
-        assert_ne!(retry, revision.submit("", false));
-    }
-
-    #[test]
-    fn all_and_tracks_include_track_results() {
-        assert!(Category::All.includes(Category::Tracks));
-        assert!(Category::from_index(1).includes(Category::Tracks));
-        assert!(!Category::from_index(2).includes(Category::Tracks));
-    }
-}
-
-#[cfg(test)]
+#[allow(clippy::panic_in_result_fn)]
 pub(super) fn check_gtk_results() -> Result<(), Box<dyn std::error::Error>> {
     use controls_module::{controls::ControlCommand, models::Track};
     use player_module::{AudioQuality, database::Database};
@@ -396,13 +369,16 @@ pub(super) fn check_gtk_results() -> Result<(), Box<dyn std::error::Error>> {
     let controls = Controls::new();
     let mut commands = controls.subscribe();
     let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
+    let open_album: Rc<dyn Fn(AlbumHeaderInfo)> = Rc::new(|_| {});
+    let open_artist: Rc<dyn Fn(ArtistHeaderInfo)> = Rc::new(|_| {});
+    let open_playlist: Rc<dyn Fn(PlaylistHeaderInfo)> = Rc::new(|_| {});
     let page = SearchPage::new(
         client,
         &controls,
         &sender,
-        &(Rc::new(|_| {}) as Rc<dyn Fn(AlbumHeaderInfo)>),
-        &(Rc::new(|_| {}) as Rc<dyn Fn(ArtistHeaderInfo)>),
-        &(Rc::new(|_| {}) as Rc<dyn Fn(PlaylistHeaderInfo)>),
+        &open_album,
+        &open_artist,
+        &open_playlist,
     );
     page.result.replace(Some(SearchResults {
         tracks: vec![
@@ -443,4 +419,32 @@ pub(super) fn check_gtk_results() -> Result<(), Box<dyn std::error::Error>> {
     page.category.set_selected(1);
     assert!(page.content.first_child().is_some() && !page.status.is_visible());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repeated_input_is_ignored_and_older_responses_become_stale() {
+        let mut revision = SearchRevision::default();
+        let first = revision.submit("   first   ", false);
+        assert_eq!(
+            first.as_ref().map(|(_, query)| query.as_str()),
+            Some("first")
+        );
+        assert_eq!(revision.submit("first", false), None);
+        let second = revision.submit("second", false);
+        assert_ne!(first, second);
+        let retry = revision.submit("second", true);
+        assert_ne!(second, retry);
+        assert_ne!(retry, revision.submit("", false));
+    }
+
+    #[test]
+    fn all_and_tracks_include_track_results() {
+        assert!(Category::All.includes(Category::Tracks));
+        assert!(Category::from_index(1).includes(Category::Tracks));
+        assert!(!Category::from_index(2).includes(Category::Tracks));
+    }
 }

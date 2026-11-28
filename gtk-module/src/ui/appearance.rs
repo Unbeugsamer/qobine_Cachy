@@ -1,5 +1,6 @@
 use std::{
     cell::{OnceCell, RefCell},
+    fmt::Write as _,
     path::PathBuf,
     rc::Rc,
 };
@@ -108,17 +109,15 @@ impl Appearance {
 
     fn apply_colors(&self, settings: &Settings) {
         let color = match (settings.original, settings.accent_mode) {
-            (false, 1) => settings.color.clone(),
-            (false, 2) => self
-                .cover_color
-                .borrow()
-                .get_or_init(|| {
+            (false, 1) => settings.color,
+            (false, 2) => {
+                let sample = *self.cover_color.borrow().get_or_init(|| {
                     self.cover
                         .upgrade()
                         .and_then(|picture| sample_cover(&picture))
-                })
-                .clone()
-                .or_else(|| settings.color.clone()),
+                });
+                sample.or(settings.color)
+            }
             _ => None,
         };
         let mut sheet = include_str!("appearance.css").to_owned();
@@ -135,7 +134,6 @@ impl Appearance {
                 + 0.7152 * linear(color.green())
                 + 0.0722 * linear(color.blue());
             let foreground = if luminance > 0.179 { "black" } else { "white" };
-            use std::fmt::Write as _;
             let _ = write!(
                 sheet,
                 "\n.plasma-style {{ --accent-bg-color: {color}; --accent-fg-color: {foreground}; }}\n"
@@ -208,7 +206,6 @@ impl Appearance {
         color.set_rgba(
             &settings
                 .color
-                .clone()
                 .unwrap_or_else(|| adw::StyleManager::default().accent_color_rgba()),
         );
         let color_row = adw::ActionRow::builder().title("Accent color").build();
@@ -251,7 +248,7 @@ impl Appearance {
                     color: if accent.selected() == 1 {
                         Some(color.rgba())
                     } else {
-                        appearance.settings.borrow().color.clone()
+                        appearance.settings.borrow().color
                     },
                 };
                 theme.set_sensitive(!settings.original);
@@ -324,11 +321,14 @@ fn sample_cover(picture: &gtk::Picture) -> Option<gdk::RGBA> {
         .chunks(stride)
         .take(height)
         .step_by(height.div_ceil(8))
-        .flat_map(|row| row.chunks_exact(4).take(width).step_by(width.div_ceil(8)))
-        .filter_map(|pixel| {
-            let &[r, g, b, alpha] = pixel else {
-                return None;
-            };
+        .flat_map(|row| {
+            row.as_chunks::<4>()
+                .0
+                .iter()
+                .take(width)
+                .step_by(width.div_ceil(8))
+        })
+        .filter_map(|&[r, g, b, alpha]| {
             let brightest = r.max(g).max(b);
             let contrast = brightest.saturating_sub(r.min(g).min(b));
             (alpha >= 128 && brightest >= 40 && contrast >= 24).then_some((r, g, b, contrast))
@@ -440,8 +440,7 @@ mod tests {
         cover.set_paintable(Some(&texture));
         assert!(sample_cover(&cover).is_some_and(|color| color.red() > 0.99));
         assert!(errors.borrow().is_empty(), "{:?}", errors.borrow());
-        if let Err(error) = super::super::search_page::check_gtk_results() {
-            panic!("Search fixture failed: {error}");
-        }
+        let search = super::super::search_page::check_gtk_results();
+        assert!(search.is_ok(), "Search fixture failed: {search:?}");
     }
 }

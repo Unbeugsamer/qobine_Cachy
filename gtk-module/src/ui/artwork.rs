@@ -12,7 +12,7 @@ use moka::future::Cache;
 use reqwest::{Client, Url};
 use tokio::sync::Semaphore;
 
-const MAX_TRANSFER: usize = 8 * 1024 * 1024;
+const MAX_TRANSFER: u32 = 8 * 1024 * 1024;
 const MEMORY_CACHE: u64 = 48 * 1024 * 1024;
 const DISK_CACHE: u64 = 96 * 1024 * 1024;
 const MAX_DISK_ENTRIES: usize = 1024;
@@ -157,13 +157,14 @@ async fn download(client: &Client, url: Url) -> Result<Vec<u8>, ()> {
     if !response.status().is_success()
         || response
             .content_length()
-            .is_some_and(|len| len > MAX_TRANSFER as u64)
+            .is_some_and(|len| len > u64::from(MAX_TRANSFER))
     {
         return Err(());
     }
+    let limit = usize::try_from(MAX_TRANSFER).map_err(|_| ())?;
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|_| ())? {
-        if chunk.len() > MAX_TRANSFER.saturating_sub(bytes.len()) {
+        if chunk.len() > limit.saturating_sub(bytes.len()) {
             return Err(());
         }
         bytes.extend_from_slice(&chunk);
@@ -218,10 +219,10 @@ fn read_cached(path: &Path) -> Option<Artwork> {
     let mut bytes = Vec::new();
     File::open(path)
         .ok()?
-        .take((MAX_TRANSFER as u64).saturating_add(1))
+        .take(u64::from(MAX_TRANSFER) + 1)
         .read_to_end(&mut bytes)
         .ok()?;
-    if bytes.len() <= MAX_TRANSFER {
+    if u32::try_from(bytes.len()).ok()? <= MAX_TRANSFER {
         return decode(&bytes);
     }
     None
@@ -238,9 +239,10 @@ fn write_cached(path: &Path, bytes: &[u8]) {
         use std::os::unix::fs::DirBuilderExt;
         builder.mode(0o700);
     }
-    if builder.create(directory).is_err()
-        || !prune(directory, DISK_CACHE.saturating_sub(bytes.len() as u64))
-    {
+    let Ok(size) = u64::try_from(bytes.len()) else {
+        return;
+    };
+    if builder.create(directory).is_err() || !prune(directory, DISK_CACHE.saturating_sub(size)) {
         return;
     }
     let temp = path.with_extension(format!("{}.tmp", std::process::id()));
@@ -307,6 +309,7 @@ fn prune(directory: &Path, target: u64) -> bool {
 }
 
 #[cfg(test)]
+#[allow(clippy::panic_in_result_fn)]
 mod tests {
     use super::*;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};

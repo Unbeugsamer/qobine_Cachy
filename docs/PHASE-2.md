@@ -84,7 +84,7 @@ Betroffene Dateien sind `mpris-module/src/lib.rs` und im GTK-Modul
 | --- | --- |
 | Bildabruf | Sechs GTK-Tests nach der Umstellung. Darunter URL-Prüfung, Antwortgrößenlimit, ungültige bzw. zu große Bilder, Persistenz und Aufräumen des Caches. Die ursprünglichen Akzent- und Abbruchprüfungen bleiben enthalten. |
 | Suche | Neun GTK-Tests mit synthetischen Daten. Sie prüfen Kategorien, veraltete Suchrevisionen, den Albumfilter und die direkte Track-Aktion aus einer angezeigten Trefferliste. |
-| Desktopintegration | Neun GTK-Tests unter Xvfb/X11 und dieselben neun unter Weston/Wayland mit GNOME SDK 50. Die GTK-Programmdatei baut offline im SDK. 46 Linux-Workspace-Tests einschließlich MPRIS sowie drei Qobuz-Client-Unit-Tests haben bestanden. Rust-Formatprüfung, Linux-Clippy, Workflow-Syntax und Desktop-/AppStream-Validierung haben bestanden. |
+| Desktopintegration | Neun GTK-Tests unter Xvfb/X11 und dieselben neun unter Weston/Wayland mit GNOME SDK 50. Die GTK-Programmdatei baut offline im SDK. 46 Linux-Workspace-Tests einschließlich MPRIS sowie drei Qobuz-Client-Unit-Tests haben bestanden. Rust-Formatprüfung, Clippy für Linux und GTK, Workflow-Syntax und Desktop-/AppStream-Validierung haben bestanden. |
 
 Ein lokales x86_64-Bundle mit der im SDK gebauten Programmdatei ließ sich
 installieren und deinstallieren. Exportierte Desktopdatei und Symbol,
@@ -94,6 +94,10 @@ aus dem Manifest.
 
 Die erste SDK-Kompilierung des Bildteils hatte zwei nicht passende
 Hilfs-APIs. Beide Aufrufe wurden korrigiert und der SDK-Build wiederholt.
+Eine zusätzliche strenge GTK-Clippy-Prüfung fand implizite Größenumwandlungen
+und einige unnötige Kopien in der Darstellungslogik. Sie wurden korrigiert.
+Ein synthetischer D-Bus-Portaltest bestätigte die Anfrage beim Puffern
+und Schließen nach Pause und bei Ende der Statusübertragung.
 Der Headless-Durchlauf hatte keinen Plasma-Portal- oder Accessibility-Dienst.
 
 ### Offen für den Praxistest

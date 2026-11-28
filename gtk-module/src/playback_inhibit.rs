@@ -56,20 +56,20 @@ async fn inhibit(connection: &DBusConnection) -> Option<ObjectPath> {
             "org.freedesktop.portal.Inhibit",
             "Inhibit",
             Some(&args),
-            Some(glib::VariantTy::new("(o)").expect("valid request handle type")),
+            Some(glib::VariantTy::new("(o)").ok()?),
             DBusCallFlags::NONE,
             TIMEOUT_MS,
         )
         .await;
-    match response
+    if let Some((handle,)) = response
         .ok()
         .and_then(|response| response.get::<(ObjectPath,)>())
     {
-        Some((handle,)) => Some(handle),
-        None => {
-            close(connection, expected_handle).await;
-            None
-        }
+        Some(handle)
+    } else {
+        // A timed-out call may still have created the portal request.
+        close(connection, expected_handle).await;
+        None
     }
 }
 
