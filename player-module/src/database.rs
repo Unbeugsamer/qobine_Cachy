@@ -15,43 +15,47 @@ pub struct Database {
 
 impl Database {
     pub async fn new() -> AppResult<Self> {
-        Self::open("qobine", std::env::temp_dir().join("qobine-cache")).await
-    }
-
-    /// Open a separate local profile for a packaged frontend.
-    pub async fn new_for_app(profile: &str) -> AppResult<Self> {
-        let cache = dirs::cache_dir().ok_or(PlayerError::DatabaseLocationError)?;
-        Self::open(profile, cache.join(profile).join("audio")).await
-    }
-
-    async fn open(profile: &str, default_cache_directory: PathBuf) -> AppResult<Self> {
-        let database_url = if let Ok(url) = std::env::var("DATABASE_URL") {
+        let path = if let Ok(url) = std::env::var("DATABASE_URL") {
             PathBuf::from(url.replace("sqlite://", ""))
         } else {
-            let Some(mut url) = dirs::data_local_dir() else {
-                return Err(PlayerError::DatabaseLocationError);
-            };
-            url.push(profile);
-
-            let mut directory = std::fs::DirBuilder::new();
-            directory.recursive(true);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::DirBuilderExt;
-                directory.mode(0o700);
-            }
-            directory
-                .create(&url)
-                .map_err(|_| PlayerError::DatabaseLocationError)?;
-
-            url.push("data.db");
-
-            url
+            Self::profile_database_path("qobine")?
         };
+        Self::open(path, std::env::temp_dir().join("qobine-cache")).await
+    }
 
+    /// Open a packaged frontend profile independently of the generic `DATABASE_URL` override.
+    pub async fn new_for_app(profile: &str) -> AppResult<Self> {
+        let cache = dirs::cache_dir().ok_or(PlayerError::DatabaseLocationError)?;
+        Self::open(
+            Self::profile_database_path(profile)?,
+            cache.join(profile).join("audio"),
+        )
+        .await
+    }
+
+    fn profile_database_path(profile: &str) -> AppResult<PathBuf> {
+        let directory_path = dirs::data_local_dir()
+            .ok_or(PlayerError::DatabaseLocationError)?
+            .join(profile);
+
+        let mut directory = std::fs::DirBuilder::new();
+        directory.recursive(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            directory.mode(0o700);
+        }
+        directory
+            .create(&directory_path)
+            .map_err(|_| PlayerError::DatabaseLocationError)?;
+
+        Ok(directory_path.join("data.db"))
+    }
+
+    async fn open(database_path: PathBuf, default_cache_directory: PathBuf) -> AppResult<Self> {
         let options = SqliteConnectOptions::new()
             .journal_mode(sqlx::sqlite::SqliteJournalMode::Wal)
-            .filename(database_url)
+            .filename(database_path)
             .create_if_missing(true);
 
         let pool = SqlitePool::connect_with(options).await?;
