@@ -386,11 +386,13 @@ mod tests {
         appearance.apply(&settings);
         let navigation = adw::NavigationView::new();
         let (device_tx, _device_rx) = tokio::sync::mpsc::unbounded_channel();
+        let controls = Controls::new();
+        let mut commands = controls.subscribe();
         let player = NowPlayingBar::new(
             &window,
             &navigation,
             &appearance,
-            Controls::new(),
+            controls,
             device_tx,
             Rc::new(|_| {}),
             Rc::new(|_| {}),
@@ -408,6 +410,12 @@ mod tests {
         assert!(tracks.skip_to_track(0).is_some());
         player.update(&tracks);
         assert!(player.revealer.reveals_child());
+        player.set_volume(0.25);
+        player.update_progress(&std::time::Duration::from_secs(5));
+        assert!(matches!(
+            commands.try_recv(),
+            Err(tokio::sync::broadcast::error::TryRecvError::Empty)
+        ));
         assert!(window.has_css_class("cachy"));
         assert!(window.has_css_class("amoled"));
         assert!(window.has_css_class("compact"));
@@ -430,5 +438,40 @@ mod tests {
         cover.set_paintable(Some(&texture));
         assert!(sample_cover(&cover).is_some_and(|color| color.red() > 0.99));
         assert!(errors.borrow().is_empty(), "{:?}", errors.borrow());
+
+        use gtk::gio;
+        let (file, _) = gio::File::new_tmp(None::<&std::path::Path>)
+            .unwrap_or_else(|err| panic!("Could not create artwork fixture: {err}"));
+        let path = file.path().unwrap_or_default();
+        let picture = gtk::Picture::new();
+
+        let request = gio::Cancellable::new();
+        crate::ui::load_picture(&file.uri(), &picture, &request);
+        wait_until(|| request.is_cancelled());
+        assert!(picture.paintable().is_none());
+
+        assert!(std::fs::write(path, texture.save_to_png_bytes()).is_ok());
+        let retry = gio::Cancellable::new();
+        crate::ui::load_picture(&file.uri(), &picture, &retry);
+        wait_until(|| picture.paintable().is_some());
+
+        let pending = gio::Cancellable::new();
+        let disposable = gtk::Picture::new();
+        crate::ui::load_picture(&file.uri(), &disposable, &pending);
+        drop(disposable);
+        assert!(pending.is_cancelled());
+        assert!(file.delete(gio::Cancellable::NONE).is_ok());
+    }
+
+    fn wait_until(ready: impl Fn() -> bool) {
+        glib::MainContext::default().block_on(async {
+            for _ in 0..100 {
+                if ready() {
+                    return;
+                }
+                glib::timeout_future(std::time::Duration::from_millis(20)).await;
+            }
+            panic!("GTK artwork request did not finish");
+        });
     }
 }

@@ -706,8 +706,12 @@ impl NowPlayingBar {
     }
 
     fn update_artwork(&self, url: Option<&str>) {
+        let url = url.filter(|url| !url.is_empty());
         let mut pending = self.artwork_request.borrow_mut();
-        if pending.as_ref().map(|(url, _)| url.as_str()) == url {
+        if pending.as_ref().is_some_and(|(loaded, request)| {
+            Some(loaded.as_str()) == url && !request.is_cancelled()
+        }) || (pending.is_none() && url.is_none())
+        {
             return;
         }
         if let Some((_, request)) = pending.take() {
@@ -716,7 +720,7 @@ impl NowPlayingBar {
         self.cover.set_paintable(None::<&gdk::Paintable>);
         if let Some(url) = url {
             let request = gio::Cancellable::new();
-            load_picture(url, &self.cover, Some(&request));
+            load_picture(url, &self.cover, &request);
             *pending = Some((url.to_owned(), request));
         }
     }
