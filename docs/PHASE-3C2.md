@@ -92,7 +92,12 @@ Disconnect-Werte. Sie prüfen AEAD, veränderte Schlüssel, Manipulation an
 Header, Nonce, Inhalt oder Tag, Dateirechte, atomare Speicherung, Löschen,
 Abbruch ohne Datenverlust und leere Klartextspalten einschließlich
 Webplayer-Material. Zusätzlich laufen die vorhandenen GTK- und
-Workspace-Regressionstests. Für reale Prüfung unter KDE Plasma bleiben
+Workspace-Regressionstests. Ein lokal gepacktes x86_64-Bundle mit
+simuliertem Portal bestätigte Wiederabruf in einem neuen Prozess, nach
+Wechsel auf einen zweiten Flatpak-Commit und die Entfernung des Umschlags
+beim Abmelden. Der synthetische Token erschien in keiner Datei des
+Testprofils. Ein separates Markierungsprofil überstand Installation
+und Deinstallation. Für reale Prüfung unter KDE Plasma bleiben
 Login, Verhalten bei gesperrter Wallet, Abbruch des Systemdialogs, Neustart
 und späterer Update-Wechsel des Secure-Test-Pakets offen. Die erfolgreiche
 Initialisierung und der Wiederabruf des separaten Wallet-Prototyps unter
@@ -127,3 +132,13 @@ eine eigene Prüfung.
 - `rsa` 0.9.10 steht in der Workspace-Lockdatei. Der Abhängigkeitsbaum
   des Linux-GTK-Builds enthält das Paket nicht.
   [RUSTSEC-2023-0071](https://rustsec.org/advisories/RUSTSEC-2023-0071)
+
+## CI-Läufe
+
+Ein Zwischenlauf nach den Abhängigkeitsupdates scheiterte in x86_64 und
+aarch64 im Flatpak-Schritt. Die öffentliche Ansicht meldete Exitcode 1
+und eine gegenseitige Matrix-Stornierung. Der x86_64-Lauf wird jetzt
+unabhängig von aarch64 ausgeführt. Bei erfolgreicher Metadatenprüfung
+wird das separate WalletProbe-Bundle auch nach einem Fehler im
+Secure-Test-Build versucht. Die veröffentlichten Testartefakte
+gehören zum jeweiligen Commit in PR #1.
