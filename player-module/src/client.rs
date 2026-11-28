@@ -334,7 +334,8 @@ impl StreamClient {
 
         let client = self.get_client().await?;
         let results = client.search_all(&query, 20).await?;
-        let user_id = self.get_client().await?.user_id();
+        let user_id = client.user_id();
+        drop(client);
 
         let out = parse_search_results(results, user_id, &*self.max_audio_quality.read().await);
 

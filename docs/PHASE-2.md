@@ -48,13 +48,17 @@ Die Seite wartet nach einer Eingabe 350 Millisekunden und begrenzt die
 Kataloganfrage auf 15 Sekunden. Neue Eingaben brechen laufende Anfragen ab.
 Eine Revisionsprüfung schützt vor verspäteten Antworten. Leere Treffer,
 Ladezustand und Netzwerkfehler werden angezeigt. Netzwerkfehler bieten
-einen erneuten Versuch. **Ctrl+F** öffnet auf Bibliotheksseiten den lokalen
-Filter. Die Suche in favorisierten Titeln schließt Albumtitel ein und der
-Filter bleibt je Bibliotheksseite während der Sitzung erhalten.
+einen erneuten Versuch. Die gemeinsame Katalogsuche liest die Benutzer-ID
+aus ihrem bereits gehaltenen Client. Eine zweite Lesesperre hätte bei
+einem gleichzeitig wartenden Schreibzugriff die Suche blockieren können.
+**Ctrl+F** öffnet auf Bibliotheksseiten den lokalen Filter. Die Suche in
+favorisierten Titeln schließt Albumtitel ein. Der Filter bleibt je
+Bibliotheksseite während der Sitzung erhalten.
 
 Betroffene Dateien sind `gtk-module/src/ui/search_page.rs`, `ui/app_shell.rs`,
 `ui/favorite_tracks_page.rs`, `ui/grid_page.rs`, `ui/appearance.rs` und
-`gtk-module/src/lib.rs`.
+`gtk-module/src/lib.rs`. Die Sperrkorrektur steht in
+`player-module/src/client.rs`.
 
 ## 3 · Desktopintegration und Kompatibilität
 
