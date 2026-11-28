@@ -447,6 +447,9 @@ pub fn build_track_row(
         .css_classes(vec!["flat"])
         .build();
 
+    if !gtk::IconTheme::for_display(&menu_button.display()).has_icon("view-more-symbolic") {
+        menu_button.set_label("Options");
+    }
     menu_button.insert_action_group("track", Some(&action_group));
 
     track_row_box.append(&menu_button);

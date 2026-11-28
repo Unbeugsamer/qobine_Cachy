@@ -138,7 +138,7 @@ impl AppShell {
         queue_section.append(
             adw::SidebarItem::builder()
                 .title("Discover")
-                .icon_name("org.gnome.Epiphany-symbolic")
+                .icon_name("applications-internet-symbolic")
                 .build(),
         );
 

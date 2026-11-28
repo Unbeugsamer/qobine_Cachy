@@ -30,6 +30,8 @@ pub const PROFILE_NAME: &str = "qobine-plasma";
 pub const APP_ID: &str = "io.github.unbeugsamer.QobinePlasma";
 
 mod callbacks;
+#[cfg(target_os = "linux")]
+mod playback_inhibit;
 mod ui;
 
 pub fn init(
@@ -47,6 +49,7 @@ pub fn init(
     shared_devices_rx: watch::Receiver<Vec<SharedPlaybackDevice>>,
     set_active_device_tx: mpsc::UnboundedSender<SharedPlaybackDeviceId>,
     shared_playback_config_sender: watch::Sender<SharedPlaybackConfig>,
+    mut raise_requests: mpsc::Receiver<()>,
 ) -> AppResult<()> {
     libadwaita::init().map_err(|err| PlayerError::Gtk {
         message: err.to_string(),
@@ -62,6 +65,17 @@ pub fn init(
     let (ui_sender, ui_receiver) = mpsc::unbounded_channel::<UiEvent>();
     let ui_receiver = RefCell::new(Some(ui_receiver));
 
+    #[cfg(target_os = "linux")]
+    if std::path::Path::new("/.flatpak-info").is_file() {
+        let status_receiver = status_receiver.clone();
+        application.connect_startup(move |app| {
+            if let Some(connection) = app.dbus_connection() {
+                glib::MainContext::default()
+                    .spawn_local(playback_inhibit::watch(connection, status_receiver.clone()));
+            }
+        });
+    }
+
     let app_id_for_window = app_id.clone();
 
     application.connect_activate({
@@ -76,7 +90,7 @@ pub fn init(
         let ui_sender = ui_sender.clone();
 
         move |app| {
-            if let Some(window) = app.active_window() {
+            if let Some(window) = app.active_window().or_else(|| app.windows().into_iter().next()) {
                 window.present();
                 return;
             }
@@ -114,6 +128,20 @@ pub fn init(
                 &set_active_device_tx,
                 shared_playback_config_sender.clone(),
             );
+        }
+    });
+
+    glib::MainContext::default().spawn_local({
+        let application = application.downgrade();
+        async move {
+            while raise_requests.recv().await.is_some() {
+                let Some(application) = application.upgrade() else {
+                    break;
+                };
+                if application.is_registered() {
+                    application.activate();
+                }
+            }
         }
     });
 

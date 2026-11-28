@@ -51,18 +51,22 @@ pub async fn run() -> AppResult<()> {
     )
     .await?;
 
+    let (raise_sender, raise_receiver) = mpsc::channel(1);
+    #[cfg(not(target_os = "linux"))]
+    drop(raise_sender);
+
     #[cfg(target_os = "linux")]
     spawn_mpris_with_identity(
         &player,
         &exit_sender,
         gtk_module::APP_ID.to_string(),
         gtk_module::APP_NAME.to_string(),
+        Some(raise_sender),
     );
 
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-    {
-        let status_receiver = player.status();
-        sleep_inhibitor(status_receiver);
+    if !cfg!(target_os = "linux") || !std::path::Path::new("/.flatpak-info").is_file() {
+        sleep_inhibitor(player.status());
     }
 
     let (ttl_tx, ttl_rx) = mpsc::unbounded_channel::<u32>();
@@ -145,6 +149,7 @@ pub async fn run() -> AppResult<()> {
             shared_devices_rx,
             activate_shared_device_tx,
             shared_playback_config_tx,
+            raise_receiver,
         ) {
             _ = exit_sender.send(true);
             eprintln!("{err}");
@@ -198,7 +203,7 @@ impl SleepInhibitor {
                 .idle(true)
                 .sleep(true)
                 .reason("Audio playback")
-                .app_name("qobine");
+                .app_name(gtk_module::APP_NAME);
 
             if let Ok(awake) = builder.create() {
                 self.awake = Some(awake);

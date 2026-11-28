@@ -11,9 +11,10 @@ use mpris_server::{
 };
 use num_traits::ToPrimitive;
 use player_module::{AppResult, error::PlayerError, player::Player};
+use tokio::sync::mpsc;
 
 pub fn spawn_mpris(player: &Player, exit_sender: &ExitSender, mpris_name: String) {
-    spawn_mpris_with_identity(player, exit_sender, mpris_name.clone(), mpris_name);
+    spawn_mpris_with_identity(player, exit_sender, mpris_name.clone(), mpris_name, None);
 }
 
 pub fn spawn_mpris_with_identity(
@@ -21,6 +22,7 @@ pub fn spawn_mpris_with_identity(
     exit_sender: &ExitSender,
     mpris_suffix: String,
     identity: String,
+    activation: Option<mpsc::Sender<()>>,
 ) {
     let position_receiver = player.position();
     let tracklist_receiver = player.tracklist();
@@ -28,6 +30,7 @@ pub fn spawn_mpris_with_identity(
     let status_receiver = player.status();
     let controls = player.controls();
     let exit_sender = exit_sender.clone();
+    let quit_on_error = activation.is_none();
 
     tokio::spawn(async move {
         if let Err(err) = init(
@@ -39,11 +42,16 @@ pub fn spawn_mpris_with_identity(
             exit_sender.clone(),
             mpris_suffix,
             identity,
+            activation,
         )
         .await
         {
-            _ = exit_sender.send(true);
-            eprintln!("{err}");
+            if quit_on_error {
+                _ = exit_sender.send(true);
+                eprintln!("{err}");
+            } else {
+                eprintln!("Desktop media controls are unavailable");
+            }
         }
     });
 }
@@ -57,6 +65,7 @@ struct MprisPlayer {
     exit_sender: ExitSender,
     mpris_suffix: String,
     identity: String,
+    activation: Option<mpsc::Sender<()>>,
 }
 
 impl RootInterface for MprisPlayer {
@@ -66,7 +75,15 @@ impl RootInterface for MprisPlayer {
     }
     #[allow(clippy::unused_async_trait_impl)]
     async fn raise(&self) -> fdo::Result<()> {
-        Err(fdo::Error::NotSupported("Not supported".into()))
+        let Some(activation) = &self.activation else {
+            return Err(fdo::Error::NotSupported("No application window".into()));
+        };
+        match activation.try_send(()) {
+            Ok(()) | Err(mpsc::error::TrySendError::Full(())) => Ok(()),
+            Err(mpsc::error::TrySendError::Closed(())) => Err(fdo::Error::Failed(
+                "Application window is unavailable".into(),
+            )),
+        }
     }
     #[allow(clippy::unused_async_trait_impl)]
     async fn quit(&self) -> fdo::Result<()> {
@@ -93,7 +110,10 @@ impl RootInterface for MprisPlayer {
     }
     #[allow(clippy::unused_async_trait_impl)]
     async fn can_raise(&self) -> fdo::Result<bool> {
-        Ok(false)
+        Ok(self
+            .activation
+            .as_ref()
+            .is_some_and(|activation| !activation.is_closed()))
     }
     #[allow(clippy::unused_async_trait_impl)]
     async fn has_track_list(&self) -> fdo::Result<bool> {
@@ -325,6 +345,7 @@ async fn init(
     exit_sender: ExitSender,
     mpris_suffix: String,
     identity: String,
+    activation: Option<mpsc::Sender<()>>,
 ) -> AppResult<()> {
     let mut exit_receiver = exit_sender.subscribe();
 
@@ -339,6 +360,7 @@ async fn init(
             exit_sender,
             mpris_suffix,
             identity,
+            activation,
         },
     )
     .await
@@ -436,4 +458,46 @@ fn track_to_metadata(track: &Track) -> Metadata {
 fn track_id(id: u32) -> Option<TrackId> {
     let string = format!("/org/mpris/MediaPlayer2/Track/{id}");
     string.try_into().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::sync::{broadcast, watch};
+
+    #[tokio::test]
+    async fn raise_is_optional_and_coalesces_requests() -> Result<(), Box<dyn std::error::Error>> {
+        let (activation, mut requests) = mpsc::channel(1);
+        let player = MprisPlayer {
+            controls: Controls::new(),
+            position_receiver: watch::channel(Duration::default()).1,
+            tracklist_receiver: watch::channel(Default::default()).1,
+            volume_receiver: watch::channel(0.5).1,
+            status_receiver: watch::channel(Status::Paused).1,
+            exit_sender: broadcast::channel(1).0,
+            mpris_suffix: "test.player".into(),
+            identity: "Test player".into(),
+            activation: Some(activation),
+        };
+
+        assert!(player.can_raise().await?);
+        player.raise().await?;
+        player.raise().await?;
+        assert_eq!(requests.try_recv(), Ok(()));
+        assert!(matches!(
+            requests.try_recv(),
+            Err(mpsc::error::TryRecvError::Empty)
+        ));
+        drop(requests);
+        assert!(!player.can_raise().await?);
+        assert!(player.raise().await.is_err());
+
+        let headless = MprisPlayer {
+            activation: None,
+            ..player
+        };
+        assert!(!headless.can_raise().await?);
+        assert!(headless.raise().await.is_err());
+        Ok(())
+    }
 }
