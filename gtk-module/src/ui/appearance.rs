@@ -440,5 +440,8 @@ mod tests {
         cover.set_paintable(Some(&texture));
         assert!(sample_cover(&cover).is_some_and(|color| color.red() > 0.99));
         assert!(errors.borrow().is_empty(), "{:?}", errors.borrow());
+        if let Err(error) = super::super::search_page::check_gtk_results() {
+            panic!("Search fixture failed: {error}");
+        }
     }
 }

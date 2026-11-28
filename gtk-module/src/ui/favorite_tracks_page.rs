@@ -177,8 +177,6 @@ impl FavoriteTracksPage {
     pub fn load(&self, tracks: Vec<Track>, owned_playlists: &[PlaylistSimple]) {
         *self.original_tracks.borrow_mut() = tracks;
         *self.owned_playlists.borrow_mut() = owned_playlists.to_vec();
-        *self.query.borrow_mut() = String::new();
-
         self.rebuild();
     }
 
@@ -192,7 +190,11 @@ impl FavoriteTracksPage {
     }
 
     pub fn filter(&self, query: &str) {
-        *self.query.borrow_mut() = query.trim().to_lowercase();
+        let normalized = query.trim().to_lowercase();
+        if *self.query.borrow() == normalized {
+            return;
+        }
+        self.query.replace(normalized);
         self.rebuild();
     }
 
@@ -205,14 +207,7 @@ impl FavoriteTracksPage {
             .original_tracks
             .borrow()
             .iter()
-            .filter(|track| {
-                query.is_empty()
-                    || track.title.to_lowercase().contains(query.as_str())
-                    || track
-                        .artist_name
-                        .as_ref()
-                        .is_some_and(|artist| artist.to_lowercase().contains(query.as_str()))
-            })
+            .filter(|track| matches_track(track, &query))
             .cloned()
             .collect();
 
@@ -243,6 +238,11 @@ impl FavoriteTracksPage {
 
         self.listbox.set_visible(!is_empty);
         self.empty_label.set_visible(is_empty);
+        self.empty_label.set_label(if query.is_empty() {
+            "No favorite tracks yet"
+        } else {
+            "No favorite tracks match this filter"
+        });
         self.play_button.set_sensitive(!is_empty);
         self.shuffle_button.set_sensitive(!is_empty);
 
@@ -269,5 +269,37 @@ impl FavoriteTracksPage {
         while let Some(child) = self.listbox.first_child() {
             self.listbox.remove(&child);
         }
+    }
+}
+
+fn matches_track(track: &Track, query: &str) -> bool {
+    query.is_empty()
+        || [
+            Some(track.title.as_str()),
+            track.artist_name.as_deref(),
+            track.album_title.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        .any(|text| text.to_lowercase().contains(query))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn favorite_track_filter_includes_album_metadata() {
+        let track = Track {
+            title: "Song".into(),
+            artist_name: Some("Artist".into()),
+            album_title: Some("Debüt".into()),
+            ..Track::default()
+        };
+
+        for query in ["", "song", "artist", "debüt"] {
+            assert!(matches_track(&track, query));
+        }
+        assert!(!matches_track(&track, "other"));
     }
 }

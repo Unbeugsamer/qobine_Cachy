@@ -239,6 +239,7 @@ fn build_ui(
         .child(shell.widget())
         .build();
     app_nav.add(&root_page);
+    shell.bind_search_actions(app, &window, &app_nav, &root_page);
 
     let now_playing = NowPlayingBar::new(
         &window,

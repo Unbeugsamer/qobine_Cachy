@@ -72,9 +72,7 @@ impl<T: 'static> GridPage<T> {
 
             let item: Ref<'_, T> = boxed.borrow();
             let query = query_for_filter.borrow();
-            let normalized_query = query.trim().to_lowercase();
-
-            normalized_query.is_empty() || matches_query(&item, &normalized_query)
+            query.is_empty() || matches_query(&item, &query)
         });
 
         let sort_for_sorter = Rc::clone(&sort);
@@ -212,7 +210,6 @@ impl<T: 'static> GridPage<T> {
             self.store.append(&BoxedAnyObject::new(item));
         }
 
-        *self.query.borrow_mut() = String::new();
         self.filter.changed(gtk::FilterChange::Different);
     }
 
@@ -226,13 +223,11 @@ impl<T: 'static> GridPage<T> {
     }
 
     pub fn filter(&self, query: &str) {
-        *self.query.borrow_mut() = query.trim().to_string();
-        self.filter.changed(gtk::FilterChange::Different);
-    }
-
-    pub fn clear(&self) {
-        self.store.remove_all();
-        *self.query.borrow_mut() = String::new();
+        let normalized = query.trim().to_lowercase();
+        if *self.query.borrow() == normalized {
+            return;
+        }
+        self.query.replace(normalized);
         self.filter.changed(gtk::FilterChange::Different);
     }
 }

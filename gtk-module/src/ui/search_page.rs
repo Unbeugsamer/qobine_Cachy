@@ -1,134 +1,446 @@
-use std::{rc::Rc, sync::Arc};
+use std::{cell::RefCell, collections::HashSet, rc::Rc, sync::Arc, time::Duration};
 
-use gtk4::glib;
-use gtk4::prelude::*;
-use libadwaita as adw;
+use controls_module::{
+    controls::Controls,
+    models::{PlaylistSimple, SearchResults},
+};
+use gtk4::{self as gtk, glib, prelude::*};
 use player_module::client::StreamClient;
 
-use crate::ui::albums_page::AlbumsPage;
-use crate::ui::albums_page::new_albums_page;
-use crate::ui::artists_page::ArtistsPage;
-use crate::ui::artists_page::new_artists_page;
-use crate::ui::playlists_page::PlaylistsPage;
-use crate::ui::playlists_page::new_playlists_page;
+use crate::UiEventSender;
 use crate::ui::{
-    album_detail_page::AlbumHeaderInfo, artist_detail_page::ArtistHeaderInfo,
-    playlist_detail_page::PlaylistHeaderInfo,
+    album_detail_page::AlbumHeaderInfo, album_scroller, artist_detail_page::ArtistHeaderInfo,
+    artist_scroller, build_track_row, playlist_detail_page::PlaylistHeaderInfo, playlist_scroller,
+    section,
 };
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Category {
+    All,
+    Tracks,
+    Albums,
+    Artists,
+    Playlists,
+}
+
+impl Category {
+    const LABELS: [&str; 5] = ["All", "Tracks", "Albums", "Artists", "Playlists"];
+
+    const fn from_index(index: u32) -> Self {
+        match index {
+            1 => Self::Tracks,
+            2 => Self::Albums,
+            3 => Self::Artists,
+            4 => Self::Playlists,
+            _ => Self::All,
+        }
+    }
+
+    fn includes(self, category: Self) -> bool {
+        self == Self::All || self == category
+    }
+}
+
+#[derive(Default)]
+struct SearchRevision {
+    query: String,
+    revision: u64,
+}
+
+impl SearchRevision {
+    fn submit(&mut self, text: &str, retry: bool) -> Option<(u64, String)> {
+        let query = text.trim();
+        if !retry && query == self.query {
+            return None;
+        }
+        self.query = query.to_owned();
+        self.revision = self.revision.wrapping_add(1);
+        Some((self.revision, self.query.clone()))
+    }
+}
+
+#[derive(Default, PartialEq, Eq)]
+struct TrackActions {
+    favorites: HashSet<u32>,
+    playlists: Vec<PlaylistSimple>,
+}
+
 pub struct SearchPage {
-    root: gtk4::Box,
+    root: gtk::Box,
+    entry: gtk::SearchEntry,
+    category: gtk::DropDown,
+    content: gtk::Box,
+    spinner: gtk::Spinner,
+    status: gtk::Label,
+    retry: gtk::Button,
     client: Arc<StreamClient>,
-    spinner: gtk4::Spinner,
-    albums_page: AlbumsPage,
-    artists_page: ArtistsPage,
-    playlists_page: PlaylistsPage,
+    controls: Controls,
+    ui_event_sender: UiEventSender,
+    on_open_album: Rc<dyn Fn(AlbumHeaderInfo)>,
+    on_open_artist: Rc<dyn Fn(ArtistHeaderInfo)>,
+    on_open_playlist: Rc<dyn Fn(PlaylistHeaderInfo)>,
+    result: RefCell<Option<SearchResults>>,
+    actions: RefCell<TrackActions>,
+    revision: RefCell<SearchRevision>,
+    pending: RefCell<Option<glib::JoinHandle<()>>>,
 }
 
 impl SearchPage {
     pub fn new(
         client: Arc<StreamClient>,
+        controls: &Controls,
+        ui_event_sender: &UiEventSender,
         on_open_album: &Rc<dyn Fn(AlbumHeaderInfo)>,
         on_open_artist: &Rc<dyn Fn(ArtistHeaderInfo)>,
         on_open_playlist: &Rc<dyn Fn(PlaylistHeaderInfo)>,
-    ) -> Self {
-        let stack = adw::ViewStack::new();
-
-        let albums_page = new_albums_page(on_open_album.clone());
-        let artists_page = new_artists_page(on_open_artist.clone());
-        let playlists_page = new_playlists_page(on_open_playlist.clone());
-
-        stack.add_titled(albums_page.widget(), Some("albums"), "Albums");
-        stack.add_titled(artists_page.widget(), Some("artists"), "Artists");
-        stack.add_titled(playlists_page.widget(), Some("playlists"), "Playlists");
-
-        let switcher = adw::InlineViewSwitcher::builder()
-            .stack(&stack)
-            .css_classes(["round"])
-            .halign(gtk4::Align::Center)
-            .build();
-
-        let spinner = gtk4::Spinner::new();
-        spinner.set_visible(false);
-
-        let spinner_box = gtk4::Box::builder()
-            .halign(gtk4::Align::Center)
-            .valign(gtk4::Align::Center)
-            .build();
-        spinner_box.append(&spinner);
-
-        let overlay = gtk4::Overlay::new();
-        overlay.set_vexpand(true);
-        overlay.set_hexpand(true);
-        overlay.set_child(Some(&stack));
-        overlay.add_overlay(&spinner_box);
-
-        let root = gtk4::Box::builder()
-            .orientation(gtk4::Orientation::Vertical)
-            .spacing(12)
-            .vexpand(true)
+    ) -> Rc<Self> {
+        let entry = gtk::SearchEntry::builder()
+            .placeholder_text("Search Qobuz")
             .hexpand(true)
             .build();
+        let category = gtk::DropDown::from_strings(&Category::LABELS);
+        category.set_tooltip_text(Some("Result category"));
+        let search_controls = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        search_controls.append(&entry);
+        search_controls.append(&category);
 
-        root.append(&switcher);
-        root.append(&overlay);
+        let spinner = gtk::Spinner::new();
+        spinner.set_visible(false);
+        let status = gtk::Label::builder()
+            .label("Enter a title, album, artist or playlist.")
+            .wrap(true)
+            .xalign(0.0)
+            .build();
+        let retry = gtk::Button::builder()
+            .label("Try again")
+            .visible(false)
+            .build();
+        let feedback = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        feedback.append(&spinner);
+        feedback.append(&status);
+        feedback.append(&retry);
 
-        Self {
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        let scroll = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vexpand(true)
+            .child(&content)
+            .build();
+        let root = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(8)
+            .margin_top(12)
+            .margin_bottom(12)
+            .margin_start(12)
+            .margin_end(12)
+            .build();
+        root.append(&search_controls);
+        root.append(&feedback);
+        root.append(&scroll);
+
+        let page = Rc::new(Self {
             root,
-            client,
+            entry,
+            category,
+            content,
             spinner,
-            albums_page,
-            artists_page,
-            playlists_page,
-        }
+            status,
+            retry,
+            client,
+            controls: controls.clone(),
+            ui_event_sender: ui_event_sender.clone(),
+            on_open_album: on_open_album.clone(),
+            on_open_artist: on_open_artist.clone(),
+            on_open_playlist: on_open_playlist.clone(),
+            result: RefCell::default(),
+            actions: RefCell::default(),
+            revision: RefCell::default(),
+            pending: RefCell::default(),
+        });
+        page.entry.connect_changed({
+            let page = Rc::downgrade(&page);
+            move |_| {
+                if let Some(page) = page.upgrade() {
+                    page.request(false);
+                }
+            }
+        });
+        page.retry.connect_clicked({
+            let page = Rc::downgrade(&page);
+            move |_| {
+                if let Some(page) = page.upgrade() {
+                    page.request(true);
+                }
+            }
+        });
+        page.category.connect_selected_notify({
+            let page = Rc::downgrade(&page);
+            move |_| {
+                if let Some(page) = page.upgrade() {
+                    page.render();
+                }
+            }
+        });
+        page
     }
 
-    pub const fn widget(&self) -> &gtk4::Box {
+    pub const fn widget(&self) -> &gtk::Box {
         &self.root
     }
 
-    pub fn search(&mut self, query: String) {
+    pub fn focus(&self) {
+        self.entry.grab_focus();
+    }
+
+    pub fn update_track_actions(&self, favorites: HashSet<u32>, playlists: Vec<PlaylistSimple>) {
+        let actions = TrackActions {
+            favorites,
+            playlists,
+        };
+        if *self.actions.borrow() != actions {
+            self.actions.replace(actions);
+            if Category::from_index(self.category.selected()).includes(Category::Tracks) {
+                self.render();
+            }
+        }
+    }
+
+    fn request(self: &Rc<Self>, retry: bool) {
+        let Some((revision, query)) = self.revision.borrow_mut().submit(&self.entry.text(), retry)
+        else {
+            return;
+        };
+        if let Some(task) = self.pending.borrow_mut().take() {
+            task.abort();
+        }
+        self.result.replace(None);
+        self.clear_results();
+        self.retry.set_visible(false);
+        self.status.set_visible(true);
+
         if query.is_empty() {
+            self.spinner.stop();
+            self.spinner.set_visible(false);
+            self.status
+                .set_label("Enter a title, album, artist or playlist.");
             return;
         }
-
-        self.spinner.set_visible(true);
         self.spinner.start();
+        self.spinner.set_visible(true);
+        self.status.set_label("Searching…");
 
-        let mut albums_page = self.albums_page.clone();
-        let mut artists_page = self.artists_page.clone();
-        let mut playlists_page = self.playlists_page.clone();
-        let spinner = self.spinner.clone();
+        let weak_page = Rc::downgrade(self);
         let client = self.client.clone();
-
-        albums_page.clear();
-        artists_page.clear();
-        playlists_page.clear();
-
-        glib::MainContext::default().spawn_local(async move {
-            match client.search(query).await {
-                Ok(search) => {
-                    let albums: Vec<_> = search
-                        .albums
-                        .into_iter()
-                        .map(std::convert::Into::into)
-                        .collect();
-                    albums_page.load(albums);
-
-                    artists_page.load(search.artists);
-
-                    let playlists: Vec<_> = search
-                        .playlists
-                        .into_iter()
-                        .map(std::convert::Into::into)
-                        .collect();
-                    playlists_page.load(playlists);
-                }
-                Err(err) => tracing::error!("Search failed: {err}"),
+        let task = glib::MainContext::default().spawn_local(async move {
+            if !retry {
+                glib::timeout_future(Duration::from_millis(350)).await;
             }
-
-            spinner.stop();
-            spinner.set_visible(false);
+            let result = tokio::time::timeout(Duration::from_secs(15), client.search(query)).await;
+            let Some(page) = weak_page.upgrade() else {
+                return;
+            };
+            if page.revision.borrow().revision != revision {
+                return;
+            }
+            page.spinner.stop();
+            page.spinner.set_visible(false);
+            if let Ok(Ok(result)) = result {
+                page.result.replace(Some(result));
+                page.render();
+            } else {
+                page.status
+                    .set_label("Search failed. Check your connection and try again.");
+                page.retry.set_visible(true);
+            }
         });
+        self.pending.replace(Some(task));
     }
+
+    fn clear_results(&self) {
+        while let Some(widget) = self.content.first_child() {
+            self.content.remove(&widget);
+        }
+    }
+
+    fn render(&self) {
+        let results = self.result.borrow();
+        let Some(results) = results.as_ref() else {
+            return;
+        };
+        self.clear_results();
+        let category = Category::from_index(self.category.selected());
+        if category.includes(Category::Tracks) && !results.tracks.is_empty() {
+            self.content
+                .append(&section("Tracks", self.track_rows(results).upcast_ref()));
+        }
+        if category.includes(Category::Albums) && !results.albums.is_empty() {
+            let albums = results
+                .albums
+                .iter()
+                .cloned()
+                .map(Into::into)
+                .collect::<Vec<_>>();
+            self.content.append(&section(
+                "Albums",
+                &album_scroller(&albums, &self.on_open_album),
+            ));
+        }
+        if category.includes(Category::Artists) && !results.artists.is_empty() {
+            self.content.append(&section(
+                "Artists",
+                &artist_scroller(&results.artists, &self.on_open_artist),
+            ));
+        }
+        if category.includes(Category::Playlists) && !results.playlists.is_empty() {
+            let playlists = results
+                .playlists
+                .iter()
+                .cloned()
+                .map(Into::into)
+                .collect::<Vec<_>>();
+            self.content.append(&section(
+                "Playlists",
+                &playlist_scroller(&playlists, &self.on_open_playlist),
+            ));
+        }
+        let empty = self.content.first_child().is_none();
+        self.status.set_label("No results in this category.");
+        self.status.set_visible(empty);
+    }
+
+    fn track_rows(&self, results: &SearchResults) -> gtk::ListBox {
+        let list = gtk::ListBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .activate_on_single_click(true)
+            .css_classes(["boxed-list"])
+            .build();
+        let actions = self.actions.borrow();
+        for track in &results.tracks {
+            let row = build_track_row(
+                track,
+                true,
+                true,
+                true,
+                self.controls.clone(),
+                self.client.clone(),
+                self.ui_event_sender.clone(),
+                &actions.favorites,
+                &actions.playlists,
+            );
+            row.set_activatable(track.available);
+            list.append(&row);
+        }
+        list.connect_row_activated({
+            let tracks = results.tracks.clone();
+            let controls = self.controls.clone();
+            move |_, row| {
+                if let Ok(index) = usize::try_from(row.index())
+                    && let Some(track) = tracks.get(index).filter(|track| track.available)
+                {
+                    controls.play_tracks(std::slice::from_ref(track), false, 0);
+                }
+            }
+        });
+        list
+    }
+}
+
+impl Drop for SearchPage {
+    fn drop(&mut self) {
+        if let Some(task) = self.pending.get_mut().take() {
+            task.abort();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repeated_input_is_ignored_and_older_responses_become_stale() {
+        let mut revision = SearchRevision::default();
+        let first = revision.submit("   first   ", false);
+        assert_eq!(
+            first.as_ref().map(|(_, query)| query.as_str()),
+            Some("first")
+        );
+        assert_eq!(revision.submit("first", false), None);
+        let second = revision.submit("second", false);
+        assert_ne!(first, second);
+        let retry = revision.submit("second", true);
+        assert_ne!(second, retry);
+        assert_ne!(retry, revision.submit("", false));
+    }
+
+    #[test]
+    fn all_and_tracks_include_track_results() {
+        assert!(Category::All.includes(Category::Tracks));
+        assert!(Category::from_index(1).includes(Category::Tracks));
+        assert!(!Category::from_index(2).includes(Category::Tracks));
+    }
+}
+
+#[cfg(test)]
+pub(super) fn check_gtk_results() -> Result<(), Box<dyn std::error::Error>> {
+    use controls_module::{controls::ControlCommand, models::Track};
+    use player_module::{AudioQuality, database::Database};
+
+    let directory = tempfile::tempdir()?;
+    let profile = directory.path().to_string_lossy();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let database = Arc::new(runtime.block_on(Database::new_for_app(&profile))?);
+    let client = Arc::new(StreamClient::new(None, AudioQuality::Mp3, false, database));
+    let controls = Controls::new();
+    let mut commands = controls.subscribe();
+    let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
+    let page = SearchPage::new(
+        client,
+        &controls,
+        &sender,
+        &(Rc::new(|_| {}) as Rc<dyn Fn(AlbumHeaderInfo)>),
+        &(Rc::new(|_| {}) as Rc<dyn Fn(ArtistHeaderInfo)>),
+        &(Rc::new(|_| {}) as Rc<dyn Fn(PlaylistHeaderInfo)>),
+    );
+    page.result.replace(Some(SearchResults {
+        tracks: vec![
+            Track {
+                id: 123,
+                available: true,
+                title: "Fixture".into(),
+                ..Track::default()
+            },
+            Track {
+                id: 456,
+                title: "Unavailable fixture".into(),
+                ..Track::default()
+            },
+        ],
+        ..SearchResults::default()
+    }));
+    page.render();
+
+    let list = page
+        .content
+        .first_child()
+        .and_then(|section| section.last_child())
+        .and_downcast::<gtk::ListBox>()
+        .ok_or("missing result rows")?;
+    let row = list.row_at_index(0).ok_or("missing track result")?;
+    list.emit_by_name::<()>("row-activated", &[&row]);
+    assert!(
+        matches!(commands.try_recv(), Ok(ControlCommand::Tracks { tracks, shuffle: false, index: 0 })
+        if tracks.first().is_some_and(|track| track.id == 123))
+    );
+    assert!(
+        list.row_at_index(1)
+            .is_some_and(|row| !row.is_activatable())
+    );
+    page.category.set_selected(2);
+    assert!(page.content.first_child().is_none() && page.status.is_visible());
+    page.category.set_selected(1);
+    assert!(page.content.first_child().is_some() && !page.status.is_visible());
+    Ok(())
 }
