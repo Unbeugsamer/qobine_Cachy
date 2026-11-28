@@ -346,12 +346,7 @@ pub async fn browser_oauth_login(headless: bool, app_id: &str) -> Result<OAuthRe
 
     server.abort();
 
-    tracing::debug!("Received authorization code: {}", code);
-
-    let result = exchange_oauth_code(&code, app_id).await.map_err(|e| {
-        tracing::error!("OAuth code exchange failed: {:?}", e);
-        Error::Login
-    })?;
+    let result = exchange_oauth_code(&code, app_id).await?;
 
     Ok(result)
 }
@@ -679,11 +674,7 @@ impl QobuzClient {
 
         let result: StartResponse = self.post(&endpoint, form_data).await?;
 
-        tracing::info!("Session renewed: {}", result.session_id);
-
-        if let Some(infos) = &result.infos {
-            tracing::debug!("Session infos: {}", infos);
-        }
+        tracing::info!("Qobuz session renewed");
 
         if let StreamingBackend::Session { session } = &mut self.backend {
             *session = Some(result);
@@ -781,7 +772,6 @@ impl QobuzClient {
 
                 let info = serde_json::from_str::<TrackInfo>(&response).map_err(|error| {
                     tracing::debug!("TrackInfo deserialize error: {error}");
-                    tracing::debug!("Response was: {response}");
 
                     Error::DeserializeJSON {
                         message: error.to_string(),
@@ -1217,7 +1207,7 @@ impl QobuzClient {
     async fn make_post_call(&self, endpoint: &str, params: HashMap<&str, &str>) -> Result<String> {
         let headers = client_headers(&self.app_id, Some(&self.user_token))?;
 
-        tracing::debug!("calling {} endpoint, with params {params:?}", endpoint);
+        tracing::debug!("Calling Qobuz endpoint {endpoint}");
         let response = self
             .http_client
             .request(Method::POST, endpoint)
@@ -1274,7 +1264,7 @@ async fn handle_response(response: Response) -> Result<String> {
         Ok(res)
     } else {
         Err(Error::Api {
-            message: response.text().await.unwrap_or_default(),
+            message: format!("Qobuz HTTP status {}", response.status()),
         })
     }
 }
@@ -1290,17 +1280,23 @@ async fn make_get_call(
     let mut headers = client_headers(app_id, user_token)?;
 
     if let Some(session_id) = session {
-        headers.insert("X-Session-Id", HeaderValue::from_str(session_id)?);
+        let mut value = HeaderValue::from_str(session_id)?;
+        value.set_sensitive(true);
+        headers.insert("X-Session-Id", value);
     }
 
-    tracing::debug!("calling {} endpoint, with params {params:?}", endpoint);
+    tracing::debug!("Calling Qobuz endpoint {endpoint}");
     let request = client.request(Method::GET, endpoint).headers(headers);
 
     if let Some(p) = params {
-        let response = request.query(&p).send().await?;
+        let response = request
+            .query(&p)
+            .send()
+            .await
+            .map_err(reqwest::Error::without_url)?;
         handle_response(response).await
     } else {
-        let response = request.send().await?;
+        let response = request.send().await.map_err(reqwest::Error::without_url)?;
         handle_response(response).await
     }
 }
@@ -1308,19 +1304,19 @@ async fn make_get_call(
 fn client_headers(app_id: &str, user_token: Option<&str>) -> Result<HeaderMap> {
     let mut headers = HeaderMap::new();
 
-    tracing::debug!("adding app_id to request headers: {}", app_id);
     headers.insert("X-App-Id", HeaderValue::from_str(app_id)?);
 
     if let Some(token) = user_token {
-        tracing::debug!("adding token to request headers: {}", token);
-        if is_delegated(token) {
-            headers.insert(
+        let (name, mut value) = if is_delegated(token) {
+            (
                 "Authorization",
                 HeaderValue::from_str(&format!("Bearer {token}"))?,
-            );
+            )
         } else {
-            headers.insert("X-User-Auth-Token", HeaderValue::from_str(token)?);
-        }
+            ("X-User-Auth-Token", HeaderValue::from_str(token)?)
+        };
+        value.set_sensitive(true);
+        headers.insert(name, value);
     }
 
     headers.insert(
@@ -1415,18 +1411,10 @@ pub async fn exchange_oauth_code(code: &str, app_id: &str) -> Result<OAuthResult
     let endpoint = format!("{API_URL}oauth/callback");
     let params = vec![("code", code), ("private_key", OAUTH_PRIVATE_KEY)];
 
-    let response = make_get_call(&endpoint, Some(&params), &http_client, app_id, None, None).await;
-
-    let response = match response {
-        Ok(r) => r,
-        Err(e) => {
-            tracing::error!("oauth/callback API error: {e}");
-            return Err(e);
-        }
-    };
-
-    let json: Value = serde_json::from_str(response.as_str())
-        .or(Err(Error::DeserializeJSON { message: response }))?;
+    let response = make_get_call(&endpoint, Some(&params), &http_client, app_id, None, None)
+        .await
+        .map_err(|_| Error::Login)?;
+    let json: Value = serde_json::from_str(&response).map_err(|_| Error::Login)?;
 
     let user_auth_token = json
         .get("token")
@@ -1679,7 +1667,9 @@ async fn track_url(
         None,
     )
     .await?;
-    serde_json::from_str(&response).map_err(|_| Error::DeserializeJSON { message: response })
+    serde_json::from_str(&response).map_err(|_| Error::DeserializeJSON {
+        message: "Invalid Qobuz streaming response".to_string(),
+    })
 }
 
 fn capitalize(s: &mut str) {

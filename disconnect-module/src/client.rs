@@ -22,7 +22,7 @@ struct DeviceState {
     active: Option<String>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct DisconnectClient {
     client: Client,
     device_name: String,
@@ -134,9 +134,11 @@ impl DisconnectClient {
             .client
             .get(self.url("/state"))
             .send()
-            .await?
+            .await
+            .map_err(reqwest::Error::without_url)?
             .json::<disconnect_server_module::DisconnectState>()
-            .await?;
+            .await
+            .map_err(reqwest::Error::without_url)?;
 
         Ok(res)
     }
@@ -146,7 +148,8 @@ impl DisconnectClient {
             .post(self.url("/active-device"))
             .json(&serde_json::json!({ "device_id": device_id }))
             .send()
-            .await?;
+            .await
+            .map_err(reqwest::Error::without_url)?;
 
         Ok(())
     }
@@ -156,7 +159,8 @@ impl DisconnectClient {
             .post(self.device_url("/tracklist"))
             .json(tracklist)
             .send()
-            .await?;
+            .await
+            .map_err(reqwest::Error::without_url)?;
 
         Ok(())
     }
@@ -166,7 +170,8 @@ impl DisconnectClient {
             .post(self.device_url("/status"))
             .json(status)
             .send()
-            .await?;
+            .await
+            .map_err(reqwest::Error::without_url)?;
 
         Ok(())
     }
@@ -176,7 +181,8 @@ impl DisconnectClient {
             .post(self.device_url("/position"))
             .json(position)
             .send()
-            .await?;
+            .await
+            .map_err(reqwest::Error::without_url)?;
 
         Ok(())
     }
@@ -186,7 +192,8 @@ impl DisconnectClient {
             .post(self.device_url("/volume"))
             .json(volume)
             .send()
-            .await?;
+            .await
+            .map_err(reqwest::Error::without_url)?;
 
         Ok(())
     }
@@ -196,7 +203,8 @@ impl DisconnectClient {
             .post(self.device_url("/autoplay"))
             .json(enable)
             .send()
-            .await?;
+            .await
+            .map_err(reqwest::Error::without_url)?;
 
         Ok(())
     }
@@ -206,7 +214,8 @@ impl DisconnectClient {
             .post(self.device_url("/control"))
             .json(command)
             .send()
-            .await?;
+            .await
+            .map_err(reqwest::Error::without_url)?;
 
         Ok(())
     }
@@ -220,8 +229,16 @@ impl DisconnectClient {
             self.base_url, self.secret, self.device_name
         );
 
-        let resp = self.client.get(url).send().await?;
-        let mut stream = resp.bytes_stream().eventsource();
+        let resp = self
+            .client
+            .get(url)
+            .send()
+            .await
+            .map_err(reqwest::Error::without_url)?;
+        let mut stream = resp
+            .bytes_stream()
+            .map(|chunk| chunk.map_err(reqwest::Error::without_url))
+            .eventsource();
 
         let initial_state = self.get_state().await?;
         let is_active = initial_state.active_device == self.device_name;
@@ -246,7 +263,7 @@ impl DisconnectClient {
             tokio::select! {
                 changed = set_active_device_receiver.recv() => {
                     if let Some(device) = changed {
-                        tracing::info!("Setting current device to {:?}", device);
+                        tracing::debug!("Selecting a Disconnect device");
 
                         if let Err(err) = self.set_active_device(&device).await {
                             tracing::error!("Failed setting current device: {:?}", err);
@@ -278,7 +295,6 @@ impl DisconnectClient {
                                 }
 
                                 DisconnectServerEvent::Tracklist(tracklist) => {
-                                    tracing::info!("Tracklist update: {:?}", tracklist);
                                     _ = self.tracklist_sender.send(tracklist);
                                 }
 
@@ -289,13 +305,6 @@ impl DisconnectClient {
 
                                 DisconnectServerEvent::ActiveDevice(device) => {
                                     let is_active = device == self.device_name;
-
-                                    tracing::info!(
-                                        "New active device: {:?}. I am {}, and therefore I am active: {}",
-                                        device,
-                                        self.device_name,
-                                        is_active
-                                    );
 
                                     self.active_sender.send_if_modified(|current| {
                                         if *current == is_active {
@@ -320,12 +329,10 @@ impl DisconnectClient {
                                 }
 
                                 DisconnectServerEvent::Control(control_command) => {
-                                    tracing::info!("Control: {:?}", control_command);
                                     self.controls.send(control_command);
                                 }
 
                                 DisconnectServerEvent::AvailableDevices(devices) => {
-                                    tracing::info!("New available devices: {:?}", devices);
                                     self.update_available_devices(devices);
                                 }
                             }
