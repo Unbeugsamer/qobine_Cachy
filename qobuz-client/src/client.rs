@@ -1091,18 +1091,13 @@ impl QobuzClient {
                 message: error.to_string(),
             })?;
 
-        let str = response.as_str();
-        let item = match serde_json::from_str::<T>(str) {
-            Ok(item) => item,
-            Err(err) => {
-                tracing::error!("Failed to deserialize: {str}. Error: {err}");
-                return Err(Error::DeserializeJSON {
-                    message: err.to_string(),
-                });
-            }
-        };
-
-        Ok(item)
+        serde_json::from_str(&response).map_err(|err| Error::DeserializeJSON {
+            message: format!(
+                "Invalid Qobuz response at line {}, column {}",
+                err.line(),
+                err.column()
+            ),
+        })
     }
 
     async fn post<T>(&self, endpoint: &str, params: HashMap<&str, &str>) -> Result<T>
@@ -1686,6 +1681,19 @@ pub struct SuccessfulResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn authentication_headers_are_sensitive() -> Result<()> {
+        for (token, header) in [
+            ("test-placeholder", "X-User-Auth-Token"),
+            ("mock.payload.signature", "Authorization"),
+        ] {
+            let headers = client_headers("test-app", Some(token))?;
+            assert!(headers.get(header).is_some_and(HeaderValue::is_sensitive));
+            assert!(!format!("{headers:?}").contains(token));
+        }
+        Ok(())
+    }
 
     #[test]
     fn a_delegated_token_names_its_user() {

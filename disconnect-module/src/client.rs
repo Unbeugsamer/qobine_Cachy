@@ -13,7 +13,7 @@ use disconnect_server_module::DisconnectServerEvent;
 use eventsource_stream::Eventsource;
 use futures::StreamExt;
 use player_module::AppResult;
-use reqwest::Client;
+use reqwest::{Client, Method, RequestBuilder, Response};
 use tokio::sync::{mpsc, watch};
 
 #[derive(Debug, Default)]
@@ -121,102 +121,72 @@ impl DisconnectClient {
             .collect()
     }
 
-    fn url(&self, path: &str) -> String {
-        format!("{}{}?secret={}", self.base_url, path, self.secret)
+    fn request(&self, method: Method, path: &str) -> RequestBuilder {
+        self.client
+            .request(
+                method,
+                format!("{}{path}", self.base_url.trim_end_matches('/')),
+            )
+            .query(&[("secret", self.secret.as_str())])
     }
 
-    fn device_url(&self, path: &str) -> String {
-        format!("{}&device_id={}", self.url(path), self.device_name)
+    fn device_request(&self, method: Method, path: &str) -> RequestBuilder {
+        self.request(method, path)
+            .query(&[("device_id", self.device_name.as_str())])
     }
 
     pub async fn get_state(&self) -> AppResult<disconnect_server_module::DisconnectState> {
-        let res = self
-            .client
-            .get(self.url("/state"))
-            .send()
+        Ok(send(self.request(Method::GET, "/state"))
+            .await?
+            .json()
             .await
-            .map_err(reqwest::Error::without_url)?
-            .json::<disconnect_server_module::DisconnectState>()
-            .await
-            .map_err(reqwest::Error::without_url)?;
-
-        Ok(res)
+            .map_err(reqwest::Error::without_url)?)
     }
 
     async fn set_active_device(&self, device_id: &str) -> AppResult<()> {
-        self.client
-            .post(self.url("/active-device"))
-            .json(&serde_json::json!({ "device_id": device_id }))
-            .send()
-            .await
-            .map_err(reqwest::Error::without_url)?;
-
+        send(
+            self.request(Method::POST, "/active-device")
+                .json(&serde_json::json!({ "device_id": device_id })),
+        )
+        .await?;
         Ok(())
     }
 
     pub async fn set_tracklist(&self, tracklist: &Tracklist) -> AppResult<()> {
-        self.client
-            .post(self.device_url("/tracklist"))
-            .json(tracklist)
-            .send()
-            .await
-            .map_err(reqwest::Error::without_url)?;
-
+        send(
+            self.device_request(Method::POST, "/tracklist")
+                .json(tracklist),
+        )
+        .await?;
         Ok(())
     }
 
     pub async fn set_playback_status(&self, status: &Status) -> AppResult<()> {
-        self.client
-            .post(self.device_url("/status"))
-            .json(status)
-            .send()
-            .await
-            .map_err(reqwest::Error::without_url)?;
-
+        send(self.device_request(Method::POST, "/status").json(status)).await?;
         Ok(())
     }
 
     pub async fn set_position(&self, position: &Duration) -> AppResult<()> {
-        self.client
-            .post(self.device_url("/position"))
-            .json(position)
-            .send()
-            .await
-            .map_err(reqwest::Error::without_url)?;
-
+        send(
+            self.device_request(Method::POST, "/position")
+                .json(position),
+        )
+        .await?;
         Ok(())
     }
 
     pub async fn set_volume(&self, volume: &f32) -> AppResult<()> {
-        self.client
-            .post(self.device_url("/volume"))
-            .json(volume)
-            .send()
-            .await
-            .map_err(reqwest::Error::without_url)?;
-
+        send(self.device_request(Method::POST, "/volume").json(volume)).await?;
         Ok(())
     }
 
     pub async fn set_auto_play(&self, enable: &bool) -> AppResult<()> {
-        self.client
-            .post(self.device_url("/autoplay"))
-            .json(enable)
-            .send()
-            .await
-            .map_err(reqwest::Error::without_url)?;
-
+        send(self.device_request(Method::POST, "/autoplay").json(enable)).await?;
         Ok(())
     }
 
     pub async fn control(&self, command: &ControlCommand) -> AppResult<()> {
-        self.client
-            .post(self.device_url("/control"))
-            .json(command)
-            .send()
-            .await
-            .map_err(reqwest::Error::without_url)?;
-
+        send(self.device_request(Method::POST, "/control").json(command)).await?;
         Ok(())
     }
 
@@ -224,17 +194,7 @@ impl DisconnectClient {
         &self,
         set_active_device_receiver: &mut mpsc::UnboundedReceiver<String>,
     ) -> AppResult<()> {
-        let url = format!(
-            "{}/stream?secret={}&device_id={}",
-            self.base_url, self.secret, self.device_name
-        );
-
-        let resp = self
-            .client
-            .get(url)
-            .send()
-            .await
-            .map_err(reqwest::Error::without_url)?;
+        let resp = send(self.device_request(Method::GET, "/stream")).await?;
         let mut stream = resp
             .bytes_stream()
             .map(|chunk| chunk.map_err(reqwest::Error::without_url))
@@ -352,5 +312,53 @@ impl DisconnectClient {
         }
 
         Ok(())
+    }
+}
+
+async fn send(request: RequestBuilder) -> AppResult<Response> {
+    Ok(request
+        .send()
+        .await
+        .and_then(Response::error_for_status)
+        .map_err(reqwest::Error::without_url)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::AsyncWriteExt;
+
+    #[tokio::test]
+    async fn http_rejection_does_not_expose_query_parameters() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            use tokio::io::{AsyncBufReadExt, BufReader};
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut stream = BufReader::new(stream);
+            let mut line = String::new();
+            loop {
+                line.clear();
+                let size = stream.read_line(&mut line).await.unwrap();
+                if size == 0 || line == "\r\n" {
+                    break;
+                }
+            }
+            stream
+                .get_mut()
+                .write_all(
+                    b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                )
+                .await
+                .unwrap();
+        });
+        let client = Client::builder().no_proxy().build().unwrap();
+        let request = client
+            .get(format!("http://{address}/state"))
+            .query(&[("secret", "local-test&placeholder")]);
+        let error = send(request).await.unwrap_err();
+        assert!(error.to_string().contains("403"));
+        assert!(!format!("{error:?}").contains("local-test"));
+        server.await.unwrap();
     }
 }
