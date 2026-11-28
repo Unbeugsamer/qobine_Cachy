@@ -100,6 +100,30 @@ CachyOS sind bereits bestätigt.
 
 Neue Registry-Pakete sind `libsecret` und `libsecret-sys` 0.9.0.
 `ring`, `zeroize` und `async-trait` wurden aus der bestehenden Lockdatei
-übernommen. Das native Linux-Paket benötigt libsecret und einen
+übernommen. Der native Speicher-Rundlauf wurde über einen isolierten Secret-Service-
+Testdienst mit synthetischen Werten geprüft. Der Portal-Rundlauf verwendete
+einen privaten D-Bus mit simuliertem Portal.
+
+Das native Linux-Paket benötigt libsecret und einen
 Secret-Service-Anbieter. Flatpak bringt die Bibliothek im GNOME-50-Runtime-Stack
 mit und wählt das Desktop-Portal.
+
+## Abhängigkeitsprüfung
+
+`cargo-audit` meldete vier Schwachstellen in der Workspace-Lockdatei.
+Die kompatiblen Aktualisierungen auf `url` 2.5.9 und `cookie` 0.18.3
+beheben zwei davon. Es bleiben zwei Befunde und fünf Wartungshinweise
+für `chrono`, `paste`, `zbus_names`, `zvariant` und
+`zvariant_derive`. Die Prüfung umfasst die Rust-Lockdatei. Der
+Sicherheitsstand der Betriebssystem- und Flatpak-Runtime-Pakete braucht
+eine eigene Prüfung.
+
+- `libsqlite3-sys` 0.30.1 ist im GTK-Build aktiv. Der Befund zum Lesen
+  präparierter SQLite- und WAL-Dateien bleibt offen. Die kompatible
+  SQLx-Version fixiert die Version. Das isolierte Profil begrenzt den
+  Zugriff über Eigentümer- und Rechteprüfungen und importiert keine
+  Datenbankdateien. Diese Maßnahmen ersetzen den Bibliothekspatch nicht.
+  [RUSTSEC-2026-0459](https://rustsec.org/advisories/RUSTSEC-2026-0459)
+- `rsa` 0.9.10 steht in der Workspace-Lockdatei. Der Abhängigkeitsbaum
+  des Linux-GTK-Builds enthält das Paket nicht.
+  [RUSTSEC-2023-0071](https://rustsec.org/advisories/RUSTSEC-2023-0071)

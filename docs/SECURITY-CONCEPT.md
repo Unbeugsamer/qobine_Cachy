@@ -44,7 +44,7 @@ zugreifen. Wallet und Sandbox begrenzen diese Risiken nur teilweise.
 | Installation | Bevorzugter Zugang | Freigabekriterium |
 | --- | --- | --- |
 | Flatpak | `org.freedesktop.portal.Secret.RetrieveSecret` über das Desktop-Portal. Die Anwendung liest den app-gebundenen Schlüssel über einen Dateideskriptor. | Unter KDE Plasma prüfen, ob ein installiertes Backend den Schlüssel zuverlässig über App-Neustarts und Paketupdates liefert. Keine zusätzliche direkte Freigabe für KWallet oder Secret Service. |
-| Nativ | Standardisierte Secret-Service-Schnittstelle. Dort pro Plasma-Profil einen zufälligen Schlüssel in der gewählten Collection speichern. | KDE Wallet nur dann über diesen Weg verwenden, wenn das installierte Backend Secret Service tatsächlich anbietet und zuverlässig entsperrt. Einen KDE-spezifischen Fallback gesondert bewerten. |
+| Nativ | Standardisierte Secret-Service-Schnittstelle. Geschützte Konto- und Disconnect-Einträge direkt in der Default-Collection speichern. | KDE Wallet nur dann über diesen Weg verwenden, wenn das installierte Backend Secret Service tatsächlich anbietet und zuverlässig entsperrt. Einen KDE-spezifischen Fallback gesondert bewerten. |
 
 Die aktuelle KDE-Backend-Definition meldet das Secret-Portal nicht selbst
 an. Unter Plasma ist deshalb ein zusätzliches kompatibles Backend mit

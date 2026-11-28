@@ -7,6 +7,8 @@
   nativem Linux. Qobuz- und Disconnect-Geheimnisse bleiben aus SQLite heraus.
 - Kontodialog mit Speicherstatus, Wiederholung nach Entsperrung,
   optionaler Sitzungsanmeldung und geschützter lokaler Abmeldung.
+- Die RustSec-Prüfung führte zu kompatiblen Sicherheitsupdates für `url`
+  und `cookie`. Verbleibende Befunde sind dokumentiert.
   [Testprofil und Abnahme](docs/PHASE-3C2.md)
 
 ## Unveröffentlicht · Phase 3C.1
