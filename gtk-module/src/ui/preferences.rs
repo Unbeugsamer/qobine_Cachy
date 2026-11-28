@@ -32,7 +32,7 @@ pub fn build_preferences_menu(
     let menu = gio::Menu::new();
     menu.append(Some("Preferences"), Some("app.preferences"));
     menu.append(Some("Keyboard Shortcuts"), Some("app.shortcuts"));
-    menu.append(Some("About Qobine Cachy"), Some("app.about"));
+    menu.append(Some("About Qobine Plasma"), Some("app.about"));
     menu.append(Some("Quit"), Some("app.exit"));
 
     let menu_model = gtk::PopoverMenu::from_model(Some(&menu));
@@ -108,9 +108,12 @@ pub fn build_preferences_menu(
             };
 
             let dialog = adw::AboutDialog::builder()
-                .application_name("Qobine Cachy")
+                .application_name(crate::APP_NAME)
                 .application_icon(crate::APP_ID)
-                .developers(["Sofus Addington"])
+                .developers([
+                    "Sofus Addington (Qobine upstream)",
+                    "Qobine Plasma contributors",
+                ])
                 .website("https://github.com/Unbeugsamer/qobine_Cachy")
                 .issue_url("https://github.com/Unbeugsamer/qobine_Cachy/issues")
                 .build();

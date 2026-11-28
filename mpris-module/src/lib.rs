@@ -13,6 +13,15 @@ use num_traits::ToPrimitive;
 use player_module::{AppResult, error::PlayerError, player::Player};
 
 pub fn spawn_mpris(player: &Player, exit_sender: &ExitSender, mpris_name: String) {
+    spawn_mpris_with_identity(player, exit_sender, mpris_name.clone(), mpris_name);
+}
+
+pub fn spawn_mpris_with_identity(
+    player: &Player,
+    exit_sender: &ExitSender,
+    mpris_suffix: String,
+    identity: String,
+) {
     let position_receiver = player.position();
     let tracklist_receiver = player.tracklist();
     let volume_receiver = player.volume();
@@ -28,7 +37,8 @@ pub fn spawn_mpris(player: &Player, exit_sender: &ExitSender, mpris_name: String
             status_receiver,
             controls,
             exit_sender.clone(),
-            mpris_name,
+            mpris_suffix,
+            identity,
         )
         .await
         {
@@ -46,12 +56,13 @@ struct MprisPlayer {
     status_receiver: StatusReceiver,
     exit_sender: ExitSender,
     mpris_suffix: String,
+    identity: String,
 }
 
 impl RootInterface for MprisPlayer {
     #[allow(clippy::unused_async_trait_impl)]
     async fn identity(&self) -> fdo::Result<String> {
-        Ok(self.mpris_suffix.clone())
+        Ok(self.identity.clone())
     }
     #[allow(clippy::unused_async_trait_impl)]
     async fn raise(&self) -> fdo::Result<()> {
@@ -313,6 +324,7 @@ async fn init(
     controls: Controls,
     exit_sender: ExitSender,
     mpris_suffix: String,
+    identity: String,
 ) -> AppResult<()> {
     let mut exit_receiver = exit_sender.subscribe();
 
@@ -326,6 +338,7 @@ async fn init(
             status_receiver: status_receiver.clone(),
             exit_sender,
             mpris_suffix,
+            identity,
         },
     )
     .await

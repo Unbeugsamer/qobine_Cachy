@@ -2,7 +2,7 @@ use cli_module::{ParsedDisconnect, SharedPlaybackConfig, create_player, spawn_cl
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use controls_module::StatusReceiver;
 #[cfg(target_os = "linux")]
-use mpris_module::spawn_mpris;
+use mpris_module::spawn_mpris_with_identity;
 use std::sync::Arc;
 use tokio::sync::{broadcast, mpsc, watch};
 
@@ -23,7 +23,7 @@ async fn main() {
 pub async fn run() -> AppResult<()> {
     tracing_subscriber::fmt().compact().init();
 
-    let database = Arc::new(Database::new_for_app("qobine-cachy").await?);
+    let database = Arc::new(Database::new_for_app(gtk_module::PROFILE_NAME).await?);
 
     let (exit_sender, exit_receiver) = broadcast::channel(5);
 
@@ -52,7 +52,12 @@ pub async fn run() -> AppResult<()> {
     .await?;
 
     #[cfg(target_os = "linux")]
-    spawn_mpris(&player, &exit_sender, gtk_module::APP_ID.to_string());
+    spawn_mpris_with_identity(
+        &player,
+        &exit_sender,
+        gtk_module::APP_ID.to_string(),
+        gtk_module::APP_NAME.to_string(),
+    );
 
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     {

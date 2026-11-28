@@ -1,24 +1,24 @@
-.cachy .library-tile {
+.plasma-style .library-tile {
   padding: 8px;
   border-radius: 12px;
 }
 
-.cachy .library-tile:hover,
-.cachy .library-tile:focus-within {
+.plasma-style .library-tile:hover,
+.plasma-style .library-tile:focus-within {
   background-color: color-mix(in srgb, currentColor 7%, transparent);
 }
 
-.cachy .library-cover,
-.cachy .player-cover {
+.plasma-style .library-cover,
+.plasma-style .player-cover {
   border-radius: 8px;
   background-color: var(--card-bg-color);
 }
 
-.cachy .player-bar {
+.plasma-style .player-bar {
   background-color: var(--headerbar-bg-color);
 }
 
-.cachy .player-primary {
+.plasma-style .player-primary {
   background-color: var(--accent-bg-color);
   color: var(--accent-fg-color);
   border-radius: 999px;
@@ -26,19 +26,19 @@
   min-height: 38px;
 }
 
-.cachy .player-primary:hover {
+.plasma-style .player-primary:hover {
   background-color: color-mix(in srgb, var(--accent-bg-color) 87%, currentColor);
 }
 
-.cachy .player-quality {
+.plasma-style .player-quality {
   font-size: 0.85em;
 }
 
-.cachy.compact .library-tile {
+.plasma-style.compact .library-tile {
   padding: 3px;
 }
 
-.cachy.amoled {
+.plasma-style.amoled {
   --window-bg-color: #000;
   --view-bg-color: #000;
   --headerbar-bg-color: #101014;
@@ -59,16 +59,16 @@
   min-height: 200px;
 }
 
-.cachy .library-tile {
+.plasma-style .library-tile {
   margin: 2px;
 }
 
-.cachy .library-cover {
+.plasma-style .library-cover {
   min-width: 156px;
   min-height: 156px;
 }
 
-.cachy.compact .library-cover {
+.plasma-style.compact .library-cover {
   min-width: 128px;
   min-height: 128px;
 }

@@ -21,7 +21,7 @@ resolver = "2"
 version = "1.0.0"
 edition = "2024"
 license-file = "LICENSE"
-repository = "https://github.com/sofusa/qobine"
+repository = "https://github.com/Unbeugsamer/qobine_Cachy"
 description = "Music player for Qobuz"
 
 [workspace.dependencies]

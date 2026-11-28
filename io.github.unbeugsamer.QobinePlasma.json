@@ -1,10 +1,10 @@
 {
-  "app-id": "io.github.unbeugsamer.QobineCachy",
+  "app-id": "io.github.unbeugsamer.QobinePlasma",
   "runtime": "org.gnome.Platform",
   "runtime-version": "50",
   "sdk": "org.gnome.Sdk",
   "sdk-extensions": ["org.freedesktop.Sdk.Extension.rust-stable"],
-  "command": "qobine-cachy",
+  "command": "qobine-plasma",
 
   "finish-args": [
     "--share=network",
@@ -13,7 +13,7 @@
     "--socket=fallback-x11",
     "--socket=pulseaudio",
     "--talk-name=org.gtk.vfs.*",
-    "--own-name=org.mpris.MediaPlayer2.io.github.unbeugsamer.QobineCachy",
+    "--own-name=org.mpris.MediaPlayer2.io.github.unbeugsamer.QobinePlasma",
     "--device=dri"
   ],
 
@@ -34,10 +34,10 @@
       "build-commands": [
         "cargo build --locked --offline --release --manifest-path gtk-module/Cargo.toml",
 
-        "install -Dm755 ./target/release/qobine-cachy /app/bin/qobine-cachy",
-        "install -Dm644 flatpak/icon.svg /app/share/icons/hicolor/scalable/apps/io.github.unbeugsamer.QobineCachy.svg",
-        "install -Dm644 flatpak/io.github.unbeugsamer.QobineCachy.desktop /app/share/applications/io.github.unbeugsamer.QobineCachy.desktop",
-        "install -Dm644 flatpak/io.github.unbeugsamer.QobineCachy.metainfo.xml /app/share/metainfo/io.github.unbeugsamer.QobineCachy.metainfo.xml"
+        "install -Dm755 ./target/release/qobine-plasma /app/bin/qobine-plasma",
+        "install -Dm644 flatpak/icon.svg /app/share/icons/hicolor/scalable/apps/io.github.unbeugsamer.QobinePlasma.svg",
+        "install -Dm644 flatpak/io.github.unbeugsamer.QobinePlasma.desktop /app/share/applications/io.github.unbeugsamer.QobinePlasma.desktop",
+        "install -Dm644 flatpak/io.github.unbeugsamer.QobinePlasma.metainfo.xml /app/share/metainfo/io.github.unbeugsamer.QobinePlasma.metainfo.xml"
       ],
 
       "test-commands": [

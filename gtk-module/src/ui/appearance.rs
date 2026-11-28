@@ -34,7 +34,9 @@ pub struct Appearance {
 
 impl Appearance {
     pub fn install(window: &adw::ApplicationWindow) -> Rc<Self> {
-        let path = glib::user_config_dir().join("qobine-cachy/appearance.ini");
+        let path = glib::user_config_dir()
+            .join(crate::PROFILE_NAME)
+            .join("appearance.ini");
         let file = glib::KeyFile::new();
         let _ = file.load_from_file(&path, glib::KeyFileFlags::NONE);
         let settings = Settings {
@@ -90,7 +92,7 @@ impl Appearance {
         };
         adw::StyleManager::for_display(&self.display).set_color_scheme(scheme);
         for (class, enabled) in [
-            ("cachy", !settings.original),
+            ("plasma-style", !settings.original),
             ("compact", !settings.original && settings.compact),
             ("amoled", !settings.original && settings.theme == 3),
         ] {
@@ -136,7 +138,7 @@ impl Appearance {
             use std::fmt::Write as _;
             let _ = write!(
                 sheet,
-                "\n.cachy {{ --accent-bg-color: {color}; --accent-fg-color: {foreground}; }}\n"
+                "\n.plasma-style {{ --accent-bg-color: {color}; --accent-fg-color: {foreground}; }}\n"
             );
         }
         self.provider.load_from_string(&sheet);
@@ -416,13 +418,13 @@ mod tests {
             commands.try_recv(),
             Err(tokio::sync::broadcast::error::TryRecvError::Empty)
         ));
-        assert!(window.has_css_class("cachy"));
+        assert!(window.has_css_class("plasma-style"));
         assert!(window.has_css_class("amoled"));
         assert!(window.has_css_class("compact"));
 
         settings.original = true;
         appearance.apply(&settings);
-        assert!(!window.has_css_class("cachy"));
+        assert!(!window.has_css_class("plasma-style"));
         assert!(!window.has_css_class("amoled"));
         player.update(&Tracklist::default());
         assert!(!player.revealer.reveals_child());

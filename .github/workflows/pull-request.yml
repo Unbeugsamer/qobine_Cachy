@@ -18,7 +18,13 @@ on:
       - ".github/**"
       - "gtk-module/**/*.css"
       - "flatpak/**"
-      - "io.github.unbeugsamer.QobineCachy.json"
+      - "README.md"
+      - "ROADMAP.md"
+      - "AGENTS.md"
+      - "CHANGELOG.md"
+      - "docs/**"
+      - "gtk-module/*.md"
+      - "io.github.unbeugsamer.QobinePlasma.json"
       - "cargo-sources.json"
   push:
     branches:
@@ -34,7 +40,13 @@ on:
       - ".github/**"
       - "gtk-module/**/*.css"
       - "flatpak/**"
-      - "io.github.unbeugsamer.QobineCachy.json"
+      - "README.md"
+      - "ROADMAP.md"
+      - "AGENTS.md"
+      - "CHANGELOG.md"
+      - "docs/**"
+      - "gtk-module/*.md"
+      - "io.github.unbeugsamer.QobinePlasma.json"
       - "cargo-sources.json"
 
 jobs:
@@ -133,16 +145,16 @@ jobs:
 
       - name: Validate Flatpak metadata
         run: |
-          desktop-file-validate flatpak/io.github.unbeugsamer.QobineCachy.desktop
-          appstreamcli validate --no-net flatpak/io.github.unbeugsamer.QobineCachy.metainfo.xml
+          desktop-file-validate flatpak/io.github.unbeugsamer.QobinePlasma.desktop
+          appstreamcli validate --no-net flatpak/io.github.unbeugsamer.QobinePlasma.metainfo.xml
 
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
-          bundle: qobine-cachy-${{ matrix.variant.arch }}.flatpak
-          manifest-path: io.github.unbeugsamer.QobineCachy.json
+          bundle: qobine-plasma-${{ matrix.variant.arch }}.flatpak
+          manifest-path: io.github.unbeugsamer.QobinePlasma.json
           arch: ${{ matrix.variant.arch }}
           branch: test
           run-tests: true
           cache: false
           upload-artifact: true
-          artifact-name: qobine-cachy-test-${{ matrix.variant.arch }}
+          artifact-name: qobine-plasma-test-${{ matrix.variant.arch }}

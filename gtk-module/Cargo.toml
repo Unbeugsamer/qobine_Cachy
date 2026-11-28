@@ -10,7 +10,7 @@ repository.workspace = true
 description.workspace = true
 
 [[bin]]
-name = "qobine-cachy"
+name = "qobine-plasma"
 path = "src/main.rs"
 
 [dependencies]

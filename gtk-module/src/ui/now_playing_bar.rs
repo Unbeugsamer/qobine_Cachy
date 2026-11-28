@@ -447,7 +447,7 @@ impl NowPlayingBar {
             let play_button = play_button.clone();
             let title = title_label.clone();
             move |window: &adw::ApplicationWindow| {
-                let modern = window.has_css_class("cachy");
+                let modern = window.has_css_class("plasma-style");
                 let fullscreen = window.is_fullscreen();
                 navigation.set_visible(!fullscreen);
                 leave.set_enabled(fullscreen);

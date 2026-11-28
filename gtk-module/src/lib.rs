@@ -25,7 +25,9 @@ use crate::{
     ui::{DetailPage, app_shell::AppShell, appearance::Appearance, now_playing_bar::NowPlayingBar},
 };
 
-pub const APP_ID: &str = "io.github.unbeugsamer.QobineCachy";
+pub const APP_NAME: &str = "Qobine Plasma";
+pub const PROFILE_NAME: &str = "qobine-plasma";
+pub const APP_ID: &str = "io.github.unbeugsamer.QobinePlasma";
 
 mod callbacks;
 mod ui;
@@ -180,7 +182,7 @@ fn build_ui(
 ) {
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("Qobine Cachy")
+        .title(APP_NAME)
         .default_width(1060)
         .default_height(760)
         .hide_on_close(true)
@@ -233,7 +235,7 @@ fn build_ui(
     }
 
     let root_page = adw::NavigationPage::builder()
-        .title("Qobine Cachy")
+        .title(APP_NAME)
         .child(shell.widget())
         .build();
     app_nav.add(&root_page);
