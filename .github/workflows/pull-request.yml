@@ -155,7 +155,8 @@ jobs:
         shell: bash
         run: |
           mkdir -p out
-          flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          # Keep Flatpak from updating the system SDK in the container's image layers.
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
           python3 - <<'PYTHON'
           import json
           from pathlib import Path
@@ -164,7 +165,7 @@ jobs:
           manifest["modules"][0]["run-tests"] = True
           Path(".qobine-plasma-ci.json").write_text(json.dumps(manifest))
           PYTHON
-          if flatpak-builder --disable-rofiles-fuse --install-deps-from=flathub \
+          if flatpak-builder --user --disable-rofiles-fuse --install-deps-from=flathub \
               --force-clean --default-branch=test --arch=x86_64 \
               --repo=out/secure-repo --subject="Built from ${GITHUB_SHA}" \
               out/secure-build .qobine-plasma-ci.json >out/secure-build.log 2>&1; then
