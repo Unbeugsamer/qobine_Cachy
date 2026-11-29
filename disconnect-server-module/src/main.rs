@@ -646,14 +646,11 @@ async fn map_event(
         return None;
     }
 
-    match serde_json::to_string(&change) {
-        Ok(json) => Some(Event::default().data(json)),
-
-        Err(_) => {
-            tracing::error!("failed to serialize SSE event");
-
-            None
-        }
+    if let Ok(json) = serde_json::to_string(&change) {
+        Some(Event::default().data(json))
+    } else {
+        tracing::error!("Failed to serialize Disconnect SSE event");
+        None
     }
 }
 

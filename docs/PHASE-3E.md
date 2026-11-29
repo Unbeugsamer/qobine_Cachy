@@ -86,9 +86,10 @@ Fremde Server wurden für diese Prüfung nicht kontaktiert.
 
 ## Prüfungen und offene Punkte
 
-- Die Linux-Workspace-Suite meldete 52 bestandene Tests. Der lokale
-  HTTPS-Integrationstest lief unabhängig davon mit einem synthetischen
-  Schlüssel und einer temporären Test-CA.
+- Die Linux-Workspace-Suite meldete 52 bestandene Tests. Die drei
+  Qobuz-Client-Unit-Tests, Formatprüfung und Clippy mit Warnungen als Fehler
+  waren erfolgreich. Der lokale HTTPS-Integrationstest lief unabhängig
+  davon mit einem synthetischen Schlüssel und einer temporären Test-CA.
 - Der HTTPS-Test benutzte das gebaute Serverprogramm und den Rust-Client.
   Er prüfte REST, SSE, Wechsel des Schlüssels, Ablehnung von HTTP, eine
   nicht vertrauenswürdige Kette, einen unpassenden Hostnamen und

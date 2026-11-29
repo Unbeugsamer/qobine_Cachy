@@ -258,14 +258,10 @@ impl DisconnectClient {
                 event = stream.next() => {
                     match event {
                         Some(Ok(ev)) => {
-                            let parsed: DisconnectServerEvent =
-                                match serde_json::from_str(&ev.data) {
-                                    Ok(res) => res,
-                                    Err(_) => {
-                                        tracing::error!("Invalid Disconnect event.");
-                                        continue;
-                                    }
-                                };
+                            let Ok(parsed) = serde_json::from_str::<DisconnectServerEvent>(&ev.data) else {
+                                tracing::error!("Invalid Disconnect event.");
+                                continue;
+                            };
 
                             match parsed {
                                 DisconnectServerEvent::Status(status) => {
