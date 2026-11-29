@@ -123,8 +123,9 @@ separate Freigabe.
    bleiben unabhängige Einstellungen. Effekte sind in den beiden
    bestehenden Ansichten deaktiviert. Die Grenzen für externe Pakete
    sind dokumentiert.
-   Die Nachbesserung aus dem Plasma-Praxistest stabilisiert kleine Fenster
-   mit größenabhängiger Navigation und einer umbrechenden Playerleiste.
+   Die Playerleiste kann umbrechen. Die zweite Nachbesserung hält
+   die Navigation nach dem KWin-Praxistest in der Hauptansicht
+   dauerhaft sichtbar. GTK berechnet das Fensterminimum aus dem Inhalt.
 2. **4A.2 · Original- und Classic-Profil, Profilwechsel und gemeinsame
    Now-Playing-Ansicht.** Beide integrierten Profile auf der gemeinsamen
    Architektur bereitstellen. Die Vollbildansicht erhält ein großes,
@@ -139,6 +140,16 @@ separate Freigabe.
    auf Monitoren und Fernsehern prüfen. Die visuellen Ausarbeitungen,
    einschließlich profilspezifischer Hintergründe, gehören zum
    jeweiligen Designprofil. Frosted und Manga folgen ihren eigenen Phasen.
+   Die Navigationsdarstellung als unabhängige Einstellung der gemeinsamen
+   Designarchitektur vorsehen. Profile können Standardwerte liefern.
+   **Standard** zeigt Symbole und Text. **Kompakt** zeigt eindeutige
+   symbolische GTK-Icons mit vollständigen Tooltips, barrierefreien Namen,
+   Tastaturbedienung und hervorgehobenem aktivem Bereich. **Adaptiv**
+   wechselt ausschließlich die Beschriftung, sofern der Wechsel unter
+   KWin stabil nachweisbar ist. Alle Bereiche bleiben erreichbar.
+   Die Widgets, Aktionen und Auswahlmodelle bleiben beim Größenwechsel
+   eingehängt. Die dauerhaft sichtbare Darstellung bleibt als Rückfall
+   verfügbar.
 3. **4A.3 · Playlist Shuffle Play.** Eine vollständige Playlist über die
    vorhandene Warteschlangen- und Shuffle-Logik in zufälliger Folge spielen,
    sofern diese Logik dafür geeignet ist. Die gespeicherte Reihenfolge bleibt

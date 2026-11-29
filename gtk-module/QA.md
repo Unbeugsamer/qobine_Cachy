@@ -78,14 +78,19 @@ müssen erhalten sein. Einen Fehler beim Wallet-Zugriff gesondert prüfen.
 Der GTK-Displaytest verwendet die gemeinsame Shell und Playerleiste mit
 synthetischer Bibliothek, langen Titel- und Interpretennamen, ausgewähltem
 Titel und laufenden Positionsupdates. Er fährt die Breite mehrfach herunter
-und wieder hoch. Dabei prüft er die Zahl der Navigationswechsel, die
-Größenzuteilung, den Bibliotheksfilter, das Sortiermenü und einen Eventloop-
-Heartbeat. Er prüft Original und Classic, normale und kompakte Darstellung
-sowie Farbschemata und wechselnde Coverakzente.
+und wieder hoch. Dabei prüft er die sichtbare Seitenleiste, das
+Inhaltsminimum und die Auswahl aller Navigationsbereiche. Er zählt
+Root-Wechsel der Seiten und des Sortierknopfs, öffnet und schließt das
+Sortiermenü und beobachtet einen Eventloop-Heartbeat. Er prüft Original
+und Classic, normale und kompakte Dichte, Farbschemata und wechselnde
+Coverakzente. Der Displaytest lässt sich mit echtem AT-SPI-Bus ausführen.
+Er prüft dann auch den AT-SPI-Kontext von Sortierknopf und Menü.
 
 F11 und Esc sind als Beschleuniger an die bestehenden Fensteraktionen
 gebunden. Der Displaytest prüft den Wechsel in beide Richtungen, wenn
 der Window-Manager Vollbild unterstützt. Die Abnahme am realen Desktop
 umfasst zusätzlich das Ziehen der Fensterkante unter KWin bei
-Wiedergabe und bei 100, 125 und 150 Prozent Skalierung.
-[Nachbesserung zu Phase 4A.1](../docs/PHASE-4A1.md#nachbesserung-nach-dem-plasma-praxistest)
+Wiedergabe und bei 100, 125 und 150 Prozent Skalierung. Die Seitenleiste
+muss beim Ziehen sichtbar bleiben. Nach dem Verkleinern Bibliotheksbereiche
+wechseln, zum Detail navigieren, zurückkehren und das Sortiermenü bedienen.
+[Zweite Nachbesserung zu Phase 4A.1](../docs/PHASE-4A1.md#zweite-nachbesserung-stabile-navigation)

@@ -75,6 +75,10 @@ Manga haben eigene Phasen.
 
 ## Nachbesserung nach dem Plasma-Praxistest
 
+Dieser Abschnitt dokumentiert den ersten Korrekturversuch. Beim
+darauffolgenden Praxistest blieb der Hänger bestehen. Die zweite
+Nachbesserung ersetzt den größenabhängigen Navigationswechsel.
+
 ### Befund
 
 Der Praxistest unter CachyOS mit KDE Plasma und Wayland meldete einen
@@ -158,3 +162,103 @@ Vorgabe anhand der vorherigen Seitenleistenbreite begrenzt.
 
 Offen bleiben manuelles Ziehen der Fensterkante unter KWin,
 Plasma-Skalierung und der Durchlauf mit tatsächlicher Audiowiedergabe.
+
+## Zweite Nachbesserung · Stabile Navigation
+
+### Diagnose
+
+Der erneute Praxistest unter CachyOS, KDE Plasma und KWin meldete den
+Hänger mit teilweise noch reagierendem Navigationspfeil. Der beobachtete
+Thread lag bei 72,3 Prozent CPU. Der GDB-Stack führt über Rooting,
+`GtkActionMuxer`, einen GTK-Menüknopf und dessen Accessible-Kontext.
+Die mehrfachen `primary_accel_changed`-Frames können durch die
+Weitergabe an Beobachter in verschachtelten Aktionsgruppen entstehen.
+Der Stack allein belegt weder einen Zyklus noch AT-SPI als Auslöser.
+
+- Im vorigen Stand setzte `bind_adaptive_navigation` nach einem
+  GDK-Layoutsignal im Idle-Callback `collapsed`. Die Hysterese in
+  `collapse_for_width` begrenzte Breitenwechsel. Jeder tatsächliche
+  Wechsel führte trotzdem durch `AdwNavigationSplitView::update_collapsed`.
+  Libadwaita hängt dabei Sidebar und Inhalt aus und wechselt
+  zwischen zwei Teilcontainern und einem inneren `AdwNavigationView`.
+  Der äußere `AdwNavigationView` für Detailseiten bleibt bestehen.
+  GTK aktualisiert beim Rooting die Eltern der Aktionsgruppen und
+  verteilt Änderungen an Aktionen und Beschleunigern.
+  [Libadwaita 1.9.3](https://github.com/GNOME/libadwaita/blob/1.9.3/src/adw-navigation-split-view.c) · [GTK 4.22.4](https://github.com/GNOME/gtk/blob/4.22.4/gtk/gtkactionmuxer.c)
+- `connect_activated` und `connect_selected_notify` setzten zuvor
+  beide `show_content`. Auch die Such- und Filteraktionen setzten
+  diesen Zustand. `connect_visible_child_notify` synchronisiert
+  die aktive Bibliotheksseite mit der Auswahl. Die zusätzliche
+  Bindung zwischen `collapsed` und den Fensterknöpfen der Sidebar
+  konnte bei einem Wechsel weitere GTK-Updates auslösen. Es gibt
+  keinen Messnachweis, dass diese Signale endlos wiederholt wurden.
+- Im instrumentierten Vorgänger traten mit headless Weston und
+  aktivem AT-SPI 32 Root-Änderungen am Sortierknopf bei 16
+  Navigationswechseln auf. Das bestätigt die betroffene
+  Widget-Hierarchie. Der anhaltende Hänger ließ sich im Container
+  auch mit AT-SPI nicht auslösen. Weston ersetzt weder KWin noch
+  dessen interaktive Größenänderungen, Skalierung und Desktopdienste.
+- GNOME Runtime 50 lud im lokalen Flatpak GTK **4.22.4** und
+  Libadwaita **1.9.3**. SDK und Runtime stimmten beim Nachweis überein.
+  Die geprüften Upstream-Versionshinweise nennen unter anderem
+  Wayland- und Popover-Korrekturen in GTK 4.22.5 und Tab-Korrekturen
+  in Libadwaita 1.9.4. Eine bestätigte Korrektur für den beobachteten
+  Aktionspfad ließ sich daraus nicht ableiten. Der direkte Zugriff
+  auf die GNOME-GitLab-Issues war aus dem Container gesperrt.
+  [GTK 4.22.5 NEWS](https://github.com/GNOME/gtk/blob/4.22.5/NEWS) · [Libadwaita 1.9.4 NEWS](https://github.com/GNOME/libadwaita/blob/1.9.4/NEWS)
+- `main.rs` ruft `gtk_module::init` in genau einem Tokio-Blocking-Task
+  auf. Dieser Thread initialisiert Libadwaita, erstellt die Anwendung
+  und führt deren GLib-Eventloop aus. `tokio-rt-worker` ist deshalb
+  mit dem beobachteten GTK-Stack vereinbar. Die Messungen belegen
+  keinen für den Hänger relevanten Threadwechsel. Für spätere
+  Stacks zeigt `flatpak ps --columns=instance,pid,child-pid,application`
+  die Prozess- und Kind-PID aus Host-Sicht. `NSpid` in
+  `/proc/<Host-PID>/status` zeigt die Zuordnung zum PID-Namensraum.
+
+### Änderung und Einschränkung
+
+In der Hauptansicht bleibt das vorhandene `AdwNavigationSplitView`
+ausgeklappt, mit Symbolen, Beschriftungen und markierter Auswahl.
+Der GDK-Größenhandler, die Umschaltschwellen, die Fensterknopfbindung
+und die Schreibpfade für `show_content` entfallen. Der normale
+GTK-Messpfad berechnet die Mindestbreite aus der sichtbaren
+Seitenleiste und dem aktuellen Inhalt. Der Navigationspfeil für
+die eingeklappte Sidebar entfällt mit diesem Modus. Die Bibliothek,
+Warteschlange, Entdecken, Suche, Kontozugang und Einstellungen
+bleiben erreichbar. Detailseiten und Vollbild behalten ihre
+bestehenden Aktionen. Die umbrechende Playerleiste und die
+Bibliothekswerkzeuge stammen aus der ersten Nachbesserung.
+
+Die kompakte Symbolleiste ist für 4A.2 vorgesehen. `AdwSidebarMode`
+in 1.9.3 bietet Sidebar- und Seitendarstellung. Für eine Symbolleiste
+wird deshalb eine gemeinsame, zugängliche Darstellung derselben
+Auswahl und Aktionen benötigt. Eine spätere adaptive Einstellung
+soll Beschriftungen in der bestehenden Hierarchie wechseln. Standard,
+Kompakt und Adaptiv samt profilspezifischen Standardwerten sind in
+der Roadmap beschrieben.
+
+Die Laufzeitänderungen liegen in `gtk-module/src/lib.rs` und
+`gtk-module/src/ui/app_shell.rs`. Der erweiterte Displaytest liegt in
+`gtk-module/src/ui/app_shell/resize_test.rs`. App-ID, geschütztes Profil,
+GTK-Threading, Barrierefreiheit und Flatpak-Berechtigungen behalten
+ihre bisherigen Einstellungen.
+
+### Prüfungen
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| GTK-Tests mit laufendem AT-SPI-Bus | Jeweils 20 bestanden unter X11/Xvfb mit EWMH-Testfenstermanager und unter headless Weston. Sortierknopf und Popover verwendeten `GtkAtSpiContext`. Der Test öffnete das Menü programmatisch ohne Zeiger-Grab. |
+| Fenstergrößen, Navigation und Vollbild | Jeweils über 200 Breitenvorgaben bei simuliertem Wiedergabefortschritt, Original und Classic sowie normaler und kompakter Dichte. Die kleinste Innenbreite lag bei 467 px mit den Testdaten. Beide Seiten und der Sortierknopf meldeten während der Größenänderungen zusammen **0 Root-Wechsel**. Seitenwechsel, Bibliotheksfilter, Sortiermenü, `Ctrl+K` aus einer Detailseite und die Vollbildaktionen waren bedienbar. |
+| Eventloop und CPU | Unter X11 316 Heartbeats und 1,61 s CPU-Zeit des GTK-Threads in 7,25 s Testzeit. Unter Weston 310 Heartbeats und 1,73 s GTK-Thread-CPU in 7,99 s. Die nächsten 500 ms ohne Größenänderung lagen bei 0,05 s und 0,02 s GTK-Thread-CPU. Das sind lokale Messwerte mit synthetischen Daten und Software-Rendering, ohne direkten Vergleich mit KWin. |
+| Workspace-Tests, Qobuz-Unit-Tests, Format, Clippy und SDK-Build | Bestanden. |
+| GitHub Actions und x86_64-Test-Flatpak | Das installierbare Artefakt und die Prüfung der gebündelten SQLite-Version gehören zum [CI-Lauf in Draft-PR #1](https://github.com/Unbeugsamer/qobine_Cachy/pull/1/checks). |
+
+Der erste Versuch, das Menü in der headless-Wayland-Fixture zu öffnen,
+blieb ohne Zeigerereignis aus. Die Fixture nutzt deshalb ein
+Popover ohne automatischen Grab. Das installierbare Programm
+behält die üblichen Popover-Einstellungen.
+
+Offen bleiben ein weiterer Praxistest mit KWin, echter Wiedergabe
+und Plasma-Skalierung sowie der genaue Auslöser des dort gemeldeten
+Hängers. Die neue Regression prüft das Entfernen des nachgewiesenen
+Rooting-Pfads.

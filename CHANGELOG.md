@@ -2,9 +2,12 @@
 
 ## Unveröffentlicht · Phase 4A.1
 
-- Kleine Fenster verwenden eine schmale Navigation und eine umbrechende
-  Playerleiste. Bibliotheksfilter und Sortierung haben eine eigene
-  Werkzeugzeile. Bibliotheksraster können auf eine Spalte wechseln.
+- Die Navigation bleibt in der Hauptansicht beim Verkleinern sichtbar.
+  Die vorherige Umschaltung hängte Teile des GTK-Aktionsbaums beim
+  Größenwechsel neu ein. Die Seitenleiste und der sichtbare Inhalt
+  bestimmen gemeinsam die minimale Fensterbreite.
+- Playerleiste und Bibliothekswerkzeuge können umbrechen.
+  Bibliotheksraster passen ihre Spaltenzahl an die verfügbare Breite an.
 - Die gemeinsame Now-Playing-Ansicht für Vollbild ist für 4A.2 vorgesehen.
 - Die GTK-Designregistrierung v1 definiert stabile Profil-IDs, Fähigkeiten,
   Standardwerte, Ressourcen und das Layout der gemeinsamen Playerleiste.
