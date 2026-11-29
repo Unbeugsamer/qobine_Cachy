@@ -20,6 +20,7 @@ können eingebettet sein oder in einem Deskriptor gehalten werden. Ein integrier
 | `revision` | Positive Versionsnummer des Profils. Eine Profilrevision kann sich ändern, ohne die ID oder Schnittstellenversion zu ändern. |
 | `interface_version` | Exakte Kompatibilität mit der aktuellen Version 1. Jede inkompatible Änderung benötigt eine eigene Version. |
 | `color_mode`, `accent_mode`, `density`, `effects` | Jeweils unterstützte Werte und ein unterstützter Standardwert. |
+| `navigation_default` | Standardwert für die gemeinsame Navigationsliste. Beide bisherigen Profile verwenden Standard. |
 | `player`, `compact_player_inset` | Typisierte Anordnung der Playerleiste, Sichtbarkeit von Qualitätsanzeige und Vollbildknopf, Hervorhebung der Wiedergabetaste und vertikale Abstände. Im Vollbild setzt die gemeinsame Umsetzung die Zeitleiste unter die Steuerelemente. F11 und Esc bleiben gemeinsame Aktionen. |
 | `css_class`, `stylesheet` | GTK-Klasse am Fenster und optionales mit dem Programm gebündeltes CSS. Die Registrierung verwendet direkte Verweise auf die eingebetteten Ressourcen. |
 | `fullscreen_icon`, `restore_icon` | Explizite Grafikplätze für den Vollbildknopf im Playerlayout. Die integrierten Profile verwenden symbolische GTK-Icons. |
@@ -54,6 +55,7 @@ kompatiblen Profil wieder wirksam.
 | Akzentquelle | `accent-mode` | 0 System, 1 manuelle Farbe, 2 Cover. |
 | Manuelle Farbe | `accent` | GTK-Farbwert. Dient auch als Ersatz, wenn das Cover keine geeignete Farbe liefert. |
 | Dichte | `compact` | `false` normal, `true` kompakt. |
+| Navigation | `navigation` | `standard` oder `compact`. Der Profilwert gilt bei fehlendem Schlüssel. Unbekannte Werte verwenden Standard. |
 | Effektstärke | `effects` | `off`, `subtle`, `strong`. Beide aktuellen Darstellungen unterstützen `off`. Die Effektstärke wird als eigener Wert geführt. |
 
 Beim nächsten Speichern wird `profile-id` gesetzt und `original` als
@@ -71,6 +73,12 @@ Eine Einstellung mit nur einem wirksamen Wert bleibt ausgeblendet.
 Die manuelle Farbauswahl erscheint bei manueller Akzentquelle.
 Ein Profilwechsel speichert die ID und erhält die gespeicherten
 individuellen Wünsche einschließlich derzeit unwirksamer Werte.
+
+Eine gewählte Navigationsdarstellung bleibt beim Profilwechsel erhalten.
+Beide Modi verwenden dieselbe GTK-Auswahl, Aktionen und Seiten.
+Der Modus ändert die Sichtbarkeit der Beschriftungen, Ausrichtung und
+Seitenleistenbreite. Profil- und Fenstergrößenwechsel lassen die
+Navigation eingehängt. Adaptiv bleibt für eine spätere Abnahme vorgemerkt.
 
 ## CSS und Layout-Erweiterungen
 

@@ -60,6 +60,6 @@ ihre bisherigen Implementierungen.
   RGB-Bytewerten. Er verglich sie mit der kanonischen GTK-Serialisierung.
   Der korrigierte Test verwendet dieselbe 8-Bit-Repräsentation wie die
   bestehende Konfigurationsdatei.
-- Die Abnahme des neuen Pakets auf dem realen Plasma-Desktop mit
-  laufendem Qobuz-Stream bleibt offen. Die synthetischen Tests umgehen
-  weder die geschützte Speicherung noch die vorhandenen Berechtigungen.
+- Der Nutzer hat alle sechs Praxistests von 4A.2a unter CachyOS mit
+  KDE Plasma und Wayland bestätigt. Dazu zählen Profilwechsel während
+  der Wiedergabe und Fenstergrößenänderungen.

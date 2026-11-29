@@ -111,11 +111,12 @@ Die weitergehende Rollback-Strategie bleibt separat.
 
 ## Phase 4A · Modulare Designarchitektur und Playlist Shuffle Play
 
-**Status:** [Phase 4A.1](docs/PHASE-4A1.md) und die
-[Profilauswahl aus 4A.2a](docs/PHASE-4A2A.md) sind umgesetzt. Der
-erneute Praxistest der festen Seitenleiste unter CachyOS mit KDE Plasma
-und Wayland bestätigte flüssige Fenstergrößenänderungen. Jede weitere
-Teilphase benötigt eine separate Freigabe.
+**Status:** [Phase 4A.1](docs/PHASE-4A1.md), die
+[Profilauswahl aus 4A.2a](docs/PHASE-4A2A.md) und
+[Navigation und Suche aus 4A.2b](docs/PHASE-4A2B.md) sind umgesetzt.
+Der Nutzer hat 4A.2a unter CachyOS mit KDE Plasma und Wayland in allen
+sechs Praxistests abgenommen. Jede weitere Teilphase benötigt eine
+separate Freigabe.
 
 1. **4A.1 · Erweiterbare Designarchitektur und versionierte Designschnittstelle.**
    Die [Schnittstelle v1](docs/DESIGN-INTERFACE.md) registriert Metadaten,
@@ -127,26 +128,24 @@ Teilphase benötigt eine separate Freigabe.
    Die Playerleiste kann umbrechen. Die zweite Nachbesserung hält
    die Navigation nach dem KWin-Praxistest in der Hauptansicht
    dauerhaft sichtbar. GTK berechnet das Fensterminimum aus dem Inhalt.
-2. **4A.2 · Integrierte Profile, Navigation und Player.** Die drei
-   Teilphasen werden getrennt freigegeben.
+2. **4A.2 · Integrierte Profile, Navigation, Player und Suche.**
+   Die Teilphasen werden getrennt freigegeben.
 
    - **4A.2a · Original, Classic und Profilauswahl.** Die integrierten
      Profile verwenden die gemeinsame Architektur. Die Auswahl speichert
      die Profil-ID und zeigt die bearbeitbaren Optionen des aktiven Profils.
-   - **4A.2b · Kompakte Symbolleiste, Tooltips und adaptive Beschriftungen.**
-     Die Navigationsdarstellung als unabhängige Einstellung der gemeinsamen
-     Designarchitektur vorsehen. Profile können Standardwerte liefern.
-     **Standard** zeigt Symbole und Text. **Kompakt** zeigt eindeutige
-     symbolische GTK-Icons mit vollständigen Tooltips, barrierefreien Namen,
-     Tastaturbedienung und hervorgehobenem aktivem Bereich. **Adaptiv**
-     wechselt ausschließlich die Beschriftung, sofern der Wechsel unter
-     KWin stabil nachweisbar ist. Alle Bereiche bleiben erreichbar.
-     Die Widgets, Aktionen und Auswahlmodelle bleiben beim Größenwechsel
-     eingehängt. Die dauerhaft sichtbare Darstellung bleibt als Rückfall
-     verfügbar.
-     Aus dem Praxistest prüfen wir den doppelt vorhandenen Search-Button,
-     den Platzbedarf der Seitenleiste bei schmalen Fenstern und die
-     Erreichbarkeit aller Navigationseinträge bei niedrigen Fenstern.
+   - **4A.2b · Stabile, kompakte Navigation und gemeinsame Suchbedienung.**
+     Die unabhängige Navigationswahl bietet Standard mit Symbolen und
+     Text sowie Kompakt mit symbolischen GTK-Icons, Tooltips,
+     barrierefreien Namen, Tastaturfokus und sichtbarer Auswahl.
+     Beide Modi verwenden dieselbe scrollbare Liste und feste
+     Seitenleiste. Profilstandards sind möglich. Der Katalog hat eine
+     Lupenschaltfläche pro sichtbarer Kopfzeile. Ctrl+K führt zur
+     Qobuz-Suche, Ctrl+F filtert die aktuelle Bibliotheksansicht oder
+     Playlist. **Adaptiv** bleibt vorgemerkt. Ein automatischer
+     Beschriftungswechsel setzt stabil nachgewiesene Hysterese und
+     geeignete Größenmessung unter KWin voraus. Die Widgets und Aktionen
+     sollen dabei eingehängt bleiben.
    - **4A.2c · Eigenständige Now-Playing-Ansicht und kompakte Playerdarstellung.**
      Die Vollbildansicht erhält ein großes,
      adaptives Cover, gut lesbare Titel-, Interpreten- und Albumdaten,
@@ -162,6 +161,16 @@ Teilphase benötigt eine separate Freigabe.
      jeweiligen Designprofil. Frosted und Manga folgen ihren eigenen Phasen.
      Die kompakte Playerdarstellung berücksichtigt den hohen Platzbedarf
      bei kleinen Fenstern und die stark gekürzten Metadaten.
+   - **4A.2d · Bibliotheksübergreifende Suche „Meine Musik“.**
+     Gespeicherte Alben, Künstler, Favoriten und eigene Playlists
+     durchsuchen. Titel in eigenen Playlists finden, zugehörige
+     Playlists anzeigen und Mehrfachtreffer zusammenführen.
+     Vorhandene Modelle wiederverwenden. Begrenzte Antworten und
+     fehlende Playlist-Titel über Seitenabruf und einen belegten
+     Vollständigkeitsstatus behandeln. Wiederverwendbare Ergebnisse
+     außerhalb der Texteingabe laden oder indizieren. Datenschutz,
+     Abbruch und Aktualisierung prüfen. Diese Funktion und ihr
+     eigener Suchbereich warten auf separate Freigabe.
 3. **4A.3 · Playlist Shuffle Play.** Eine vollständige Playlist über die
    vorhandene Warteschlangen- und Shuffle-Logik in zufälliger Folge spielen,
    sofern diese Logik dafür geeignet ist. Die gespeicherte Reihenfolge bleibt

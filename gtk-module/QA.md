@@ -103,3 +103,15 @@ mehrfach bei simulierter Wiedergabe um. Er prüft verfügbare Einstellfelder,
 erhaltene individuelle Werte, Titel, Zeitleiste, Lautstärke, ausbleibende
 Playerbefehle und das erneute Laden des gespeicherten Profils.
 [Phase 4A.2a](../docs/PHASE-4A2A.md)
+
+
+### Navigation und Suche
+
+Die Display-Fixture wechselt Standard und Kompakt mit Original und Classic
+und prüft die dauerhaft eingehängte Navigation bei getrennten Änderungen
+von Fensterbreite und -höhe, den fokussierbaren letzten Eintrag, Icons,
+Tooltips, Auswahl und zugängliche Namen. Sie prüft Größenwechsel bei
+geöffnetem Sortiermenü sowie die Rückkehr aus Suche und Ergebnisdetails.
+Der Playlist-Filter testet unveränderte Titelindizes. Der Neustarttest
+lädt die gespeicherte Navigationsdarstellung erneut.
+[Phase 4A.2b](../docs/PHASE-4A2B.md)

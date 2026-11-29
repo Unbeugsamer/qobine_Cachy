@@ -80,12 +80,13 @@ Die Architektur und die Übernahme bisheriger Darstellungswerte beschreibt die
 
 ### Katalog und Bibliothek durchsuchen
 
-**Search** oder **Ctrl+K** öffnet die globale Qobuz-Suche. Der Ergebnisfilter
+Die Lupe oder **Ctrl+K** öffnet die globale Qobuz-Suche. Der Ergebnisfilter
 bietet **All**, **Tracks**, **Albums**, **Artists** und **Playlists**. Aktiviere
 einen abspielbaren Titel für die direkte Wiedergabe. Das Titelmenü bietet
 Aktionen für Favoriten, Playlists und Warteschlange. **Ctrl+F** öffnet den
-lokalen Filter auf einer Bibliotheksseite. Jede Bibliotheksseite behält ihren
-eigenen Suchbegriff während der Sitzung.
+lokalen Filter auf einer Bibliotheksseite oder Playlist. **Esc** schließt die
+Katalogsuche und kehrt zur vorherigen Ansicht zurück. Unter **Preferences →
+Appearance → Navigation** stehen **Standard** und **Compact** zur Wahl.
 
 Cover werden direkt per HTTPS geladen. Der separate Bildcache liegt im
 XDG-Cacheverzeichnis unter `qobine-plasma/artwork-v1`. Er benötigt kein GVfs.

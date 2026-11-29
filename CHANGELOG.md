@@ -1,5 +1,15 @@
 # Changelog
 
+## Unveröffentlicht · Phase 4A.2b
+
+- Die feste Seitenleiste bietet eine speicherbare Standard- und
+  Kompaktdarstellung mit einer gemeinsamen scrollbaren Navigation.
+- Eine Lupenschaltfläche in der sichtbaren Kopfzeile öffnet die
+  Qobuz-Katalogsuche. Beim Schließen kehrt die App zur vorherigen Ansicht
+  zurück. Ctrl+F filtert die aktuelle Bibliotheksansicht oder Playlist.
+- Der Plasma-Praxistest für 4A.2a ist vollständig abgenommen.
+- [Implementierung und Prüfungen](docs/PHASE-4A2B.md).
+
 ## Unveröffentlicht · Phase 4A.2a
 
 - Die Darstellungseinstellungen bieten einen sofortigen Profilwechsel
