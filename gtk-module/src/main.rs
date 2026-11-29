@@ -1,6 +1,7 @@
 use cli_module::{SharedPlaybackConfig, create_player, spawn_clean_up_mut};
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use controls_module::StatusReceiver;
+use controls_module::tracklist::Tracklist;
 #[cfg(target_os = "linux")]
 use mpris_module::spawn_mpris_with_identity;
 use std::sync::Arc;
@@ -86,8 +87,11 @@ pub async fn run() -> AppResult<()> {
     #[cfg(not(target_os = "linux"))]
     drop(raise_sender);
 
+    // A saved queue is shown only once the GTK account restores its session.
+    player.tracklist_sender().send_replace(Tracklist::default());
+
     #[cfg(target_os = "linux")]
-    spawn_mpris_with_identity(
+    let mpris = spawn_mpris_with_identity(
         &player,
         &exit_sender,
         gtk_module::APP_ID.to_string(),
@@ -107,17 +111,9 @@ pub async fn run() -> AppResult<()> {
         ttl_rx,
     );
 
-    let shared_playback_config = if configuration.enable_connect {
-        match configuration.device_name.clone() {
-            Some(device_name) => SharedPlaybackConfig::Connect(device_name),
-            None => SharedPlaybackConfig::None,
-        }
-    } else {
-        SharedPlaybackConfig::None
-    };
-
+    // Apply saved shared playback settings once the Qobuz session is active.
     let (shared_playback_config_tx, shared_playback_config_rx) =
-        watch::channel(shared_playback_config);
+        watch::channel(SharedPlaybackConfig::None);
 
     let (shared_devices_tx, shared_devices_rx) = watch::channel(Vec::new());
     let (activate_shared_device_tx, activate_shared_device_rx) = mpsc::unbounded_channel();
@@ -125,7 +121,7 @@ pub async fn run() -> AppResult<()> {
     let shared_playback_client = client.clone();
     let shared_playback_exit_sender = exit_sender.clone();
 
-    tokio::spawn(async move {
+    let shared_playback = tokio::spawn(async move {
         if let Err(err) = shared_playback_module::init(
             shared_playback_player,
             shared_playback_client,
@@ -143,22 +139,17 @@ pub async fn run() -> AppResult<()> {
     });
 
     let client = client.clone();
-    let controls = player.controls();
-    let tracklist_receiver = player.tracklist();
-    let status_receiver = player.status();
-    let position_receiver = player.position();
-    let volume_receiver = player.volume();
+    let bindings = player.bindings();
+    let (logout_sender, mut logout_receiver) = mpsc::channel(1);
+    let gtk_exit_sender = exit_sender.clone();
     let database_clone = database.clone();
     tokio::task::spawn_blocking(move || {
         if let Err(err) = gtk_module::init(
             client,
-            tracklist_receiver,
-            status_receiver,
-            position_receiver,
-            volume_receiver,
-            controls,
+            bindings,
             database_clone,
-            &exit_sender,
+            &gtk_exit_sender,
+            logout_sender,
             ttl_tx,
             broadcast,
             shared_devices_rx,
@@ -166,14 +157,30 @@ pub async fn run() -> AppResult<()> {
             shared_playback_config_tx,
             raise_receiver,
         ) {
-            _ = exit_sender.send(true);
+            _ = gtk_exit_sender.send(true);
             eprintln!("{err}");
         }
     });
 
-    player.player_loop(exit_receiver).await?;
+    let (signing_out, result) = tokio::select! {
+        biased;
+        Some(()) = logout_receiver.recv() => (true, Ok(())),
+        result = player.player_loop(exit_receiver) => (false, result),
+    };
 
-    Ok(())
+    let result = if signing_out {
+        // Stop remote updates before clearing the shared playback state.
+        shared_playback.abort();
+        let _ = shared_playback.await;
+        player.reset_after_sign_out().await
+    } else {
+        result
+    };
+    let _ = exit_sender.send(true);
+    #[cfg(target_os = "linux")]
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(2), mpris).await;
+
+    result
 }
 
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]

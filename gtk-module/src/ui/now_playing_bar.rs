@@ -573,6 +573,15 @@ impl NowPlayingBar {
     pub fn update(&self, tracklist: &Tracklist) {
         let Some(track) = tracklist.current_track() else {
             self.update_artwork(None);
+            self.track_title_label.set_text("");
+            while let Some(child) = self.subtitle_box.first_child() {
+                self.subtitle_box.remove(&child);
+            }
+            self.quality.set_label("");
+            self.progress_scale.set_range(0.0, 1.0);
+            self.progress_total_label.set_text(&format_time(0));
+            self.update_progress(&Duration::ZERO);
+            self.update_now_playing_button_icon(Status::Paused);
             self.revealer.set_reveal_child(false);
             return;
         };
@@ -747,4 +756,30 @@ impl NowPlayingBar {
                 .set_icon_name("media-playback-start-symbolic"),
         }
     }
+}
+
+#[cfg(test)]
+pub(super) fn check_playback_reset(bar: &NowPlayingBar) {
+    let cancelled = gio::Cancellable::new();
+    *bar.artwork_request.borrow_mut() =
+        Some(("https://example.test/cover".into(), cancelled.clone()));
+    let texture = gdk::MemoryTexture::new(
+        1,
+        1,
+        gdk::MemoryFormat::R8g8b8a8,
+        &glib::Bytes::from_static(&[12, 34, 56, 255]),
+        4,
+    );
+    bar.cover.set_paintable(Some(&texture));
+    assert!(!bar.track_title_label.text().is_empty());
+
+    bar.update(&Tracklist::default());
+    assert!(!bar.revealer.reveals_child());
+    assert!(cancelled.is_cancelled());
+    assert!(bar.cover.paintable().is_none());
+    assert!(bar.track_title_label.text().is_empty());
+    assert!(bar.subtitle_box.first_child().is_none());
+    assert!(bar.quality.label().is_empty());
+    assert_eq!(bar.progress_current_label.text().as_str(), format_time(0));
+    assert_eq!(bar.progress_total_label.text().as_str(), format_time(0));
 }

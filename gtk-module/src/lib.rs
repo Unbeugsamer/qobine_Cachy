@@ -13,6 +13,7 @@ use player_module::{
     database::Database,
     error::PlayerError,
     notification::{Notification, NotificationBroadcast},
+    player::PlayerBindings,
 };
 use tokio::sync::{
     mpsc::{self, UnboundedSender},
@@ -37,13 +38,10 @@ mod ui;
 
 pub fn init(
     client: Arc<StreamClient>,
-    tracklist_receiver: TracklistReceiver,
-    status_receiver: StatusReceiver,
-    position_receiver: PositionReceiver,
-    volume_receiver: VolumeReceiver,
-    controls: Controls,
+    player: PlayerBindings,
     database: Arc<Database>,
     exit_sender: &ExitSender,
+    logout_sender: mpsc::Sender<()>,
     audio_cache_ttl_sender: mpsc::UnboundedSender<u32>,
     broadcast: Arc<NotificationBroadcast>,
     shared_devices_rx: watch::Receiver<Vec<SharedPlaybackDevice>>,
@@ -51,6 +49,14 @@ pub fn init(
     shared_playback_config_sender: watch::Sender<SharedPlaybackConfig>,
     mut raise_requests: mpsc::Receiver<()>,
 ) -> AppResult<()> {
+    let PlayerBindings {
+        tracklist_sender,
+        status_receiver,
+        position_receiver,
+        volume_receiver,
+        controls,
+        ..
+    } = player;
     libadwaita::init().map_err(|err| PlayerError::Gtk {
         message: err.to_string(),
     })?;
@@ -74,7 +80,6 @@ pub fn init(
     }
 
     application.connect_activate({
-        let tracklist_receiver = tracklist_receiver;
         let status_receiver = status_receiver;
         let position_receiver = position_receiver;
         let controls = controls;
@@ -97,7 +102,7 @@ pub fn init(
 
             build_ui(
                 app,
-                tracklist_receiver.clone(),
+                tracklist_sender.clone(),
                 status_receiver.clone(),
                 position_receiver.clone(),
                 volume_receiver.clone(),
@@ -105,6 +110,7 @@ pub fn init(
                 client.clone(),
                 database.clone(),
                 &exit_sender,
+                &logout_sender,
                 &audio_cache_ttl_sender,
                 &ui_sender,
                 ui_receiver,
@@ -138,7 +144,7 @@ pub fn init(
 
 fn build_ui(
     app: &Application,
-    tracklist_receiver: TracklistReceiver,
+    tracklist_sender: watch::Sender<Tracklist>,
     status_receiver: StatusReceiver,
     position_receiver: PositionReceiver,
     volume_receiver: VolumeReceiver,
@@ -146,6 +152,7 @@ fn build_ui(
     client: Arc<StreamClient>,
     database: Arc<Database>,
     exit_sender: &ExitSender,
+    logout_sender: &mpsc::Sender<()>,
     audio_cache_ttl_sender: &mpsc::UnboundedSender<u32>,
     ui_sender: &UiEventSender,
     ui_receiver: mpsc::UnboundedReceiver<UiEvent>,
@@ -162,6 +169,7 @@ fn build_ui(
         .hide_on_close(true)
         .build();
 
+    let tracklist_receiver = tracklist_sender.subscribe();
     let account =
         account::Account::install(app, &window, client.clone(), database.clone(), ui_sender);
     let appearance = Appearance::install(&window);
@@ -250,6 +258,7 @@ fn build_ui(
         ui_sender.clone(),
         ui_receiver,
         tracklist_receiver,
+        tracklist_sender,
         status_receiver,
         position_receiver,
         volume_receiver,
@@ -262,6 +271,7 @@ fn build_ui(
         toast_overlay,
         callback_handles,
         exit_sender,
+        logout_sender.clone(),
         window,
     );
     account.restore();
@@ -271,6 +281,7 @@ fn setup_listener(
     sender: mpsc::UnboundedSender<UiEvent>,
     mut receiver: mpsc::UnboundedReceiver<UiEvent>,
     mut tracklist_receiver: TracklistReceiver,
+    tracklist_sender: watch::Sender<Tracklist>,
     mut status_receiver: StatusReceiver,
     mut position_receiver: PositionReceiver,
     mut volume_receiver: VolumeReceiver,
@@ -283,6 +294,7 @@ fn setup_listener(
     toast_overlay: adw::ToastOverlay,
     callback_handles: Rc<CallbackHandles>,
     exit_sender: &ExitSender,
+    logout_sender: mpsc::Sender<()>,
     window: ApplicationWindow,
 ) {
     let mut exit_receiver = exit_sender.subscribe();
@@ -379,7 +391,10 @@ fn setup_listener(
                 UiEvent::Volume(volume) => {
                     now_playing_bar.set_volume(volume);
                 }
-                UiEvent::SignedIn => {
+                UiEvent::SignedIn(saved_queue) => {
+                    if let Some(saved_queue) = saved_queue {
+                        restore_queue(&tracklist_sender, saved_queue);
+                    }
                     shell.signed_in();
                 }
                 UiEvent::FavoritesChanged => {
@@ -389,7 +404,15 @@ fn setup_listener(
                     let toast = adw::Toast::builder().title(&message).timeout(3).build();
                     toast_overlay.add_toast(toast);
                 }
-                UiEvent::Exit => {
+                UiEvent::SignedOut | UiEvent::Exit => {
+                    if matches!(update, UiEvent::SignedOut) {
+                        let _ = logout_sender.try_send(());
+                        now_playing_bar.update(&Tracklist::default());
+                        window.unfullscreen();
+                        // Discard the view tree before ending the GLib loop. Outstanding
+                        // page requests can no longer update any visible account content.
+                        window.set_content(None::<&gtk4::Widget>);
+                    }
                     if let Some(app) = window.application() {
                         app.quit();
                     }
@@ -408,16 +431,55 @@ fn setup_listener(
     });
 }
 
+fn restore_queue(sender: &watch::Sender<Tracklist>, saved: Tracklist) {
+    sender.send_if_modified(|current| {
+        if current.total() == 0 {
+            *current = saved;
+            true
+        } else {
+            false
+        }
+    });
+}
+
 type UiEventSender = UnboundedSender<UiEvent>;
 enum UiEvent {
     Tracklist(Tracklist),
     Status(Status),
     Position(Duration),
     Volume(f32),
-    SignedIn,
+    SignedIn(Option<Tracklist>),
+    SignedOut,
     FavoritesChanged,
     Exit,
     Toast(String),
     SharedPlaybackConfig(SharedPlaybackConfig),
     Connect(Vec<SharedPlaybackDevice>),
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use controls_module::models::Track;
+
+    #[test]
+    fn restored_session_queue_does_not_replace_current_playback() {
+        let (sender, receiver) = watch::channel(Tracklist::default());
+        let mut saved = Tracklist::default();
+        saved.push_track(Track {
+            id: 42,
+            ..Track::default()
+        });
+        restore_queue(&sender, saved.clone());
+        assert!(receiver.borrow().total() == 1);
+
+        let mut active = Tracklist::default();
+        active.push_track(Track {
+            id: 43,
+            ..Track::default()
+        });
+        sender.send_replace(active.clone());
+        restore_queue(&sender, saved);
+        assert_eq!(*receiver.borrow(), active);
+    }
 }

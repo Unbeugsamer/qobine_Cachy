@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use controls_module::{
-    ExitSender, PositionReceiver, Status, StatusReceiver, TracklistReceiver, VolumeReceiver,
-    controls::Controls, models::Track,
+    ExitReceiver, ExitSender, PositionReceiver, Status, StatusReceiver, TracklistReceiver,
+    VolumeReceiver, controls::Controls, models::Track,
 };
 use mpris_server::{
     LoopStatus, Metadata, PlaybackRate, PlaybackStatus, PlayerInterface, Property, RootInterface,
@@ -14,7 +14,13 @@ use player_module::{AppResult, error::PlayerError, player::Player};
 use tokio::sync::mpsc;
 
 pub fn spawn_mpris(player: &Player, exit_sender: &ExitSender, mpris_name: String) {
-    spawn_mpris_with_identity(player, exit_sender, mpris_name.clone(), mpris_name, None);
+    drop(spawn_mpris_with_identity(
+        player,
+        exit_sender,
+        mpris_name.clone(),
+        mpris_name,
+        None,
+    ));
 }
 
 pub fn spawn_mpris_with_identity(
@@ -23,12 +29,13 @@ pub fn spawn_mpris_with_identity(
     mpris_suffix: String,
     identity: String,
     activation: Option<mpsc::Sender<()>>,
-) {
+) -> tokio::task::JoinHandle<()> {
     let position_receiver = player.position();
     let tracklist_receiver = player.tracklist();
     let volume_receiver = player.volume();
     let status_receiver = player.status();
     let controls = player.controls();
+    let exit_receiver = exit_sender.subscribe();
     let exit_sender = exit_sender.clone();
     let quit_on_error = activation.is_none();
 
@@ -40,6 +47,7 @@ pub fn spawn_mpris_with_identity(
             status_receiver,
             controls,
             exit_sender.clone(),
+            exit_receiver,
             mpris_suffix,
             identity,
             activation,
@@ -53,7 +61,7 @@ pub fn spawn_mpris_with_identity(
                 eprintln!("Desktop media controls are unavailable");
             }
         }
-    });
+    })
 }
 
 struct MprisPlayer {
@@ -219,12 +227,10 @@ impl PlayerInterface for MprisPlayer {
 
     #[allow(clippy::unused_async_trait_impl)]
     async fn playback_status(&self) -> fdo::Result<PlaybackStatus> {
-        let status = match *self.status_receiver.borrow() {
-            Status::Paused | Status::Buffering => PlaybackStatus::Paused,
-            Status::Playing => PlaybackStatus::Playing,
-        };
-
-        Ok(status)
+        Ok(playback_status(
+            *self.status_receiver.borrow(),
+            self.tracklist_receiver.borrow().current_track().is_some(),
+        ))
     }
 
     #[allow(clippy::unused_async_trait_impl)]
@@ -312,22 +318,24 @@ impl PlayerInterface for MprisPlayer {
 
     #[allow(clippy::unused_async_trait_impl)]
     async fn can_go_previous(&self) -> fdo::Result<bool> {
-        Ok(true)
+        let tracklist = self.tracklist_receiver.borrow();
+        Ok(tracklist.current_track().is_some() && tracklist.current_position() != 0)
     }
 
     #[allow(clippy::unused_async_trait_impl)]
     async fn can_play(&self) -> fdo::Result<bool> {
-        Ok(true)
+        Ok(self.tracklist_receiver.borrow().current_track().is_some()
+            && *self.status_receiver.borrow() != Status::Buffering)
     }
 
     #[allow(clippy::unused_async_trait_impl)]
     async fn can_pause(&self) -> fdo::Result<bool> {
-        Ok(true)
+        self.can_play().await
     }
 
     #[allow(clippy::unused_async_trait_impl)]
     async fn can_seek(&self) -> fdo::Result<bool> {
-        Ok(true)
+        Ok(self.tracklist_receiver.borrow().current_track().is_some())
     }
 
     #[allow(clippy::unused_async_trait_impl)]
@@ -343,12 +351,11 @@ async fn init(
     mut status_receiver: StatusReceiver,
     controls: Controls,
     exit_sender: ExitSender,
+    mut exit_receiver: ExitReceiver,
     mpris_suffix: String,
     identity: String,
     activation: Option<mpsc::Sender<()>>,
 ) -> AppResult<()> {
-    let mut exit_receiver = exit_sender.subscribe();
-
     let server = Server::new(
         &mpris_suffix.clone(),
         MprisPlayer {
@@ -372,27 +379,20 @@ async fn init(
         tokio::select! {
             Ok(()) = tracklist_receiver.changed() => {
                 let tracklist = tracklist_receiver.borrow_and_update().clone();
-                let current_track = tracklist.current_track();
-
-                if let Some(current_track) = current_track {
-                    let metadata = track_to_metadata(current_track);
-
-                    let current_position = tracklist.current_position();
-                    let total_tracks = tracklist.total();
-
-                    let can_previous = current_position != 0;
-                    let can_next = !(total_tracks != 0 && current_position == total_tracks.saturating_sub(1));
-
-                    let Ok(()) = server
-                        .properties_changed([
-                            Property::Metadata(metadata),
-                            Property::CanGoPrevious(can_previous),
-                            Property::CanGoNext(can_next),
-                        ])
-                        .await else {
-                            return Err(PlayerError::MprisPropertyError { property: "Metadata, CanGoPrevious, CanGoNext".into() });
-                        };
-                }
+                let metadata = tracklist.current_track().map_or_else(Metadata::new, track_to_metadata);
+                let current_position = tracklist.current_position();
+                let has_track = tracklist.current_track().is_some();
+                let status = *status_receiver.borrow();
+                let can_play = has_track && status != Status::Buffering;
+                server.properties_changed([
+                    Property::Metadata(metadata),
+                    Property::CanGoPrevious(has_track && current_position != 0),
+                    Property::CanGoNext(has_track && current_position.saturating_add(1) < tracklist.total()),
+                    Property::CanPlay(can_play),
+                    Property::CanPause(can_play),
+                    Property::CanSeek(has_track),
+                    Property::PlaybackStatus(playback_status(status, has_track)),
+                ]).await.map_err(|_| PlayerError::MprisPropertyError { property: "Tracklist".into() })?;
             },
             Ok(()) = volume_receiver.changed() => {
                 let volume = *volume_receiver.borrow_and_update();
@@ -404,21 +404,13 @@ async fn init(
             },
             Ok(()) = status_receiver.changed() => {
                 let status = *status_receiver.borrow_and_update();
-                let (can_play, can_pause) = match status {
-                    Status::Buffering => (false, false),
-                    Status::Paused | Status::Playing => (true, true),
-                    };
-
-                let playback_status = match status {
-                    Status::Paused | Status::Buffering => PlaybackStatus::Paused,
-                    Status::Playing => PlaybackStatus::Playing,
-                };
-
-                    let Ok(()) = server
+                let has_track = tracklist_receiver.borrow().current_track().is_some();
+                let can_play = has_track && status != Status::Buffering;
+                let Ok(()) = server
                     .properties_changed([
                         Property::CanPlay(can_play),
-                        Property::CanPause(can_pause),
-                        Property::PlaybackStatus(playback_status),
+                        Property::CanPause(can_play),
+                        Property::PlaybackStatus(playback_status(status, has_track)),
                     ])
                     .await else {
                         return Err(PlayerError::MprisPropertyError { property: "CanPlay, CanPause, PlaybackStatus".into() });
@@ -426,10 +418,29 @@ async fn init(
             },
             Ok(exit) = exit_receiver.recv() => {
                 if exit {
+                    if tracklist_receiver.borrow().current_track().is_none() {
+                        server.properties_changed([
+                            Property::Metadata(Metadata::new()),
+                            Property::PlaybackStatus(PlaybackStatus::Stopped),
+                            Property::CanGoPrevious(false),
+                            Property::CanGoNext(false),
+                            Property::CanPlay(false),
+                            Property::CanPause(false),
+                            Property::CanSeek(false),
+                        ]).await.map_err(|_| PlayerError::MprisPropertyError { property: "Playback reset".into() })?;
+                    }
                     break Ok(());
                 }
             }
         }
+    }
+}
+
+fn playback_status(status: Status, has_track: bool) -> PlaybackStatus {
+    match (has_track, status) {
+        (false, _) => PlaybackStatus::Stopped,
+        (true, Status::Playing) => PlaybackStatus::Playing,
+        (true, Status::Paused | Status::Buffering) => PlaybackStatus::Paused,
     }
 }
 
@@ -464,6 +475,45 @@ fn track_id(id: u32) -> Option<TrackId> {
 mod tests {
     use super::*;
     use tokio::sync::{broadcast, watch};
+
+    #[tokio::test]
+    async fn a_cleared_queue_has_stopped_status_and_no_metadata()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut queue = controls_module::tracklist::Tracklist::default();
+        queue.push_track(Track {
+            id: 42,
+            title: "Synthetic playback".into(),
+            status: controls_module::models::TrackStatus::Playing,
+            ..Track::default()
+        });
+        let (tracklist, tracklist_receiver) = watch::channel(queue);
+        let (position, position_receiver) = watch::channel(Duration::from_secs(7));
+        let player = MprisPlayer {
+            controls: Controls::new(),
+            position_receiver,
+            tracklist_receiver,
+            volume_receiver: watch::channel(0.5).1,
+            status_receiver: watch::channel(Status::Playing).1,
+            exit_sender: broadcast::channel(1).0,
+            mpris_suffix: "test.player".into(),
+            identity: "Test player".into(),
+            activation: None,
+        };
+        assert_eq!(player.playback_status().await?, PlaybackStatus::Playing);
+        assert_eq!(
+            player.metadata().await?.title().as_deref(),
+            Some("Synthetic playback")
+        );
+
+        tracklist.send_replace(controls_module::tracklist::Tracklist::default());
+        position.send_replace(Duration::ZERO);
+
+        assert_eq!(player.playback_status().await?, PlaybackStatus::Stopped);
+        assert!(player.metadata().await?.title().is_none());
+        assert_eq!(player.position().await?, Time::from_millis(0));
+        assert!(!player.can_play().await? && !player.can_seek().await?);
+        Ok(())
+    }
 
     #[tokio::test]
     async fn raise_is_optional_and_coalesces_requests() -> Result<(), Box<dyn std::error::Error>> {

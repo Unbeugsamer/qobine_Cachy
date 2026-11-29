@@ -626,6 +626,13 @@ impl Player {
         self.position.send_replace(Duration::default());
     }
 
+    /// Call after stopping the player loop and its shared playback backend.
+    pub async fn reset_after_sign_out(&mut self) -> AppResult<()> {
+        self.stop();
+        self.tracklist_tx.send_replace(Tracklist::default());
+        self.database.clear_tracklist().await
+    }
+
     /// The tracks of a Qobuz Connect queue by id; tracks the catalog no longer serves are left out and logged.
     async fn fetch_tracks(&self, track_ids: Vec<u32>) -> AppResult<HashMap<u32, Track>> {
         let tracks: HashMap<u32, Track> = self

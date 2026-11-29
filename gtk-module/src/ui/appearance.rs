@@ -426,8 +426,7 @@ mod tests {
         appearance.apply(&settings);
         assert!(!window.has_css_class("plasma-style"));
         assert!(!window.has_css_class("amoled"));
-        player.update(&Tracklist::default());
-        assert!(!player.revealer.reveals_child());
+        super::super::now_playing_bar::check_playback_reset(&player);
 
         let cover = gtk::Picture::new();
         let texture = gdk::MemoryTexture::new(

@@ -227,10 +227,11 @@ impl Account {
             let stored = account.database.get_credentials().await;
             let status = match stored {
                 Ok(Some(credentials)) if account.state.get() == State::SignedOut => {
+                    let saved_queue = account.database.get_tracklist().await;
                     if account.client.set_credentials(credentials).await.is_ok() {
                         account.remembered.set(true);
                         account.state.set(State::SignedIn);
-                        let _ = account.events.send(UiEvent::SignedIn);
+                        let _ = account.events.send(UiEvent::SignedIn(saved_queue));
                         StorageState::Ready
                     } else {
                         StorageState::Failed(StorageError::Unreadable)
@@ -244,36 +245,41 @@ impl Account {
             };
             account.storage.set(status);
             account.render("");
-            if status == StorageState::Ready {
-                account.restore_disconnect().await;
+            if status == StorageState::Ready && account.state.get() == State::SignedIn {
+                account.restore_shared_playback().await;
             }
         });
     }
 
-    async fn restore_disconnect(&self) {
+    async fn restore_shared_playback(&self) {
+        use cli_module::{ParsedDisconnect, SharedPlaybackConfig};
+
         let Ok(configuration) = self.database.get_configuration().await else {
             return;
         };
-        if !configuration.enable_connect && configuration.enable_disconnect {
-            match self.database.protected_disconnect().await {
-                Ok(Some((server_url, password))) => {
-                    if let Some(device_name) = configuration.device_name {
-                        let config = cli_module::SharedPlaybackConfig::Disconnect(
-                            cli_module::ParsedDisconnect {
-                                server_url,
-                                password,
-                                device_name,
-                            },
-                        );
-                        let _ = self.events.send(UiEvent::SharedPlaybackConfig(config));
-                    }
-                }
-                Ok(None) | Err(_) => {
-                    let _ = self.events.send(UiEvent::Toast(
-                        "Disconnect could not load its protected settings. Check Shared playback preferences.".into(),
-                    ));
-                }
-            }
+        let Some(device_name) = configuration.device_name else {
+            return;
+        };
+        let config = if configuration.enable_connect {
+            SharedPlaybackConfig::Connect(device_name)
+        } else if configuration.enable_disconnect {
+            let Ok(Some((server_url, password))) = self.database.protected_disconnect().await
+            else {
+                let _ = self.events.send(UiEvent::Toast(
+                    "Disconnect could not load its protected settings. Check Shared playback preferences.".into(),
+                ));
+                return;
+            };
+            SharedPlaybackConfig::Disconnect(ParsedDisconnect {
+                server_url,
+                password,
+                device_name,
+            })
+        } else {
+            return;
+        };
+        if self.state.get() == State::SignedIn {
+            let _ = self.events.send(UiEvent::SharedPlaybackConfig(config));
         }
     }
 
@@ -448,7 +454,8 @@ impl Account {
                 account.state.set(state);
                 account.render(message);
                 if valid {
-                    let _ = account.events.send(UiEvent::SignedIn);
+                    let _ = account.events.send(UiEvent::SignedIn(None));
+                    account.restore_shared_playback().await;
                 } else {
                     account.present();
                 }
@@ -491,23 +498,26 @@ impl Account {
         self.render("");
         let account = self.clone();
         glib::MainContext::default().spawn_local(async move {
-            let removed = if account.remembered.get() {
-                account.database.set_credentials(None).await
-            } else {
-                Ok(())
-            };
-            if let Err(error) = removed {
-                account
-                    .storage
-                    .set(StorageState::Failed(storage_error(&error)));
-                account.state.set(State::SignedIn);
-                account.render(
-                    "Sign-out failed. The saved session was not cleared. Try signing out again.",
-                );
-            } else {
-                let _ = account.events.send(UiEvent::Exit);
-            }
+            account.finish_sign_out().await;
         });
+    }
+
+    async fn finish_sign_out(&self) {
+        let removed = if self.remembered.get() {
+            self.database.set_credentials(None).await
+        } else {
+            Ok(())
+        };
+        if let Err(error) = removed {
+            self.storage
+                .set(StorageState::Failed(storage_error(&error)));
+            self.state.set(State::SignedIn);
+            self.render(
+                "Sign-out failed. The saved session was not cleared. Try signing out again.",
+            );
+        } else {
+            let _ = self.events.send(UiEvent::SignedOut);
+        }
     }
 }
 
@@ -576,7 +586,7 @@ pub(super) fn check_account_widgets() -> Result<(), Box<dyn std::error::Error>> 
         false,
         database.clone(),
     ));
-    let (events, _receiver) = mpsc::unbounded_channel();
+    let (events, mut receiver) = mpsc::unbounded_channel();
     let account = Account::install(&app, &parent, client, database, &events);
     assert!(!account.login.is_visible());
     for error in [
@@ -611,6 +621,20 @@ pub(super) fn check_account_widgets() -> Result<(), Box<dyn std::error::Error>> 
     account.state.set(State::SignedIn);
     account.render("");
     assert!(!account.login.is_visible() && account.logout.is_visible());
+    // This fixture has an unavailable wallet. A failed deletion must leave the
+    // current session visible and must not send the player a logout command.
+    account.remembered.set(true);
+    account.state.set(State::SigningOut);
+    runtime.block_on(account.finish_sign_out());
+    assert!(account.state.get() == State::SignedIn);
+    assert!(receiver.try_recv().is_err());
+
+    // A sign-in kept only in memory can sign out without touching the wallet.
+    account.remembered.set(false);
+    account.state.set(State::SigningOut);
+    runtime.block_on(account.finish_sign_out());
+    let event = receiver.try_recv().ok();
+    assert!(matches!(event, Some(UiEvent::SignedOut)));
     account.dialog.close();
     parent.close();
     Ok(())

@@ -172,14 +172,21 @@ impl Database {
     pub async fn set_tracklist(&self, tracklist: &Tracklist) -> AppResult<()> {
         let serialized = to_string(&tracklist)?;
 
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query!("delete from tracklist")
+            .execute(&mut *transaction)
+            .await?;
+        sqlx::query!("insert into tracklist (tracklist) values (?1)", serialized)
+            .execute(&mut *transaction)
+            .await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    pub async fn clear_tracklist(&self) -> AppResult<()> {
         sqlx::query!("delete from tracklist")
             .execute(&self.pool)
             .await?;
-
-        sqlx::query!("insert into tracklist (tracklist) values (?1)", serialized)
-            .execute(&self.pool)
-            .await?;
-
         Ok(())
     }
 
@@ -961,6 +968,89 @@ mod tests {
                 .await
                 .is_err()
         );
+    }
+
+    #[sqlx::test]
+    async fn logout_resets_player_and_persisted_queue_without_removing_disconnect(
+        pool: Pool<Sqlite>,
+    ) {
+        let store = Arc::new(FixtureStore::default());
+        let database = Arc::new(
+            Database::init(pool.clone(), PathBuf::new(), Some(store.clone()))
+                .await
+                .unwrap(),
+        );
+        database.set_volume(0.25).await.unwrap();
+        database
+            .set_credentials(Some(Credentials {
+                user_id: 42,
+                user_auth_token: "synthetic-login".into(),
+            }))
+            .await
+            .unwrap();
+        database
+            .set_disconnect_config("https://example.test", "synthetic-disconnect", "fixture")
+            .await
+            .unwrap();
+        let mut queue = Tracklist::default();
+        queue.push_track(controls_module::models::Track {
+            id: 42,
+            title: "Synthetic playback".into(),
+            ..controls_module::models::Track::default()
+        });
+        database.set_tracklist(&queue).await.unwrap();
+
+        let client = Arc::new(crate::client::StreamClient::new(
+            None,
+            AudioQuality::Mp3,
+            false,
+            database.clone(),
+        ));
+        let mut player = crate::player::Player::new(
+            queue,
+            client,
+            0.25,
+            false,
+            Arc::new(crate::notification::NotificationBroadcast::new()),
+            Path::new("fixture-cache"),
+            database.clone(),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        player
+            .status_sender()
+            .send_replace(controls_module::Status::Playing);
+        player
+            .position_sender()
+            .send_replace(std::time::Duration::from_secs(7));
+
+        database.set_credentials(None).await.unwrap();
+        player.reset_after_sign_out().await.unwrap();
+
+        assert!(player.tracklist().borrow().queue().is_empty());
+        assert_eq!(*player.status().borrow(), controls_module::Status::Paused);
+        assert_eq!(*player.position().borrow(), std::time::Duration::ZERO);
+
+        let reopened = Database::init(pool, PathBuf::new(), Some(store))
+            .await
+            .unwrap();
+        assert!(reopened.get_tracklist().await.is_none());
+        assert!(reopened.get_credentials().await.unwrap().is_none());
+        assert!(reopened.protected_disconnect().await.unwrap().is_some());
+        assert_eq!(
+            reopened.get_configuration().await.unwrap().volume.to_bits(),
+            0.25_f32.to_bits()
+        );
+        reopened
+            .set_credentials(Some(Credentials {
+                user_id: 43,
+                user_auth_token: "synthetic-new-login".into(),
+            }))
+            .await
+            .unwrap();
+        assert!(reopened.get_tracklist().await.is_none());
     }
 
     #[sqlx::test]
