@@ -211,17 +211,12 @@ fn build_ui(
         ui_sender,
     );
 
-    if let Ok(condition) = adw::BreakpointCondition::parse("max-width: 760sp") {
-        let breakpoint = adw::Breakpoint::new(condition);
-        breakpoint.add_setter(shell.widget(), "collapsed", Some(&true.to_value()));
-        window.add_breakpoint(breakpoint);
-    }
-
     let root_page = adw::NavigationPage::builder()
         .title(APP_NAME)
         .child(shell.widget())
         .build();
     app_nav.add(&root_page);
+    shell.bind_adaptive_navigation(&window);
     shell.bind_search_actions(app, &window, &app_nav, &root_page);
 
     let now_playing = NowPlayingBar::new(

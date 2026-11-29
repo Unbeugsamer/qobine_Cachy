@@ -50,7 +50,7 @@ impl Appearance {
         Self::install_at(window, path)
     }
 
-    fn install_at(window: &adw::ApplicationWindow, path: PathBuf) -> Rc<Self> {
+    pub(super) fn install_at(window: &adw::ApplicationWindow, path: PathBuf) -> Rc<Self> {
         let settings = Settings::load(&path);
         let base_provider = gtk::CssProvider::new();
         base_provider.load_from_string(include_str!("appearance.css"));
@@ -622,6 +622,15 @@ mod tests {
         assert!(errors.borrow().is_empty(), "{:?}", errors.borrow());
         let search = super::super::search_page::check_gtk_results();
         assert!(search.is_ok(), "Search fixture failed: {search:?}");
+        super::super::app_shell::resize_test::exercise(|appearance, id, density, color, accent| {
+            appearance.apply(Settings {
+                profile_id: id.to_owned(),
+                density: Some(density),
+                color_mode: Some(color),
+                accent_mode: Some(accent),
+                ..Settings::load(&appearance.path)
+            });
+        });
         let account = crate::account::check_account_widgets();
         assert!(account.is_ok(), "Account fixture failed: {account:?}");
     }

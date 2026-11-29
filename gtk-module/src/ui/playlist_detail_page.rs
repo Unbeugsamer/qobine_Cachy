@@ -69,11 +69,13 @@ impl PlaylistDetailPage {
 
         let title = gtk::Label::builder()
             .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
             .css_classes(vec!["title-1"])
             .build();
 
         let meta = gtk::Label::builder()
             .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
             .css_classes(vec!["dim-label"])
             .build();
 

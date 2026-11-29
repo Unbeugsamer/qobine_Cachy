@@ -1,5 +1,12 @@
+#[cfg(test)]
+pub(super) mod resize_test;
+
 use std::collections::{HashMap, HashSet};
-use std::{cell::RefCell, rc::Rc, sync::Arc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    sync::Arc,
+};
 
 use gtk4::prelude::*;
 use gtk4::{gio, glib};
@@ -29,6 +36,9 @@ use crate::ui::{
     playlist_detail_page::PlaylistHeaderInfo,
 };
 use crate::{UiEvent, UiEventSender};
+
+const COLLAPSE_WIDTH_SP: f64 = 760.0;
+const EXPAND_WIDTH_SP: f64 = 784.0;
 
 const SIDEBAR_QUEUE: u32 = 0;
 const SIDEBAR_DISCOVER: u32 = 1;
@@ -90,6 +100,8 @@ impl AppShell {
         );
 
         let stack = adw::ViewStack::builder()
+            .hhomogeneous(false)
+            .vhomogeneous(false)
             .vexpand(true)
             .hexpand(true)
             .build();
@@ -107,6 +119,8 @@ impl AppShell {
 
         let waiting_label = gtk4::Label::builder()
             .label("Sign in to Qobuz to load your library.")
+            .wrap(true)
+            .justify(gtk4::Justification::Center)
             .halign(gtk4::Align::Center)
             .valign(gtk4::Align::Center)
             .visible(true)
@@ -213,56 +227,86 @@ impl AppShell {
         });
 
         content_header.pack_start(&catalog_search_button());
-        content_header.pack_start(&create_playlist_button);
-        content_header.pack_end(&filter_button);
 
-        let sort_dropdown = gtk4::DropDown::from_strings(&["Date added", "Alphabetical"]);
-
-        sort_dropdown.connect_selected_notify({
+        let sort_order = gio::SimpleAction::new_stateful(
+            "sort",
+            Some(glib::VariantTy::STRING),
+            &"date".to_variant(),
+        );
+        sort_order.connect_change_state({
             let albums_page = albums_page.clone();
             let artists_page = artists_page.clone();
             let playlists_page = playlists_page.clone();
             let tracks_page = favorite_tracks_page.clone();
-
-            move |dropdown| {
-                let sort = match dropdown.selected() {
-                    1 => FavoriteSort::Alphabetical,
-                    _ => FavoriteSort::DateAdded,
+            move |action, state| {
+                let Some(state) = state else {
+                    return;
                 };
-
+                let sort = match state.str() {
+                    Some("date") => FavoriteSort::DateAdded,
+                    Some("alphabetical") => FavoriteSort::Alphabetical,
+                    _ => return,
+                };
                 albums_page.borrow().set_sort(sort);
                 artists_page.borrow().set_sort(sort);
                 playlists_page.borrow().set_sort(sort);
                 tracks_page.set_sort(sort);
+                action.set_state(state);
             }
         });
+        let library_actions = gio::SimpleActionGroup::new();
+        library_actions.add_action(&sort_order);
 
-        sort_dropdown.set_selected(0);
-        content_header.pack_end(&sort_dropdown);
+        let sort_menu = gio::Menu::new();
+        for (label, value) in [("Date added", "date"), ("Alphabetical", "alphabetical")] {
+            let item = gio::MenuItem::new(Some(label), None);
+            item.set_action_and_target_value(Some("library.sort"), Some(&value.to_variant()));
+            sort_menu.append_item(&item);
+        }
+        let sort_button = gtk4::MenuButton::builder()
+            .icon_name("view-sort-ascending-symbolic")
+            .tooltip_text("Sort this library view")
+            .menu_model(&sort_menu)
+            .build();
+        if !gtk4::IconTheme::for_display(&sort_button.display())
+            .has_icon("view-sort-ascending-symbolic")
+        {
+            sort_button.set_label("Sort");
+        }
 
         let filter_entry = gtk4::SearchEntry::builder()
             .placeholder_text("Filter this view…")
+            .visible(false)
             .hexpand(true)
             .build();
 
+        let library_buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+        library_buttons.append(&create_playlist_button);
+        library_buttons.append(&filter_button);
+        library_buttons.append(&sort_button);
+
+        let library_tools = adw::WrapBox::builder()
+            .child_spacing(6)
+            .line_spacing(4)
+            .wrap_policy(adw::WrapPolicy::Minimum)
+            .margin_start(8)
+            .margin_end(8)
+            .margin_top(4)
+            .margin_bottom(4)
+            .build();
+        library_tools.insert_action_group("library", Some(&library_actions));
+        library_tools.append(&library_buttons);
+        library_tools.append(&filter_entry);
+
         let queries = Rc::new(RefCell::new(HashMap::<String, String>::new()));
         filter_button.connect_toggled({
-            let content_header = content_header.downgrade();
-            let content_title = content_title.clone();
             let filter_entry = filter_entry.clone();
-
             move |button| {
-                let Some(header) = content_header.upgrade() else {
-                    return;
-                };
-                if button.is_active() && button.is_visible() {
-                    header.set_title_widget(Some(&filter_entry));
+                filter_entry.set_visible(button.is_active() && button.is_visible());
+                if filter_entry.is_visible() {
                     filter_entry.grab_focus();
-                } else {
-                    if button.is_visible() {
-                        filter_entry.set_text("");
-                    }
-                    header.set_title_widget(Some(&content_title));
+                } else if button.is_visible() {
+                    filter_entry.set_text("");
                 }
             }
         });
@@ -334,6 +378,7 @@ impl AppShell {
 
         let content_toolbar = adw::ToolbarView::new();
         content_toolbar.add_top_bar(&content_header);
+        content_toolbar.add_top_bar(&library_tools);
 
         let content_overlay = gtk4::Overlay::builder().vexpand(true).hexpand(true).build();
 
@@ -394,14 +439,14 @@ impl AppShell {
 
         stack.connect_visible_child_notify({
             let sidebar = sidebar.downgrade();
-            let header = content_header.downgrade();
+            let library_tools = library_tools.downgrade();
             let filter_button = filter_button.downgrade();
             let filter_entry = filter_entry.clone();
 
             move |stack| {
-                let (Some(name), Some(header), Some(sidebar), Some(filter)) = (
+                let (Some(name), Some(tools), Some(sidebar), Some(filter)) = (
                     stack.visible_child_name(),
-                    header.upgrade(),
+                    library_tools.upgrade(),
                     sidebar.upgrade(),
                     filter_button.upgrade(),
                 ) else {
@@ -418,8 +463,8 @@ impl AppShell {
                     _ => return,
                 };
                 let library = is_library_view(name.as_str());
+                tools.set_visible(library);
                 filter.set_visible(library);
-                sort_dropdown.set_visible(library);
                 create_playlist_button.set_visible(name == "playlists");
                 content_title.set_title(title);
 
@@ -434,11 +479,7 @@ impl AppShell {
                         filter.set_active(true);
                     }
                 }
-                if library && filter.is_active() {
-                    header.set_title_widget(Some(&filter_entry));
-                } else {
-                    header.set_title_widget(Some(&content_title));
-                }
+                filter_entry.set_visible(library && filter.is_active());
                 if sidebar.selected() != selected {
                     sidebar.set_selected(selected);
                 }
@@ -468,6 +509,37 @@ impl AppShell {
 
     pub const fn widget(&self) -> &adw::NavigationSplitView {
         &self.root
+    }
+
+    pub fn bind_adaptive_navigation(&self, window: &adw::ApplicationWindow) {
+        let view = self.root.downgrade();
+        window.connect_realize(move |window| {
+            let Some(surface) = window.surface() else {
+                return;
+            };
+            let view = view.clone();
+            let pending = Rc::new(Cell::new(false));
+            surface.connect_layout(move |surface, width, _| {
+                let Some(view) = view.upgrade() else {
+                    return;
+                };
+                if collapse_for_width(&view, width) == view.is_collapsed() || pending.replace(true)
+                {
+                    return;
+                }
+
+                // Apply the change after allocation and read the latest geometry.
+                let pending = pending.clone();
+                let surface = surface.downgrade();
+                let view = view.downgrade();
+                glib::idle_add_local_once(move || {
+                    pending.set(false);
+                    if let (Some(view), Some(surface)) = (view.upgrade(), surface.upgrade()) {
+                        view.set_collapsed(collapse_for_width(&view, surface.width()));
+                    }
+                });
+            });
+        });
     }
 
     pub fn bind_search_actions(
@@ -570,6 +642,19 @@ impl AppShell {
     pub fn tracklist_updated(&self, tracklist: &Tracklist) {
         self.queue_page.load(tracklist);
     }
+}
+
+fn collapse_for_width(view: &adw::NavigationSplitView, width: i32) -> bool {
+    if width <= 0 {
+        return view.is_collapsed();
+    }
+    let width_sp = adw::LengthUnit::Sp.from_px(f64::from(width), Some(&view.settings()));
+    let threshold = if view.is_collapsed() {
+        EXPAND_WIDTH_SP
+    } else {
+        COLLAPSE_WIDTH_SP
+    };
+    width_sp <= threshold
 }
 
 fn is_library_view(name: &str) -> bool {

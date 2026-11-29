@@ -95,6 +95,7 @@ impl NowPlayingBar {
         track_info_box.append(&subtitle_box);
 
         let quality = gtk::Label::builder()
+            .ellipsize(gtk::pango::EllipsizeMode::End)
             .xalign(0.0)
             .css_classes(["player-quality", "dim-label"])
             .build();
@@ -357,9 +358,13 @@ impl NowPlayingBar {
         playback_box.append(&playback_spacer);
         playback_box.append(&progress_box);
 
-        let content = gtk::Box::builder()
+        let content = adw::WrapBox::builder()
             .orientation(gtk::Orientation::Horizontal)
-            .spacing(12)
+            .wrap_policy(adw::WrapPolicy::Minimum)
+            .child_spacing(12)
+            .line_spacing(4)
+            .justify(adw::JustifyMode::Fill)
+            .justify_last_line(true)
             .margin_start(12)
             .margin_end(12)
             .margin_top(12)
@@ -593,6 +598,7 @@ impl NowPlayingBar {
         let Some(track) = tracklist.current_track() else {
             self.update_artwork(None);
             self.track_title_label.set_text("");
+            self.track_title_label.set_tooltip_text(None);
             while let Some(child) = self.subtitle_box.first_child() {
                 self.subtitle_box.remove(&child);
             }
@@ -608,6 +614,8 @@ impl NowPlayingBar {
         let make_label = |text: &str| {
             gtk::Label::builder()
                 .label(text)
+                .tooltip_text(text)
+                .max_width_chars(20)
                 .ellipsize(gtk::pango::EllipsizeMode::End)
                 .css_classes(vec!["dim-label"])
                 .build()
@@ -625,6 +633,7 @@ impl NowPlayingBar {
         .cloned();
 
         self.track_title_label.set_text(&track.title);
+        self.track_title_label.set_tooltip_text(Some(&track.title));
 
         while let Some(child) = self.subtitle_box.first_child() {
             self.subtitle_box.remove(&child);
@@ -775,6 +784,11 @@ impl NowPlayingBar {
                 .set_icon_name("media-playback-start-symbolic"),
         }
     }
+}
+
+#[cfg(test)]
+pub(super) fn set_fixture_cover(bar: &NowPlayingBar, cover: &gdk::MemoryTexture) {
+    bar.cover.set_paintable(Some(cover));
 }
 
 #[cfg(test)]

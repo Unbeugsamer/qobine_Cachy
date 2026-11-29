@@ -70,6 +70,7 @@ impl ArtistDetailPage {
         let name = gtk::Label::builder()
             .css_classes(["title-1"])
             .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
             .build();
 
         let play_button = gtk::Button::builder()

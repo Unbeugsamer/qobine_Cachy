@@ -1,0 +1,339 @@
+use std::cell::Cell;
+use std::time::{Duration, Instant};
+
+use controls_module::Status;
+use controls_module::models::{AlbumSimple, Artist, Track};
+use gtk4::gdk;
+
+use super::*;
+use crate::ui::{
+    design::{AccentMode, CLASSIC_ID, ColorMode, Density, ORIGINAL_ID},
+    now_playing_bar::{NowPlayingBar, set_fixture_cover},
+};
+
+pub(in crate::ui) fn exercise(apply: impl Fn(&Appearance, &str, Density, ColorMode, AccentMode)) {
+    let directory = tempfile::tempdir().unwrap();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let database = Arc::new(
+        runtime
+            .block_on(crate::credential_store::fixture_database(directory.path()))
+            .unwrap(),
+    );
+    let client = Arc::new(StreamClient::new(
+        None,
+        player_module::AudioQuality::Mp3,
+        false,
+        database.clone(),
+    ));
+    let app = adw::Application::builder()
+        .application_id("io.github.unbeugsamer.QobinePlasma.ResizeTest")
+        .flags(gio::ApplicationFlags::NON_UNIQUE)
+        .build();
+    app.register(None::<&gio::Cancellable>).unwrap();
+    let window = adw::ApplicationWindow::builder()
+        .application(&app)
+        .default_width(980)
+        .default_height(640)
+        .build();
+    let appearance = Appearance::install_at(&window, directory.path().join("appearance.ini"));
+    let controls = Controls::new();
+    let (cache_ttl_tx, _cache_ttl_rx) = mpsc::unbounded_channel();
+    let (device_tx, _device_rx) = mpsc::unbounded_channel();
+    let (events, _receiver) = mpsc::unbounded_channel();
+    let album: Rc<dyn Fn(AlbumHeaderInfo)> = Rc::new(|_| {});
+    let artist: Rc<dyn Fn(ArtistHeaderInfo)> = Rc::new(|_| {});
+    let playlist: Rc<dyn Fn(PlaylistHeaderInfo)> = Rc::new(|_| {});
+    let shell = AppShell::new(
+        &app,
+        &appearance,
+        client,
+        &controls,
+        database,
+        &cache_ttl_tx,
+        &album,
+        &artist,
+        &playlist,
+        &events,
+    );
+    let navigation = adw::NavigationView::new();
+    let page = adw::NavigationPage::builder()
+        .title("Resize test")
+        .child(shell.widget())
+        .build();
+    navigation.add(&page);
+    shell.bind_adaptive_navigation(&window);
+    shell.bind_search_actions(&app, &window, &navigation, &page);
+    let player = NowPlayingBar::new(
+        &window,
+        &navigation,
+        &appearance,
+        controls,
+        device_tx,
+        album,
+        artist,
+        playlist,
+        0.5,
+    );
+    let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    content.append(&navigation);
+    content.append(&player.revealer);
+    let overlay = adw::ToastOverlay::new();
+    overlay.set_child(Some(&content));
+    window.set_content(Some(&overlay));
+
+    let name = "Lange untrennbare Zeichen: ".to_owned() + &"W".repeat(160);
+    let albums = (0..240)
+        .map(|id| AlbumSimple {
+            id: id.to_string(),
+            title: name.clone(),
+            artist: Artist {
+                id,
+                name: name.clone(),
+                ..Artist::default()
+            },
+            ..AlbumSimple::default()
+        })
+        .collect();
+    shell.albums_page.borrow_mut().load(albums);
+    shell.artists_page.borrow_mut().load(vec![Artist {
+        id: 12,
+        name: name.clone(),
+        ..Artist::default()
+    }]);
+    shell.playlists_page.borrow_mut().load(vec![PlaylistSimple {
+        id: 13,
+        title: name.clone(),
+        is_owned: true,
+        ..PlaylistSimple::default()
+    }]);
+    shell.waiting_label.set_visible(false);
+    let mut tracks = Tracklist::default();
+    tracks.push_track(Track {
+        id: 42,
+        title: name.clone(),
+        duration_seconds: 1440,
+        album_title: Some(name.clone()),
+        album_id: Some("test-album".into()),
+        artist_name: Some(name),
+        artist_id: Some(12),
+        bit_depth: Some(24),
+        sampling_rate: Some(96.0),
+        ..Track::default()
+    });
+    assert!(tracks.skip_to_track(0).is_some());
+    player.update(&tracks);
+    player.update_now_playing_button_icon(Status::Playing);
+    player.set_output_devices(vec![cli_module::SharedPlaybackDevice {
+        id: cli_module::SharedPlaybackDeviceId::Connect(1),
+        name: "Test output".into(),
+        active: true,
+        is_self: false,
+    }]);
+
+    window.present();
+    wait_for("initial window allocation", || window.width() >= 900);
+    let heartbeat = Rc::new(Cell::new(0_u32));
+    let timer = glib::timeout_add_local(Duration::from_millis(12), {
+        let heartbeat = heartbeat.clone();
+        let player = player.clone();
+        move || {
+            let tick = heartbeat.get().saturating_add(1);
+            heartbeat.set(tick);
+            player.update_progress(&Duration::from_millis(u64::from(tick) * 12));
+            glib::ControlFlow::Continue
+        }
+    });
+    let layout_changes = Rc::new(Cell::new(0_u32));
+    shell.root.connect_collapsed_notify({
+        let changes = layout_changes.clone();
+        move |_| changes.set(changes.get().saturating_add(1))
+    });
+
+    let started = Instant::now();
+    let cpu_before = cpu_ticks();
+    for (page, id, density, color, accent) in [
+        (
+            "albums",
+            CLASSIC_ID,
+            Density::Normal,
+            ColorMode::Light,
+            AccentMode::Cover,
+        ),
+        (
+            "artists",
+            CLASSIC_ID,
+            Density::Compact,
+            ColorMode::Amoled,
+            AccentMode::Cover,
+        ),
+        (
+            "playlists",
+            ORIGINAL_ID,
+            Density::Normal,
+            ColorMode::System,
+            AccentMode::System,
+        ),
+        (
+            "tracks",
+            ORIGINAL_ID,
+            Density::Compact,
+            ColorMode::Dark,
+            AccentMode::Manual,
+        ),
+    ] {
+        apply(&appearance, id, density, color, accent);
+        shell.stack.set_visible_child_name(page);
+        shell.root.set_show_content(true);
+        assert!(
+            gtk4::prelude::WidgetExt::activate_action(&window, "win.library-filter", None).is_ok()
+        );
+        assert!(shell.filter_entry.is_visible());
+        let tools = shell.filter_button.parent().unwrap();
+        assert!(
+            tools
+                .activate_action("library.sort", Some(&"alphabetical".to_variant()))
+                .is_ok()
+        );
+
+        if accent == AccentMode::Cover {
+            for pixel in [[255, 40, 10, 255], [20, 60, 240, 255]] {
+                let texture = gdk::MemoryTexture::new(
+                    1,
+                    1,
+                    gdk::MemoryFormat::R8g8b8a8,
+                    &glib::Bytes::from_owned(pixel),
+                    4,
+                );
+                set_fixture_cover(&player, &texture);
+                assert!(window.has_css_class("design-custom-accent"));
+            }
+        }
+        let before = heartbeat.get();
+        let initial_changes = layout_changes.get();
+        let widths = (340..941).step_by(25);
+        for width in widths.clone().rev().chain(widths) {
+            window.set_default_size(width, 310);
+            pump_for(Duration::from_millis(24));
+        }
+        wait_for("wide navigation", || {
+            window.width() >= 900 && !shell.root.is_collapsed()
+        });
+        window.set_default_size(340, 300);
+        wait_for("narrow navigation", || shell.root.is_collapsed());
+        // A live drag continues after the layout changes its minimum size.
+        window.set_default_size(340, 300);
+        wait_for("small window", || window.width() <= 365);
+        assert!(
+            layout_changes.get().saturating_sub(initial_changes) <= 3,
+            "navigation oscillated during resize"
+        );
+        assert!(
+            heartbeat.get().saturating_sub(before) >= 4,
+            "GTK event loop stalled"
+        );
+        let (minimum, _, _, _) = content.measure(gtk4::Orientation::Horizontal, -1);
+        assert!(
+            minimum <= window.width(),
+            "Minimum {minimum} exceeds allocated window width {}",
+            window.width()
+        );
+        assert_eq!(
+            shell.root.width(),
+            navigation.width(),
+            "navigation overflowed its allocation"
+        );
+        assert!(
+            shell.filter_entry.is_mapped(),
+            "library filter is inaccessible"
+        );
+        assert!(player.revealer.reveals_child());
+        window.set_default_size(940, 640);
+        wait_for("restored navigation", || {
+            window.width() >= 900 && !shell.root.is_collapsed()
+        });
+    }
+    eprintln!(
+        "Resize workload: {:.2}s, {} heartbeat callbacks, {} navigation changes, {:?} process CPU ticks",
+        started.elapsed().as_secs_f64(),
+        heartbeat.get(),
+        layout_changes.get(),
+        cpu_ticks()
+            .zip(cpu_before)
+            .map(|(end, start)| end.saturating_sub(start)),
+    );
+
+    assert!(gtk4::prelude::WidgetExt::activate_action(&window, "win.catalog-search", None).is_ok());
+    assert_eq!(shell.stack.visible_child_name().as_deref(), Some("search"));
+    assert_eq!(app.accels_for_action("win.player-fullscreen"), ["F11"]);
+    assert_eq!(
+        app.accels_for_action("win.leave-player-fullscreen"),
+        ["Escape"]
+    );
+    assert!(
+        gtk4::prelude::WidgetExt::activate_action(&window, "win.player-fullscreen", None).is_ok()
+    );
+    pump_for(Duration::from_millis(350));
+    if window.is_fullscreen() || std::env::var_os("QOBINE_TEST_FULLSCREEN").is_some() {
+        wait_for("F11 fullscreen", || {
+            window.is_fullscreen() && !navigation.is_visible()
+        });
+        assert!(
+            gtk4::prelude::WidgetExt::activate_action(&window, "win.leave-player-fullscreen", None)
+                .is_ok()
+        );
+        wait_for("Escape from fullscreen", || {
+            !window.is_fullscreen() && navigation.is_visible()
+        });
+    } else {
+        eprintln!("Window manager did not enter fullscreen. Accelerator bindings checked.");
+    }
+    timer.remove();
+    let before = layout_changes.get();
+    let idle_cpu = cpu_ticks();
+    pump_for(Duration::from_millis(500));
+    assert_eq!(
+        layout_changes.get(),
+        before,
+        "navigation kept switching at rest"
+    );
+    eprintln!(
+        "Settled for 500 ms. {:?} process CPU ticks.",
+        cpu_ticks()
+            .zip(idle_cpu)
+            .map(|(end, start)| end.saturating_sub(start)),
+    );
+    window.close();
+}
+
+fn pump_for(duration: Duration) {
+    let started = Instant::now();
+    let context = glib::MainContext::default();
+    while started.elapsed() < duration {
+        context.iteration(false);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+fn wait_for(label: &str, condition: impl Fn() -> bool) {
+    let started = Instant::now();
+    while !condition() {
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "{label} did not settle"
+        );
+        pump_for(Duration::from_millis(8));
+    }
+}
+
+// Linux exposes process user and system CPU time in clock ticks.
+fn cpu_ticks() -> Option<u64> {
+    let stat = std::fs::read_to_string("/proc/self/stat").ok()?;
+    let (_, tail) = stat.rsplit_once(')')?;
+    let mut fields = tail.split_whitespace();
+    let user: u64 = fields.nth(11)?.parse().ok()?;
+    let system = fields.next()?.parse().ok()?;
+    user.checked_add(system)
+}

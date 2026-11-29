@@ -107,11 +107,16 @@ pub fn build_playlist_tile(playlist: &PlaylistSimple) -> adw::Bin {
         .build();
 
     let cover = gtk::Picture::builder()
-        .width_request(200)
         .content_fit(gtk::ContentFit::Contain)
         .build();
 
-    let aspect = gtk::AspectFrame::builder().child(&cover).build();
+    let aspect = gtk::AspectFrame::builder()
+        .ratio(1.0)
+        .obey_child(false)
+        .width_request(200)
+        .height_request(200)
+        .child(&cover)
+        .build();
 
     set_picture_from_url(playlist.image.as_deref(), &cover);
     let cover_frame = gtk::Frame::builder().child(&aspect).build();
@@ -120,6 +125,9 @@ pub fn build_playlist_tile(playlist: &PlaylistSimple) -> adw::Bin {
         .label(&playlist.title)
         .xalign(0.0)
         .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .lines(2)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
         .max_width_chars(20)
         .build();
 
@@ -143,11 +151,16 @@ pub fn build_artist_tile(artist: &Artist) -> adw::Bin {
         .build();
 
     let cover = gtk::Picture::builder()
-        .width_request(200)
         .content_fit(gtk::ContentFit::Contain)
         .build();
 
-    let aspect = gtk::AspectFrame::builder().child(&cover).build();
+    let aspect = gtk::AspectFrame::builder()
+        .ratio(1.0)
+        .obey_child(false)
+        .width_request(200)
+        .height_request(200)
+        .child(&cover)
+        .build();
 
     set_picture_from_url(artist.image.as_deref(), &cover);
     let cover_frame = gtk::Frame::builder().child(&aspect).build();
@@ -156,6 +169,9 @@ pub fn build_artist_tile(artist: &Artist) -> adw::Bin {
         .label(&artist.name)
         .xalign(0.0)
         .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .lines(2)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
         .max_width_chars(20)
         .build();
 

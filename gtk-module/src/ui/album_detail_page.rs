@@ -73,6 +73,7 @@ impl AlbumDetailPage {
 
         let title = gtk::Label::builder()
             .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
             .css_classes(vec!["title-1"])
             .build();
 
@@ -83,6 +84,7 @@ impl AlbumDetailPage {
 
         let meta = gtk::Label::builder()
             .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
             .css_classes(vec!["dim-label"])
             .build();
 
@@ -212,6 +214,7 @@ impl AlbumDetailPage {
                     let artist_label = gtk::Label::builder()
                         .label(&album.artist.name)
                         .wrap(true)
+                        .wrap_mode(gtk::pango::WrapMode::WordChar)
                         .css_classes(vec!["title-3", "dim-label"])
                         .build();
 
@@ -312,6 +315,7 @@ impl AlbumDetailPage {
                             .label(&dialog_album.artist.name)
                             .xalign(0.0)
                             .wrap(true)
+                            .wrap_mode(gtk::pango::WrapMode::WordChar)
                             .css_classes(vec!["title-2"])
                             .focusable(false)
                             .selectable(false)
@@ -321,6 +325,7 @@ impl AlbumDetailPage {
                             .label(&dialog_album.title)
                             .xalign(0.0)
                             .wrap(true)
+                            .wrap_mode(gtk::pango::WrapMode::WordChar)
                             .css_classes(vec!["title-1"])
                             .focusable(false)
                             .selectable(false)
@@ -341,6 +346,7 @@ impl AlbumDetailPage {
                             ))
                             .xalign(0.0)
                             .wrap(true)
+                            .wrap_mode(gtk::pango::WrapMode::WordChar)
                             .css_classes(vec!["dim-label"])
                             .focusable(false)
                             .selectable(false)
@@ -354,6 +360,7 @@ impl AlbumDetailPage {
                             ))
                             .xalign(0.0)
                             .wrap(true)
+                            .wrap_mode(gtk::pango::WrapMode::WordChar)
                             .css_classes(vec!["dim-label"])
                             .focusable(false)
                             .selectable(false)
@@ -378,6 +385,7 @@ impl AlbumDetailPage {
                                 .label(dialog_album.awards.join("\n"))
                                 .xalign(0.0)
                                 .wrap(true)
+                                .wrap_mode(gtk::pango::WrapMode::WordChar)
                                 .focusable(false)
                                 .selectable(false)
                                 .build();
