@@ -118,6 +118,9 @@ mit und wählt das Desktop-Portal.
 
 ## Abhängigkeitsprüfung
 
+Die folgenden Befunde beschreiben die damalige Lockdatei. Der aktuelle
+Audit und die Behebung des SQLite-Befunds stehen im [Phase-3F.1-Bericht](PHASE-3F1.md).
+
 `cargo-audit` meldete vier Schwachstellen in der Workspace-Lockdatei.
 Die kompatiblen Aktualisierungen auf `url` 2.5.9 und `cookie` 0.18.3
 beheben zwei davon. Es bleiben zwei Befunde und fünf Wartungshinweise

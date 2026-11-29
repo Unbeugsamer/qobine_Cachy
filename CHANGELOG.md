@@ -1,5 +1,18 @@
 # Changelog
 
+## Unveröffentlicht · Phase 3F.1
+
+- SQLx 0.9.1 und gebündeltes SQLite 3.54.0 beheben
+  RUSTSEC-2026-0459 im gemeinsam genutzten SQLite-Pfad.
+  Der entfallene optionale MySQL-RSA-Pfad entfernt auch RSA aus der
+  Workspace-Lockdatei.
+- SQLite-Schema, geschützte Profildaten und Sitzungen sind mit dem Upgrade
+  kompatibel. Die Prüfungen decken außerdem beschädigte Datenbanken und
+  fehlgeschlagene Migrationen ab.
+- GitHub Actions installiert das x86_64-Test-Flatpak und prüft die
+  eingebundene SQLite-Version vor dem Upload. Details und verbleibende
+  Wartungshinweise stehen im [Phasenbericht](docs/PHASE-3F1.md).
+
 ## Unveröffentlicht · Phase 3E
 
 - Disconnect v2 authentifiziert REST und SSE anhand separater Gruppen-

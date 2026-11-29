@@ -102,4 +102,5 @@ Fremde Server wurden für diese Prüfung nicht kontaktiert.
   KDE Plasma/Wayland und mit eigenem Reverse-Proxy sowie der Paketwechsel
   bei konfiguriertem Disconnect stehen aus.
 - Frühere Klartext- oder Proxy-Kopien sind außerhalb dieser Umstellung zu
-  behandeln. Phase 3F bleibt für den offenen SQLite-Befund zuständig.
+  behandeln. [Phase 3F.1](PHASE-3F1.md) dokumentiert die Behebung
+  des SQLite-Befunds.

@@ -111,27 +111,14 @@ Normales Löschen garantiert keine Entfernung aus Snapshots, Backups oder
 SSD-Blöcken. Bei vermuteter Offenlegung Sitzungstoken nach Möglichkeit
 widerrufen und Disconnect-Geheimnisse rotieren.
 
-## SQLite-Befund und Phase 3F
+## SQLite-Befund und Phase 3F.1
 
+Phase 3D bündelte mit SQLx 0.8.6 und `libsqlite3-sys` 0.30.1
+SQLite 3.46.0. Diese Kombination war von
 [RUSTSEC-2026-0459](https://rustsec.org/advisories/RUSTSEC-2026-0459)
-betrifft präparierte SQLite-/WAL-Dateipaare und die mögliche Offenlegung
-von Prozessspeicher. Der aktuelle Build nutzt SQLx 0.8.6 mit
-`libsqlite3-sys` 0.30.1. Dessen gebündeltes SQLite 3.46.0 ist älter als die
-korrigierte Version 3.54.0. Das verfügbare GNOME-50-SDK meldete für sein
-System-SQLite 3.50.4. Ein Wechsel auf diese Systembibliothek würde den
-Befund nicht lösen.
-
-SQLx SQLite 0.9.1 erlaubt unter anderem `libsqlite3-sys` ab 0.39.0 und
-kann damit das korrigierte SQLite bündeln. Diese Umstellung betrifft
-den gemeinsamen SQLx-Verbund, die Offline-Abfragemetadaten, die
-Flatpak-Quellliste und alle Frontends. Für **Phase 3F** bleibt der
-Auftrag, diese Version zu testen, die Quellen und Metadaten zu
-aktualisieren und frische sowie vorhandene Profile über Migration und
-Wiederanlauf zu prüfen. Bis dahin begrenzen private Dateirechte und die
-fehlende Importfunktion die Exposition. Die Bibliothek bleibt ungepatcht.
-Der RSA-Befund aus der Workspace-Lockdatei liegt weiterhin außerhalb
-des Linux-GTK-Abhängigkeitsbaums. Der bestehende Disconnect-Transport
-wird separat behandelt.
+betroffen. [Phase 3F.1](PHASE-3F1.md) verwendet SQLx 0.9.1 und
+`libsqlite3-sys` 0.39.0 mit gebündeltem SQLite 3.54.0.
+Datenbankmigrationen und Wallet-Format bleiben für den Wechsel gleich.
 
 ## Prüfungen
 

@@ -5,7 +5,7 @@ Für den neuen Paketnamen und den getrennten Profilwechsel gilt der
 [Phase-1-Bericht](../docs/PHASE-1.md). Der aktuelle Stand von Bildabruf,
 Suche und Desktopintegration steht im [Phase-2-Bericht](../docs/PHASE-2.md).
 
-## Befunde und Korrekturen
+## Befunde und Korrekturen der früheren GTK-Basis
 
 | Befund | Korrektur oder Entscheidung |
 | --- | --- |
@@ -17,9 +17,19 @@ Suche und Desktopintegration steht im [Phase-2-Bericht](../docs/PHASE-2.md).
 
 ## Sicherheit und Rechte
 
-- **SQLite bleibt Klartext.** Qobuz-Token, Webplayer-Dienstwerte und optionale Disconnect-Passwörter liegen in SQLite. Ein privates Profilverzeichnis begrenzt den Zugriff anderer lokaler Benutzer unter Unix. Programme mit Zugriff auf das Benutzerkonto, Sicherungen sowie SQLite-WAL-Dateien bleiben relevant. Ein Löschen in der Anwendung entfernt frühere Kopien außerhalb der aktiven Datenbank nicht zuverlässig.
-- **Secret Service und KWallet sind möglich.** Für ein natives Paket bietet sich die standardisierte Secret-Service-Schnittstelle an, sofern eine passende entsperrbare Wallet sie bereitstellt. Für Flatpak zuerst das app-gebundene Secret-Portal von xdg-desktop-portal mit dem tatsächlich installierten Plasma-Backend prüfen. Falls verfügbar, kann es einen Schlüssel für lokal verschlüsselte Anmeldedaten liefern. Direkter D-Bus-Zugriff auf `org.freedesktop.secrets` oder einen KWallet-Dienst braucht eine gesonderte Berechtigungsentscheidung. Migration, abgebrochene Wallet-Entsperrung, Logout, Schlüsselverlust, Sicherungen und ältere Klartext- beziehungsweise WAL-Kopien brauchen ein eigenes Migrations- und Fehlerkonzept. Diese Architekturentscheidung ist offen.
-- **Disconnect birgt ein Transportrisiko.** TLS schützt auf dem Transportweg, während ein Browser, Reverse Proxy oder Server die Query weiterhin protokollieren kann. Der eingebaute Server lauscht auf allen Interfaces und stellt selbst kein TLS bereit. Er kürzt Gruppenkennungen auf höchstens 20 ASCII-Zeichen. Für eine Protokollrevision bietet sich ein Auth-Header mit TLS, definiertem Redirect-Verhalten und einer befristeten Übergangsphase für alte Clients an. Die Redigierung im Client behebt weder Klartextverkehr noch Logs außerhalb des Clients. Für Tests bis dahin nur einen kontrollierten Host oder ein vertrauenswürdiges, möglichst isoliertes Netz einsetzen.
+- **Geschütztes GTK-Profil.** Qobuz- und Disconnect-Zugangsdaten
+  liegen im geschützten Speicher. SQLite hält die Konfiguration und
+  blockiert Klartextschreibversuche per Trigger. Alte Profile, Backups
+  und andere Frontends haben eigene Voraussetzungen.
+  [Geschützte Speicherung](../docs/PHASE-3D.md)
+- **SQLite-Sicherheit.** Phase 3F.1 bündelt SQLite 3.54.0 über SQLx 0.9.1.
+  Der x86_64-Paketcheck überprüft die SQLite-Version über den Diagnosebefehl
+  der installierten App. Audit-Befunde und Profilprüfungen stehen im
+  [Phase-3F.1-Bericht](../docs/PHASE-3F1.md).
+- **Disconnect v2.** GTK-Client und separat betriebener Server
+  verwenden Header-Authentifizierung über geprüftes HTTPS. Eigene
+  Reverse-Proxys und echte Mehrgeräte-Setups brauchen weiterhin die
+  praktische Abnahme. [Phase 3E](../docs/PHASE-3E.md)
 - **Flatpak:** Kein Zugriff auf Home oder Host-Dateisystem, kein genereller D-Bus-Zugriff. Wayland ist der Standardpfad. X11-Fallback und gemeinsames IPC stützen den X11-Pfad. PulseAudio bietet den Audiopfad, DRI das Rendering, und Netzwerk wird für Qobuz und optional Connect/Disconnect benötigt. Der MPRIS-Name ist auf die Fork-ID begrenzt. Die frühere GVfs-Regel entfällt mit dem direkten HTTPS-Bildabruf in Phase 2. Die Standby-Sperre nutzt im Flatpak das Desktop-Portal. Für X11/IPC und DRI gelten die bestehenden Freigaben. Der gewählte Cacheordner kann über den Dateiportal-Dialog gezielt freigegeben werden.
 
 ## Funktions- und Ressourcenprüfung

@@ -1,4 +1,4 @@
-# Sicherheitskonzept · Phase 3B bis 3E
+# Sicherheitskonzept · Phase 3B bis 3F.1
 
 Entscheidungsvorlage für Qobine Plasma. Phase 3A liefert den GTK-Kontobereich.
 Die hier beschriebenen Speicher- und Protokolländerungen brauchen eine
@@ -25,8 +25,10 @@ Migrationsskizze gilt als Entwurf für einen eventuellen späteren Bedarf.
 Für interne Alpha-Profile findet kein automatischer Import statt.
 Stattdessen gilt die einmalige neue Anmeldung. Die Bereinigung bleibt
 eine manuelle Entscheidung. Reguläre Updates erhalten App-ID, Pfade,
-Wallet-Schema und Ableitungskontext. Der offene SQLite-Befund ist
-Phase 3F zugeordnet.
+Wallet-Schema und Ableitungskontext. [Phase 3F.1](PHASE-3F1.md)
+behebt den SQLite-Befund RUSTSEC-2026-0459 mit SQLite 3.54.0.
+Das Upgrade verwendet die bestehenden Migrationen und benötigt
+keine Änderung an der geschützten Speicherung.
 
 ## Umsetzungsstand im sicheren Testprofil
 

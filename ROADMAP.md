@@ -82,10 +82,12 @@ Die weitergehende Rollback-Strategie bleibt separat.
   Header übertragen. Der Dienst bindet standardmäßig an Loopback.
   Upstream und frühere Alpha-Gegenstellen benötigen ihr bisheriges
   Gegenstück. Ein interoperabler Übergang erfordert eigene Freigabe.
-- **Phase 3F** prüft und aktualisiert den SQLite-/SQLx-Verbund
-  für RUSTSEC-2026-0459 einschließlich Offline-Metadaten und
-  Regressionstests der betroffenen Frontends. Phase 3F wartet auf
-  ausdrückliche Freigabe.
+- **[Phase 3F.1](docs/PHASE-3F1.md)** behebt RUSTSEC-2026-0459 mit
+  SQLx 0.9.1 und gebündeltem SQLite 3.54.0. Die SQLite-Migrationen,
+  geschützte Profilidentität und Flatpak-Berechtigungen bleiben gleich.
+  Der installierte x86_64-Build prüft seine tatsächlich eingebundene
+  SQLite-Version in CI.
+- **Phase 3F.2** wartet auf ausdrückliche Freigabe.
 - Dauerhaft geschützt anmelden, eine vorhandene Sitzung nach Neustart und
   regulärem Update wiederherstellen und entsperrte System-Wallets ohne
   zusätzliche Abfragen nutzen. Token nur mit belegter Qobuz-Unterstützung
