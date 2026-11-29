@@ -792,6 +792,18 @@ pub(super) fn set_fixture_cover(bar: &NowPlayingBar, cover: &gdk::MemoryTexture)
 }
 
 #[cfg(test)]
+pub(super) fn check_profile_switch_playback(bar: &NowPlayingBar) {
+    assert_eq!(bar.track_title_label.text(), "Layout test");
+    assert_eq!(
+        bar.play_button.icon_name().as_deref(),
+        Some("media-playback-pause-symbolic"),
+    );
+    assert_eq!(bar.progress_scale.value().to_bits(), 5000_f64.to_bits());
+    assert_eq!(bar.volume_scale.value().to_bits(), 0.25_f64.to_bits());
+    assert!(bar.revealer.reveals_child());
+}
+
+#[cfg(test)]
 pub(super) fn check_player_layout(bar: &NowPlayingBar, timeline_below: bool) {
     assert_eq!(bar.quality.is_visible(), timeline_below);
     assert_eq!(

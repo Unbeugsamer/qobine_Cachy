@@ -8,12 +8,13 @@ use gtk4::{self as gtk, gdk, glib};
 use libadwaita::{self as adw, prelude::*};
 
 use super::design::{
-    self, AMOLED_CLASS, AccentMode, CLASSIC_ID, COMPACT_CLASS, ColorMode, DEFAULT_PROFILE, Density,
-    DesignProfile, DesignRegistry, EffectStrength, ORIGINAL_ID, PlayerLayout,
+    self, AMOLED_CLASS, AccentMode, COMPACT_CLASS, ColorMode, DEFAULT_PROFILE, Density,
+    DesignProfile, DesignRegistry, EffectStrength, PlayerLayout,
 };
 
+mod preferences;
 mod settings;
-use settings::{ACCENTS, Settings, THEMES, choice_at, choice_index};
+use settings::Settings;
 
 const ACCENT_CLASS: &str = "design-custom-accent";
 const SUBTLE_EFFECTS_CLASS: &str = "design-effects-subtle";
@@ -258,136 +259,6 @@ impl Appearance {
         }
         set_class(window, ACCENT_CLASS, color.is_some());
     }
-
-    pub fn preferences(self: &Rc<Self>) -> adw::PreferencesGroup {
-        let settings = self.settings.borrow().clone();
-        let group = adw::PreferencesGroup::builder().title("Appearance").build();
-        let original = adw::SwitchRow::builder()
-            .title(design::ORIGINAL.name.as_ref())
-            .subtitle(design::ORIGINAL.description.as_ref())
-            .active(settings.profile_id == ORIGINAL_ID)
-            .build();
-        let theme = adw::ComboRow::builder()
-            .title("Theme")
-            .model(&gtk::StringList::new(&THEMES.map(|(_, label)| label)))
-            .selected(choice_index(
-                &THEMES,
-                settings
-                    .color_mode
-                    .unwrap_or(DEFAULT_PROFILE.color_mode.default),
-            ))
-            .build();
-        let compact = adw::SwitchRow::builder()
-            .title("Compact spacing")
-            .active(settings.density == Some(Density::Compact))
-            .build();
-        let accent = adw::ComboRow::builder()
-            .title("Accent source")
-            .model(&gtk::StringList::new(&ACCENTS.map(|(_, label)| label)))
-            .selected(choice_index(
-                &ACCENTS,
-                settings
-                    .accent_mode
-                    .unwrap_or(DEFAULT_PROFILE.accent_mode.default),
-            ))
-            .build();
-        let color = gtk::ColorDialogButton::new(Some(
-            gtk::ColorDialog::builder().with_alpha(false).build(),
-        ));
-        color.set_valign(gtk::Align::Center);
-        color.set_rgba(
-            &settings
-                .color
-                .unwrap_or_else(|| adw::StyleManager::default().accent_color_rgba()),
-        );
-        let color_row = adw::ActionRow::builder().title("Accent color").build();
-        color_row.add_suffix(&color);
-        color_row.set_activatable_widget(Some(&color));
-
-        let failure = gtk::Label::new(Some("Appearance changes could not be saved."));
-        failure.set_wrap(true);
-        failure.set_visible(false);
-        group.add(&original);
-        group.add(&theme);
-        group.add(&compact);
-        group.add(&accent);
-        group.add(&color_row);
-        group.add(&failure);
-
-        let apply = {
-            let original = original.downgrade();
-            let theme = theme.downgrade();
-            let compact = compact.downgrade();
-            let accent = accent.downgrade();
-            let color = color.downgrade();
-            let failure = failure.downgrade();
-            let appearance = self.clone();
-            Rc::new(move || {
-                let (Some(original), Some(theme), Some(compact), Some(accent), Some(color)) = (
-                    original.upgrade(),
-                    theme.upgrade(),
-                    compact.upgrade(),
-                    accent.upgrade(),
-                    color.upgrade(),
-                ) else {
-                    return;
-                };
-                let mut settings = appearance.settings.borrow().clone();
-                let profile_id = if original.is_active() {
-                    ORIGINAL_ID
-                } else {
-                    CLASSIC_ID
-                };
-                profile_id.clone_into(&mut settings.profile_id);
-                settings.color_mode = choice_at(&THEMES, theme.selected());
-                settings.density = Some(if compact.is_active() {
-                    Density::Compact
-                } else {
-                    Density::Normal
-                });
-                settings.accent_mode = choice_at(&ACCENTS, accent.selected());
-                if settings.accent_mode == Some(AccentMode::Manual) {
-                    settings.color = Some(color.rgba());
-                }
-                let profile = appearance.registry.resolve(&settings.profile_id);
-                theme.set_sensitive(profile.color_mode.supported.len() > 1);
-                compact.set_sensitive(profile.density.supported.len() > 1);
-                accent.set_sensitive(profile.accent_mode.supported.len() > 1);
-                color.set_sensitive(
-                    profile.accent_mode.resolve(settings.accent_mode) == AccentMode::Manual,
-                );
-                appearance.apply(settings);
-                if let Some(failure) = failure.upgrade() {
-                    failure.set_visible(!appearance.settings.borrow().save(&appearance.path));
-                }
-            })
-        };
-
-        let profile = self.registry.resolve(&settings.profile_id);
-        theme.set_sensitive(profile.color_mode.supported.len() > 1);
-        compact.set_sensitive(profile.density.supported.len() > 1);
-        accent.set_sensitive(profile.accent_mode.supported.len() > 1);
-        color
-            .set_sensitive(profile.accent_mode.resolve(settings.accent_mode) == AccentMode::Manual);
-        original.connect_active_notify({
-            let apply = apply.clone();
-            move |_| apply()
-        });
-        theme.connect_selected_notify({
-            let apply = apply.clone();
-            move |_| apply()
-        });
-        compact.connect_active_notify({
-            let apply = apply.clone();
-            move |_| apply()
-        });
-        accent.connect_selected_notify({
-            let apply = apply.clone();
-            move |_| apply()
-        });
-        color.connect_rgba_notify(move |_| apply());
-        group
-    }
 }
 
 impl Drop for Appearance {
@@ -478,6 +349,23 @@ fn sample_cover(picture: &gtk::Picture) -> Option<gdk::RGBA> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::design::{CLASSIC_ID, ORIGINAL_ID};
+
+    fn combo(widget: &gtk::Widget, title: &str) -> Option<adw::ComboRow> {
+        if let Some(row) = widget.downcast_ref::<adw::ComboRow>()
+            && row.title() == title
+        {
+            return Some(row.clone());
+        }
+        let mut child = widget.first_child();
+        while let Some(widget) = child {
+            if let Some(row) = combo(&widget, title) {
+                return Some(row);
+            }
+            child = widget.next_sibling();
+        }
+        None
+    }
 
     #[test]
     #[ignore = "requires a graphical display"]
@@ -536,7 +424,7 @@ mod tests {
         appearance.apply(settings.clone());
         check_cover_size(128);
         assert_eq!(layout_changes.get(), 1);
-        settings.color = Some(gdk::RGBA::new(0.5, 0.25, 0.125, 1.0));
+        settings.color = Some(gdk::RGBA::parse("rgb(128,64,32)").unwrap());
         appearance.apply(settings.clone());
         assert_eq!(layout_changes.get(), 1);
         let navigation = adw::NavigationView::new();
@@ -564,6 +452,7 @@ mod tests {
         });
         assert!(tracks.skip_to_track(0).is_some());
         player.update(&tracks);
+        player.update_now_playing_button_icon(controls_module::Status::Playing);
         assert!(player.revealer.reveals_child());
         player.set_volume(0.25);
         player.update_progress(&std::time::Duration::from_secs(5));
@@ -579,15 +468,80 @@ mod tests {
         assert_eq!(appearance.player_layout().vertical_inset, 6);
         super::super::now_playing_bar::check_player_layout(&player, true);
 
-        settings.profile_id = ORIGINAL_ID.to_owned();
+        settings.effects = Some(EffectStrength::Strong);
         appearance.apply(settings.clone());
-        assert!(window.has_css_class("original-style"));
-        assert!(!window.has_css_class("plasma-style"));
-        assert!(!window.has_css_class(AMOLED_CLASS));
-        assert!(!window.has_css_class(ACCENT_CLASS));
-        assert!(!window.has_css_class(COMPACT_CLASS));
-        check_cover_size(200);
-        super::super::now_playing_bar::check_player_layout(&player, false);
+        let preferences = appearance.preferences();
+        let profile = combo(preferences.upcast_ref(), "Design profile").unwrap();
+        let theme = combo(preferences.upcast_ref(), "Theme").unwrap();
+        let density = combo(preferences.upcast_ref(), "Spacing").unwrap();
+        let accent = combo(preferences.upcast_ref(), "Accent source").unwrap();
+        let effects = combo(preferences.upcast_ref(), "Effect strength").unwrap();
+        let profiles = profile.model().and_downcast::<gtk::StringList>().unwrap();
+        assert_eq!(profiles.n_items(), 2);
+        assert_eq!(profiles.string(0).as_deref(), Some("Classic"));
+        assert_eq!(profiles.string(1).as_deref(), Some("Original"));
+        assert_eq!(profile.selected(), 0);
+
+        for _ in 0..3 {
+            profile.set_selected(1);
+            assert!(window.has_css_class("original-style"));
+            assert!(!window.has_css_class("plasma-style"));
+            assert!(!window.has_css_class(AMOLED_CLASS));
+            assert!(!window.has_css_class(ACCENT_CLASS));
+            assert!(!window.has_css_class(COMPACT_CLASS));
+            assert!(
+                [&theme, &density, &accent, &effects]
+                    .iter()
+                    .all(|row| !row.is_visible())
+            );
+            let mut original = settings.clone();
+            original.profile_id = ORIGINAL_ID.to_owned();
+            assert_eq!(Settings::load(&appearance.path), original);
+            check_cover_size(200);
+            super::super::now_playing_bar::check_player_layout(&player, false);
+
+            profile.set_selected(0);
+            assert!(
+                [&theme, &density, &accent]
+                    .iter()
+                    .all(|row| row.is_visible())
+            );
+            assert!(!effects.is_visible());
+            assert_eq!(theme.selected(), 3);
+            assert_eq!(density.selected(), 1);
+            assert_eq!(accent.selected(), 1);
+            assert_eq!(Settings::load(&appearance.path), settings);
+            check_cover_size(128);
+            super::super::now_playing_bar::check_player_layout(&player, true);
+        }
+        accent.set_selected(2);
+        assert_eq!(
+            Settings::load(&appearance.path).accent_mode,
+            Some(AccentMode::Cover)
+        );
+        profile.set_selected(1);
+        profile.set_selected(0);
+        assert_eq!(accent.selected(), 2);
+        assert_eq!(Settings::load(&appearance.path).color, settings.color);
+        accent.set_selected(1);
+        super::super::now_playing_bar::check_profile_switch_playback(&player);
+        assert!(matches!(
+            commands.try_recv(),
+            Err(tokio::sync::broadcast::error::TryRecvError::Empty)
+        ));
+        profile.set_selected(1);
+        let reopened = adw::ApplicationWindow::builder().build();
+        let restored = Appearance::install_at(&reopened, appearance.path.clone());
+        assert!(reopened.has_css_class("original-style"));
+        assert_eq!(
+            combo(restored.preferences().upcast_ref(), "Design profile")
+                .unwrap()
+                .selected(),
+            1,
+        );
+        drop(restored);
+        reopened.close();
+        profile.set_selected(0);
 
         settings.profile_id = "invalid-profile".to_owned();
         appearance.apply(settings);

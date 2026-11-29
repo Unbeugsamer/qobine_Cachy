@@ -149,8 +149,8 @@ const ORIGINAL_PLAYER: PlayerLayout = PlayerLayout {
 
 pub(super) static ORIGINAL: DesignProfile = DesignProfile {
     id: Cow::Borrowed(ORIGINAL_ID),
-    name: Cow::Borrowed("Original appearance"),
-    description: Cow::Borrowed("Use upstream styling and follow the system theme"),
+    name: Cow::Borrowed("Original"),
+    description: Cow::Borrowed("Native Qobine styling with system colors"),
     author: Cow::Borrowed("Qobine contributors"),
     revision: 1,
     interface_version: INTERFACE_VERSION,
@@ -167,7 +167,7 @@ pub(super) static ORIGINAL: DesignProfile = DesignProfile {
 pub(super) static DEFAULT_PROFILE: DesignProfile = DesignProfile {
     id: Cow::Borrowed(CLASSIC_ID),
     name: Cow::Borrowed("Classic"),
-    description: Cow::Borrowed("The existing Qobine Plasma appearance"),
+    description: Cow::Borrowed("Qobine Plasma styling with configurable colors and spacing"),
     author: Cow::Borrowed("Qobine Plasma contributors"),
     revision: 1,
     interface_version: INTERFACE_VERSION,
@@ -214,6 +214,12 @@ impl Default for DesignRegistry {
 }
 
 impl DesignRegistry {
+    pub(super) fn selectable(&self) -> impl Iterator<Item = &DesignProfile> {
+        self.profiles
+            .iter()
+            .filter(|profile| std::ptr::eq(self.resolve(&profile.id), *profile))
+    }
+
     pub(super) fn resolve(&self, id: &str) -> &DesignProfile {
         let mut matches = self.profiles.iter().filter(|profile| profile.id == id);
         match (matches.next(), matches.next()) {
