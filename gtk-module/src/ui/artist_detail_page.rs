@@ -258,7 +258,7 @@ impl ArtistDetailPage {
                     stack.set_visible_child_name("content");
                 }
                 Err(err) => {
-                    tracing::error!("Failed to load artist {artist_id}: {err}");
+                    tracing::error!("Failed to load artist: {err}");
                     stack.set_visible_child_name("content");
                 }
             }

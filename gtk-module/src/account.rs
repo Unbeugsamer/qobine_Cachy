@@ -359,8 +359,16 @@ impl Account {
                 else {
                     return false;
                 };
-                let Some(callback) = oauth_callback(&uri) else {
-                    return false;
+                let callback = match oauth_callback(&uri) {
+                    Some(callback) => callback,
+                    None if permits_sign_in_navigation(&uri) => return false,
+                    None => {
+                        decision.ignore();
+                        if let (Some(account), Some(window)) = (account.upgrade(), window.upgrade()) {
+                            account.finish_browser(&window, None, "The Qobuz sign-in page requested an insecure navigation. Try again.");
+                        }
+                        return true;
+                    }
                 };
                 decision.ignore();
                 if let (Some(account), Some(window)) = (account.upgrade(), window.upgrade()) {
@@ -510,6 +518,17 @@ fn storage_error(error: &PlayerError) -> StorageError {
     }
 }
 
+fn permits_sign_in_navigation(uri: &str) -> bool {
+    // WebKit may initialize its empty view before loading the HTTPS page.
+    uri == "about:blank"
+        || url::Url::parse(uri).is_ok_and(|url| {
+            url.scheme() == "https"
+                && url.has_host()
+                && url.username().is_empty()
+                && url.password().is_none()
+        })
+}
+
 // Recognize the configured loopback endpoint before WebKit can request it.
 fn oauth_callback(uri: &str) -> Option<Result<String, ()>> {
     let url = url::Url::parse(uri).ok()?;
@@ -521,6 +540,9 @@ fn oauth_callback(uri: &str) -> Option<Result<String, ()>> {
         || url.password().is_some()
     {
         return None;
+    }
+    if url.fragment().is_some() {
+        return Some(Err(()));
     }
     let mut codes = url
         .query_pairs()
@@ -557,6 +579,17 @@ pub(super) fn check_account_widgets() -> Result<(), Box<dyn std::error::Error>> 
     let (events, _receiver) = mpsc::unbounded_channel();
     let account = Account::install(&app, &parent, client, database, &events);
     assert!(!account.login.is_visible());
+    for error in [
+        StorageError::Locked,
+        StorageError::Unavailable,
+        StorageError::Cancelled,
+    ] {
+        account.storage.set(StorageState::Failed(error));
+        account.render("");
+        assert!(account.retry_storage.is_visible());
+        assert!(!account.login.is_visible());
+        assert!(!account.remember.is_sensitive());
+    }
     account.storage.set(StorageState::Ready);
     account.render("");
     assert!(account.login.is_visible() && !account.logout.is_visible());
@@ -606,6 +639,24 @@ mod tests {
         assert!(state.finish_browser(true));
         state.finish_exchange(true);
         assert!(!state.begin_login());
+    }
+
+    #[test]
+    fn sign_in_navigation_requires_https_except_the_intercepted_callback() {
+        assert!(permits_sign_in_navigation(
+            "https://www.qobuz.com/signin/oauth"
+        ));
+        assert!(!permits_sign_in_navigation(
+            "http://www.qobuz.com/signin/oauth"
+        ));
+        assert!(!permits_sign_in_navigation(
+            "https://name:password@www.qobuz.com/"
+        ));
+        assert!(!permits_sign_in_navigation("file:///tmp/placeholder"));
+        assert_eq!(
+            oauth_callback("http://localhost/?code_autorisation=fixture#fragment"),
+            Some(Err(()))
+        );
     }
 
     #[test]

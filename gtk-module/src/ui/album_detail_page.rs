@@ -460,7 +460,7 @@ impl AlbumDetailPage {
                     stack.set_visible_child_name("content");
                 }
                 Err(err) => {
-                    tracing::error!("Failed to load album {album_id}: {err}");
+                    tracing::error!("Failed to load album: {err}");
 
                     clear_listbox(&tracks_list);
 

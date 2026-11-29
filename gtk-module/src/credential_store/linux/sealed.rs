@@ -111,6 +111,7 @@ pub(super) fn read(directory: &Path, record: SecretRecord, master: &[u8]) -> Res
     };
     let info = file.metadata().map_err(|_| StorageError::Unreadable)?;
     if !info.is_file()
+        || info.nlink() != 1
         || info.uid() != effective_uid()
         || info.permissions().mode() & 0o777 != 0o600
     {
@@ -228,6 +229,14 @@ mod tests {
             Err(StorageError::Integrity)
         );
         assert_eq!(fs::read(&file)?, original);
+        let linked = path.join("linked");
+        fs::hard_link(&file, &linked)?;
+        assert_eq!(
+            read(&path, record, MASTER).err(),
+            Some(StorageError::Unreadable)
+        );
+        assert_eq!(remove(&path, record, MASTER), Err(StorageError::Unreadable));
+        fs::remove_file(linked)?;
         remove(&path, record, MASTER)?;
         assert!(read(&path, record, MASTER)?.is_none());
         assert_eq!(fs::read_dir(&path)?.count(), 0);

@@ -54,7 +54,7 @@ pub enum PlayerError {
     ProtectedStorage {
         source: crate::protected_store::StorageError,
     },
-    #[snafu(display("Database error: {source}"))]
+    #[snafu(display("A database operation failed"))]
     DatabaseError {
         #[snafu(source)]
         source: sqlx::Error,
@@ -105,7 +105,7 @@ pub enum PlayerError {
 impl From<std::io::Error> for PlayerError {
     fn from(error: std::io::Error) -> Self {
         Self::IoError {
-            message: error.to_string(),
+            message: error.kind().to_string(),
         }
     }
 }
@@ -149,25 +149,25 @@ impl From<rodio::source::SeekError> for PlayerError {
 }
 
 impl From<rodio::DeviceSinkError> for PlayerError {
-    fn from(value: rodio::DeviceSinkError) -> Self {
+    fn from(_: rodio::DeviceSinkError) -> Self {
         Self::StreamError {
-            message: value.to_string(),
+            message: "The audio output device could not be opened".into(),
         }
     }
 }
 
 impl From<rodio::DevicesError> for PlayerError {
-    fn from(value: rodio::DevicesError) -> Self {
+    fn from(_: rodio::DevicesError) -> Self {
         Self::StreamError {
-            message: value.to_string(),
+            message: "Could not enumerate audio output devices".into(),
         }
     }
 }
 
 impl From<rodio::decoder::DecoderError> for PlayerError {
-    fn from(value: rodio::decoder::DecoderError) -> Self {
+    fn from(_: rodio::decoder::DecoderError) -> Self {
         Self::StreamError {
-            message: value.to_string(),
+            message: "Could not decode audio".into(),
         }
     }
 }
@@ -175,7 +175,10 @@ impl From<rodio::decoder::DecoderError> for PlayerError {
 impl From<reqwest::Error> for PlayerError {
     fn from(value: reqwest::Error) -> Self {
         Self::StreamError {
-            message: value.to_string(),
+            message: value.status().map_or_else(
+                || "The HTTP media request failed".into(),
+                |status| format!("HTTP status {status}"),
+            ),
         }
     }
 }

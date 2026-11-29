@@ -110,7 +110,9 @@ jobs:
           sudo apt-get install -y pkg-config libasound2-dev
 
       - name: Test
-        run: cargo test --locked --workspace --exclude qobuz-client --exclude gtk-module
+        run: |
+          cargo test --locked --workspace --exclude qobuz-client --exclude gtk-module
+          cargo test --locked -p qobuz-client --lib
 
       - name: Clippy
         if: startsWith(matrix.os, 'ubuntu')

@@ -1,5 +1,4 @@
 use std::{
-    fs,
     io::{self, Read, Seek, SeekFrom},
     path::PathBuf,
     sync::{
@@ -252,10 +251,10 @@ async fn fetch_segment(shared: &SharedDownloadState, index: usize) -> Result<(),
         .url_template
         .replace("$SEGMENT$", &number.to_string());
 
-    let mut response = tokio::time::timeout(CHUNK_TIMEOUT, reqwest::get(&url))
+    let mut response = tokio::time::timeout(CHUNK_TIMEOUT, super::media_response(&url))
         .await
         .map_err(|_| format!("Segment {number}: timed out"))?
-        .map_err(|e| format!("Failed to fetch segment {number}: {e}"))?;
+        .map_err(|_| format!("Failed to fetch segment {number}"))?;
 
     let mut buf = Vec::new();
 
@@ -335,7 +334,7 @@ async fn next_chunk(
     tokio::time::timeout(CHUNK_TIMEOUT, response.chunk())
         .await
         .map_err(|_| format!("Segment {number}: timed out"))?
-        .map_err(|e| format!("Segment {number}: {e}"))
+        .map_err(|_| format!("Could not read segment {number}"))
 }
 
 impl SharedDownloadState {
@@ -404,26 +403,15 @@ impl SharedDownloadState {
             cache_data.extend_from_slice(&segment.data);
         }
 
-        if let Some(parent) = self.cache_path.parent()
-            && let Err(error) = fs::create_dir_all(parent)
-        {
-            tracing::warn!("Failed to create cache directory: {error}");
-            return;
-        }
-
-        let temporary_path = self.cache_path.with_extension("partial");
-
-        if let Err(error) = fs::write(&temporary_path, &cache_data) {
-            tracing::warn!("Failed to write cache: {error}");
-        } else if let Err(error) = fs::rename(&temporary_path, &self.cache_path) {
-            let _ = fs::remove_file(&temporary_path);
-            tracing::warn!("Failed to finalize cache: {error}");
-        } else {
-            tracing::info!(
-                "Cached: {} ({} bytes)",
-                self.cache_path.display(),
-                cache_data.len()
-            );
+        let result = super::cache_temporary_file(&self.cache_path).and_then(|mut temporary| {
+            std::io::Write::write_all(&mut temporary, &cache_data)?;
+            temporary
+                .persist(&self.cache_path)
+                .map_err(|error| error.error)?;
+            Ok(())
+        });
+        if result.is_err() {
+            tracing::warn!("Could not finalize the media cache");
         }
     }
 }

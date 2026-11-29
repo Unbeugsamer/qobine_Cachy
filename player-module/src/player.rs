@@ -267,12 +267,6 @@ impl Player {
     }
 
     async fn query_track(&mut self, track: &Track, next_track: bool) -> AppResult<()> {
-        tracing::info!(
-            "Querying {} track: {}",
-            if next_track { "next" } else { "current" },
-            &track.title
-        );
-
         if next_track {
             self.next_track_is_queried = true;
         }
@@ -398,8 +392,8 @@ impl Player {
 
                 self.position.send(new_position)?;
             }
-            Err(error) => {
-                tracing::warn!("Seek to {:?} failed: {error:?}", duration);
+            Err(_) => {
+                tracing::warn!("Audio seek failed");
             }
         }
 
@@ -501,7 +495,7 @@ impl Player {
 
         if should_play && let Some(track) = tracklist.current_track() {
             self.clear_sink_state();
-            tracing::info!("Restarting queue with: {}", track.title);
+            tracing::debug!("Restarting the playback queue");
             self.query_track(track, false).await?;
         } else {
             self.stop();
@@ -641,10 +635,8 @@ impl Player {
             .into_iter()
             .map(|track| (track.id, track))
             .collect();
-        for track_id in track_ids.iter().filter(|id| !tracks.contains_key(id)) {
-            tracing::warn!(
-                "Skipping track {track_id} of the Qobuz Connect queue, the catalog does not serve it"
-            );
+        if track_ids.iter().any(|id| !tracks.contains_key(id)) {
+            tracing::warn!("Some Qobuz Connect queue entries are unavailable in the catalog");
         }
         Ok(tracks)
     }
@@ -870,7 +862,6 @@ impl Player {
                 let tracklist = self.tracklist_rx.borrow().clone();
 
                 if let Some(next_track) = tracklist.next_track() {
-                    tracing::info!("Query next track: {} from tick", &next_track.title);
                     self.query_track(next_track, true).await?;
                 }
             }

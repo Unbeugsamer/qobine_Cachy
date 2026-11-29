@@ -28,7 +28,6 @@ struct PreparedStream {
 }
 
 struct StreamSession {
-    track_id: u32,
     blob: String,
     track_context_uuid: String,
     track_duration: Duration,
@@ -103,32 +102,33 @@ impl StreamReporter {
 
         // A previous session should normally have been ended explicitly.
         if self.session.is_some() {
-            tracing::warn!("Replacing an unfinished streaming session with track {track_id}");
+            tracing::warn!("Replacing an unfinished streaming session");
             self.session = None;
         }
 
         let Some(token) = self.client.stream_token(track_id).await else {
-            tracing::debug!("Cannot report track {track_id}: no Qobuz stream token");
+            tracing::debug!("Cannot report playback without a Qobuz stream token");
             return;
         };
 
         let (Some(format_id), Some(blob)) = (token.format_id, token.blob) else {
-            tracing::debug!(
-                "Cannot report track {track_id}: stream token has no format ID or blob"
-            );
+            tracing::debug!("Cannot report playback without complete Qobuz stream metadata");
             return;
         };
 
         let client = self.client.clone();
 
         tokio::spawn(async move {
-            if let Err(error) = client.report_streaming_start(track_id, format_id).await {
-                tracing::warn!("Failed to report the start of track {track_id}: {error:?}");
+            if client
+                .report_streaming_start(track_id, format_id)
+                .await
+                .is_err()
+            {
+                tracing::warn!("Failed to report the start of playback to Qobuz");
             }
         });
 
         self.session = Some(StreamSession {
-            track_id,
             blob,
             track_context_uuid: Uuid::new_v4().to_string(),
             track_duration,
@@ -222,14 +222,9 @@ impl StreamReporter {
         }
 
         let Ok(start_stream) = stretch.started_at.format(QOBUZ_TIMESTAMP) else {
-            tracing::warn!(
-                "Failed to format stream start time for track {}",
-                session.track_id
-            );
+            tracing::warn!("Failed to format stream start time for reporting");
             return;
         };
-
-        let track_id = session.track_id;
 
         let event = StreamingEnd {
             blob: session.blob.clone(),
@@ -243,8 +238,8 @@ impl StreamReporter {
         let client = self.client.clone();
 
         tokio::spawn(async move {
-            if let Err(error) = client.report_streaming_end(&[event]).await {
-                tracing::warn!("Failed to report the end of track {track_id}: {error:?}");
+            if client.report_streaming_end(&[event]).await.is_err() {
+                tracing::warn!("Failed to report the end of playback to Qobuz");
             }
         });
     }

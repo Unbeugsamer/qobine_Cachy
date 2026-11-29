@@ -96,8 +96,7 @@ pub async fn init(
                 devices.send_replace(Vec::new());
 
                 tracing::info!(
-                    "Starting Qobuz Connect as {connect_name} with max audio \
-                     quality {current_max_audio_quality}"
+                    "Starting Qobuz Connect with max audio quality {current_max_audio_quality}"
                 );
 
                 let (activation_sender, activation_receiver) = mpsc::unbounded_channel();
@@ -215,10 +214,10 @@ pub async fn init(
                                     }
                                 }
 
-                                Some(other) => {
+                                Some(_) => {
                                     tracing::debug!(
                                         "Ignoring activation for inactive \
-                                         backend: {other:?}"
+                                         backend"
                                     );
                                 }
 
@@ -348,10 +347,10 @@ pub async fn init(
                                     }
                                 }
 
-                                Some(other) => {
+                                Some(_) => {
                                     tracing::debug!(
                                         "Ignoring activation for inactive \
-                                         backend: {other:?}"
+                                         backend"
                                     );
                                 }
 

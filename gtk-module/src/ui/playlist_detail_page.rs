@@ -154,7 +154,7 @@ impl PlaylistDetailPage {
                             }
                         }
                         Err(err) => {
-                            tracing::error!("Failed to delete playlist {playlist_id}: {err}");
+                            tracing::error!("Failed to delete playlist: {err}");
                             button.set_sensitive(true);
                         }
                     }
@@ -321,7 +321,7 @@ impl PlaylistDetailPage {
                     *tracks = playlist.tracks;
                 }
                 Err(err) => {
-                    tracing::error!("Failed to load playlist {playlist_id}: {err}");
+                    tracing::error!("Failed to load playlist: {err}");
 
                     clear_listbox(&tracks_list);
 

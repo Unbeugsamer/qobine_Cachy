@@ -303,8 +303,8 @@ pub fn spawn_clean_up_mut(
                             }
                         }
 
-                        Err(err) => {
-                            tracing::error!("Failed to clean up cache entries: {err:?}");
+                        Err(_) => {
+                            tracing::error!("Failed to clean up media cache entries");
                         }
                     }
                 }
@@ -376,4 +376,40 @@ pub struct SharedPlaybackDevice {
     pub name: String,
     pub active: bool,
     pub is_self: bool,
+}
+
+/// Limit console diagnostics to application targets with reviewed log messages.
+#[must_use]
+pub fn application_log_target(target: &str) -> bool {
+    let target = target.split("::").next().unwrap_or_default();
+    matches!(
+        target,
+        "cli_module"
+            | "connect_module"
+            | "disconnect_module"
+            | "gpio_module"
+            | "gtk_module"
+            | "mpris_module"
+            | "player_module"
+            | "qobine_connect"
+            | "qobine_plasma"
+            | "qobine_web"
+            | "qobuz_client"
+            | "shared_playback_module"
+            | "web_module"
+    )
+}
+
+#[cfg(test)]
+mod log_tests {
+    use super::application_log_target;
+
+    #[test]
+    fn external_targets_cannot_log_private_payloads() {
+        assert!(application_log_target("qobuz_client::client"));
+        assert!(application_log_target("qobine_plasma"));
+        assert!(!application_log_target("qobuz_connect::transport"));
+        assert!(!application_log_target("stream_download::http"));
+        assert!(!application_log_target("sqlx::query"));
+    }
 }

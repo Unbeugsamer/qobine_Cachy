@@ -265,7 +265,6 @@ impl DisconnectClient {
 
                             match parsed {
                                 DisconnectServerEvent::Status(status) => {
-                                    tracing::info!("Status update: {:?}", status);
                                     _ = self.status_sender.send(status);
                                 }
 
@@ -274,7 +273,6 @@ impl DisconnectClient {
                                 }
 
                                 DisconnectServerEvent::Position(duration) => {
-                                    tracing::info!("Position update: {:?}", duration);
                                     _ = self.position_sender.send(duration);
                                 }
 
@@ -294,12 +292,10 @@ impl DisconnectClient {
                                 }
 
                                 DisconnectServerEvent::Volume(volume) => {
-                                    tracing::info!("Volume update: {:?}", volume);
                                     _ = self.volume_sender.send(volume);
                                 }
 
                                 DisconnectServerEvent::AutoPlay(enable) => {
-                                    tracing::info!("Auto play update: {:?}", enable);
                                     _ = self.auto_play_sender.send(enable);
                                 }
 
