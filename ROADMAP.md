@@ -111,15 +111,18 @@ Die weitergehende Rollback-Strategie bleibt separat.
 
 ## Phase 4A · Modulare Designarchitektur und Playlist Shuffle Play
 
-**Status:** geplant. Phase 4A wartet auf eigene Freigabe. Das ursprüngliche
-Erscheinungsbild und die bisher modernisierte Oberfläche sind vorhanden.
-Eine unabhängige Profilauswahl steht aus.
+**Status:** [Phase 4A.1](docs/PHASE-4A1.md) ist implementiert. Die beiden
+bisherigen Darstellungen sind über den vorhandenen Schalter erreichbar.
+Die vollständige Profilauswahl und alle weiteren Teilphasen warten auf
+separate Freigabe.
 
 1. **4A.1 · Erweiterbare Designarchitektur und versionierte Designschnittstelle.**
-   Gemeinsame Widgets, Layouts und Designparameter festlegen. Die
-   Schnittstelle bereits für spätere externe Designs vorsehen.
-   Konfigurierbar bleiben System/Hell/Dunkel, kompatibles AMOLED,
-   manuelle oder Cover-Akzente, Dichte und Effektstärke.
+   Die [Schnittstelle v1](docs/DESIGN-INTERFACE.md) registriert Metadaten,
+   Fähigkeiten, Standardwerte, eingebettete Styles und das gemeinsame
+   Playerlayout. Profil, Farbschema, Akzent, Dichte und Effektstärke
+   bleiben unabhängige Einstellungen. Effekte sind in den beiden
+   bestehenden Ansichten deaktiviert. Die Grenzen für externe Pakete
+   sind dokumentiert.
 2. **4A.2 · Original- und Classic-Profil sowie Profilwechsel.**
    Beide integrierten Profile auf der gemeinsamen Architektur bereitstellen.
    Profilwechsel, Kontrast, Tastaturbedienung und konsistente Layouts prüfen.

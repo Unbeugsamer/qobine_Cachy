@@ -55,3 +55,19 @@ anmelden und prüfen, dass alte Inhalte und Fortschritt ausbleiben.
 Lautstärke, Darstellung und der separat hinterlegte Disconnect-Eintrag
 müssen erhalten sein. Einen Fehler beim Wallet-Zugriff gesondert prüfen.
 [Praxistest und Regressionen](../docs/PHASE-3F2.md#nachbesserung-nach-dem-cachyos-praxistest)
+
+## Designarchitektur
+
+- Die GTK-Tests prüfen Standardwerte in einem frischen geschützten Profil,
+  Übernahme und Speichern bisheriger Darstellungswerte sowie registrierte,
+  inkompatible und fehlerhafte Designs. Dazu gehören unabhängige
+  Einstellungen und der Rückfall auf die integrierte Ansicht.
+- Der Displaytest prüft die tatsächlich gemessenen Covergrößen 200, 156
+  und 128, CSS-Profile, das Verschieben derselben Zeitleiste und das
+  Ausbleiben einer Layout-Benachrichtigung bei einem Akzentwechsel.
+  Die vorhandenen Such-, Kontobereichs- und Playerregressionen laufen
+  im selben Test.
+- Für die manuelle Abnahme unter Plasma/Wayland ein reguläres Testpaket
+  aktualisieren, gespeicherte Darstellung prüfen und Originalschalter,
+  Coverakzente, Tastaturfokus, F11/Esc und Skalierung ausprobieren.
+  [Phase 4A.1](../docs/PHASE-4A1.md)

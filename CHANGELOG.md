@@ -1,5 +1,17 @@
 # Changelog
 
+## Unveröffentlicht · Phase 4A.1
+
+- Die GTK-Designregistrierung v1 definiert stabile Profil-IDs, Fähigkeiten,
+  Standardwerte, Ressourcen und das Layout der gemeinsamen Playerleiste.
+- Bisherige Designwerte werden im geschützten Profil übernommen. Der
+  vorhandene Schalter für das ursprüngliche Erscheinungsbild bleibt
+  verfügbar.
+- Basis-CSS, Profil-CSS und Akzent-CSS werden getrennt geladen. Ein
+  Akzentwechsel ordnet die Playerwidgets nicht neu an.
+- [Designvertrag](docs/DESIGN-INTERFACE.md) und
+  [Prüfbericht](docs/PHASE-4A1.md).
+
 ## Unveröffentlicht · Phase 3F.2
 
 - Die GTK-Abmeldung stoppt die Wiedergabe, setzt Playerleiste,

@@ -1,0 +1,116 @@
+# Qobine Plasma · Designschnittstelle v1
+
+Die GTK-Oberfläche besitzt eine gemeinsame Widget-Hierarchie. Die
+Designregistrierung liefert Metadaten, Fähigkeiten, Standardwerte und
+Layoutoptionen. `Appearance` setzt daraus GTK-Stile und Layoutzustand um.
+Navigation, Bibliothek, Suche, Wiedergabeleiste, Vollbildplayer, Warteschlange
+und Einstellungen verwenden weiterhin ihre eigenen vorhandenen Aktionen und
+Modelle.
+
+## Profildeskriptor
+
+`gtk-module/src/ui/design.rs` definiert den internen Vertrag und die
+Registrierung. Metadaten, CSS, Ressourcennamen und Fähigkeitslisten
+können eingebettet sein oder in einem Deskriptor gehalten werden. Ein integriertes Profil enthält folgende Angaben.
+
+| Angabe | Bedeutung |
+| --- | --- |
+| `id` | Dauerhafte technische ID, 1 bis 64 Zeichen aus `a-z`, `0-9` und Bindestrich. Sie beginnt mit einem Buchstaben und endet alphanumerisch. Anzeigenamen können sich ändern. |
+| `name`, `description`, `author` | Lesbare Metadaten, jeweils mit Inhalt. |
+| `revision` | Positive Versionsnummer des Profils. Eine Profilrevision kann sich ändern, ohne die ID oder Schnittstellenversion zu ändern. |
+| `interface_version` | Exakte Kompatibilität mit der aktuellen Version 1. Jede inkompatible Änderung benötigt eine eigene Version. |
+| `color_mode`, `accent_mode`, `density`, `effects` | Jeweils unterstützte Werte und ein unterstützter Standardwert. |
+| `player`, `compact_player_inset` | Typisierte Anordnung der Playerleiste, Sichtbarkeit von Qualitätsanzeige und Vollbildknopf, Hervorhebung der Wiedergabetaste und vertikale Abstände. Im Vollbild setzt die gemeinsame Umsetzung die Zeitleiste unter die Steuerelemente. F11 und Esc bleiben gemeinsame Aktionen. |
+| `css_class`, `stylesheet` | GTK-Klasse am Fenster und optionales mit dem Programm gebündeltes CSS. Die Registrierung verwendet direkte Verweise auf die eingebetteten Ressourcen. |
+| `fullscreen_icon`, `restore_icon` | Explizite Grafikplätze für den Vollbildknopf im Playerlayout. Die integrierten Profile verwenden symbolische GTK-Icons. |
+
+Die Registrierung wird über die ID abgefragt. Eine unbekannte, doppelte,
+ungültige oder inkompatible ID führt zum integrierten Standard `classic`.
+Ein syntaktisch fehlerhaftes Profil-CSS wird vor der Aktivierung verworfen.
+Wenn das Standard-CSS ebenfalls fehlschlägt, bleibt die bisherige
+Originaldarstellung mit GTK-Basisstilen verwendbar.
+
+`classic` und `original` bezeichnen in 4A.1 die beiden bereits vorhandenen
+Darstellungen. Der vorhandene Schalter **Original appearance** bleibt der
+Bedienweg. Die vollständige Ausarbeitung und Profilauswahl folgt in 4A.2.
+
+## Einstellungen und Auflösung
+
+Die aktive Konfigurationsdatei bleibt
+`$XDG_CONFIG_HOME/qobine-plasma-protected/appearance.ini`, unter dem
+regulären Flatpak innerhalb seiner App-ID. Beim Start wird die Datei nur
+gelesen. Fehlende und ungültige Einzelwerte verwenden den gewählten
+Profilstandard. Unterstützt das Profil eine gespeicherte Option nicht,
+bleibt die Option als Benutzerwunsch erhalten und wird bei einem späteren
+kompatiblen Profil wieder wirksam.
+
+| Einstellung | Schlüssel in `[Appearance]` | Bedeutung |
+| --- | --- | --- |
+| Profil | `profile-id` | Technische ID. Fehlt der Schlüssel, entscheidet der bisherige Schalter `original`. |
+| Farbschema | `theme` | 0 System, 1 Hell, 2 Dunkel, 3 AMOLED. AMOLED erzwingt Dunkel und ergänzt das schwarze Farbschema. |
+| Akzentquelle | `accent-mode` | 0 System, 1 manuelle Farbe, 2 Cover. |
+| Manuelle Farbe | `accent` | GTK-Farbwert. Dient auch als Ersatz, wenn das Cover keine geeignete Farbe liefert. |
+| Dichte | `compact` | `false` normal, `true` kompakt. |
+| Effektstärke | `effects` | `off`, `subtle`, `strong`. Beide aktuellen Darstellungen unterstützen `off`. Die Effektstärke wird als eigener Wert geführt. |
+
+Beim nächsten Speichern wird `profile-id` gesetzt und `original` als
+Kompatibilitätswert geschrieben. Frühere Builds lesen weiterhin dieselben
+Zahlen und booleschen Werte. Ein früherer Build kann beim eigenen Speichern
+zusätzliche Schlüssel verwerfen. Daraus folgt keine Empfehlung zum
+Paketrollback. Die Grenzen dafür stehen im [Sicherheitskonzept](SECURITY-CONCEPT.md#migration-und-rückkehr).
+
+Die moderne Ansicht verwendet ohne individuelle Werte Systemfarben,
+Systemakzent, Normaldichte und keine zusätzlichen Effekte. Die bisherige
+Originalansicht akzeptiert Systemfarben, Systemakzent und Normaldichte.
+Die individuellen Einstellungen werden beim Wechsel zwischen den beiden
+Ansichten beibehalten.
+
+## CSS und Layout-Erweiterungen
+
+Der gemeinsame CSS-Provider lädt `ui/appearance.css` einmal. Der
+Profilprovider lädt beim Profilwechsel eingebettetes CSS, derzeit
+`ui/appearance/plasma.css` unter `.plasma-style`. Ein separater Akzentprovider
+aktualisiert nur `--accent-bg-color` und `--accent-fg-color`, wenn sich die
+wirksame Akzentfarbe ändert. Der kontrastierende Vordergrund und die
+vorhandene Cover-Farbprobe bleiben erhalten.
+
+| Anknüpfungspunkt | Verwendung in v1 |
+| --- | --- |
+| `--qobine-tile-margin`, `--qobine-tile-padding`, `--qobine-cover-size` | Gemeinsame Gestaltung der Bibliothekskacheln. Normal und Kompakt überschreiben Werte innerhalb des Profilbereichs. |
+| `.library-tile`, `.library-cover`, `.player-bar`, `.player-cover`, `.player-primary`, `.player-quality`, `.player-timeline` | Definierte Gestaltungsbereiche vorhandener Widgets. |
+| `.compact`, `.amoled`, `.design-effects-subtle`, `.design-effects-strong` | Wirksame, vom Profil unterstützte Optionen am Fenster. Fehlende Effektklasse entspricht `off`. |
+| `PlayerLayout` | Die Zeitleiste sitzt inline oder unterhalb. Lautstärkeposition und Titel-Ausrichtung folgen der vorgesehenen Anordnung. GTK verschiebt die vorhandenen Widgets. Ein Farbwechsel löst keine Neuanordnung aus. |
+
+Weitere Profile können andere geprüfte Layoutwerte und CSS-Token verwenden.
+Neue Layoutplätze werden in den gemeinsamen Widgets umgesetzt und in der
+Schnittstelle dokumentiert. Die adaptiven Größenregeln, Fokusreihenfolge
+und Aktionen bleiben Aufgabe der Anwendung.
+
+## Grenzen für zukünftige Community-Designs
+
+Der Import und das Paketformat folgen in 4A.4. Die obigen Angaben beschreiben
+den internen Vertrag, den dann ein eigener Validator aus einem
+deklarativen Paket erzeugen kann. Die Laufzeit erhält nur geprüfte Profile,
+CSS und gezielt gebundene Ressourcen. Für den späteren Import gelten
+folgende Grenzen.
+
+- Zulässig sind deklarative Metadaten, freigegebene Farb- und Größenwerte,
+  geprüfte Layoutoptionen und gebundene Grafikplätze. Ausführbare Dateien,
+  Skripte, Bibliotheken, Widgets und Registrierung von App-Aktionen sind ausgeschlossen.
+- Externes CSS braucht eine Beschränkung auf dokumentierte Selektoren und
+  Eigenschaften. Erlaubte Regeln werden geprüft oder aus typisierten
+  Werten erzeugt. Ein erfolgreicher GTK-Parse reicht als Validierung nicht
+  aus. Externe URLs, `@import`, beliebige `url()`-Ausdrücke und Zugriffe
+  auf lokale Dateien sind ausgeschlossen.
+- Grafiken stammen aus einer begrenzten Paketliste und werden unter einem
+  eigenen Ressourcennamensraum registriert. Zulässige Grafikformate und
+  deren Grenzen werden vor der Freigabe festgelegt. Aktive SVG-Inhalte,
+  externe Referenzen und eingebettete Skripte sind ausgeschlossen.
+- Paketgröße, entpackte Gesamtgröße, Dateianzahl, Einzeldateigröße,
+  Bildmaße, CSS-Regeln und zulässige Designparameter erhalten feste
+  Obergrenzen. Pfade müssen relativ sein. Pfadtraversalen, absolute Pfade,
+  Links, mehrdeutige Namen und Sonderdateien werden abgewiesen.
+- Das Paket hat keinen Zugang zu Netzwerk, Schlüsselspeicher, Profil,
+  Datenbank oder Benutzerdateien. Fehler, inkompatible Versionen und
+  Ressourcenüberschreitungen lassen die sichere integrierte Ansicht
+  verfügbar. Aktivierung erfolgt erst nach vollständiger Prüfung.
