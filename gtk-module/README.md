@@ -7,11 +7,11 @@ Der Quellcode steht unter GPL-3.0-or-later.
 
 ## Installation und Bedienung
 
-Der aktuelle Secure-Test-Build verwendet `io.github.unbeugsamer.QobinePlasma.SecureTest`.
-Die frühere Qobine-Plasma-Testversion behält `io.github.unbeugsamer.QobinePlasma`.
-Das Original verwendet `io.github.sofusa.qobine`. Der Vorgänger Qobine Cachy
-verwendet `io.github.unbeugsamer.QobineCachy`. Alle IDs können parallel
-installiert werden.
+Der reguläre Testbuild verwendet `io.github.unbeugsamer.QobinePlasma`.
+Die frühere Secure-Test-Version hat die eigene ID
+`io.github.unbeugsamer.QobinePlasma.SecureTest`. Auch das Original
+(`io.github.sofusa.qobine`) und Qobine Cachy
+(`io.github.unbeugsamer.QobineCachy`) haben getrennte IDs.
 
 ### Testversion auf Linux installieren
 
@@ -20,7 +20,7 @@ installiert werden.
    Request To Main**) und starte **Run workflow** auf
    `codex/cachy-gtk-modernization`. Die manuelle Ausführung erzeugt nur
    das x86_64-Testpaket. Dafür sind Schreibrechte für Actions erforderlich.
-2. Lade unter **Artifacts** `qobine-plasma-secure-test-x86_64` herunter und entpacke
+2. Lade unter **Artifacts** `qobine-plasma-test-x86_64` herunter und entpacke
    das ZIP. Der Dateiname im ZIP kann einen Architekturzusatz tragen.
    Verwende beim folgenden Befehl den tatsächlichen Dateinamen.
 3. Installiere Flatpak aus der Paketverwaltung deiner Distribution. Auf
@@ -30,26 +30,26 @@ installiert werden.
 
 ```sh
 flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-flatpak install --user ./qobine-plasma-secure-test-x86_64.flatpak
-flatpak run io.github.unbeugsamer.QobinePlasma.SecureTest//test
+flatpak install --user ./qobine-plasma-x86_64.flatpak
+flatpak run io.github.unbeugsamer.QobinePlasma//test
 ```
 
 Bei einer neuen Testversion die Datei aus dem neueren Actions-Lauf verwenden
-und mit `flatpak install --user --reinstall ./qobine-plasma-secure-test-x86_64.flatpak`
+und mit `flatpak install --user --reinstall ./qobine-plasma-x86_64.flatpak`
 einspielen. Der Datenbereich gehört zur App-ID und bleibt bei einem Update
 erhalten. Das Test-Flatpak ist ein GitHub-Actions-Artefakt.
 
 ### Testversion deinstallieren
 
 ```sh
-flatpak uninstall --user io.github.unbeugsamer.QobinePlasma.SecureTest//test
+flatpak uninstall --user io.github.unbeugsamer.QobinePlasma//test
 ```
 
 Der Befehl behält die lokalen Fork-Daten. Wenn keine weitere Installation
 dieser App-ID verwendet wird und du das Fork-Profil mitsamt Anmeldung,
 Einstellungen und Cache löschen willst, kannst du bei der Deinstallation
 `--delete-data` ergänzen. Der Datenordner ist
-`~/.var/app/io.github.unbeugsamer.QobinePlasma.SecureTest`. Sichere ihn bei Bedarf vor
+`~/.var/app/io.github.unbeugsamer.QobinePlasma`. Sichere ihn bei Bedarf vor
 dem Löschen. Die separate App-ID des Originals bleibt installierbar.
 
 ### Paket selbst bauen
@@ -61,8 +61,8 @@ Quellen mit Prüfsummen. Cargo baut und testet mit diesen Quellen und den
 eingecheckten SQLx-Metadaten offline.
 
 ```sh
-flatpak-builder --user --install-deps-from=flathub --force-clean --default-branch=test --repo=out/flatpak-repo out/flatpak-build io.github.unbeugsamer.QobinePlasma.SecureTest.json
-flatpak build-bundle out/flatpak-repo out/qobine-plasma-secure-test-x86_64.flatpak io.github.unbeugsamer.QobinePlasma.SecureTest test
+flatpak-builder --user --install-deps-from=flathub --force-clean --default-branch=test --repo=out/flatpak-repo out/flatpak-build io.github.unbeugsamer.QobinePlasma.json
+flatpak build-bundle out/flatpak-repo out/qobine-plasma-x86_64.flatpak io.github.unbeugsamer.QobinePlasma test
 ```
 
 Öffne beim ersten Start **Qobuz Account** und melde dich im integrierten
@@ -94,13 +94,13 @@ Wiedergabe das Desktop-Portal. Die praktische Abnahme unter Plasma ist offen.
 
 ## Lokale Daten und Datenschutz
 
-Das Secure-Test-Profil verwendet eigene XDG-Pfade unter
-`qobine-plasma-secure-test-v1`. Der Kontobereich prüft bei jedem Start die
+Das geschützte Profil verwendet dauerhafte XDG-Pfade unter
+`qobine-plasma-protected`. Der Kontobereich prüft bei jedem Start die
 geschützte Speicherung. Frühere SQLite-Profile werden separat verwaltet.
 Vorhandene Daten aus Qobine Cachy oder der regulären Plasma-Testversion
-bleiben bis zur gesondert freizugebenden Migration erhalten. Details zu
+bleiben zur manuellen Bereinigung erhalten. Details zu
 Schlüsselspeicher, Offline-Fehlern, Disconnect und Profilgrenzen stehen
-im [Bericht zu Phase 3C.2](../docs/PHASE-3C2.md).
+im [Bericht zu Phase 3D](../docs/PHASE-3D.md).
 
 ## Entwicklung und Freigabe
 

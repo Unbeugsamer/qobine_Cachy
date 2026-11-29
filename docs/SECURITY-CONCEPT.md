@@ -1,4 +1,4 @@
-# Sicherheitskonzept · Phase 3B bis 3C.2
+# Sicherheitskonzept · Phase 3B bis 3D
 
 Entscheidungsvorlage für Qobine Plasma. Phase 3A liefert den GTK-Kontobereich.
 Die hier beschriebenen Speicher- und Protokolländerungen brauchen eine
@@ -13,6 +13,20 @@ den Kontobereich. Diagnosen und Exporte dürfen keine Geheimnisse
 enthalten. Abhängigkeiten und Laufzeiten werden regelmäßig mit den
 bekannten Advisories abgeglichen. Schlüssellose Zustände schlagen sicher
 fehl und bleiben wiederholbar.
+
+## Regulärer Stand ab Phase 3D
+
+[Phase 3D](PHASE-3D.md) konsolidiert die beim Secure Test geprüfte
+Speicheranbindung unter der regulären App-ID
+`io.github.unbeugsamer.QobinePlasma`. `qobine-plasma-protected` ist der
+dauerhafte XDG-Namensraum. Direkte Klartext-Schreibversuche werden in
+der geschützten SQLite-Datenbank abgewiesen. Die ältere
+Migrationsskizze gilt als Entwurf für einen eventuellen späteren Bedarf.
+Für interne Alpha-Profile findet kein automatischer Import statt.
+Stattdessen gilt die einmalige neue Anmeldung. Die Bereinigung bleibt
+eine manuelle Entscheidung. Reguläre Updates erhalten App-ID, Pfade,
+Wallet-Schema und Ableitungskontext. Der offene SQLite-Befund ist
+Phase 3F zugeordnet.
 
 ## Umsetzungsstand im sicheren Testprofil
 

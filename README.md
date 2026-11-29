@@ -11,13 +11,13 @@ Streaming-Berichterstattung zur Künstlervergütung bleibt erhalten.
 
 ## Testen und installieren
 
-Die aktuelle Testversion heißt **Qobine Plasma Secure Test** und verwendet die
-eigene Flatpak-ID `io.github.unbeugsamer.QobinePlasma.SecureTest`.
+Die aktuelle Testversion heißt **Qobine Plasma** und verwendet die
+reguläre Flatpak-ID `io.github.unbeugsamer.QobinePlasma`.
 Die vorhandenen Qobine-, Qobine-Cachy- und Qobine-Plasma-Profile bleiben
 separat. Lade unter **Artifacts** den Build
-`qobine-plasma-secure-test-x86_64` herunter.
+`qobine-plasma-test-x86_64` herunter.
 [PR-Prüfungen](https://github.com/Unbeugsamer/qobine_Cachy/pull/1/checks)
-· [Geschütztes Testprofil](docs/PHASE-3C2.md)
+· [Geschützte Speicherung und Umstellung](docs/PHASE-3D.md)
 
 [Installation, Aktualisierung, Deinstallation und optionaler Profilwechsel](gtk-module/README.md)
 · [Bekannte Einschränkungen und Sicherheit](gtk-module/QA.md)

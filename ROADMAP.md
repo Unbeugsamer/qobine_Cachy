@@ -60,14 +60,25 @@ und offene Plasma-Abnahme stehen im [Phase-2-Bericht](docs/PHASE-2.md).
 
 **Status:** Phase 3A ist [umgesetzt und getestet](docs/PHASE-3A.md).
 Phase 3B ist als [Sicherheitskonzept](docs/SECURITY-CONCEPT.md) dokumentiert.
-Phase 3C.2 implementiert geschützte Speicherung im
-[isolierten Testprofil](docs/PHASE-3C2.md). Migration, Rollback und
-Disconnect-Protokoll warten auf gesonderte Freigabe.
+Phase 3C.2 hat geschützte Speicherung im [isolierten Testprofil](docs/PHASE-3C2.md)
+praktisch bestätigt. [Phase 3D](docs/PHASE-3D.md) konsolidiert den Speicher
+unter der regulären App-ID mit einem dauerhaft getrennten Profil.
+Disconnect-Protokoll und weitergehende Rollback-Strategie bleiben separat.
 
 - **Phase 3C.1** erprobt Secret Service und XDG Secret Portal mit
   synthetischen Werten in einem [separaten Wallet-Prototyp](docs/PHASE-3C.md).
   Initialisierung und Wiederabruf sind unter CachyOS mit KDE Plasma und
-  Wayland bestätigt. Der Update-Praxistest der Probe steht aus.
+  Wayland bestätigt. Der Wechsel auf einen neueren Probe-Commit ist
+  ebenfalls bestätigt.
+- **Phase 3D** verwendet die reguläre App-ID und ein neues dauerhaft
+  geschütztes XDG-Profil. Der reguläre GTK-Build öffnet frühere
+  Alpha-Profile nicht. Für die Umstellung ist eine einmalige neue
+  Anmeldung vorgesehen. Die Anwendung importiert und löscht keine
+  Profildaten. SQLite-Sperren schützen vor legacy Klartextschreibpfaden.
+- **Phase 3F** prüft und aktualisiert den SQLite-/SQLx-Verbund
+  für RUSTSEC-2026-0459 einschließlich Offline-Metadaten und
+  Regressionstests der betroffenen Frontends. Phase 3F wartet auf
+  ausdrückliche Freigabe.
 - Dauerhaft geschützt anmelden, eine vorhandene Sitzung nach Neustart und
   regulärem Update wiederherstellen und entsperrte System-Wallets ohne
   zusätzliche Abfragen nutzen. Token nur mit belegter Qobuz-Unterstützung

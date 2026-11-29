@@ -1,5 +1,8 @@
 # Phase 3C.2 · Geschützte Anmeldung im Testprofil
 
+Historischer Teststand. Aktuelle Installation und bestätigte Praxistests
+stehen im [Bericht zu Phase 3D](PHASE-3D.md).
+
 **Qobine Plasma Secure Test** hat die Flatpak-ID
 `io.github.unbeugsamer.QobinePlasma.SecureTest` und den XDG-Profilnamen
 `qobine-plasma-secure-test-v1`. Die ältere Qobine-Plasma-App, Qobine Cachy

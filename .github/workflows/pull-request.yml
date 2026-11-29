@@ -24,7 +24,7 @@ on:
       - "CHANGELOG.md"
       - "docs/**"
       - "gtk-module/*.md"
-      - "io.github.unbeugsamer.QobinePlasma.SecureTest.json"
+      - "io.github.unbeugsamer.QobinePlasma.json"
       - "cargo-sources.json"
   push:
     branches:
@@ -46,7 +46,7 @@ on:
       - "CHANGELOG.md"
       - "docs/**"
       - "gtk-module/*.md"
-      - "io.github.unbeugsamer.QobinePlasma.SecureTest.json"
+      - "io.github.unbeugsamer.QobinePlasma.json"
       - "cargo-sources.json"
 
 jobs:
@@ -145,13 +145,12 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Validate Flatpak metadata
-        id: packaging_metadata
         run: |
-          desktop-file-validate flatpak/io.github.unbeugsamer.QobinePlasma.SecureTest.desktop
-          appstreamcli validate --no-net flatpak/io.github.unbeugsamer.QobinePlasma.SecureTest.metainfo.xml
+          desktop-file-validate flatpak/io.github.unbeugsamer.QobinePlasma.desktop
+          appstreamcli validate --no-net flatpak/io.github.unbeugsamer.QobinePlasma.metainfo.xml
 
-      - name: Build Secure Test x86_64
-        id: secure_x86
+      - name: Build Qobine Plasma x86_64
+        id: plasma_x86
         if: matrix.variant.arch == 'x86_64'
         shell: bash
         run: |
@@ -160,57 +159,41 @@ jobs:
           python3 - <<'PYTHON'
           import json
           from pathlib import Path
-          path = Path("io.github.unbeugsamer.QobinePlasma.SecureTest.json")
+          path = Path("io.github.unbeugsamer.QobinePlasma.json")
           manifest = json.loads(path.read_text())
           manifest["modules"][0]["run-tests"] = True
-          Path(".secure-test-ci.json").write_text(json.dumps(manifest))
+          Path(".qobine-plasma-ci.json").write_text(json.dumps(manifest))
           PYTHON
           if flatpak-builder --disable-rofiles-fuse --install-deps-from=flathub \
               --force-clean --default-branch=test --arch=x86_64 \
               --repo=out/secure-repo --subject="Built from ${GITHUB_SHA}" \
-              out/secure-build .secure-test-ci.json >out/secure-build.log 2>&1; then
-            flatpak build-bundle out/secure-repo out/qobine-plasma-secure-test-x86_64.flatpak \
-              io.github.unbeugsamer.QobinePlasma.SecureTest test
+              out/secure-build .qobine-plasma-ci.json >out/secure-build.log 2>&1; then
+            flatpak build-bundle out/secure-repo out/qobine-plasma-x86_64.flatpak \
+              io.github.unbeugsamer.QobinePlasma test
           else
             status=$?
             grep -Ei '^error|fatal|segmentation fault|^caused by|^failed|can.t (build|download)|^ *error\[' \
               out/secure-build.log | tail -12 | sed -E 's#https?://[^ ]+#[URL]#g; s/^/::error::/' || true
-            echo "::error::Secure Test flatpak-builder exit code $status"
+            echo "::error::Qobine Plasma flatpak-builder exit code $status"
             exit "$status"
           fi
 
-      - name: Upload Secure Test x86_64
-        if: steps.secure_x86.outcome == 'success'
+      - name: Upload Qobine Plasma x86_64
+        if: steps.plasma_x86.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: qobine-plasma-secure-test-x86_64
-          path: out/qobine-plasma-secure-test-x86_64.flatpak
+          name: qobine-plasma-test-x86_64
+          path: out/qobine-plasma-x86_64.flatpak
           if-no-files-found: error
 
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         if: matrix.variant.arch != 'x86_64'
         with:
-          bundle: qobine-plasma-secure-test-${{ matrix.variant.arch }}.flatpak
-          manifest-path: io.github.unbeugsamer.QobinePlasma.SecureTest.json
+          bundle: qobine-plasma-${{ matrix.variant.arch }}.flatpak
+          manifest-path: io.github.unbeugsamer.QobinePlasma.json
           arch: ${{ matrix.variant.arch }}
           branch: test
           run-tests: true
           cache: false
           upload-artifact: true
-          artifact-name: qobine-plasma-secure-test-${{ matrix.variant.arch }}
-
-      - name: Build wallet probe Flatpak
-        uses: flatpak/flatpak-github-actions/flatpak-builder@v6
-        if: ${{ !cancelled() && matrix.variant.arch == 'x86_64' && steps.packaging_metadata.outcome == 'success' }}
-        with:
-          bundle: qobine-wallet-probe-x86_64.flatpak
-          manifest-path: flatpak/wallet-probe/io.github.unbeugsamer.QobinePlasma.WalletProbe.json
-          arch: x86_64
-          branch: test
-          run-tests: true
-          cache: false
-          build-dir: wallet-probe-build
-          repo-dir: wallet-probe-repo
-          state-dir: .wallet-probe-builder
-          upload-artifact: true
-          artifact-name: qobine-wallet-probe-test-x86_64
+          artifact-name: qobine-plasma-test-${{ matrix.variant.arch }}

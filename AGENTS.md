@@ -22,6 +22,7 @@
 - Plane dauerhaft geschützte Anmeldung als Standard. Stelle eine vorhandene Sitzung nach Neustart oder regulärem Update ohne erneute Eingabe wieder her, sofern der Schlüsselspeicher entsperrt und das Token gültig ist. Automatische Token-Erneuerung setzt dokumentierte Anbieterunterstützung voraus.
 - Halte Status und Fehler des Schlüsselspeichers im Kontobereich sichtbar. Ermögliche einen erneuten Versuch nach Entsperrung. Bei fehlender Wallet gibt es keinen Klartext-Fallback. Eine freiwillige flüchtige Anmeldung braucht separate Freigabe und muss alle dauerhaften Geheimnispfade ausschließen.
 - Trenne Datenpfade, App-ID und Desktop-Integration von Qobine und dem früheren Qobine Cachy. Migrationen sind optional. Überschreibe oder lösche keine bestehenden Benutzerprofile automatisch.
+- Verwende für reguläres Qobine Plasma die App-ID `io.github.unbeugsamer.QobinePlasma` und den dauerhaften XDG-Namensraum `qobine-plasma-protected`. Das GTK-Profil öffnet ausschließlich geschützte Speicherpfade. Frühere Alpha-Profile werden weder automatisch migriert noch gelöscht. Erhalte bei regulären Updates den Schlüssel- und Profilnamensraum. Prüfe Datenbanksperren und Schemaänderungen mit synthetischen frischen und vorhandenen Profilen.
 - Dokumentiere Sicherheitsbefunde und Risiken. Stoppe bei grundlegenden Architektur- oder Sicherheitsproblemen und erläutere die tragfähigen Optionen. Stimme größere sicherheitsrelevante Architekturänderungen und Protokolländerungen vor der Umsetzung ab.
 
 ## Prüfung und Übergabe

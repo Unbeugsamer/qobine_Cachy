@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Copyright 2026 Sofus Addington -->
 <component type="desktop-application">
-  <id>io.github.unbeugsamer.QobinePlasma.SecureTest</id>
-  <name>Qobine Plasma Secure Test</name>
+  <id>io.github.unbeugsamer.QobinePlasma</id>
+  <name>Qobine Plasma</name>
   <summary>Independent Qobuz player for KDE Plasma</summary>
 
   <description>
@@ -28,7 +28,7 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
 
-  <launchable type="desktop-id">io.github.unbeugsamer.QobinePlasma.SecureTest.desktop</launchable>
+  <launchable type="desktop-id">io.github.unbeugsamer.QobinePlasma.desktop</launchable>
 
   <branding>
     <color type="primary" scheme_preference="light">#4B378C</color>
@@ -52,9 +52,9 @@
   <url type="bugtracker">https://github.com/Unbeugsamer/qobine_Cachy/issues</url>
 
   <releases>
-    <release type="development" version="0.1.0-alpha.2" date="2026-11-29">
+    <release type="development" version="0.1.0-alpha.3" date="2026-11-29">
       <description>
-        <p>Isolated secure profile for testing keyring-backed account storage.</p>
+        <p>Keyring-backed account storage enabled by default in the regular app with a dedicated private profile.</p>
       </description>
     </release>
   </releases>

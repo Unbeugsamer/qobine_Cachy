@@ -1,5 +1,5 @@
 {
-  "app-id": "io.github.unbeugsamer.QobinePlasma.SecureTest",
+  "app-id": "io.github.unbeugsamer.QobinePlasma",
   "runtime": "org.gnome.Platform",
   "runtime-version": "50",
   "sdk": "org.gnome.Sdk",
@@ -12,7 +12,7 @@
     "--socket=wayland",
     "--socket=fallback-x11",
     "--socket=pulseaudio",
-    "--own-name=org.mpris.MediaPlayer2.io.github.unbeugsamer.QobinePlasma.SecureTest",
+    "--own-name=org.mpris.MediaPlayer2.io.github.unbeugsamer.QobinePlasma",
     "--device=dri"
   ],
 
@@ -34,9 +34,9 @@
         "cargo build --locked --offline --release --manifest-path gtk-module/Cargo.toml",
 
         "install -Dm755 ./target/release/qobine-plasma /app/bin/qobine-plasma",
-        "install -Dm644 flatpak/icon.svg /app/share/icons/hicolor/scalable/apps/io.github.unbeugsamer.QobinePlasma.SecureTest.svg",
-        "install -Dm644 flatpak/io.github.unbeugsamer.QobinePlasma.SecureTest.desktop /app/share/applications/io.github.unbeugsamer.QobinePlasma.SecureTest.desktop",
-        "install -Dm644 flatpak/io.github.unbeugsamer.QobinePlasma.SecureTest.metainfo.xml /app/share/metainfo/io.github.unbeugsamer.QobinePlasma.SecureTest.metainfo.xml"
+        "install -Dm644 flatpak/icon.svg /app/share/icons/hicolor/scalable/apps/io.github.unbeugsamer.QobinePlasma.svg",
+        "install -Dm644 flatpak/io.github.unbeugsamer.QobinePlasma.desktop /app/share/applications/io.github.unbeugsamer.QobinePlasma.desktop",
+        "install -Dm644 flatpak/io.github.unbeugsamer.QobinePlasma.metainfo.xml /app/share/metainfo/io.github.unbeugsamer.QobinePlasma.metainfo.xml"
       ],
 
       "test-commands": [

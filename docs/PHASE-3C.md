@@ -41,9 +41,10 @@ wiederholbarer Fehlerzustand. Einen Klartextpfad sieht das Konzept nicht vor.
 
 ## Ablauf unter CachyOS, KDE Plasma und Wayland
 
-Initialisierung und erneuter Schlüsselabruf mit READY wurden auf CachyOS
-mit KDE Plasma und Wayland bestätigt. Der [Secure-Test-Build](PHASE-3C2.md)
-liefert das zweite WalletProbe-Paket für die noch offene Update-Prüfung.
+Initialisierung, erneuter Schlüsselabruf und der Wechsel auf einen
+neueren WalletProbe-Flatpak-Commit wurden auf CachyOS mit KDE Plasma
+und Wayland bestätigt. Der aktuelle [Bericht zu Phase 3D](PHASE-3D.md)
+enthält die Abgrenzung zur praktischen Prüfung des regulären Players.
 
 Die [Prüfungen von PR #1](https://github.com/Unbeugsamer/qobine_Cachy/pull/1/checks)
 liefern zwei x86_64-Artefakte. Für diesen Test

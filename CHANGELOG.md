@@ -1,5 +1,14 @@
 # Changelog
 
+## Unveröffentlicht · Phase 3D
+
+- Reguläres Qobine Plasma verwendet geschützte Zugangsdaten als Standard.
+  Eigene dauerhafte Profilpfade und SQLite-Sperren trennen es von alten
+  Alpha-Builds. Für den Wechsel ist eine einmalige neue Anmeldung vorgesehen.
+- Reguläres x86_64-Test-Flatpak und manuelle Bereinigungsanleitung für die
+  früheren Entwicklungsprofile. Der SQLite-Befund ist für Phase 3F
+  dokumentiert. [Umstellung und Prüfungen](docs/PHASE-3D.md)
+
 ## Unveröffentlicht · Phase 3C.2
 
 - Separates Secure-Test-Profil mit XDG Secret Portal und authentifizierter
