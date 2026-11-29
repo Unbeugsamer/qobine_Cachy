@@ -179,8 +179,22 @@ jobs:
             exit "$status"
           fi
 
-      - name: Upload Qobine Plasma x86_64
+      - name: Verify bundled SQLite in the installed x86_64 Flatpak
         if: steps.plasma_x86.outcome == 'success'
+        shell: bash
+        run: |
+          flatpak install --user --noninteractive --bundle out/qobine-plasma-x86_64.flatpak
+          version="$(dbus-run-session -- flatpak run --user --unshare=network io.github.unbeugsamer.QobinePlasma//test --sqlite-version)"
+          python3 - "$version" <<'PYTHON'
+          import sys
+          version = tuple(int(part) for part in sys.argv[1].split("."))
+          if len(version) != 3 or version < (3, 54, 0):
+              raise SystemExit("Bundled SQLite must be at least 3.54.0")
+          print("Bundled SQLite", sys.argv[1])
+          PYTHON
+
+      - name: Upload Qobine Plasma x86_64
+        if: matrix.variant.arch == 'x86_64'
         uses: actions/upload-artifact@v4
         with:
           name: qobine-plasma-test-x86_64

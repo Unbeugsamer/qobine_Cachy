@@ -11,11 +11,28 @@ use player_module::{
 };
 
 #[tokio::main]
-async fn main() {
+async fn main() -> std::process::ExitCode {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--sqlite-version")
+    {
+        return match Database::sqlite_version().await {
+            Ok(version) => {
+                println!("{version}");
+                std::process::ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("{error}");
+                std::process::ExitCode::FAILURE
+            }
+        };
+    }
+
     match run().await {
-        Ok(()) => {}
+        Ok(()) => std::process::ExitCode::SUCCESS,
         Err(err) => {
             eprintln!("{err}");
+            std::process::ExitCode::FAILURE
         }
     }
 }

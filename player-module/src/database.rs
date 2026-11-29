@@ -20,6 +20,15 @@ pub struct Database {
 }
 
 impl Database {
+    /// Query the SQLite library linked into this binary without opening a profile.
+    pub async fn sqlite_version() -> AppResult<String> {
+        let pool = SqlitePool::connect("sqlite::memory:").await?;
+        let version = sqlx::query_scalar("SELECT sqlite_version()")
+            .fetch_one(&pool)
+            .await?;
+        Ok(version)
+    }
+
     pub async fn new() -> AppResult<Self> {
         let path = if let Ok(url) = std::env::var("DATABASE_URL") {
             PathBuf::from(url.replace("sqlite://", ""))
@@ -867,6 +876,93 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn bundled_sqlite_meets_security_baseline() {
+        let version = Database::sqlite_version().await.unwrap();
+        let version: Vec<u32> = version
+            .split('.')
+            .map(|part| part.parse().unwrap())
+            .collect();
+        assert!(version.as_slice() >= &[3, 54, 0]);
+    }
+
+    #[tokio::test]
+    async fn corrupt_database_is_not_replaced_and_can_be_restored() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("data.db");
+        let store = Arc::new(FixtureStore::default());
+        let db = Database::open(path.clone(), PathBuf::new(), Some(store.clone()))
+            .await
+            .unwrap();
+        db.set_volume(0.25).await.unwrap();
+        db.pool.close().await;
+        let database = std::fs::read(&path).unwrap();
+        let invalid = b"synthetic file with an invalid SQLite header";
+        std::fs::write(&path, invalid).unwrap();
+
+        assert!(
+            Database::open(path.clone(), PathBuf::new(), Some(store.clone()))
+                .await
+                .is_err()
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), invalid);
+
+        std::fs::write(&path, database).unwrap();
+        let db = Database::open(path, PathBuf::new(), Some(store))
+            .await
+            .unwrap();
+        assert_eq!(
+            db.get_configuration().await.unwrap().volume.to_bits(),
+            0.25_f32.to_bits()
+        );
+        let integrity: String = sqlx::query_scalar("PRAGMA integrity_check")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        assert_eq!(integrity, "ok");
+    }
+
+    #[sqlx::test]
+    async fn failed_migration_preserves_settings_and_protection(pool: Pool<Sqlite>) {
+        let store = Arc::new(FixtureStore::default());
+        let db = Database::init(pool.clone(), PathBuf::new(), Some(store.clone()))
+            .await
+            .unwrap();
+        db.set_volume(0.25).await.unwrap();
+        // Simulate recovery from a schema with the last DDL applied but no matching history.
+        let latest: i64 = sqlx::query_scalar("SELECT max(version) FROM _sqlx_migrations")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM _sqlx_migrations WHERE version = ?")
+            .bind(latest)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        assert!(matches!(
+            Database::init(pool.clone(), PathBuf::new(), Some(store)).await,
+            Err(PlayerError::DatabaseMigrationError)
+        ));
+        let migration_count: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM _sqlx_migrations WHERE version = ?")
+                .bind(latest)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(migration_count, 0);
+        assert_eq!(
+            db.get_configuration().await.unwrap().volume.to_bits(),
+            0.25_f32.to_bits()
+        );
+        assert!(
+            sqlx::query("UPDATE credentials SET user_auth_token = 'synthetic' WHERE rowid = 1")
+                .execute(&pool)
+                .await
+                .is_err()
+        );
+    }
+
     #[sqlx::test]
     async fn protected_profile_keeps_credentials_and_disconnect_out_of_sqlite(pool: Pool<Sqlite>) {
         const FIXTURE_TOKEN: &str = "synthetic-oauth-fixture";
@@ -961,7 +1057,7 @@ mod tests {
                 .set_secrets(&Secrets {
                     bundle: "synthetic".into(),
                     app_id: "fixture".into(),
-                    timezone_secrets: Default::default(),
+                    timezone_secrets: std::collections::HashMap::new(),
                 })
                 .await
                 .is_err()
