@@ -164,7 +164,7 @@ mod tests {
 
         let mut duplicate = Vec::new();
         assert!(issue_to("test-group", after.path(), &mut duplicate).is_err());
-        assert!(duplicate.is_empty());
+        assert_eq!(duplicate.len(), 0);
         assert_eq!(fs::read_to_string(path).unwrap(), contents);
     }
 }
