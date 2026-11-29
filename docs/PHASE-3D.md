@@ -33,8 +33,8 @@ Das Secret-Portal liefert den Schlüssel passend zur regulären App-ID.
 Native Linux-Installationen verwenden die Default-Collection von
 Secret Service über libsecret. Kontodaten und Disconnect verwenden
 getrennte Einträge. Rechte und TLS-Einstellungen entsprechen dem
-bisherigen GTK-Paket. Das Disconnect-Protokoll behält seine bisherigen
-Transporteigenschaften und damit auch das URL-Passwort-Risiko.
+bisherigen GTK-Paket. Der in Phase 3D noch verwendete Transport wurde in
+[Phase 3E](PHASE-3E.md) durch Disconnect v2 ersetzt.
 
 ## Schutz bei Updates und gegenüber älteren Builds
 
@@ -145,7 +145,8 @@ Für Phase 3D prüfen synthetische Regressionstests die geschützten
 SQLite-Schreibpfade, eine versehentliche Verwendung der alten API,
 Ablehnung bereits vorliegender Klartextdaten, normale Einstellungen
 und den Betrieb der Kontooberfläche. Die bestehenden AEAD-Tests decken
-Manipulation, geänderte Schlüssel und Löschung ab. Der Praxistest unter
-der **regulären** App-ID bleibt offen. Dazu gehören erneuter Login,
-Neustart, offizieller Paketwechsel, reale Abmeldung sowie gesperrte
-Wallet und Abbruch des Entsperrdialogs.
+Manipulation, geänderte Schlüssel und Löschung ab. Der Anwender hat mit der
+Freigabe von Phase 3E den erfolgreichen **Praxistest der regulären Phase 3D
+unter CachyOS mit KDE Plasma** bestätigt. Für einzelne Szenarien wie einen
+regulären Paketwechsel, reale Abmeldung, gesperrte Wallet und Abbruch des
+Entsperrdialogs wurden keine separaten Ergebnisse gemeldet.

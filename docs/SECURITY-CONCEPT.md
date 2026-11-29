@@ -1,4 +1,4 @@
-# Sicherheitskonzept · Phase 3B bis 3D
+# Sicherheitskonzept · Phase 3B bis 3E
 
 Entscheidungsvorlage für Qobine Plasma. Phase 3A liefert den GTK-Kontobereich.
 Die hier beschriebenen Speicher- und Protokolländerungen brauchen eine
@@ -42,8 +42,8 @@ Anmeldung und wiederholten Secure-Test-Updates bleibt eine Praxisprüfung.
 
 | Priorität | Befund | Betroffene Bereiche |
 | --- | --- | --- |
-| Hoch | SQLite speichert Qobuz-Token samt Benutzer-ID und optionale Disconnect-Zugangsdaten im Klartext. Auch WAL, frühere Datenbankkopien und Backups können alte Werte enthalten. Webplayer-Dienstwerte werden ebenfalls lokal gespeichert. | `player-module/src/database.rs`, SQLite-Migrationen |
-| Hoch | Disconnect nutzt den URL-Parameter `secret` für REST und SSE. Der Dienst bindet standardmäßig an alle IPv4-Schnittstellen und stellt selbst kein TLS bereit. Das Geheimnis dient zugleich als Gruppenkennung und wird normalisiert und gekürzt. Client-Redigierung schützt keine Proxy-, Server- oder Browser-Protokolle. | `disconnect-module/src/client.rs`, `disconnect-server-module/src/main.rs` |
+| Hoch | Alte Alpha-Profile und gemeinsam genutzte Klartextpfade außerhalb des regulären GTK-Profils können Qobuz- oder Disconnect-Geheimnisse enthalten. Dazu gehören die TUI-Datenbank und gegebenenfalls WAL-Dateien und Backups. | `player-module/src/database.rs`, SQLite-Migrationen |
+| Hoch bei Altinstallationen | Frühere Builds und unveränderte Upstream-Gegenstellen verwenden ein Geheimnis in der URL. Alte Server-, Proxy- oder Browser-Protokolle können frühere Schlüssel enthalten. Disconnect v2 ersetzt diese Pfade in Qobine Plasma. | `disconnect-module/src/client.rs`, `disconnect-server-module/src/main.rs` |
 | Mittel | Die GTK-Profildatenbank liegt separat in einem bei Neuanlage privaten Unix-Verzeichnis. Vorhandene Rechte, Eigentümer, Symlinks sowie Dateirechte von SQLite und seinen Nebendateien werden beim Öffnen nicht vollständig geprüft. Daten in benutzerdefinierten Cachepfaden und Backups unterliegen anderen Voraussetzungen. | `player-module/src/database.rs`, GTK-Cache-Einstellungen |
 | Mittel | GTK fängt in Phase 3A den konfigurierten OAuth-Rücksprung vor dem Laden ab, nutzt temporäre WebKit-Sitzungen und zeigt feste Fehlertexte. Das bestehende Qobuz-Protokoll tauscht den Code über eine HTTPS-Query aus. Die Bindung an `state` und PKCE muss mit Qobuz verifiziert werden. Konfigurationsmodelle mit Geheimnissen sind teils als `Debug` ableitbar. In der geprüften GTK-Anmeldung werden sie nicht so ausgegeben. | `gtk-module/src/account.rs`, `qobuz-client/src/client.rs`, Datenbank- und Disconnect-Konfiguration |
 
@@ -142,22 +142,29 @@ verschlüsselte Daten werden nicht implizit durch eine neu erzeugte Wallet
 
 ## Disconnect und Netzwerk
 
-Ein versionierter Serverpfad sollte REST- und SSE-Aufrufe einheitlich über
-`Authorization` authentifizieren. Eine öffentliche Gruppen-ID von einem
-zufälligen, rotierbaren Geheimnis trennen. Auf dem Server nur einen
-Prüfwert speichern und die Prüfung konstantzeitlich durchführen. Die
-Zuordnung jeder Geräteoperation zur authentifizierten Gruppe und
-Verbindungsgrenzen testen. Fehler-, Rate-Limit- und Proxy-Logs enthalten
-keine Authentifizierungswerte oder identifizierenden URLs.
+[Disconnect v2](PHASE-3E.md) authentifiziert REST und SSE über
+`Authorization: Bearer` und eine getrennte Gruppenkennung. Der Server
+speichert für jedes 256-Bit-Zufallsgeheimnis einen SHA-256-Prüfwert und
+vergleicht ihn konstantzeitlich. Die authentifizierte Gruppe bestimmt
+den sichtbaren Wiedergabestatus und die Geräteoperationen. Ein Schlüssel
+erlaubt Zugriff auf die gesamte Gruppe. Individueller Widerruf einzelner
+Gruppenmitglieder ist damit nur durch Rotation des gemeinsamen Schlüssels
+möglich.
 
-HTTPS mit normaler Zertifikatsprüfung voraussetzen. Kein Redirect für
-authentifizierte Requests, insbesondere kein Host- oder Protokollwechsel.
-Einen konfigurierbaren Bind-Endpunkt mit loopback als Standard und eine
-dokumentierte TLS-Termination vorsehen. Für den Übergang einen ausdrücklich
-aktivierten, zeitlich begrenzten Legacy-Pfad erwägen. Der neue Client fällt
-bei Authentifizierungsfehlern nicht auf Query-Parameter zurück. Welche
-Upstream-Clients davon betroffen sind, wird vor einer Freigabe der
-Protokollumstellung geprüft.
+Client und Server verlangen HTTPS. Der Client prüft Vertrauenskette und
+Hostnamen, unterdrückt Weiterleitungen und verwendet bei Fehlern keinen
+Legacy-Pfad. Neue Server lauschen standardmäßig auf IPv4-Loopback. Der
+Server protokolliert weder Authentifizierungsheader noch URL-Parameter.
+Ein eigener Proxy ist eine zusätzliche Vertrauensgrenze. TLS-Passthrough
+lässt den Proxy außerhalb des HTTP-Pfads. Bei TLS-Terminierung muss der
+Proxy Header aus Diagnosen ausschließen und auch das Backend per
+verifiziertem HTTPS erreichen.
+
+Die vorhandene geschützte GTK-Konfiguration speichert den v2-Zugangsschlüssel.
+Datenpfade und Flatpak-Berechtigungen ändern sich dafür nicht. Frühere
+Gruppengeheimnisse in Altprofilen und fremden Protokollen bleiben ein
+separates Risiko. Alte und neue Gegenstellen können nicht gemischt werden.
+Ein Legacy-Adapter bedarf einer gesonderten Abstimmung.
 
 Für Qobuz vorhandene URL- und Header-Redigierung als Regression absichern.
 OAuth-Rücksprünge, TLS-Fehler und Abbrüche mit synthetischen Fixtures prüfen.

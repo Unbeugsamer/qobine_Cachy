@@ -1,9 +1,9 @@
 use async_stream::stream;
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     body::Body,
     extract::{Query, Request, State},
-    http::{StatusCode, Uri},
+    http::{HeaderMap, StatusCode, header},
     middleware::{Next, from_fn_with_state},
     response::{
         IntoResponse,
@@ -11,8 +11,16 @@ use axum::{
     },
     routing::{get, post},
 };
+use clap::{Parser, Subcommand};
 use controls_module::{Status, controls::ControlCommand, tracklist::Tracklist};
-use disconnect_server_module::{DisconnectServerEvent, DisconnectState};
+use disconnect_server_module::{
+    DEVICE_HEADER, DisconnectServerEvent, DisconnectState, GROUP_HEADER, PROTOCOL_PATH,
+    canonical_device, valid_group,
+};
+use std::path::{Path, PathBuf};
+
+mod auth;
+mod tls;
 use futures::{Stream, StreamExt};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -26,8 +34,6 @@ use tokio::sync::{RwLock, broadcast};
 use tokio_stream::wrappers::{BroadcastStream, errors::BroadcastStreamRecvError};
 use tower_http::limit::RequestBodyLimitLayer;
 
-const MAX_ID_LEN: usize = 20;
-const MAX_GROUP_COUNT: usize = 1_000;
 const MAX_BODY_SIZE_BYTES: usize = 64 * 1024;
 
 const RATE_LIMIT_WINDOW: Duration = Duration::from_secs(10);
@@ -44,6 +50,7 @@ const ACTIVE_DEVICE_GRACE_PERIOD: Duration = Duration::from_millis(200);
 #[derive(Clone)]
 struct AppState {
     groups: Arc<RwLock<HashMap<String, Group>>>,
+    verifiers: Arc<auth::Verifiers>,
     rate_limits: Arc<RwLock<HashMap<String, VecDeque<Instant>>>>,
 }
 
@@ -68,15 +75,7 @@ enum StreamType {
 }
 
 #[derive(Deserialize)]
-struct AuthQuery {
-    secret: String,
-}
-
-#[derive(Deserialize)]
 struct StreamQuery {
-    secret: String,
-    device_id: String,
-
     #[serde(default)]
     stream_type: StreamType,
 }
@@ -86,15 +85,16 @@ struct DeviceRequest {
     device_id: String,
 }
 
-fn create_state() -> AppState {
+fn create_state(verifiers: auth::Verifiers) -> AppState {
     AppState {
         groups: Arc::new(RwLock::new(HashMap::new())),
+        verifiers: Arc::new(verifiers),
         rate_limits: Arc::new(RwLock::new(HashMap::new())),
     }
 }
 
 fn create_app(state: AppState) -> Router {
-    Router::new()
+    let protocol = Router::new()
         .route("/stream", get(stream_handler))
         .route("/state", get(get_state))
         .route("/active-device", post(set_active_device))
@@ -105,106 +105,119 @@ fn create_app(state: AppState) -> Router {
         .route("/autoplay", post(set_auto_play))
         .route("/control", post(control))
         .layer(RequestBodyLimitLayer::new(MAX_BODY_SIZE_BYTES))
-        .layer(from_fn_with_state(state.clone(), rate_limit_middleware))
+        .layer(from_fn_with_state(state.clone(), authenticate));
+    Router::new()
+        .nest(PROTOCOL_PATH, protocol)
         .with_state(state)
 }
 
+#[derive(Parser)]
+struct Args {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    Serve {
+        #[arg(long, default_value = "127.0.0.1:3000")]
+        bind: SocketAddr,
+        #[arg(long)]
+        cert: PathBuf,
+        #[arg(long)]
+        key: PathBuf,
+        #[arg(long)]
+        verifiers: PathBuf,
+    },
+    Issue {
+        group: String,
+        #[arg(long)]
+        verifiers: PathBuf,
+    },
+}
+
 #[tokio::main]
-async fn main() {
+async fn main() -> std::process::ExitCode {
     tracing_subscriber::fmt().init();
-
-    let app = create_app(create_state());
-
-    let address = SocketAddr::from(([0, 0, 0, 0], 3000));
-
-    tracing::info!("listening on {}", address);
-
-    let listener = match tokio::net::TcpListener::bind(address).await {
-        Ok(listener) => listener,
-
-        Err(error) => {
-            tracing::error!(?error, "unable to bind to address: {address}");
-
-            return;
-        }
+    let result = match Args::parse().command {
+        Command::Issue { group, verifiers } => auth::issue(&group, &verifiers),
+        Command::Serve {
+            bind,
+            cert,
+            key,
+            verifiers,
+        } => serve(bind, &cert, &key, &verifiers).await,
     };
-
-    if let Err(error) = axum::serve(listener, app).await {
-        tracing::error!(?error, "server stopped");
+    if let Err(message) = result {
+        tracing::error!("{message}");
+        return std::process::ExitCode::FAILURE;
     }
+    std::process::ExitCode::SUCCESS
 }
 
-fn sanitize_id(value: &str) -> String {
-    value
-        .chars()
-        .filter(char::is_ascii)
-        .take(MAX_ID_LEN)
-        .collect()
+async fn serve(
+    bind: SocketAddr,
+    cert: &Path,
+    key: &Path,
+    verifiers: &Path,
+) -> Result<(), &'static str> {
+    let app = create_app(create_state(auth::load(verifiers)?));
+    let listener = tokio::net::TcpListener::bind(bind)
+        .await
+        .map_err(|_| "Cannot bind the HTTPS listener.")?;
+    let listener = tls::HttpsListener::new(listener, cert, key)?;
+    tracing::info!("Disconnect v2 HTTPS server listening");
+    axum::serve(listener, app)
+        .await
+        .map_err(|_| "Disconnect HTTPS listener stopped.")
 }
 
-fn sanitize_secret(value: &str) -> String {
-    sanitize_id(value)
-}
-
-fn sanitize_device_id(value: &str) -> String {
-    sanitize_id(value)
-}
-
-const fn validate_non_empty(value: &str) -> Result<(), StatusCode> {
-    if value.is_empty() {
-        Err(StatusCode::BAD_REQUEST)
-    } else {
-        Ok(())
+fn device_header(headers: &HeaderMap) -> Result<String, StatusCode> {
+    let name = header_value(headers, DEVICE_HEADER).ok_or(StatusCode::BAD_REQUEST)?;
+    let name = canonical_device(name).trim().to_owned();
+    if name.is_empty() {
+        return Err(StatusCode::BAD_REQUEST);
     }
+    Ok(name)
 }
 
-fn sanitize_auth_query(auth: &AuthQuery) -> Result<String, StatusCode> {
-    let secret = sanitize_secret(&auth.secret);
-    validate_non_empty(&secret)?;
-    Ok(secret)
+fn header_value<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    let mut values = headers.get_all(name).iter();
+    let value = values.next()?.to_str().ok()?;
+    values.next().is_none().then_some(value)
 }
 
-fn sanitize_stream_query(query: &StreamQuery) -> Result<(String, String, StreamType), StatusCode> {
-    let secret = sanitize_secret(&query.secret);
-    let client_id = sanitize_device_id(&query.device_id);
-
-    validate_non_empty(&secret)?;
-    validate_non_empty(&client_id)?;
-
-    Ok((secret, client_id, query.stream_type))
-}
-
-fn sanitize_device_request(request: &DeviceRequest) -> Result<String, StatusCode> {
-    let device_id = sanitize_device_id(&request.device_id);
-
-    validate_non_empty(&device_id)?;
-
-    Ok(device_id)
-}
-
-fn rate_limit_key_from_uri(uri: &Uri) -> String {
-    if let Ok(Query(auth)) = Query::<AuthQuery>::try_from_uri(uri) {
-        let secret = sanitize_secret(&auth.secret);
-
-        if !secret.is_empty() {
-            return format!("secret:{secret}");
-        }
-    }
-
-    "global".to_string()
-}
-
-async fn rate_limit_middleware(
+async fn authenticate(
     State(state): State<AppState>,
-    request: Request<Body>,
+    mut request: Request<Body>,
     next: Next,
-) -> impl IntoResponse {
-    let key = rate_limit_key_from_uri(request.uri());
+) -> axum::response::Response {
+    let headers = request.headers();
+    let group = header_value(headers, GROUP_HEADER).filter(|group| valid_group(group));
+    let bearer = header_value(headers, header::AUTHORIZATION.as_str())
+        .and_then(|value| value.split_once(' '))
+        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("Bearer"))
+        .map(|(_, value)| value);
+    let Some((group, bearer)) = group.zip(bearer) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    if !auth::authorized(&state.verifiers, group, bearer) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    if let Some(query) = request.uri().query()
+        && (request.uri().path() != "/stream"
+            || !matches!(query, "stream_type=device" | "stream_type=listener"))
+    {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let group = group.to_owned();
+    request.headers_mut().remove(header::AUTHORIZATION);
+    request.extensions_mut().insert(GroupId(group.clone()));
     let now = Instant::now();
 
     {
         let mut rate_limits = state.rate_limits.write().await;
-        let timestamps = rate_limits.entry(key).or_default();
+        let timestamps = rate_limits.entry(group).or_default();
 
         while let Some(oldest) = timestamps.front() {
             if now.duration_since(*oldest) > RATE_LIMIT_WINDOW {
@@ -224,22 +237,26 @@ async fn rate_limit_middleware(
     next.run(request).await
 }
 
-async fn is_active_device(state: &AppState, secret: &str, device_id: &str) -> bool {
-    let groups = state.groups.read().await;
+#[derive(Clone)]
+struct GroupId(String);
 
+fn active_group<'a>(
+    groups: &'a mut HashMap<String, Group>,
+    group_id: &str,
+    device_id: &str,
+) -> Result<&'a mut Group, StatusCode> {
     groups
-        .get(secret)
-        .is_some_and(|group| group.active_device == device_id)
+        .get_mut(group_id)
+        .filter(|group| group.streams.contains(device_id) && group.active_device == device_id)
+        .ok_or(StatusCode::FORBIDDEN)
 }
 
 async fn get_state(
     State(state): State<AppState>,
-    Query(auth): Query<AuthQuery>,
+    Extension(GroupId(group_id)): Extension<GroupId>,
 ) -> Result<Json<DisconnectState>, StatusCode> {
-    let secret = sanitize_auth_query(&auth)?;
-
     let groups = state.groups.read().await;
-    let group = groups.get(&secret).ok_or(StatusCode::NOT_FOUND)?;
+    let group = groups.get(&group_id).ok_or(StatusCode::NOT_FOUND)?;
 
     let state = DisconnectState {
         active_device: group.active_device.clone(),
@@ -256,32 +273,20 @@ async fn get_state(
 
 async fn control(
     State(state): State<AppState>,
-    Query(auth): Query<AuthQuery>,
-    Query(client): Query<DeviceRequest>,
+    Extension(GroupId(group_id)): Extension<GroupId>,
+    headers: HeaderMap,
     Json(command): Json<ControlCommand>,
 ) -> Result<StatusCode, StatusCode> {
-    let secret = sanitize_auth_query(&auth)?;
-    let client_id = sanitize_device_request(&client)?;
+    let client_id = device_header(&headers)?;
 
     let groups = state.groups.read().await;
-    let group = groups.get(&secret).ok_or(StatusCode::NOT_FOUND)?;
+    let group = groups.get(&group_id).ok_or(StatusCode::NOT_FOUND)?;
 
     let is_active_device = group.streams.contains(&client_id) && group.active_device == client_id;
 
     if is_active_device {
-        tracing::info!(
-            client_id = %client_id,
-            "control request rejected"
-        );
-
         return Err(StatusCode::FORBIDDEN);
     }
-
-    tracing::info!(
-        client_id = %client_id,
-        "control: {:?}",
-        command
-    );
 
     let _ = group.tx.send(DisconnectServerEvent::Control(command));
 
@@ -290,14 +295,16 @@ async fn control(
 
 async fn set_active_device(
     State(state): State<AppState>,
-    Query(auth): Query<AuthQuery>,
+    Extension(GroupId(group_id)): Extension<GroupId>,
     Json(request): Json<DeviceRequest>,
 ) -> Result<StatusCode, StatusCode> {
-    let secret = sanitize_auth_query(&auth)?;
-    let device_id = sanitize_device_request(&request)?;
+    let device_id = canonical_device(&request.device_id).trim().to_owned();
+    if device_id.is_empty() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
 
     let mut groups = state.groups.write().await;
-    let group = groups.get_mut(&secret).ok_or(StatusCode::NOT_FOUND)?;
+    let group = groups.get_mut(&group_id).ok_or(StatusCode::NOT_FOUND)?;
 
     if !group.streams.contains(&device_id) {
         return Err(StatusCode::BAD_REQUEST);
@@ -306,8 +313,6 @@ async fn set_active_device(
     if group.active_device == device_id {
         return Ok(StatusCode::OK);
     }
-
-    tracing::info!("new active device: {}", device_id);
 
     group.active_device.clone_from(&device_id);
 
@@ -320,27 +325,16 @@ async fn set_active_device(
 
 async fn set_tracklist(
     State(state): State<AppState>,
-    Query(auth): Query<AuthQuery>,
-    Query(device): Query<DeviceRequest>,
+    Extension(GroupId(group_id)): Extension<GroupId>,
+    headers: HeaderMap,
     Json(tracklist): Json<Tracklist>,
 ) -> Result<StatusCode, StatusCode> {
-    let secret = sanitize_auth_query(&auth)?;
-    let device_id = sanitize_device_request(&device)?;
-
-    if !is_active_device(&state, &secret, &device_id).await {
-        return Err(StatusCode::FORBIDDEN);
-    }
+    let device_id = device_header(&headers)?;
 
     let mut groups = state.groups.write().await;
-    let group = groups.get_mut(&secret).ok_or(StatusCode::NOT_FOUND)?;
+    let group = active_group(&mut groups, &group_id, &device_id)?;
 
     group.tracklist = tracklist.clone();
-
-    tracing::info!(
-        device_id = %device_id,
-        "tracklist updated: {:?}",
-        tracklist
-    );
 
     let _ = group.tx.send(DisconnectServerEvent::Tracklist(tracklist));
 
@@ -349,126 +343,82 @@ async fn set_tracklist(
 
 async fn set_status(
     State(state): State<AppState>,
-    Query(auth): Query<AuthQuery>,
-    Query(device): Query<DeviceRequest>,
+    Extension(GroupId(group_id)): Extension<GroupId>,
+    headers: HeaderMap,
     Json(status): Json<Status>,
 ) -> Result<StatusCode, StatusCode> {
-    let secret = sanitize_auth_query(&auth)?;
-    let device_id = sanitize_device_request(&device)?;
-
-    if !is_active_device(&state, &secret, &device_id).await {
-        return Err(StatusCode::FORBIDDEN);
-    }
+    let device_id = device_header(&headers)?;
 
     let mut groups = state.groups.write().await;
-    let group = groups.get_mut(&secret).ok_or(StatusCode::NOT_FOUND)?;
+    let group = active_group(&mut groups, &group_id, &device_id)?;
 
     group.playback_status = status;
 
     let _ = group.tx.send(DisconnectServerEvent::Status(status));
-
-    tracing::info!(
-        device_id = %device_id,
-        "status updated: {:?}",
-        status
-    );
 
     Ok(StatusCode::OK)
 }
 
 async fn set_position(
     State(state): State<AppState>,
-    Query(auth): Query<AuthQuery>,
-    Query(device): Query<DeviceRequest>,
+    Extension(GroupId(group_id)): Extension<GroupId>,
+    headers: HeaderMap,
     Json(position): Json<Duration>,
 ) -> Result<StatusCode, StatusCode> {
-    let secret = sanitize_auth_query(&auth)?;
-    let device_id = sanitize_device_request(&device)?;
-
-    if !is_active_device(&state, &secret, &device_id).await {
-        return Err(StatusCode::FORBIDDEN);
-    }
+    let device_id = device_header(&headers)?;
 
     let mut groups = state.groups.write().await;
-    let group = groups.get_mut(&secret).ok_or(StatusCode::NOT_FOUND)?;
+    let group = active_group(&mut groups, &group_id, &device_id)?;
 
     group.position = position;
 
     let _ = group.tx.send(DisconnectServerEvent::Position(position));
-
-    tracing::info!(
-        device_id = %device_id,
-        "position updated: {:?}",
-        position
-    );
 
     Ok(StatusCode::OK)
 }
 
 async fn set_volume(
     State(state): State<AppState>,
-    Query(auth): Query<AuthQuery>,
-    Query(device): Query<DeviceRequest>,
+    Extension(GroupId(group_id)): Extension<GroupId>,
+    headers: HeaderMap,
     Json(volume): Json<f32>,
 ) -> Result<StatusCode, StatusCode> {
-    let secret = sanitize_auth_query(&auth)?;
-    let device_id = sanitize_device_request(&device)?;
+    let device_id = device_header(&headers)?;
 
     if !volume.is_finite() || !(0.0..=1.0).contains(&volume) {
         return Err(StatusCode::BAD_REQUEST);
     }
 
-    if !is_active_device(&state, &secret, &device_id).await {
-        return Err(StatusCode::FORBIDDEN);
-    }
-
     let mut groups = state.groups.write().await;
-    let group = groups.get_mut(&secret).ok_or(StatusCode::NOT_FOUND)?;
+    let group = active_group(&mut groups, &group_id, &device_id)?;
 
     group.volume = volume;
 
     let _ = group.tx.send(DisconnectServerEvent::Volume(volume));
-
-    tracing::info!(
-        device_id = %device_id,
-        "volume updated: {}",
-        volume
-    );
 
     Ok(StatusCode::OK)
 }
 
 async fn set_auto_play(
     State(state): State<AppState>,
-    Query(auth): Query<AuthQuery>,
-    Query(device): Query<DeviceRequest>,
+    Extension(GroupId(group_id)): Extension<GroupId>,
+    headers: HeaderMap,
     Json(auto_play): Json<bool>,
 ) -> Result<StatusCode, StatusCode> {
-    let secret = sanitize_auth_query(&auth)?;
-    let device_id = sanitize_device_request(&device)?;
-
-    if !is_active_device(&state, &secret, &device_id).await {
-        return Err(StatusCode::FORBIDDEN);
-    }
+    let device_id = device_header(&headers)?;
 
     let mut groups = state.groups.write().await;
-    let group = groups.get_mut(&secret).ok_or(StatusCode::NOT_FOUND)?;
+    let group = active_group(&mut groups, &group_id, &device_id)?;
 
     group.auto_play = auto_play;
 
     let _ = group.tx.send(DisconnectServerEvent::AutoPlay(auto_play));
 
-    tracing::info!(
-        device_id = %device_id,
-        "autoplay updated: {}",
-        auto_play
-    );
-
     Ok(StatusCode::OK)
 }
 
 struct Guard {
-    secret: String,
+    group_id: String,
     groups: Arc<RwLock<HashMap<String, Group>>>,
     client_id: String,
     stream_type: StreamType,
@@ -477,7 +427,7 @@ struct Guard {
 impl Drop for Guard {
     fn drop(&mut self) {
         let groups_clone = self.groups.clone();
-        let secret = self.secret.clone();
+        let group_id = self.group_id.clone();
         let client_id = self.client_id.clone();
         let stream_type = self.stream_type;
 
@@ -485,7 +435,7 @@ impl Drop for Guard {
             let mut groups = groups_clone.write().await;
 
             let should_remove_group = {
-                let Some(group) = groups.get_mut(&secret) else {
+                let Some(group) = groups.get_mut(&group_id) else {
                     return;
                 };
 
@@ -494,12 +444,6 @@ impl Drop for Guard {
                         let was_active = group.active_device == client_id;
 
                         group.streams.remove(&client_id);
-
-                        tracing::info!(
-                            device_id = %client_id,
-                            was_active,
-                            "device stream disconnected"
-                        );
 
                         let available_devices: Vec<String> =
                             group.streams.iter().cloned().collect();
@@ -517,7 +461,7 @@ impl Drop for Guard {
                             let mut groups = groups_clone.write().await;
 
                             let should_remove_group = {
-                                let Some(group) = groups.get_mut(&secret) else {
+                                let Some(group) = groups.get_mut(&group_id) else {
                                     return;
                                 };
 
@@ -542,7 +486,7 @@ impl Drop for Guard {
                             };
 
                             if should_remove_group {
-                                groups.remove(&secret);
+                                groups.remove(&group_id);
                             }
 
                             return;
@@ -551,11 +495,6 @@ impl Drop for Guard {
 
                     StreamType::Listener => {
                         group.listeners.remove(&client_id);
-
-                        tracing::info!(
-                            listener_id = %client_id,
-                            "listener disconnected"
-                        );
                     }
                 }
 
@@ -563,12 +502,7 @@ impl Drop for Guard {
             };
 
             if should_remove_group {
-                groups.remove(&secret);
-
-                tracing::info!(
-                    secret = %secret,
-                    "removed empty group"
-                );
+                groups.remove(&group_id);
             }
         });
     }
@@ -576,18 +510,17 @@ impl Drop for Guard {
 
 async fn stream_handler(
     State(state): State<AppState>,
+    Extension(GroupId(group_id)): Extension<GroupId>,
+    headers: HeaderMap,
     Query(query): Query<StreamQuery>,
 ) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, StatusCode> {
-    let (secret, client_id, stream_type) = sanitize_stream_query(&query)?;
+    let client_id = device_header(&headers)?;
+    let stream_type = query.stream_type;
 
     let rx = {
         let mut groups = state.groups.write().await;
 
-        if !groups.contains_key(&secret) && groups.len() >= MAX_GROUP_COUNT {
-            return Err(StatusCode::TOO_MANY_REQUESTS);
-        }
-
-        let group = groups.entry(secret.clone()).or_insert_with(|| {
+        let group = groups.entry(group_id.clone()).or_insert_with(|| {
             let (tx, _) = broadcast::channel(128);
 
             Group {
@@ -626,20 +559,10 @@ async fn stream_handler(
                 let _ = group
                     .tx
                     .send(DisconnectServerEvent::AvailableDevices(available_devices));
-
-                tracing::info!(
-                    device_id = %client_id,
-                    "device stream connected"
-                );
             }
 
             StreamType::Listener => {
                 group.listeners.insert(client_id.clone());
-
-                tracing::info!(
-                    listener_id = %client_id,
-                    "listener connected"
-                );
             }
         }
 
@@ -647,7 +570,7 @@ async fn stream_handler(
     };
 
     let guard = Guard {
-        secret: secret.clone(),
+        group_id: group_id.clone(),
         groups: state.groups.clone(),
         client_id: client_id.clone(),
         stream_type,
@@ -662,7 +585,7 @@ async fn stream_handler(
                 Ok(change) => {
                     if let Some(event) = map_event(
                         &state,
-                        &secret,
+                        &group_id,
                         &client_id,
                         stream_type,
                         change,
@@ -671,12 +594,8 @@ async fn stream_handler(
                     }
                 }
 
-                Err(BroadcastStreamRecvError::Lagged(skipped)) => {
-                    tracing::warn!(
-                        client_id = %client_id,
-                        skipped,
-                        "SSE client lagged behind"
-                    );
+                Err(BroadcastStreamRecvError::Lagged(_)) => {
+                    break;
                 }
             }
         }
@@ -691,7 +610,7 @@ async fn stream_handler(
 
 async fn map_event(
     state: &AppState,
-    secret: &str,
+    group_id: &str,
     client_id: &str,
     stream_type: StreamType,
     change: DisconnectServerEvent,
@@ -704,7 +623,7 @@ async fn map_event(
                 let groups = state.groups.read().await;
 
                 groups
-                    .get(secret)
+                    .get(group_id)
                     .is_some_and(|group| group.active_device == client_id)
             };
 
@@ -730,8 +649,8 @@ async fn map_event(
     match serde_json::to_string(&change) {
         Ok(json) => Some(Event::default().data(json)),
 
-        Err(error) => {
-            tracing::error!(?error, "failed to serialize SSE event");
+        Err(_) => {
+            tracing::error!("failed to serialize SSE event");
 
             None
         }
@@ -771,7 +690,23 @@ mod tests {
     }
 
     async fn spawn_server() -> TestServer {
-        let state = create_state();
+        let groups = [
+            "happy-path-group",
+            "control-group",
+            "reconnect-grace",
+            "failover-group",
+            "state-authorization",
+            "control-authorization",
+            "duplicate-group",
+            "initial-state",
+            "group-a",
+            "group-b",
+        ];
+        let verifiers = groups
+            .into_iter()
+            .map(|group| (group.to_owned(), auth::digest(&fixture_key(group)).unwrap()))
+            .collect();
+        let state = create_state(verifiers);
         let app = create_app(state.clone());
 
         let listener = TcpListener::bind("127.0.0.1:0")
@@ -789,16 +724,20 @@ mod tests {
         });
 
         TestServer {
-            base_url: format!("http://{address}"),
+            base_url: format!("http://{address}{PROTOCOL_PATH}"),
             state,
             task,
         }
     }
 
+    fn fixture_key(group: &str) -> String {
+        hex::encode(ring::digest::digest(&ring::digest::SHA256, group.as_bytes()).as_ref())
+    }
+
     fn connect_stream(
         client: &Client,
         server: &TestServer,
-        secret: &str,
+        group_id: &str,
         client_id: &str,
         stream_type: StreamType,
     ) -> EventSource {
@@ -809,11 +748,10 @@ mod tests {
 
         client
             .get(format!("{}/stream", server.base_url))
-            .query(&[
-                ("secret", secret),
-                ("device_id", client_id),
-                ("stream_type", stream_type),
-            ])
+            .header(GROUP_HEADER, group_id)
+            .bearer_auth(fixture_key(group_id))
+            .header(DEVICE_HEADER, client_id)
+            .query(&[("stream_type", stream_type)])
             .eventsource()
             .expect("failed to create event source")
     }
@@ -900,10 +838,10 @@ mod tests {
         assert!(result.is_err(), "event absence check finished unexpectedly");
     }
 
-    async fn wait_for_group_removal(state: &AppState, secret: &str) {
+    async fn wait_for_group_removal(state: &AppState, group_id: &str) {
         timeout(TEST_TIMEOUT, async {
             loop {
-                if !state.groups.read().await.contains_key(secret) {
+                if !state.groups.read().await.contains_key(group_id) {
                     return;
                 }
 
@@ -917,11 +855,12 @@ mod tests {
     async fn get_disconnect_state(
         client: &Client,
         server: &TestServer,
-        secret: &str,
+        group_id: &str,
     ) -> DisconnectState {
         client
             .get(format!("{}/state", server.base_url))
-            .query(&[("secret", secret)])
+            .header(GROUP_HEADER, group_id)
+            .bearer_auth(fixture_key(group_id))
             .send()
             .await
             .expect("state request failed")
@@ -937,14 +876,14 @@ mod tests {
         drop(event_source);
     }
 
-    async fn wait_for_device_count(state: &AppState, secret: &str, expected: usize) {
+    async fn wait_for_device_count(state: &AppState, group_id: &str, expected: usize) {
         timeout(TEST_TIMEOUT, async {
             loop {
                 let count = state
                     .groups
                     .read()
                     .await
-                    .get(secret)
+                    .get(group_id)
                     .map_or(0, |group| group.streams.len());
 
                 if count == expected {
@@ -956,18 +895,18 @@ mod tests {
         })
         .await
         .unwrap_or_else(|_| {
-            panic!("timed out waiting for {expected} devices in group {secret}");
+            panic!("timed out waiting for {expected} devices in group {group_id}");
         });
     }
 
-    async fn wait_for_listener_count(state: &AppState, secret: &str, expected: usize) {
+    async fn wait_for_listener_count(state: &AppState, group_id: &str, expected: usize) {
         timeout(TEST_TIMEOUT, async {
             loop {
                 let count = state
                     .groups
                     .read()
                     .await
-                    .get(secret)
+                    .get(group_id)
                     .map_or(0, |group| group.listeners.len());
 
                 if count == expected {
@@ -979,17 +918,17 @@ mod tests {
         })
         .await
         .unwrap_or_else(|_| {
-            panic!("timed out waiting for {expected} listeners in group {secret}");
+            panic!("timed out waiting for {expected} listeners in group {group_id}");
         });
     }
 
     async fn connect_device(
         client: &Client,
         server: &TestServer,
-        secret: &str,
+        group_id: &str,
         device_id: &str,
     ) -> EventSource {
-        let mut stream = connect_stream(client, server, secret, device_id, StreamType::Device);
+        let mut stream = connect_stream(client, server, group_id, device_id, StreamType::Device);
 
         wait_until_open(&mut stream).await;
         stream
@@ -998,10 +937,11 @@ mod tests {
     async fn connect_listener(
         client: &Client,
         server: &TestServer,
-        secret: &str,
+        group_id: &str,
         listener_id: &str,
     ) -> EventSource {
-        let mut stream = connect_stream(client, server, secret, listener_id, StreamType::Listener);
+        let mut stream =
+            connect_stream(client, server, group_id, listener_id, StreamType::Listener);
 
         wait_until_open(&mut stream).await;
         stream
@@ -1010,26 +950,33 @@ mod tests {
     async fn post_json(
         client: &Client,
         url: String,
-        query: &[(&str, &str)],
+        group: &str,
+        device: &str,
         body: Value,
     ) -> reqwest::Response {
         client
             .post(url)
-            .query(query)
+            .header(GROUP_HEADER, group)
+            .bearer_auth(fixture_key(group))
+            .header(DEVICE_HEADER, device)
             .json(&body)
             .send()
             .await
             .expect("request failed")
     }
 
-    async fn wait_for_active_device_change(state: &AppState, secret: &str, previous_active: &str) {
+    async fn wait_for_active_device_change(
+        state: &AppState,
+        group_id: &str,
+        previous_active: &str,
+    ) {
         timeout(TEST_TIMEOUT, async {
             loop {
                 let active_device = state
                     .groups
                     .read()
                     .await
-                    .get(secret)
+                    .get(group_id)
                     .map(|group| group.active_device.clone());
 
                 if active_device
@@ -1047,11 +994,92 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn every_endpoint_requires_v2_headers_and_matching_group_key() {
+        let server = spawn_server().await;
+        let client = Client::new();
+        let key = fixture_key("group-a");
+        for (method, route) in [
+            (reqwest::Method::GET, "state"),
+            (reqwest::Method::GET, "stream"),
+            (reqwest::Method::POST, "active-device"),
+            (reqwest::Method::POST, "tracklist"),
+            (reqwest::Method::POST, "status"),
+            (reqwest::Method::POST, "position"),
+            (reqwest::Method::POST, "volume"),
+            (reqwest::Method::POST, "autoplay"),
+            (reqwest::Method::POST, "control"),
+        ] {
+            let url = format!("{}/{route}", server.base_url);
+            for response in [
+                client.request(method.clone(), &url).send().await.unwrap(),
+                client
+                    .request(method.clone(), &url)
+                    .query(&[("secret", &key)])
+                    .send()
+                    .await
+                    .unwrap(),
+                client
+                    .request(method.clone(), &url)
+                    .header(GROUP_HEADER, "group-b")
+                    .bearer_auth(&key)
+                    .send()
+                    .await
+                    .unwrap(),
+                client
+                    .request(method.clone(), &url)
+                    .header(GROUP_HEADER, "unknown-group")
+                    .bearer_auth(&key)
+                    .send()
+                    .await
+                    .unwrap(),
+                client
+                    .request(method.clone(), &url)
+                    .header(GROUP_HEADER, "group-a")
+                    .bearer_auth("invalid-key")
+                    .send()
+                    .await
+                    .unwrap(),
+                client
+                    .request(method.clone(), &url)
+                    .header(GROUP_HEADER, "group-a")
+                    .bearer_auth(&key)
+                    .bearer_auth(&key)
+                    .send()
+                    .await
+                    .unwrap(),
+            ] {
+                assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+            }
+
+            let response = client
+                .request(method, &url)
+                .header(GROUP_HEADER, "group-a")
+                .bearer_auth(&key)
+                .query(&[("secret", &key)])
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        }
+
+        let origin = server.base_url.trim_end_matches(PROTOCOL_PATH);
+        let old_stream = client
+            .get(format!("{origin}/stream"))
+            .query(&[("secret", &key)])
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(old_stream.status(), StatusCode::NOT_FOUND);
+        assert!(server.state.groups.read().await.is_empty());
+        assert!(server.state.rate_limits.read().await.is_empty());
+    }
+
+    #[tokio::test]
     async fn devices_can_change_disconnect_and_rejoin_while_listener_survives() {
         let server = spawn_server().await;
         let client = Client::new();
 
-        let secret = "happy-path-group";
+        let group_id = "happy-path-group";
 
         /*
          * Connect the first device.
@@ -1059,7 +1087,8 @@ mod tests {
          * Waiting for ActiveDevice also ensures the server has fully processed
          * this connection before the second device connects.
          */
-        let mut device_1 = connect_stream(&client, &server, secret, "device-1", StreamType::Device);
+        let mut device_1 =
+            connect_stream(&client, &server, group_id, "device-1", StreamType::Device);
 
         let device_1_active =
             serde_json::to_value(DisconnectServerEvent::ActiveDevice("device-1".to_string()))
@@ -1067,16 +1096,22 @@ mod tests {
 
         wait_for_json_event(&mut device_1, &device_1_active).await;
 
-        let mut device_2 = connect_stream(&client, &server, secret, "device-2", StreamType::Device);
+        let mut device_2 =
+            connect_stream(&client, &server, group_id, "device-2", StreamType::Device);
 
         wait_until_open(&mut device_2).await;
 
-        let mut listener =
-            connect_stream(&client, &server, secret, "listener-1", StreamType::Listener);
+        let mut listener = connect_stream(
+            &client,
+            &server,
+            group_id,
+            "listener-1",
+            StreamType::Listener,
+        );
 
         wait_until_open(&mut listener).await;
 
-        let state = get_disconnect_state(&client, &server, secret).await;
+        let state = get_disconnect_state(&client, &server, group_id).await;
 
         assert_eq!(state.active_device, "device-1");
         assert_eq!(state.available_devices.len(), 2);
@@ -1089,7 +1124,8 @@ mod tests {
          */
         let response = client
             .post(format!("{}/active-device", server.base_url))
-            .query(&[("secret", secret)])
+            .header(GROUP_HEADER, group_id)
+            .bearer_auth(fixture_key(group_id))
             .json(&DeviceRequest {
                 device_id: "device-2".to_string(),
             })
@@ -1118,7 +1154,7 @@ mod tests {
             loop {
                 let groups = server.state.groups.read().await;
 
-                let devices_are_gone = groups.get(secret).is_some_and(|group| {
+                let devices_are_gone = groups.get(group_id).is_some_and(|group| {
                     group.streams.is_empty() && group.listeners.contains("listener-1")
                 });
 
@@ -1138,7 +1174,8 @@ mod tests {
          * Connecting device-3 proves that the listener stream remained active.
          * Device-3 becomes active because no active device remains.
          */
-        let mut device_3 = connect_stream(&client, &server, secret, "device-3", StreamType::Device);
+        let mut device_3 =
+            connect_stream(&client, &server, group_id, "device-3", StreamType::Device);
 
         let device_3_active =
             serde_json::to_value(DisconnectServerEvent::ActiveDevice("device-3".to_string()))
@@ -1147,7 +1184,7 @@ mod tests {
         wait_for_json_event(&mut device_3, &device_3_active).await;
         wait_for_json_event(&mut listener, &device_3_active).await;
 
-        let state = get_disconnect_state(&client, &server, secret).await;
+        let state = get_disconnect_state(&client, &server, group_id).await;
 
         assert_eq!(state.active_device, "device-3");
         assert_eq!(state.available_devices, vec!["device-3".to_string()]);
@@ -1155,11 +1192,12 @@ mod tests {
         disconnect(device_3);
         disconnect(listener);
 
-        wait_for_group_removal(&server.state, secret).await;
+        wait_for_group_removal(&server.state, group_id).await;
 
         let response = client
             .get(format!("{}/state", server.base_url))
-            .query(&[("secret", secret)])
+            .header(GROUP_HEADER, group_id)
+            .bearer_auth(fixture_key(group_id))
             .send()
             .await
             .expect("state request failed");
@@ -1172,10 +1210,10 @@ mod tests {
         let server = spawn_server().await;
         let client = Client::new();
 
-        let secret = "control-group";
+        let group_id = "control-group";
 
         let mut active_device =
-            connect_stream(&client, &server, secret, "device-1", StreamType::Device);
+            connect_stream(&client, &server, group_id, "device-1", StreamType::Device);
 
         let initial_active_event =
             serde_json::to_value(DisconnectServerEvent::ActiveDevice("device-1".to_string()))
@@ -1184,12 +1222,17 @@ mod tests {
         wait_for_json_event(&mut active_device, &initial_active_event).await;
 
         let mut inactive_device =
-            connect_stream(&client, &server, secret, "device-2", StreamType::Device);
+            connect_stream(&client, &server, group_id, "device-2", StreamType::Device);
 
         wait_until_open(&mut inactive_device).await;
 
-        let mut listener =
-            connect_stream(&client, &server, secret, "listener-1", StreamType::Listener);
+        let mut listener = connect_stream(
+            &client,
+            &server,
+            group_id,
+            "listener-1",
+            StreamType::Listener,
+        );
 
         wait_until_open(&mut listener).await;
 
@@ -1200,7 +1243,9 @@ mod tests {
 
         let response = client
             .post(format!("{}/control", server.base_url))
-            .query(&[("secret", secret), ("device_id", "listener-1")])
+            .header(GROUP_HEADER, group_id)
+            .bearer_auth(fixture_key(group_id))
+            .header(DEVICE_HEADER, "listener-1")
             .json(&command)
             .send()
             .await
@@ -1223,16 +1268,17 @@ mod tests {
         disconnect(inactive_device);
         disconnect(listener);
 
-        wait_for_group_removal(&server.state, secret).await;
+        wait_for_group_removal(&server.state, group_id).await;
     }
 
     #[tokio::test]
     async fn active_device_reconnect_during_grace_period_prevents_failover() {
         let server = spawn_server().await;
         let client = Client::new();
-        let secret = "reconnect-grace";
+        let group_id = "reconnect-grace";
 
-        let mut device_1 = connect_stream(&client, &server, secret, "device-1", StreamType::Device);
+        let mut device_1 =
+            connect_stream(&client, &server, group_id, "device-1", StreamType::Device);
 
         let device_1_active =
             serde_json::to_value(DisconnectServerEvent::ActiveDevice("device-1".to_string()))
@@ -1240,21 +1286,21 @@ mod tests {
 
         wait_for_json_event(&mut device_1, &device_1_active).await;
 
-        let device_2 = connect_device(&client, &server, secret, "device-2").await;
+        let device_2 = connect_device(&client, &server, group_id, "device-2").await;
 
-        wait_for_device_count(&server.state, secret, 2).await;
+        wait_for_device_count(&server.state, group_id, 2).await;
 
         disconnect(device_1);
 
-        wait_for_device_count(&server.state, secret, 1).await;
+        wait_for_device_count(&server.state, group_id, 1).await;
 
-        let reconnected_device_1 = connect_device(&client, &server, secret, "device-1").await;
+        let reconnected_device_1 = connect_device(&client, &server, group_id, "device-1").await;
 
-        wait_for_device_count(&server.state, secret, 2).await;
+        wait_for_device_count(&server.state, group_id, 2).await;
 
         sleep(ACTIVE_DEVICE_GRACE_PERIOD + Duration::from_millis(100)).await;
 
-        let state = get_disconnect_state(&client, &server, secret).await;
+        let state = get_disconnect_state(&client, &server, group_id).await;
 
         assert_eq!(
             state.active_device, "device-1",
@@ -1267,16 +1313,17 @@ mod tests {
         disconnect(reconnected_device_1);
         disconnect(device_2);
 
-        wait_for_group_removal(&server.state, secret).await;
+        wait_for_group_removal(&server.state, group_id).await;
     }
 
     #[tokio::test]
     async fn active_device_disconnect_causes_failover() {
         let server = spawn_server().await;
         let client = Client::new();
-        let secret = "failover-group";
+        let group_id = "failover-group";
 
-        let mut device_1 = connect_stream(&client, &server, secret, "device-1", StreamType::Device);
+        let mut device_1 =
+            connect_stream(&client, &server, group_id, "device-1", StreamType::Device);
 
         let device_1_active =
             serde_json::to_value(DisconnectServerEvent::ActiveDevice("device-1".to_string()))
@@ -1284,18 +1331,19 @@ mod tests {
 
         wait_for_json_event(&mut device_1, &device_1_active).await;
 
-        let mut device_2 = connect_device(&client, &server, secret, "device-2").await;
+        let mut device_2 = connect_device(&client, &server, group_id, "device-2").await;
 
-        let mut device_3 = connect_device(&client, &server, secret, "device-3").await;
+        let mut device_3 = connect_device(&client, &server, group_id, "device-3").await;
 
-        let mut listener = connect_listener(&client, &server, secret, "listener-1").await;
+        let mut listener = connect_listener(&client, &server, group_id, "listener-1").await;
 
-        wait_for_device_count(&server.state, secret, 3).await;
-        wait_for_listener_count(&server.state, secret, 1).await;
+        wait_for_device_count(&server.state, group_id, 3).await;
+        wait_for_listener_count(&server.state, group_id, 1).await;
 
         let response = client
             .post(format!("{}/active-device", server.base_url))
-            .query(&[("secret", secret)])
+            .header(GROUP_HEADER, group_id)
+            .bearer_auth(fixture_key(group_id))
             .json(&DeviceRequest {
                 device_id: "device-2".to_string(),
             })
@@ -1316,10 +1364,10 @@ mod tests {
 
         disconnect(device_2);
 
-        wait_for_device_count(&server.state, secret, 2).await;
-        wait_for_active_device_change(&server.state, secret, "device-2").await;
+        wait_for_device_count(&server.state, group_id, 2).await;
+        wait_for_active_device_change(&server.state, group_id, "device-2").await;
 
-        let state = get_disconnect_state(&client, &server, secret).await;
+        let state = get_disconnect_state(&client, &server, group_id).await;
 
         assert_ne!(state.active_device, "device-2");
 
@@ -1349,7 +1397,7 @@ mod tests {
         disconnect(device_3);
         disconnect(listener);
 
-        wait_for_group_removal(&server.state, secret).await;
+        wait_for_group_removal(&server.state, group_id).await;
     }
 
     #[tokio::test]
@@ -1361,10 +1409,10 @@ mod tests {
 
         let server = spawn_server().await;
         let client = Client::new();
-        let secret = "state-authorization";
+        let group_id = "state-authorization";
 
         let mut active_device =
-            connect_stream(&client, &server, secret, "device-1", StreamType::Device);
+            connect_stream(&client, &server, group_id, "device-1", StreamType::Device);
 
         let active_event =
             serde_json::to_value(DisconnectServerEvent::ActiveDevice("device-1".to_string()))
@@ -1372,9 +1420,9 @@ mod tests {
 
         wait_for_json_event(&mut active_device, &active_event).await;
 
-        let inactive_device = connect_device(&client, &server, secret, "device-2").await;
+        let inactive_device = connect_device(&client, &server, group_id, "device-2").await;
 
-        let listener = connect_listener(&client, &server, secret, "listener-1").await;
+        let listener = connect_listener(&client, &server, group_id, "listener-1").await;
 
         let cases = vec![
             EndpointCase {
@@ -1405,7 +1453,8 @@ mod tests {
             let response = post_json(
                 &client,
                 url.clone(),
-                &[("secret", secret), ("device_id", "device-1")],
+                group_id,
+                "device-1",
                 test_case.body.clone(),
             )
             .await;
@@ -1420,7 +1469,8 @@ mod tests {
             let response = post_json(
                 &client,
                 url.clone(),
-                &[("secret", secret), ("device_id", "device-2")],
+                group_id,
+                "device-2",
                 test_case.body.clone(),
             )
             .await;
@@ -1435,7 +1485,8 @@ mod tests {
             let response = post_json(
                 &client,
                 url.clone(),
-                &[("secret", secret), ("device_id", "listener-1")],
+                group_id,
+                "listener-1",
                 test_case.body.clone(),
             )
             .await;
@@ -1447,13 +1498,8 @@ mod tests {
                 test_case.path
             );
 
-            let response = post_json(
-                &client,
-                url,
-                &[("secret", secret), ("device_id", "unknown-client")],
-                test_case.body,
-            )
-            .await;
+            let response =
+                post_json(&client, url, group_id, "unknown-client", test_case.body).await;
 
             assert_eq!(
                 response.status(),
@@ -1463,7 +1509,7 @@ mod tests {
             );
         }
 
-        let state = get_disconnect_state(&client, &server, secret).await;
+        let state = get_disconnect_state(&client, &server, group_id).await;
 
         assert_eq!(state.position, Duration::from_secs(42));
         assert_eq!(state.volume, 0.5);
@@ -1473,17 +1519,17 @@ mod tests {
         disconnect(inactive_device);
         disconnect(listener);
 
-        wait_for_group_removal(&server.state, secret).await;
+        wait_for_group_removal(&server.state, group_id).await;
     }
 
     #[tokio::test]
     async fn control_commands_have_correct_sender_authorization() {
         let server = spawn_server().await;
         let client = Client::new();
-        let secret = "control-authorization";
+        let group_id = "control-authorization";
 
         let mut active_device =
-            connect_stream(&client, &server, secret, "device-1", StreamType::Device);
+            connect_stream(&client, &server, group_id, "device-1", StreamType::Device);
 
         let active_event =
             serde_json::to_value(DisconnectServerEvent::ActiveDevice("device-1".to_string()))
@@ -1491,9 +1537,9 @@ mod tests {
 
         wait_for_json_event(&mut active_device, &active_event).await;
 
-        let mut inactive_device = connect_device(&client, &server, secret, "device-2").await;
+        let mut inactive_device = connect_device(&client, &server, group_id, "device-2").await;
 
-        let listener = connect_listener(&client, &server, secret, "listener-1").await;
+        let listener = connect_listener(&client, &server, group_id, "listener-1").await;
 
         let command = ControlCommand::Play;
 
@@ -1502,7 +1548,9 @@ mod tests {
 
         let response = client
             .post(format!("{}/control", server.base_url))
-            .query(&[("secret", secret), ("device_id", "listener-1")])
+            .header(GROUP_HEADER, group_id)
+            .bearer_auth(fixture_key(group_id))
+            .header(DEVICE_HEADER, "listener-1")
             .json(&command)
             .send()
             .await
@@ -1514,7 +1562,9 @@ mod tests {
 
         let response = client
             .post(format!("{}/control", server.base_url))
-            .query(&[("secret", secret), ("device_id", "device-2")])
+            .header(GROUP_HEADER, group_id)
+            .bearer_auth(fixture_key(group_id))
+            .header(DEVICE_HEADER, "device-2")
             .json(&command)
             .send()
             .await
@@ -1526,7 +1576,9 @@ mod tests {
 
         let response = client
             .post(format!("{}/control", server.base_url))
-            .query(&[("secret", secret), ("device_id", "device-1")])
+            .header(GROUP_HEADER, group_id)
+            .bearer_auth(fixture_key(group_id))
+            .header(DEVICE_HEADER, "device-1")
             .json(&command)
             .send()
             .await
@@ -1536,7 +1588,9 @@ mod tests {
 
         let response = client
             .post(format!("{}/control", server.base_url))
-            .query(&[("secret", secret), ("device_id", "unknown-client")])
+            .header(GROUP_HEADER, group_id)
+            .bearer_auth(fixture_key(group_id))
+            .header(DEVICE_HEADER, "unknown-client")
             .json(&command)
             .send()
             .await
@@ -1555,19 +1609,19 @@ mod tests {
         disconnect(inactive_device);
         disconnect(listener);
 
-        wait_for_group_removal(&server.state, secret).await;
+        wait_for_group_removal(&server.state, group_id).await;
     }
 
     #[tokio::test]
     async fn duplicate_and_cross_type_client_ids_are_rejected() {
         let server = spawn_server().await;
         let client = Client::new();
-        let secret = "duplicate-group";
+        let group_id = "duplicate-group";
 
         let mut device = connect_stream(
             &client,
             &server,
-            secret,
+            group_id,
             "shared-device",
             StreamType::Device,
         );
@@ -1579,15 +1633,14 @@ mod tests {
 
         wait_for_json_event(&mut device, &active_event).await;
 
-        let listener = connect_listener(&client, &server, secret, "shared-listener").await;
+        let listener = connect_listener(&client, &server, group_id, "shared-listener").await;
 
         let duplicate_device_response = client
             .get(format!("{}/stream", server.base_url))
-            .query(&[
-                ("secret", secret),
-                ("device_id", "shared-device"),
-                ("stream_type", "device"),
-            ])
+            .header(GROUP_HEADER, group_id)
+            .bearer_auth(fixture_key(group_id))
+            .header(DEVICE_HEADER, "shared-device")
+            .query(&[("stream_type", "device")])
             .send()
             .await
             .expect("duplicate-device request failed");
@@ -1596,11 +1649,10 @@ mod tests {
 
         let duplicate_listener_response = client
             .get(format!("{}/stream", server.base_url))
-            .query(&[
-                ("secret", secret),
-                ("device_id", "shared-listener"),
-                ("stream_type", "listener"),
-            ])
+            .header(GROUP_HEADER, group_id)
+            .bearer_auth(fixture_key(group_id))
+            .header(DEVICE_HEADER, "shared-listener")
+            .query(&[("stream_type", "listener")])
             .send()
             .await
             .expect("duplicate-listener request failed");
@@ -1609,11 +1661,10 @@ mod tests {
 
         let device_as_listener_response = client
             .get(format!("{}/stream", server.base_url))
-            .query(&[
-                ("secret", secret),
-                ("device_id", "shared-device"),
-                ("stream_type", "listener"),
-            ])
+            .header(GROUP_HEADER, group_id)
+            .bearer_auth(fixture_key(group_id))
+            .header(DEVICE_HEADER, "shared-device")
+            .query(&[("stream_type", "listener")])
             .send()
             .await
             .expect("device-as-listener request failed");
@@ -1622,25 +1673,24 @@ mod tests {
 
         let listener_as_device_response = client
             .get(format!("{}/stream", server.base_url))
-            .query(&[
-                ("secret", secret),
-                ("device_id", "shared-listener"),
-                ("stream_type", "device"),
-            ])
+            .header(GROUP_HEADER, group_id)
+            .bearer_auth(fixture_key(group_id))
+            .header(DEVICE_HEADER, "shared-listener")
+            .query(&[("stream_type", "device")])
             .send()
             .await
             .expect("listener-as-device request failed");
 
         assert_eq!(listener_as_device_response.status(), StatusCode::CONFLICT);
 
-        let state = get_disconnect_state(&client, &server, secret).await;
+        let state = get_disconnect_state(&client, &server, group_id).await;
 
         assert_eq!(state.active_device, "shared-device");
         assert_eq!(state.available_devices, vec!["shared-device".to_string()]);
 
         {
             let groups = server.state.groups.read().await;
-            let group = groups.get(secret).expect("group should exist");
+            let group = groups.get(group_id).expect("group should exist");
 
             assert_eq!(group.streams.len(), 1);
             assert_eq!(group.listeners.len(), 1);
@@ -1659,7 +1709,9 @@ mod tests {
 
         let response = client
             .post(format!("{}/control", server.base_url))
-            .query(&[("secret", secret), ("device_id", "shared-listener")])
+            .header(GROUP_HEADER, group_id)
+            .bearer_auth(fixture_key(group_id))
+            .header(DEVICE_HEADER, "shared-listener")
             .json(&command)
             .send()
             .await
@@ -1672,16 +1724,16 @@ mod tests {
         disconnect(device);
         disconnect(listener);
 
-        wait_for_group_removal(&server.state, secret).await;
+        wait_for_group_removal(&server.state, group_id).await;
     }
 
     #[tokio::test]
     async fn newly_connected_listener_can_fetch_complete_current_state() {
         let server = spawn_server().await;
         let client = Client::new();
-        let secret = "initial-state";
+        let group_id = "initial-state";
 
-        let mut device = connect_stream(&client, &server, secret, "device-1", StreamType::Device);
+        let mut device = connect_stream(&client, &server, group_id, "device-1", StreamType::Device);
 
         let active_event =
             serde_json::to_value(DisconnectServerEvent::ActiveDevice("device-1".to_string()))
@@ -1697,7 +1749,9 @@ mod tests {
 
         let response = client
             .post(format!("{}/tracklist", server.base_url))
-            .query(&[("secret", secret), ("device_id", "device-1")])
+            .header(GROUP_HEADER, group_id)
+            .bearer_auth(fixture_key(group_id))
+            .header(DEVICE_HEADER, "device-1")
             .json(&tracklist)
             .send()
             .await
@@ -1707,7 +1761,9 @@ mod tests {
 
         let response = client
             .post(format!("{}/status", server.base_url))
-            .query(&[("secret", secret), ("device_id", "device-1")])
+            .header(GROUP_HEADER, group_id)
+            .bearer_auth(fixture_key(group_id))
+            .header(DEVICE_HEADER, "device-1")
             .json(&status)
             .send()
             .await
@@ -1717,7 +1773,9 @@ mod tests {
 
         let response = client
             .post(format!("{}/position", server.base_url))
-            .query(&[("secret", secret), ("device_id", "device-1")])
+            .header(GROUP_HEADER, group_id)
+            .bearer_auth(fixture_key(group_id))
+            .header(DEVICE_HEADER, "device-1")
             .json(&position)
             .send()
             .await
@@ -1727,7 +1785,9 @@ mod tests {
 
         let response = client
             .post(format!("{}/volume", server.base_url))
-            .query(&[("secret", secret), ("device_id", "device-1")])
+            .header(GROUP_HEADER, group_id)
+            .bearer_auth(fixture_key(group_id))
+            .header(DEVICE_HEADER, "device-1")
             .json(&volume)
             .send()
             .await
@@ -1737,7 +1797,9 @@ mod tests {
 
         let response = client
             .post(format!("{}/autoplay", server.base_url))
-            .query(&[("secret", secret), ("device_id", "device-1")])
+            .header(GROUP_HEADER, group_id)
+            .bearer_auth(fixture_key(group_id))
+            .header(DEVICE_HEADER, "device-1")
             .json(&auto_play)
             .send()
             .await
@@ -1748,9 +1810,9 @@ mod tests {
         /*
          * The listener connects after all updates have already occurred.
          */
-        let listener = connect_listener(&client, &server, secret, "listener-1").await;
+        let listener = connect_listener(&client, &server, group_id, "listener-1").await;
 
-        let state = get_disconnect_state(&client, &server, secret).await;
+        let state = get_disconnect_state(&client, &server, group_id).await;
 
         assert_eq!(state.active_device, "device-1");
         assert_eq!(state.available_devices, vec!["device-1".to_string()]);
@@ -1775,22 +1837,22 @@ mod tests {
         disconnect(device);
         disconnect(listener);
 
-        wait_for_group_removal(&server.state, secret).await;
+        wait_for_group_removal(&server.state, group_id).await;
     }
 
     #[tokio::test]
-    async fn groups_with_different_secrets_are_fully_isolated() {
+    async fn groups_with_different_keys_are_fully_isolated() {
         let server = spawn_server().await;
         let client = Client::new();
 
-        let secret_a = "group-a";
-        let secret_b = "group-b";
+        let group_a = "group-a";
+        let group_b = "group-b";
 
         /*
          * Deliberately use identical client IDs in both groups.
          */
         let mut device_a =
-            connect_stream(&client, &server, secret_a, "device-1", StreamType::Device);
+            connect_stream(&client, &server, group_a, "device-1", StreamType::Device);
 
         let active_a =
             serde_json::to_value(DisconnectServerEvent::ActiveDevice("device-1".to_string()))
@@ -1798,10 +1860,10 @@ mod tests {
 
         wait_for_json_event(&mut device_a, &active_a).await;
 
-        let listener_a = connect_listener(&client, &server, secret_a, "listener-1").await;
+        let listener_a = connect_listener(&client, &server, group_a, "listener-1").await;
 
         let mut device_b =
-            connect_stream(&client, &server, secret_b, "device-1", StreamType::Device);
+            connect_stream(&client, &server, group_b, "device-1", StreamType::Device);
 
         let active_b =
             serde_json::to_value(DisconnectServerEvent::ActiveDevice("device-1".to_string()))
@@ -1809,11 +1871,13 @@ mod tests {
 
         wait_for_json_event(&mut device_b, &active_b).await;
 
-        let listener_b = connect_listener(&client, &server, secret_b, "listener-1").await;
+        let listener_b = connect_listener(&client, &server, group_b, "listener-1").await;
 
         let response = client
             .post(format!("{}/volume", server.base_url))
-            .query(&[("secret", secret_a), ("device_id", "device-1")])
+            .header(GROUP_HEADER, group_a)
+            .bearer_auth(fixture_key(group_a))
+            .header(DEVICE_HEADER, "device-1")
             .json(&0.25_f32)
             .send()
             .await
@@ -1843,7 +1907,9 @@ mod tests {
 
         let response = client
             .post(format!("{}/control", server.base_url))
-            .query(&[("secret", secret_a), ("device_id", "listener-1")])
+            .header(GROUP_HEADER, group_a)
+            .bearer_auth(fixture_key(group_a))
+            .header(DEVICE_HEADER, "listener-1")
             .json(&command)
             .send()
             .await
@@ -1855,9 +1921,9 @@ mod tests {
 
         assert_event_not_received(&mut device_b, &control_event, Duration::from_millis(300)).await;
 
-        let state_a = get_disconnect_state(&client, &server, secret_a).await;
+        let state_a = get_disconnect_state(&client, &server, group_a).await;
 
-        let state_b = get_disconnect_state(&client, &server, secret_b).await;
+        let state_b = get_disconnect_state(&client, &server, group_b).await;
 
         assert_eq!(state_a.volume, 0.25);
         assert_eq!(state_b.volume, 1.0);
@@ -1868,22 +1934,23 @@ mod tests {
         disconnect(device_a);
         disconnect(listener_a);
 
-        wait_for_group_removal(&server.state, secret_a).await;
+        wait_for_group_removal(&server.state, group_a).await;
 
         {
             let groups = server.state.groups.read().await;
 
             assert!(
-                !groups.contains_key(secret_a),
+                !groups.contains_key(group_a),
                 "group A should have been removed"
             );
 
-            assert!(groups.contains_key(secret_b), "group B should remain");
+            assert!(groups.contains_key(group_b), "group B should remain");
         }
 
         let response = client
             .get(format!("{}/state", server.base_url))
-            .query(&[("secret", secret_b)])
+            .header(GROUP_HEADER, group_b)
+            .bearer_auth(fixture_key(group_b))
             .send()
             .await
             .expect("group B state request failed");
@@ -1892,7 +1959,9 @@ mod tests {
 
         let response = client
             .post(format!("{}/autoplay", server.base_url))
-            .query(&[("secret", secret_b), ("device_id", "device-1")])
+            .header(GROUP_HEADER, group_b)
+            .bearer_auth(fixture_key(group_b))
+            .header(DEVICE_HEADER, "device-1")
             .json(&true)
             .send()
             .await
@@ -1900,7 +1969,7 @@ mod tests {
 
         assert_eq!(response.status(), StatusCode::OK);
 
-        let state_b = get_disconnect_state(&client, &server, secret_b).await;
+        let state_b = get_disconnect_state(&client, &server, group_b).await;
 
         assert!(state_b.auto_play);
         assert_eq!(state_b.volume, 1.0);
@@ -1908,6 +1977,6 @@ mod tests {
         disconnect(device_b);
         disconnect(listener_b);
 
-        wait_for_group_removal(&server.state, secret_b).await;
+        wait_for_group_removal(&server.state, group_b).await;
     }
 }

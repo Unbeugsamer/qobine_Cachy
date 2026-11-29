@@ -63,7 +63,9 @@ Phase 3B ist als [Sicherheitskonzept](docs/SECURITY-CONCEPT.md) dokumentiert.
 Phase 3C.2 hat geschützte Speicherung im [isolierten Testprofil](docs/PHASE-3C2.md)
 praktisch bestätigt. [Phase 3D](docs/PHASE-3D.md) konsolidiert den Speicher
 unter der regulären App-ID mit einem dauerhaft getrennten Profil.
-Disconnect-Protokoll und weitergehende Rollback-Strategie bleiben separat.
+Der Praxistest von Phase 3D unter CachyOS mit KDE Plasma war erfolgreich.
+[Phase 3E](docs/PHASE-3E.md) setzt das abgesicherte Disconnect-Protokoll um.
+Die weitergehende Rollback-Strategie bleibt separat.
 
 - **Phase 3C.1** erprobt Secret Service und XDG Secret Portal mit
   synthetischen Werten in einem [separaten Wallet-Prototyp](docs/PHASE-3C.md).
@@ -75,6 +77,11 @@ Disconnect-Protokoll und weitergehende Rollback-Strategie bleiben separat.
   Alpha-Profile nicht. Für die Umstellung ist eine einmalige neue
   Anmeldung vorgesehen. Die Anwendung importiert und löscht keine
   Profildaten. SQLite-Sperren schützen vor legacy Klartextschreibpfaden.
+- **Phase 3E** verwendet für REST und SSE Disconnect v2 über HTTPS.
+  Gruppenkennung und rotierbarer Zugangsschlüssel werden getrennt per
+  Header übertragen. Der Dienst bindet standardmäßig an Loopback.
+  Upstream und frühere Alpha-Gegenstellen benötigen ihr bisheriges
+  Gegenstück. Ein interoperabler Übergang erfordert eigene Freigabe.
 - **Phase 3F** prüft und aktualisiert den SQLite-/SQLx-Verbund
   für RUSTSEC-2026-0459 einschließlich Offline-Metadaten und
   Regressionstests der betroffenen Frontends. Phase 3F wartet auf
@@ -90,9 +97,8 @@ Disconnect-Protokoll und weitergehende Rollback-Strategie bleiben separat.
   sämtliche dauerhaften Geheimnispfade ausschließen.
 - Konkrete Lösungen für Klartext-Token und Zugangsdaten, Secret Service bzw.
   KDE Wallet, sichere Migration, OAuth- und Sitzungsdaten erarbeiten.
-- Query-Passwort bei Disconnect und Authentifizierungsheader mit
-  Upstream-Kompatibilität untersuchen. TLS-Zertifikatsprüfung,
-  Flatpak-Berechtigungen, lokale Rechte und vertrauliche Protokolldaten prüfen.
+- TLS-Zertifikatsprüfung, Flatpak-Berechtigungen, lokale Rechte und
+  vertrauliche Protokolldaten auch bei künftigen Änderungen prüfen.
   Keine Telemetrie. Architektur- und Protokolländerungen vorher abstimmen.
 - **Komplexität:** hoch. Getrennte Aufgaben für Bedrohungsmodell,
   Speicher-/Migrationsentwurf und Protokollvorschlag. Manuell gesperrte und
@@ -109,6 +115,10 @@ sind vorhanden. Eine unabhängige Profilauswahl steht aus.
   und Anwendungslogik erhalten.
 - Profil, System/Hell/Dunkel, kompatibles AMOLED, manuelle bzw. dynamische
   Akzente, Kompaktheit und Effektstärke unabhängig einstellbar machen.
+- **Shuffle Play für Playlists** spielt eine vollständige Playlist in
+  zufälliger Reihenfolge ab. Die gespeicherte Playlist-Reihenfolge bleibt
+  erhalten. Bestehende Warteschlangen- und Shuffle-Logik verwenden, sofern
+  geeignet. In allen Designprofilen verfügbar machen.
 - **Komplexität:** mittel bis hoch. Aufgaben für Einstellungsmodell,
   grundlegende Profile und Vergleichstests. Manuell Profilwechsel und
   Kontrast unter unterschiedlichen Farbschemata prüfen.

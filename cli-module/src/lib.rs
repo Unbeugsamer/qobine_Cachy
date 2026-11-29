@@ -81,20 +81,30 @@ pub struct DelayArgs {
     pub sample_rate_change_delay_ms: Option<u64>,
 }
 
-#[derive(Args, Debug)]
+#[derive(Args)]
 #[allow(clippy::struct_field_names)]
 pub struct DisconnectArgs {
     /// Disconnect device name
     #[clap(long)]
     disconnect_device_name: Option<String>,
 
-    /// Disconnect password
+    /// Disconnect v2 access key. Prefer --disconnect-password-file to keep it out of the command line.
     #[clap(long)]
     disconnect_password: Option<String>,
 
-    /// Disconnect server url
+    /// Read a Disconnect v2 access key from a private file.
+    #[clap(long, conflicts_with = "disconnect_password")]
+    disconnect_password_file: Option<std::path::PathBuf>,
+
+    /// HTTPS Disconnect server URL
     #[clap(long)]
     disconnect_server_url: Option<String>,
+}
+
+impl std::fmt::Debug for DisconnectArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DisconnectArgs").finish_non_exhaustive()
+    }
 }
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -114,9 +124,19 @@ impl TryFrom<DisconnectArgs> for Option<ParsedDisconnect> {
     type Error = &'static str;
 
     fn try_from(args: DisconnectArgs) -> Result<Self, Self::Error> {
+        let password = if let Some(path) = args.disconnect_password_file {
+            use std::io::Read;
+            let mut contents = String::new();
+            std::fs::File::open(path)
+                .and_then(|file| file.take(256).read_to_string(&mut contents))
+                .map_err(|_| "Could not read the Disconnect access key file")?;
+            Some(contents)
+        } else {
+            args.disconnect_password
+        };
         match (
             args.disconnect_device_name,
-            args.disconnect_password,
+            password,
             args.disconnect_server_url,
         ) {
             (None, None, None) => Ok(None),
@@ -127,9 +147,7 @@ impl TryFrom<DisconnectArgs> for Option<ParsedDisconnect> {
                 server_url,
             })),
 
-            _ => Err(
-                "disconnect-device-name, disconnect-password and disconnect-server-url must all be provided",
-            ),
+            _ => Err("Disconnect requires a device name, v2 access key and HTTPS server URL"),
         }
     }
 }

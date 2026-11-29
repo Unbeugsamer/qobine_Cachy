@@ -9,11 +9,17 @@ use controls_module::{
     controls::{ControlCommand, Controls},
     tracklist::Tracklist,
 };
-use disconnect_server_module::DisconnectServerEvent;
+use disconnect_server_module::{
+    DEVICE_HEADER, DisconnectServerEvent, GROUP_HEADER, PROTOCOL_PATH, canonical_device,
+    valid_group, valid_secret,
+};
 use eventsource_stream::Eventsource;
 use futures::StreamExt;
-use player_module::AppResult;
-use reqwest::{Client, Method, RequestBuilder, Response};
+use player_module::{AppResult, error::PlayerError};
+use reqwest::{
+    Client, Method, RequestBuilder, Response, Url,
+    header::{self, HeaderValue},
+};
 use tokio::sync::{mpsc, watch};
 
 #[derive(Debug, Default)]
@@ -26,8 +32,9 @@ struct DeviceState {
 pub struct DisconnectClient {
     client: Client,
     device_name: String,
-    base_url: String,
-    secret: String,
+    endpoint: Url,
+    group: HeaderValue,
+    authorization: HeaderValue,
     controls: Controls,
     tracklist_sender: watch::Sender<Tracklist>,
     position_sender: watch::Sender<Duration>,
@@ -52,13 +59,25 @@ impl DisconnectClient {
         status_sender: watch::Sender<Status>,
         active_sender: watch::Sender<bool>,
         devices_sender: watch::Sender<Vec<SharedPlaybackDevice>>,
-    ) -> Self {
-        Self {
-            client: Client::new(),
-            base_url: base_url.to_string(),
-            secret: password.to_string(),
+    ) -> AppResult<Self> {
+        let endpoint = endpoint(base_url)?;
+        let (group, authorization) = credentials(password)?;
+        let device_name = canonical_device(device_name).trim().to_owned();
+        if device_name.is_empty() {
+            return Err(client_error(
+                "Disconnect requires a device name with ASCII characters.",
+            ));
+        }
+        let client = transport_builder()
+            .build()
+            .map_err(|_| client_error("Could not configure Disconnect HTTPS."))?;
+        Ok(Self {
+            client,
+            endpoint,
+            group,
+            authorization,
             controls,
-            device_name: device_name.to_string(),
+            device_name,
             tracklist_sender,
             position_sender,
             volume_sender,
@@ -67,7 +86,7 @@ impl DisconnectClient {
             active_sender,
             devices_sender,
             device_state: Arc::new(Mutex::new(DeviceState::default())),
-        }
+        })
     }
 
     pub fn clear_devices(&self) {
@@ -122,25 +141,26 @@ impl DisconnectClient {
     }
 
     fn request(&self, method: Method, path: &str) -> RequestBuilder {
+        let mut url = self.endpoint.clone();
+        let destination = format!("{}{path}", url.path());
+        url.set_path(&destination);
         self.client
-            .request(
-                method,
-                format!("{}{path}", self.base_url.trim_end_matches('/')),
-            )
-            .query(&[("secret", self.secret.as_str())])
+            .request(method, url)
+            .header(GROUP_HEADER, self.group.clone())
+            .header(header::AUTHORIZATION, self.authorization.clone())
     }
 
     fn device_request(&self, method: Method, path: &str) -> RequestBuilder {
         self.request(method, path)
-            .query(&[("device_id", self.device_name.as_str())])
+            .header(DEVICE_HEADER, &self.device_name)
     }
 
     pub async fn get_state(&self) -> AppResult<disconnect_server_module::DisconnectState> {
-        Ok(send(self.request(Method::GET, "/state"))
+        send(self.request(Method::GET, "/state"))
             .await?
             .json()
             .await
-            .map_err(reqwest::Error::without_url)?)
+            .map_err(|_| client_error("Invalid Disconnect state response."))
     }
 
     async fn set_active_device(&self, device_id: &str) -> AppResult<()> {
@@ -197,13 +217,14 @@ impl DisconnectClient {
         let resp = send(self.device_request(Method::GET, "/stream")).await?;
         let mut stream = resp
             .bytes_stream()
-            .map(|chunk| chunk.map_err(reqwest::Error::without_url))
+            .map(|chunk| chunk.map_err(|_| client_error("Disconnect stream transport failed.")))
             .eventsource();
 
         let initial_state = self.get_state().await?;
         let is_active = initial_state.active_device == self.device_name;
 
         self.update_active_device(initial_state.active_device);
+        self.update_available_devices(initial_state.available_devices);
         _ = self.tracklist_sender.send(initial_state.tracklist);
         _ = self.status_sender.send(initial_state.playback_status);
         _ = self.volume_sender.send(initial_state.volume);
@@ -226,7 +247,7 @@ impl DisconnectClient {
                         tracing::debug!("Selecting a Disconnect device");
 
                         if let Err(err) = self.set_active_device(&device).await {
-                            tracing::error!("Failed setting current device: {:?}", err);
+                            tracing::error!("{err}");
                         }
                     } else {
                         tracing::warn!("Active device sender dropped");
@@ -240,10 +261,8 @@ impl DisconnectClient {
                             let parsed: DisconnectServerEvent =
                                 match serde_json::from_str(&ev.data) {
                                     Ok(res) => res,
-                                    Err(err) => {
-                                        tracing::error!(
-                                            "Error parsing Disconnect event: {err}"
-                                        );
+                                    Err(_) => {
+                                        tracing::error!("Invalid Disconnect event.");
                                         continue;
                                     }
                                 };
@@ -298,9 +317,7 @@ impl DisconnectClient {
                             }
                         }
 
-                        Some(Err(err)) => {
-                            tracing::error!("Disconnect SSE error: {:?}", err);
-                        }
+                        Some(Err(_)) => return Err(client_error("Disconnect event stream interrupted.")),
 
                         None => {
                             tracing::warn!("Disconnect SSE stream ended");
@@ -315,21 +332,158 @@ impl DisconnectClient {
     }
 }
 
+fn transport_builder() -> reqwest::ClientBuilder {
+    Client::builder()
+        .https_only(true)
+        .redirect(reqwest::redirect::Policy::none())
+        .referer(false)
+        .min_tls_version(reqwest::tls::Version::TLS_1_2)
+        .connect_timeout(Duration::from_secs(5))
+        .read_timeout(Duration::from_secs(45))
+}
+
+#[must_use]
+pub fn valid_server_url(value: &str) -> bool {
+    endpoint(value).is_ok()
+}
+
+#[must_use]
+pub fn valid_access_key(value: &str) -> bool {
+    split_key(value).is_some()
+}
+
+fn client_error(message: &str) -> PlayerError {
+    PlayerError::Client {
+        message: message.into(),
+    }
+}
+
+fn endpoint(value: &str) -> AppResult<Url> {
+    let invalid = || {
+        client_error(
+            "Use an HTTPS Disconnect server URL without embedded credentials, query or fragment.",
+        )
+    };
+    let mut url = Url::parse(value).map_err(|_| invalid())?;
+    if url.scheme() != "https"
+        || !url.has_host()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err(invalid());
+    }
+    let base = url.path().trim_end_matches('/');
+    let path = format!("{base}{PROTOCOL_PATH}");
+    url.set_path(&path);
+    Ok(url)
+}
+
+fn credentials(value: &str) -> AppResult<(HeaderValue, HeaderValue)> {
+    let invalid = || client_error("Disconnect requires a v2 access key issued by your server.");
+    let (group, secret) = split_key(value).ok_or_else(invalid)?;
+    let group = HeaderValue::from_str(group).map_err(|_| invalid())?;
+    let mut authorization =
+        HeaderValue::from_str(&format!("Bearer {secret}")).map_err(|_| invalid())?;
+    authorization.set_sensitive(true);
+    Ok((group, authorization))
+}
+
+fn split_key(value: &str) -> Option<(&str, &str)> {
+    let (group, secret) = value.trim().split_once('.')?;
+    (valid_group(group) && valid_secret(secret)).then_some((group, secret))
+}
+
 async fn send(request: RequestBuilder) -> AppResult<Response> {
-    Ok(request
-        .send()
-        .await
-        .and_then(Response::error_for_status)
-        .map_err(reqwest::Error::without_url)?)
+    let response = request.send().await.map_err(|_| {
+        client_error("Disconnect HTTPS connection failed. Check the server and its certificate.")
+    })?;
+    if !response.status().is_success() {
+        return Err(client_error(&format!(
+            "Disconnect returned HTTP {}.",
+            response.status().as_u16()
+        )));
+    }
+    Ok(response)
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use tokio::io::AsyncWriteExt;
 
+    #[test]
+    fn only_https_and_structured_access_keys_are_accepted() {
+        for value in [
+            "http://localhost:3000",
+            "https://user@example.test",
+            "https://example.test/?x=1",
+            "https://example.test/#fragment",
+        ] {
+            assert!(endpoint(value).is_err());
+        }
+        assert_eq!(
+            endpoint("https://example.test/prefix/").unwrap().path(),
+            "/prefix/v2"
+        );
+        assert!(credentials("legacy-password").is_err());
+        let secret = "34".repeat(32);
+        let (group, header) = credentials(&format!("fixture.{secret}")).unwrap();
+        assert_eq!(group, "fixture");
+        assert!(header.is_sensitive());
+        assert!(!format!("{header:?}").contains(&secret));
+    }
+
     #[tokio::test]
-    async fn http_rejection_does_not_expose_query_parameters() {
+    #[ignore = "requires a local synthetic Disconnect server and OS-trusted test CA"]
+    async fn https_client_fixture() {
+        let url = std::env::var("DISCONNECT_FIXTURE_URL").unwrap();
+        let key = std::env::var("DISCONNECT_FIXTURE_KEY").unwrap();
+        let make_client = |url: &str, key: &str| {
+            DisconnectClient::new(
+                url,
+                key,
+                "rust-test-device",
+                Controls::new(),
+                watch::channel(Tracklist::default()).0,
+                watch::channel(Duration::ZERO).0,
+                watch::channel(0.0).0,
+                watch::channel(false).0,
+                watch::channel(Status::default()).0,
+                watch::channel(false).0,
+                watch::channel(Vec::new()).0,
+            )
+            .unwrap()
+        };
+
+        let client = make_client(&url, &key);
+        let response = send(client.device_request(Method::GET, "/stream"))
+            .await
+            .unwrap();
+        assert_eq!(
+            client.get_state().await.unwrap().active_device,
+            "rust-test-device"
+        );
+        drop(response);
+
+        let wrong_host = url.replace("localhost", "127.0.0.1");
+        let error = make_client(&wrong_host, &key)
+            .get_state()
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("certificate"));
+        assert!(!format!("{error:?}").contains(&key));
+
+        let invalid = format!("fixture.{}", "00".repeat(32));
+        let error = make_client(&url, &invalid).get_state().await.unwrap_err();
+        assert!(error.to_string().contains("401"));
+        assert!(!format!("{error:?}").contains(&invalid));
+    }
+
+    #[tokio::test]
+    async fn redirect_is_returned_as_error_without_url() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
@@ -339,26 +493,24 @@ mod tests {
             let mut line = String::new();
             loop {
                 line.clear();
-                let size = stream.read_line(&mut line).await.unwrap();
-                if size == 0 || line == "\r\n" {
+                if stream.read_line(&mut line).await.unwrap() == 0 || line == "\r\n" {
                     break;
                 }
             }
-            stream
-                .get_mut()
-                .write_all(
-                    b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-                )
-                .await
-                .unwrap();
+            stream.get_mut().write_all(
+                b"HTTP/1.1 302 Found\r\nLocation: https://example.test/synthetic-redirect\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            ).await.unwrap();
         });
-        let client = Client::builder().no_proxy().build().unwrap();
-        let request = client
-            .get(format!("http://{address}/state"))
-            .query(&[("secret", "local-test&placeholder")]);
-        let error = send(request).await.unwrap_err();
-        assert!(error.to_string().contains("403"));
-        assert!(!format!("{error:?}").contains("local-test"));
+        let client = Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap();
+        let error = send(client.get(format!("http://{address}/state")))
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("302"));
+        assert!(!format!("{error:?}").contains("synthetic-redirect"));
         server.await.unwrap();
     }
 }

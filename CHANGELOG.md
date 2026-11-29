@@ -1,5 +1,17 @@
 # Changelog
 
+## Unveröffentlicht · Phase 3E
+
+- Disconnect v2 authentifiziert REST und SSE anhand separater Gruppen-
+  und Bearer-Header. Der Server prüft einen gespeicherten SHA-256-Prüfwert
+  für den zufälligen 256-Bit-Gruppenschlüssel.
+- Geprüftes HTTPS, Loopback als Standard, begrenzte TLS-Handshakes und
+  keine Weiterleitungen oder Legacy-Authentifizierung. Eine veraltete
+  Konfiguration lässt sich im laufenden Programm korrigieren.
+- [Betrieb, Schlüsselwechsel, Upstream-Kompatibilität und Teststand](docs/PHASE-3E.md)
+  sind dokumentiert. Der Praxistest der regulären Phase 3D unter
+  CachyOS mit KDE Plasma wurde bestätigt.
+
 ## Unveröffentlicht · Phase 3D
 
 - Reguläres Qobine Plasma verwendet geschützte Zugangsdaten als Standard.

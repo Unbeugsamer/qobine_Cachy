@@ -381,7 +381,7 @@ fn shared_playback_group(
 
     info.connect_clicked(move |_| {
         if let Err(error) = gio::AppInfo::launch_default_for_uri(
-            "https://github.com/SofusA/qobine/tree/main/disconnect-module",
+            "https://github.com/Unbeugsamer/qobine_Cachy/blob/codex/cachy-gtk-modernization/docs/PHASE-3E.md",
             None::<&gio::AppLaunchContext>,
         ) {
             tracing::error!("Failed to open information page: {error}");
@@ -446,7 +446,7 @@ fn shared_playback_group(
      */
 
     let server_row = adw::EntryRow::new();
-    server_row.set_title("Server URL");
+    server_row.set_title("HTTPS server URL");
     server_row.set_text(
         configuration
             .disconnect_server_url
@@ -455,7 +455,7 @@ fn shared_playback_group(
     );
 
     let password_row = adw::PasswordEntryRow::new();
-    password_row.set_title("Password");
+    password_row.set_title("Disconnect v2 access key");
     password_row.set_text(
         configuration
             .disconnect_password
@@ -598,9 +598,11 @@ fn shared_playback_group(
             let connect_name_valid =
                 !connect_active || !connect_device_row.text().trim().is_empty();
 
-            let server_valid = !disconnect_active || !server_row.text().trim().is_empty();
+            let server_valid = !disconnect_active
+                || shared_playback_module::valid_server_url(server_row.text().trim());
 
-            let password_valid = !disconnect_active || !password_row.text().is_empty();
+            let password_valid = !disconnect_active
+                || shared_playback_module::valid_access_key(password_row.text().as_str());
 
             let disconnect_name_valid =
                 !disconnect_active || !disconnect_device_row.text().trim().is_empty();
