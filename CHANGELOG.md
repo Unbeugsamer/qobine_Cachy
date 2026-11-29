@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht · Phase 4A.1
 
+- Kleine Fenster verwenden eine schmale Navigation und eine umbrechende
+  Playerleiste. Bibliotheksfilter und Sortierung haben eine eigene
+  Werkzeugzeile. Bibliotheksraster können auf eine Spalte wechseln.
+- Die gemeinsame Now-Playing-Ansicht für Vollbild ist für 4A.2 vorgesehen.
 - Die GTK-Designregistrierung v1 definiert stabile Profil-IDs, Fähigkeiten,
   Standardwerte, Ressourcen und das Layout der gemeinsamen Playerleiste.
 - Bisherige Designwerte werden im geschützten Profil übernommen. Der

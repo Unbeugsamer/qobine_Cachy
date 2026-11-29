@@ -71,3 +71,21 @@ müssen erhalten sein. Einen Fehler beim Wallet-Zugriff gesondert prüfen.
   aktualisieren, gespeicherte Darstellung prüfen und Originalschalter,
   Coverakzente, Tastaturfokus, F11/Esc und Skalierung ausprobieren.
   [Phase 4A.1](../docs/PHASE-4A1.md)
+
+
+### Fenstergrößen und Vollbild
+
+Der GTK-Displaytest verwendet die gemeinsame Shell und Playerleiste mit
+synthetischer Bibliothek, langen Titel- und Interpretennamen, ausgewähltem
+Titel und laufenden Positionsupdates. Er fährt die Breite mehrfach herunter
+und wieder hoch. Dabei prüft er die Zahl der Navigationswechsel, die
+Größenzuteilung, den Bibliotheksfilter, das Sortiermenü und einen Eventloop-
+Heartbeat. Er prüft Original und Classic, normale und kompakte Darstellung
+sowie Farbschemata und wechselnde Coverakzente.
+
+F11 und Esc sind als Beschleuniger an die bestehenden Fensteraktionen
+gebunden. Der Displaytest prüft den Wechsel in beide Richtungen, wenn
+der Window-Manager Vollbild unterstützt. Die Abnahme am realen Desktop
+umfasst zusätzlich das Ziehen der Fensterkante unter KWin bei
+Wiedergabe und bei 100, 125 und 150 Prozent Skalierung.
+[Nachbesserung zu Phase 4A.1](../docs/PHASE-4A1.md#nachbesserung-nach-dem-plasma-praxistest)

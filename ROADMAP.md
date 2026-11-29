@@ -123,10 +123,22 @@ separate Freigabe.
    bleiben unabhängige Einstellungen. Effekte sind in den beiden
    bestehenden Ansichten deaktiviert. Die Grenzen für externe Pakete
    sind dokumentiert.
-2. **4A.2 · Original- und Classic-Profil sowie Profilwechsel.**
-   Beide integrierten Profile auf der gemeinsamen Architektur bereitstellen.
-   Profilwechsel, Kontrast, Tastaturbedienung und konsistente Layouts prüfen.
-   Frosted und Manga folgen ihren eigenen Roadmap-Phasen.
+   Die Nachbesserung aus dem Plasma-Praxistest stabilisiert kleine Fenster
+   mit größenabhängiger Navigation und einer umbrechenden Playerleiste.
+2. **4A.2 · Original- und Classic-Profil, Profilwechsel und gemeinsame
+   Now-Playing-Ansicht.** Beide integrierten Profile auf der gemeinsamen
+   Architektur bereitstellen. Die Vollbildansicht erhält ein großes,
+   adaptives Cover, gut lesbare Titel-, Interpreten- und Albumdaten,
+   Wiedergabesteuerung, Zeitleiste, Lautstärke, Shuffle, Repeat und
+   Favoriten sowie eine einblendbare Warteschlange. Verfügbare
+   Katalogqualität und tatsächlich ausgegebene Qualität werden
+   eindeutig gekennzeichnet, soweit die jeweiligen Werte belegbar sind.
+   Vorhandene Aktionen, Statusmodelle und die gemeinsame Wiedergabe
+   dienen der Ansicht als Grundlage. F11, Esc und vollständige
+   Tastaturbedienung erhalten. Kontrast, Skalierung sowie Lesbarkeit
+   auf Monitoren und Fernsehern prüfen. Die visuellen Ausarbeitungen,
+   einschließlich profilspezifischer Hintergründe, gehören zum
+   jeweiligen Designprofil. Frosted und Manga folgen ihren eigenen Phasen.
 3. **4A.3 · Playlist Shuffle Play.** Eine vollständige Playlist über die
    vorhandene Warteschlangen- und Shuffle-Logik in zufälliger Folge spielen,
    sofern diese Logik dafür geeignet ist. Die gespeicherte Reihenfolge bleibt
