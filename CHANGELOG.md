@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht · Phase 3F.2
 
+- Die GTK-Abmeldung stoppt die Wiedergabe, setzt Playerleiste,
+  Vollbildansicht, Warteschlange, Position und MPRIS zurück und beendet
+  die alte Oberfläche. Eine gespeicherte Warteschlange wird erst nach
+  Wiederherstellung einer gespeicherten Qobuz-Sitzung angezeigt.
+- Phase 4A ist in Designschnittstelle, integrierte Profile, Playlist
+  Shuffle Play und validierte Community-Designpakete unterteilt.
 - Qobuz-API und OAuth-Codeaustausch verlangen HTTPS und lehnen
   Weiterleitungen ab. Für Medien gibt es getrennte Clients ohne
   Kontotoken oder Referrer. WebKit fängt den vorgesehenen lokalen

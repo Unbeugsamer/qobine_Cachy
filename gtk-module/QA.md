@@ -42,3 +42,16 @@ Suche und Desktopintegration steht im [Phase-2-Bericht](../docs/PHASE-2.md).
 - Die GTK-Regressionstests verwenden synthetische Daten. Sie prüfen unter anderem CSS und Originalprofil, Cover-Farbprobe, Abbruch und erneute Bildanfrage, Wiedergabeleiste und die ausbleibende Rückkopplung von Fortschritts- oder Lautstärkeupdates an den Player.
 - Die Albumansicht nutzt weiterhin die vorhandene GridView und hält über noch laufende Coverabrufe keine starken Widget-Referenzen. Die Farbstichprobe begrenzt die Texturgröße auf 1024 × 1024 und prüft ein kleines Raster. Eine RSS-/CPU-Messung mit großer Qobuz-Bibliothek, langsamer Verbindung und schnellen Titelwechseln steht aus. Der direkte Abruf begrenzt komprimierte Antworten auf 8 MiB und dekodiert außerhalb des GTK-Hauptthreads.
 - Manuelle Abnahme auf **CachyOS mit Plasma/Wayland:** Original und Testversion parallel starten, unter 100/125/150 Prozent Skalierung Navigation und Fenstersteuerung prüfen. Danach Anmeldung, Suche, Favoriten, Listen, Warteschlange, Gerätewechsel, Mediensteuerung, Seek, Lautstärke, F11/Esc, Ausgabe über PipeWire sowie Paketupdate mit bestehendem Fork-Profil prüfen. Diese Schritte benötigen einen realen Desktop, ein Audiogerät und ein Qobuz-Konto.
+
+
+## Abmeldung und Neustart
+
+Für die Plasma-Abnahme mit einem Testkonto Wiedergabe starten, eine
+Warteschlange füllen und Album, Bibliothek und Vollbild öffnen. Bei
+erfolgreichem „Abmelden und beenden“ prüfen, dass Wiedergabe endet
+und KDE-Mediensteuerung keine alten Metadaten mehr anzeigt. Nach dem
+Start muss die lokale Warteschlange leer sein. Mit einem Konto erneut
+anmelden und prüfen, dass alte Inhalte und Fortschritt ausbleiben.
+Lautstärke, Darstellung und der separat hinterlegte Disconnect-Eintrag
+müssen erhalten sein. Einen Fehler beim Wallet-Zugriff gesondert prüfen.
+[Praxistest und Regressionen](../docs/PHASE-3F2.md#nachbesserung-nach-dem-cachyos-praxistest)

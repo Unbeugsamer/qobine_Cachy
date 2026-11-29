@@ -111,23 +111,35 @@ Die weitergehende Rollback-Strategie bleibt separat.
 
 ## Phase 4A · Modulare Designarchitektur und Playlist Shuffle Play
 
-**Status:** geplant. Phase 4A wartet auf eigene Freigabe. Originalprofil
-und die bisher modernisierte Oberfläche sind vorhanden.
+**Status:** geplant. Phase 4A wartet auf eigene Freigabe. Das ursprüngliche
+Erscheinungsbild und die bisher modernisierte Oberfläche sind vorhanden.
 Eine unabhängige Profilauswahl steht aus.
 
-- **Original, Classic, Frosted und Manga** auf gemeinsamen Widgets, Layouts,
-  zentralen Designparametern, profilbezogenem CSS, eigenen SVGs sowie
-  konsistenten Abstands- und Typografieregeln aufbauen. Gemeinsame Funktionen
-  und Anwendungslogik erhalten.
-- Profil, System/Hell/Dunkel, kompatibles AMOLED, manuelle bzw. dynamische
-  Akzente, Kompaktheit und Effektstärke unabhängig einstellbar machen.
-- **Shuffle Play für Playlists** spielt eine vollständige Playlist in
-  zufälliger Reihenfolge ab. Die gespeicherte Playlist-Reihenfolge bleibt
-  erhalten. Bestehende Warteschlangen- und Shuffle-Logik verwenden, sofern
-  geeignet. In allen Designprofilen verfügbar machen.
-- **Komplexität:** mittel bis hoch. Aufgaben für Einstellungsmodell,
-  grundlegende Profile und Vergleichstests. Manuell Profilwechsel und
-  Kontrast unter unterschiedlichen Farbschemata prüfen.
+1. **4A.1 · Erweiterbare Designarchitektur und versionierte Designschnittstelle.**
+   Gemeinsame Widgets, Layouts und Designparameter festlegen. Die
+   Schnittstelle bereits für spätere externe Designs vorsehen.
+   Konfigurierbar bleiben System/Hell/Dunkel, kompatibles AMOLED,
+   manuelle oder Cover-Akzente, Dichte und Effektstärke.
+2. **4A.2 · Original- und Classic-Profil sowie Profilwechsel.**
+   Beide integrierten Profile auf der gemeinsamen Architektur bereitstellen.
+   Profilwechsel, Kontrast, Tastaturbedienung und konsistente Layouts prüfen.
+   Frosted und Manga folgen ihren eigenen Roadmap-Phasen.
+3. **4A.3 · Playlist Shuffle Play.** Eine vollständige Playlist über die
+   vorhandene Warteschlangen- und Shuffle-Logik in zufälliger Folge spielen,
+   sofern diese Logik dafür geeignet ist. Die gespeicherte Reihenfolge bleibt
+   erhalten. Die Funktion steht in allen Profilen zur Verfügung.
+4. **4A.4 · Community-Designs, Importfunktion und Entwicklerdokumentation.**
+   Deklarative Designpakete vor dem Anwenden gegen die versionierte
+   Schnittstelle validieren. Zulässig sind dokumentierte Parameter und
+   Layoutoptionen sowie kontrollierte CSS- und Grafikressourcen.
+   Pakete dürfen weder Plugins noch Skripte ausführen, externe Ressourcen
+   abrufen oder auf Zugangsdaten zugreifen. Größen begrenzen, Pfade und
+   Archivbestandteile validieren und bei Fehlern auf ein integriertes Design
+   zurückfallen. Format, Ressourcenregeln und Erstellung eigener Designs
+   für Autorinnen und Autoren dokumentieren.
+
+Komplexität mittel bis hoch. Die Schnittstelle und ihre Sicherheitsgrenzen
+bilden die Grundlage für die späteren Teilaufgaben.
 
 ## Phase 4B · Optionale Desktop-Integrationen
 

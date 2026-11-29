@@ -120,11 +120,12 @@ Laufzeit, keine Bewertung aller Runtime- oder Hostpakete.
   und der exakte OAuth-Rücksprung. Die Qobuz-Unit-Tests laufen jetzt
   auch in der PR-Matrix. Das installierte x86_64-Paket prüft weiterhin
   `--sqlite-version` vor Upload. [PR-Prüfungen](https://github.com/Unbeugsamer/qobine_Cachy/pull/1/checks)
-- Nicht praktisch ausgeführt wurden echte Qobuz-Anmeldung und
+- Vor dem unten dokumentierten Anwender-Praxistest waren echte Qobuz-Anmeldung und
   Vergütungsberichte mit realer Wiedergabe, Plasma/Wayland auf
   Benutzerhardware, KWallet-Dialoge und natives Secret Service in
   einer echten Benutzersitzung, Disconnect hinter einem Betreiberproxy
-  sowie eine Prüfung sämtlicher Schwachstellen von GNOME-Runtime und Host.
+  sowie eine Prüfung sämtlicher Schwachstellen von GNOME-Runtime und Host
+  noch ausstehend.
 
 Ein regulärer Rollback setzt ein kompatibles Paket mit den aktuellen
 Sicherheitskorrekturen voraus. App-ID, Schema, Portal-Ableitung und
@@ -134,3 +135,47 @@ enthält zusätzlich die verwundbare SQLite-Version. Für produktive Nutzung
 kommt ein erneut gebauter, korrigierter Stand infrage. Eine geschützte
 Sicherung eines konsistenten Profils ist getrennt zu behandeln.
 Ein Profil oder Backup allein garantiert keinen späteren Wallet-Schlüssel.
+
+
+## Nachbesserung nach dem CachyOS-Praxistest
+
+Der Anwender bestätigte Anmeldung, Bibliothek, Wiedergabe und redigierte
+Terminalausgaben unter CachyOS mit KDE Plasma. Bei der Abmeldung blieben
+Titel, Interpret und Cover sichtbar. Der bisherige Ablauf löschte den
+lokalen Qobuz-Eintrag, beendete die Anwendung und behielt die in SQLite
+gespeicherte Warteschlange. Beim nächsten Start war deren Inhalt bereits
+vor der Kontowiederherstellung sichtbar. MPRIS hatte zudem für eine leere
+Warteschlange kein Signal mit leeren Metadaten gesendet.
+
+Nach erfolgreicher Entfernung des Qobuz-Eintrags setzt GTK Playerleiste
+und Vollbild zurück und trennt die alte Bibliotheks- und Detailansicht
+vom Fenster. Anschließend endet der GTK-Eventloop. Verspätete Antworten
+können damit keine alte Ansicht erneut sichtbar machen. Der Hauptprozess
+bricht den laufenden Playerloop und die gemeinsame Wiedergabe ab, stoppt
+die Audioausgabe und löscht die gespeicherte Warteschlange. Damit sich
+Abbruch und Löschen nicht mit einem halbfertigen Warteschlangenschreibvorgang
+überschneiden, laufen die beiden SQL-Schritte zum Speichern als Transaktion.
+MPRIS veröffentlicht leere Metadaten und `Stopped` und stellt Position null
+bereit.
+
+„Abmelden und beenden“ bleibt die Aktion. Nach erneutem Start beginnt GTK
+mit leerer Wiedergabe. Nur ein erfolgreich wiederhergestelltes gespeichertes
+Konto kann seine Warteschlange laden. Eine erneute interaktive Anmeldung
+übernimmt keine vorherige Warteschlange. Automatisch wiederaufgenommene
+Verbindungen zu Connect und Disconnect warten auf die Kontoaktivierung.
+Fehler beim Entfernen des Wallet-Eintrags lassen das Konto wie bisher aktiv. Einstellungen,
+Audiocaches, Profile und der getrennte Disconnect-Eintrag bleiben erhalten.
+
+Die Quellcode- und Fixture-Prüfungen der Nachbesserung sind vom bestätigten
+Praxistest des vorigen Pakets getrennt. Eine echte erneute Anmeldung und
+Abmeldung mit dem korrigierten Paket auf CachyOS bleibt ein Praxistest.
+
+
+Die synthetischen Regressionen prüfen leere Metadaten und `Stopped`
+für MPRIS, Löschung der gespeicherten Warteschlange und erneuten Zugriff
+mit einem anderen Testkonto. Die GTK-Fixtures prüfen den abgebrochenen
+Wallet-Löschversuch, das Abmeldeereignis sowie leere Titel-, Cover- und
+Fortschrittsansichten. Ein später wiederhergestelltes Profil überschreibt
+keine bereits aktive Warteschlange. 58 Linux-Workspace-Tests, sechs
+Qobuz-Client-Tests und 15 GTK-Tests einschließlich Displaytest bestanden.
+Formatprüfung und Clippy waren erfolgreich.
