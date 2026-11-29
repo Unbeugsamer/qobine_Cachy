@@ -46,6 +46,10 @@ pub enum PlayerError {
     DatabaseMigrationError,
     #[snafu(display("Unable to find database location"))]
     DatabaseLocationError,
+    #[snafu(display(
+        "This profile already contains unprotected account or connection data. Qobine Plasma kept the data and refused to use the profile."
+    ))]
+    UnprotectedProfile,
     #[snafu(display("{source}"))]
     ProtectedStorage {
         source: crate::protected_store::StorageError,

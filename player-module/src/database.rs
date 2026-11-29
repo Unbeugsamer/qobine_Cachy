@@ -26,17 +26,7 @@ impl Database {
         } else {
             Self::profile_database_path("qobine")?
         };
-        Self::open(path, std::env::temp_dir().join("qobine-cache")).await
-    }
-
-    /// Open a packaged frontend profile independently of the generic `DATABASE_URL` override.
-    pub async fn new_for_app(profile: &str) -> AppResult<Self> {
-        let cache = dirs::cache_dir().ok_or(PlayerError::DatabaseLocationError)?;
-        Self::open(
-            Self::profile_database_path(profile)?,
-            cache.join(profile).join("audio"),
-        )
-        .await
+        Self::open(path, std::env::temp_dir().join("qobine-cache"), None).await
     }
 
     /// Use a dedicated profile and keep all account and Disconnect secrets out of SQLite.
@@ -48,9 +38,7 @@ impl Database {
         let path = Self::profile_database_path(profile)?;
         #[cfg(unix)]
         prepare_private_database(&path)?;
-        let mut database = Self::open(path, cache.join(profile).join("audio")).await?;
-        database.protected = Some(store);
-        Ok(database)
+        Self::open(path, cache.join(profile).join("audio"), Some(store)).await
     }
 
     async fn read_protected<T: serde::de::DeserializeOwned>(
@@ -104,7 +92,11 @@ impl Database {
         Ok(directory_path.join("data.db"))
     }
 
-    async fn open(database_path: PathBuf, default_cache_directory: PathBuf) -> AppResult<Self> {
+    async fn open(
+        database_path: PathBuf,
+        default_cache_directory: PathBuf,
+        protected: Option<Arc<dyn ProtectedStore>>,
+    ) -> AppResult<Self> {
         let options = SqliteConnectOptions::new()
             .journal_mode(sqlx::sqlite::SqliteJournalMode::Wal)
             .filename(database_path)
@@ -112,19 +104,26 @@ impl Database {
 
         let pool = SqlitePool::connect_with(options).await?;
 
-        Self::init(pool, default_cache_directory).await
+        Self::init(pool, default_cache_directory, protected).await
     }
 
-    async fn init(pool: Pool<Sqlite>, default_cache_directory: PathBuf) -> AppResult<Self> {
+    async fn init(
+        pool: Pool<Sqlite>,
+        default_cache_directory: PathBuf,
+        protected: Option<Arc<dyn ProtectedStore>>,
+    ) -> AppResult<Self> {
         sqlx::migrate!("./migrations").run(&pool).await?;
 
+        if protected.is_some() {
+            protect_sqlite(&pool).await?;
+        }
         create_credentials_row(&pool).await?;
         create_configuration(&pool).await?;
 
         Ok(Self {
             pool,
             default_cache_directory,
-            protected: None,
+            protected,
         })
     }
 
@@ -762,6 +761,48 @@ struct TracklistDb {
     tracklist: Json<Tracklist>,
 }
 
+// Legacy SQL and offline migration metadata are shared with the other frontends.
+async fn protect_sqlite(pool: &Pool<Sqlite>) -> AppResult<()> {
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let contains_secrets: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM credentials WHERE user_auth_token IS NOT NULL
+         OR user_id IS NOT NULL OR bundle IS NOT NULL OR app_id IS NOT NULL OR timezone_secrets IS NOT NULL)
+         OR EXISTS (SELECT 1 FROM configuration WHERE disconnect_password IS NOT NULL
+         OR disconnect_server_url IS NOT NULL)",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if contains_secrets {
+        return Err(PlayerError::UnprotectedProfile);
+    }
+
+    sqlx::raw_sql(
+        r"
+        CREATE TRIGGER IF NOT EXISTS qobine_block_credential_insert BEFORE INSERT ON credentials
+        WHEN NEW.user_auth_token IS NOT NULL OR NEW.user_id IS NOT NULL OR NEW.bundle IS NOT NULL
+          OR NEW.app_id IS NOT NULL OR NEW.timezone_secrets IS NOT NULL
+        BEGIN SELECT RAISE(ABORT, 'Qobine profile requires protected storage'); END;
+
+        CREATE TRIGGER IF NOT EXISTS qobine_block_credential_update BEFORE UPDATE ON credentials
+        WHEN NEW.user_auth_token IS NOT NULL OR NEW.user_id IS NOT NULL OR NEW.bundle IS NOT NULL
+          OR NEW.app_id IS NOT NULL OR NEW.timezone_secrets IS NOT NULL
+        BEGIN SELECT RAISE(ABORT, 'Qobine profile requires protected storage'); END;
+
+        CREATE TRIGGER IF NOT EXISTS qobine_block_disconnect_insert BEFORE INSERT ON configuration
+        WHEN NEW.disconnect_password IS NOT NULL OR NEW.disconnect_server_url IS NOT NULL
+        BEGIN SELECT RAISE(ABORT, 'Qobine profile requires protected storage'); END;
+
+        CREATE TRIGGER IF NOT EXISTS qobine_block_disconnect_update BEFORE UPDATE ON configuration
+        WHEN NEW.disconnect_password IS NOT NULL OR NEW.disconnect_server_url IS NOT NULL
+        BEGIN SELECT RAISE(ABORT, 'Qobine profile requires protected storage'); END;
+        ",
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 async fn create_credentials_row(pool: &Pool<Sqlite>) -> AppResult<()> {
     let rowid = 1;
     sqlx::query!(
@@ -830,8 +871,9 @@ mod tests {
     async fn protected_profile_keeps_credentials_and_disconnect_out_of_sqlite(pool: Pool<Sqlite>) {
         const FIXTURE_TOKEN: &str = "synthetic-oauth-fixture";
         let store = Arc::new(FixtureStore::default());
-        let mut db = Database::init(pool.clone(), PathBuf::new()).await.unwrap();
-        db.protected = Some(store.clone());
+        let db = Database::init(pool.clone(), PathBuf::new(), Some(store.clone()))
+            .await
+            .unwrap();
         db.set_credentials(Some(Credentials {
             user_id: 42,
             user_auth_token: FIXTURE_TOKEN.into(),
@@ -855,8 +897,9 @@ mod tests {
             .fetch_one(&pool).await.unwrap();
         assert_eq!(empty, 1);
 
-        let mut reopened = Database::init(pool, PathBuf::new()).await.unwrap();
-        reopened.protected = Some(store.clone());
+        let reopened = Database::init(pool, PathBuf::new(), Some(store.clone()))
+            .await
+            .unwrap();
         assert_eq!(
             reopened
                 .get_credentials()
@@ -890,10 +933,105 @@ mod tests {
     }
 
     #[sqlx::test]
+    async fn protected_sqlite_rejects_plaintext_even_through_legacy_calls(pool: Pool<Sqlite>) {
+        let store = Arc::new(FixtureStore::default());
+        Database::init(pool.clone(), PathBuf::new(), Some(store))
+            .await
+            .unwrap();
+        let legacy = Database::init(pool.clone(), PathBuf::new(), None)
+            .await
+            .unwrap();
+        assert!(
+            legacy
+                .set_credentials(Some(Credentials {
+                    user_id: 1,
+                    user_auth_token: "synthetic-legacy-token".into()
+                }))
+                .await
+                .is_err()
+        );
+        assert!(
+            legacy
+                .set_disconnect_config("https://example.test", "synthetic", "fixture")
+                .await
+                .is_err()
+        );
+        assert!(
+            legacy
+                .set_secrets(&Secrets {
+                    bundle: "synthetic".into(),
+                    app_id: "fixture".into(),
+                    timezone_secrets: Default::default(),
+                })
+                .await
+                .is_err()
+        );
+        assert!(
+            sqlx::query("INSERT INTO credentials (rowid, user_auth_token) VALUES (2, 'synthetic')")
+                .execute(&pool)
+                .await
+                .is_err()
+        );
+        assert!(
+            sqlx::query(
+                "INSERT INTO configuration (rowid, disconnect_password) VALUES (2, 'synthetic')"
+            )
+            .execute(&pool)
+            .await
+            .is_err()
+        );
+        legacy.set_volume(0.5).await.unwrap();
+        assert!(legacy.get_credentials().await.unwrap().is_none());
+        assert!(
+            legacy
+                .get_configuration()
+                .await
+                .unwrap()
+                .disconnect_password
+                .is_none()
+        );
+    }
+
+    #[sqlx::test]
+    async fn existing_plaintext_is_rejected_and_preserved(pool: Pool<Sqlite>) {
+        let legacy = Database::init(pool.clone(), PathBuf::new(), None)
+            .await
+            .unwrap();
+        legacy
+            .set_credentials(Some(Credentials {
+                user_id: 1,
+                user_auth_token: "synthetic-legacy-token".into(),
+            }))
+            .await
+            .unwrap();
+
+        assert!(matches!(
+            Database::init(
+                pool,
+                PathBuf::new(),
+                Some(Arc::new(FixtureStore::default()))
+            )
+            .await,
+            Err(PlayerError::UnprotectedProfile)
+        ));
+        assert_eq!(
+            legacy
+                .get_credentials()
+                .await
+                .unwrap()
+                .unwrap()
+                .user_auth_token,
+            "synthetic-legacy-token"
+        );
+    }
+
+    #[sqlx::test]
     async fn profile_cache_defaults_allow_explicit_overrides(pool: Pool<Sqlite>) {
         let default_path = PathBuf::from("profile-cache");
         let selected_path = std::env::temp_dir().canonicalize().unwrap();
-        let db = Database::init(pool, default_path.clone()).await.unwrap();
+        let db = Database::init(pool, default_path.clone(), None)
+            .await
+            .unwrap();
 
         assert_eq!(
             db.get_configuration().await.unwrap().cache_directory,
@@ -908,7 +1046,9 @@ mod tests {
 
     #[sqlx::test]
     async fn secrets_round_trip(pool: sqlx::Pool<sqlx::Sqlite>) {
-        let db = Database::init(pool, std::env::temp_dir()).await.unwrap();
+        let db = Database::init(pool, std::env::temp_dir(), None)
+            .await
+            .unwrap();
         assert_eq!(db.get_secrets().await.unwrap(), None);
 
         let secrets = qobuz_client::client::Secrets {
@@ -925,7 +1065,9 @@ mod tests {
 
     #[sqlx::test]
     async fn clean_up_cache_entries(pool: sqlx::Pool<sqlx::Sqlite>) {
-        let db = Database::init(pool, std::env::temp_dir()).await.unwrap();
+        let db = Database::init(pool, std::env::temp_dir(), None)
+            .await
+            .unwrap();
 
         let old_path_str = "path/old";
         let old_path = Path::new(old_path_str);

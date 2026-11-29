@@ -543,11 +543,11 @@ pub(super) fn check_account_widgets() -> Result<(), Box<dyn std::error::Error>> 
     let parent = adw::ApplicationWindow::builder().application(&app).build();
     parent.present();
     let temporary = tempfile::tempdir()?;
-    let profile = temporary.path().to_string_lossy();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    let database = Arc::new(runtime.block_on(Database::new_for_app(&profile))?);
+    let database =
+        Arc::new(runtime.block_on(crate::credential_store::fixture_database(temporary.path()))?);
     let client = Arc::new(StreamClient::new(
         None,
         player_module::AudioQuality::Mp3,

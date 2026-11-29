@@ -25,6 +25,18 @@ pub fn system_store() -> Arc<dyn ProtectedStore> {
 
 struct Unavailable;
 
+#[cfg(test)]
+pub(crate) async fn fixture_database(
+    root: &std::path::Path,
+) -> player_module::AppResult<player_module::database::Database> {
+    let profile = root.join("profile");
+    player_module::database::Database::new_for_protected_app(
+        &profile.to_string_lossy(),
+        Arc::new(Unavailable),
+    )
+    .await
+}
+
 #[async_trait]
 impl ProtectedStore for Unavailable {
     async fn read(&self, _: SecretRecord) -> Result<Option<Zeroizing<Vec<u8>>>, StorageError> {

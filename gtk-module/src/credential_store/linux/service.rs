@@ -88,7 +88,7 @@ pub(super) async fn write(record: SecretRecord, data: &[u8]) -> Result<()> {
                     &collection,
                     Some(&schema()),
                     HashMap::from([("record".into(), record.name())]),
-                    &format!("Qobine Plasma Secure Test ({})", record.name()),
+                    &format!("{} ({})", crate::APP_NAME, record.name()),
                     &value,
                     ItemCreateFlags::NONE,
                 )

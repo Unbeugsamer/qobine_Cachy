@@ -24,9 +24,9 @@ use crate::{
     ui::{DetailPage, app_shell::AppShell, appearance::Appearance, now_playing_bar::NowPlayingBar},
 };
 
-pub const APP_NAME: &str = "Qobine Plasma Secure Test";
-pub const PROFILE_NAME: &str = "qobine-plasma-secure-test-v1";
-pub const APP_ID: &str = "io.github.unbeugsamer.QobinePlasma.SecureTest";
+pub const APP_NAME: &str = "Qobine Plasma";
+pub const PROFILE_NAME: &str = "qobine-plasma-protected";
+pub const APP_ID: &str = "io.github.unbeugsamer.QobinePlasma";
 
 mod account;
 mod callbacks;

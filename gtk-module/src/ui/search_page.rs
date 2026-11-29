@@ -357,14 +357,14 @@ impl Drop for SearchPage {
 #[allow(clippy::panic_in_result_fn)]
 pub(super) fn check_gtk_results() -> Result<(), Box<dyn std::error::Error>> {
     use controls_module::{controls::ControlCommand, models::Track};
-    use player_module::{AudioQuality, database::Database};
+    use player_module::AudioQuality;
 
     let directory = tempfile::tempdir()?;
-    let profile = directory.path().to_string_lossy();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    let database = Arc::new(runtime.block_on(Database::new_for_app(&profile))?);
+    let database =
+        Arc::new(runtime.block_on(crate::credential_store::fixture_database(directory.path()))?);
     let client = Arc::new(StreamClient::new(None, AudioQuality::Mp3, false, database));
     let controls = Controls::new();
     let mut commands = controls.subscribe();
