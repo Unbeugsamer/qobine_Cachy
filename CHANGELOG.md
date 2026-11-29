@@ -1,5 +1,20 @@
 # Changelog
 
+## Unveröffentlicht · Phase 3F.2
+
+- Qobuz-API und OAuth-Codeaustausch verlangen HTTPS und lehnen
+  Weiterleitungen ab. Für Medien gibt es getrennte Clients ohne
+  Kontotoken oder Referrer. WebKit fängt den vorgesehenen lokalen
+  OAuth-Rücksprung vor dem Laden ab und blockiert weitere HTTP-Navigation.
+- Diagnosen lassen Titel, Gerätekennungen, Cachepfade und
+  Protokolldaten externer Bibliotheken aus. Die Qobuz-Meldungen zur
+  Künstlervergütung werden weiterhin gesendet.
+- Audiodownloads verwenden private, zufällige temporäre Dateien im
+  Cacheverzeichnis. Der Flatpak-Schlüsselspeicher lehnt mehrfach
+  verlinkte Umschläge ab.
+- [Sicherheitsprüfung und verbleibende Befunde](docs/PHASE-3F2.md).
+  Phase 4A und 4B sind separat geplant.
+
 ## Unveröffentlicht · Phase 3F.1
 
 - SQLx 0.9.1 und gebündeltes SQLite 3.54.0 beheben

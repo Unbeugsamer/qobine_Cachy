@@ -1,4 +1,4 @@
-# Sicherheitskonzept · Phase 3B bis 3F.1
+# Sicherheitskonzept · Phase 3B bis 3F.2
 
 Entscheidungsvorlage für Qobine Plasma. Phase 3A liefert den GTK-Kontobereich.
 Die hier beschriebenen Speicher- und Protokolländerungen brauchen eine
@@ -29,6 +29,16 @@ Wallet-Schema und Ableitungskontext. [Phase 3F.1](PHASE-3F1.md)
 behebt den SQLite-Befund RUSTSEC-2026-0459 mit SQLite 3.54.0.
 Das Upgrade verwendet die bestehenden Migrationen und benötigt
 keine Änderung an der geschützten Speicherung.
+
+## Prüfung in Phase 3F.2
+
+Der [Prüfbericht](PHASE-3F2.md) beschreibt die implementierten Grenzen
+und Ergebnisse. Authentifizierte Qobuz-Anfragen und der Codeaustausch
+verwenden HTTPS ohne Weiterleitung. Medien und Cover werden getrennt
+abgerufen. Diagnoseausgaben sind auf überprüfte App-Quellen beschränkt.
+OAuth-Transaktionsbindung über `state` oder PKCE und serverseitiger
+Sitzungswiderruf brauchen eine belegte Qobuz-Schnittstelle.
+Die vollständige Berechtigungsliste steht im Flatpak-Manifest.
 
 ## Umsetzungsstand im sicheren Testprofil
 
@@ -135,12 +145,12 @@ verschlüsselte Daten werden nicht implizit durch eine neu erzeugte Wallet
    Backups, Snapshots und SSD-Blöcke lassen sich dadurch nicht rückwirkend
    sicher löschen. Bei Verdacht auf Offenlegung Sitzungen und
    Disconnect-Geheimnisse rotieren.
-4. Rollback bevorzugt zu einem Build, der beide Profilformate lesen kann,
-   aber nur das neue sicher beschreibt. Für ältere Klartext-Builds ein
-   separates Profil aus exportierten, nicht geheimen Fachdaten bereitstellen
-   und erneut anmelden. Keine automatische Rückkonvertierung von Token,
-   kein automatisches Wiederherstellen alter Klartextdateien. Die Profile
-   von Qobine und Qobine Cachy bleiben getrennt.
+4. Ein regulärer Rollback erfordert ein kompatibles Paket mit korrigiertem
+   SQLite und gleichwertigem Schutz für das aktive Profil und Netzwerk.
+   Phase 3E bündelt eine verwundbare SQLite-Version. Phase 3F.1 hat das
+   kompatible Schema, enthält aber noch die in 3F.2 behobenen Befunde.
+   Historische Alpha-Profile bleiben getrennt. Die Anwendung führt
+   keine automatische Token- oder Profil-Rückmigration aus.
 
 ## Disconnect und Netzwerk
 

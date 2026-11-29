@@ -30,6 +30,11 @@ Suche und Desktopintegration steht im [Phase-2-Bericht](../docs/PHASE-2.md).
   verwenden Header-Authentifizierung über geprüftes HTTPS. Eigene
   Reverse-Proxys und echte Mehrgeräte-Setups brauchen weiterhin die
   praktische Abnahme. [Phase 3E](../docs/PHASE-3E.md)
+- **Sicherheits- und Datenschutzregressionen.** Qobuz-Redirects,
+  geheime Header, Cache-Dateien und der Kontobereich sind Bestandteil
+  der automatisierten Prüfung. Die GTK-Konsole übernimmt geprüfte
+  App-Diagnosen. Runtime und Host bleiben eigene Sicherheitsbereiche.
+  [Phase 3F.2](../docs/PHASE-3F2.md)
 - **Flatpak:** Kein Zugriff auf Home oder Host-Dateisystem, kein genereller D-Bus-Zugriff. Wayland ist der Standardpfad. X11-Fallback und gemeinsames IPC stützen den X11-Pfad. PulseAudio bietet den Audiopfad, DRI das Rendering, und Netzwerk wird für Qobuz und optional Connect/Disconnect benötigt. Der MPRIS-Name ist auf die Fork-ID begrenzt. Die frühere GVfs-Regel entfällt mit dem direkten HTTPS-Bildabruf in Phase 2. Die Standby-Sperre nutzt im Flatpak das Desktop-Portal. Für X11/IPC und DRI gelten die bestehenden Freigaben. Der gewählte Cacheordner kann über den Dateiportal-Dialog gezielt freigegeben werden.
 
 ## Funktions- und Ressourcenprüfung

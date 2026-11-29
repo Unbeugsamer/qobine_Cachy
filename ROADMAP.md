@@ -87,7 +87,10 @@ Die weitergehende Rollback-Strategie bleibt separat.
   geschützte Profilidentität und Flatpak-Berechtigungen bleiben gleich.
   Der installierte x86_64-Build prüft seine tatsächlich eingebundene
   SQLite-Version in CI.
-- **Phase 3F.2** wartet auf ausdrückliche Freigabe.
+- **[Phase 3F.2](docs/PHASE-3F2.md)** prüft die implementierten
+  Sicherheitsgrenzen und korrigiert den Umgang mit Weiterleitungen,
+  privaten Diagnosen und temporären Cachedateien. Anbieterabhängige
+  Änderungen an OAuth bleiben separat.
 - Dauerhaft geschützt anmelden, eine vorhandene Sitzung nach Neustart und
   regulärem Update wiederherstellen und entsperrte System-Wallets ohne
   zusätzliche Abfragen nutzen. Token nur mit belegter Qobuz-Unterstützung
@@ -106,10 +109,11 @@ Die weitergehende Rollback-Strategie bleibt separat.
   Speicher-/Migrationsentwurf und Protokollvorschlag. Manuell gesperrte und
   fehlende Wallets, Rollback, native Installation und Flatpak prüfen.
 
-## Phase 4 · Modulare Designarchitektur
+## Phase 4A · Modulare Designarchitektur und Playlist Shuffle Play
 
-**Status:** geplant. Originalprofil und die bisher modernisierte Oberfläche
-sind vorhanden. Eine unabhängige Profilauswahl steht aus.
+**Status:** geplant. Phase 4A wartet auf eigene Freigabe. Originalprofil
+und die bisher modernisierte Oberfläche sind vorhanden.
+Eine unabhängige Profilauswahl steht aus.
 
 - **Original, Classic, Frosted und Manga** auf gemeinsamen Widgets, Layouts,
   zentralen Designparametern, profilbezogenem CSS, eigenen SVGs sowie
@@ -124,6 +128,31 @@ sind vorhanden. Eine unabhängige Profilauswahl steht aus.
 - **Komplexität:** mittel bis hoch. Aufgaben für Einstellungsmodell,
   grundlegende Profile und Vergleichstests. Manuell Profilwechsel und
   Kontrast unter unterschiedlichen Farbschemata prüfen.
+
+## Phase 4B · Optionale Desktop-Integrationen
+
+**Status:** geplant. Discord Rich Presence wartet auf eigene Freigabe.
+
+- Integration freiwillig und standardmäßig deaktiviert anbieten.
+  Aktuellen Titel, Interpret, Album und Wiedergabefortschritt anzeigen.
+  Albumcover und öffentlicher Qobuz-Titellink sind jeweils optional.
+  Verhalten bei pausierter Wiedergabe einstellbar machen.
+- Vorhandene Wiedergabemetadaten wiederverwenden. Die Funktion steht
+  allen Designprofilen gemeinsam zur Verfügung. Lokale Dateipfade,
+  Zugangsdaten und private URLs aus der Ausgabe ausschließen.
+- Über lokale Discord-IPC ohne Discord-Benutzertoken kommunizieren.
+  Native und Flatpak-basierte Discord-Installationen erproben und
+  die Sandbox-Rechte auf den erforderlichen IPC-Zugriff begrenzen.
+- Ereignisbasiert und mit geringem Ressourcenverbrauch aktualisieren.
+  Die App übernimmt die Integration ohne zusätzlichen Hintergrunddienst.
+  Fehlendes, geschlossenes oder neu gestartetes Discord behandeln.
+  Den Status bei Deaktivierung und Programmende entfernen.
+- Vor Umsetzung die unterstützten Discord-Schnittstellen,
+  Bibliotheksoptionen, Lizenzierung und tatsächliche Darstellung
+  mit beiden Installationsarten prüfen.
+- **Komplexität:** mittel bis hoch. Die IPC- und Sandbox-Prüfung
+  geht der Implementierung voraus. Manuell den Übergang zwischen
+  Wiedergabe, Pause, Deaktivierung und Discord-Neustart abnehmen.
 
 ## Phase 5 · Frosted
 
