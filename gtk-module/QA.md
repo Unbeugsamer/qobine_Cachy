@@ -68,7 +68,7 @@ müssen erhalten sein. Einen Fehler beim Wallet-Zugriff gesondert prüfen.
   Die vorhandenen Such-, Kontobereichs- und Playerregressionen laufen
   im selben Test.
 - Für die manuelle Abnahme unter Plasma/Wayland ein reguläres Testpaket
-  aktualisieren, gespeicherte Darstellung prüfen und Originalschalter,
+  aktualisieren, gespeicherte Darstellung prüfen und Profilauswahl,
   Coverakzente, Tastaturfokus, F11/Esc und Skalierung ausprobieren.
   [Phase 4A.1](../docs/PHASE-4A1.md)
 
@@ -94,3 +94,12 @@ Wiedergabe und bei 100, 125 und 150 Prozent Skalierung. Die Seitenleiste
 muss beim Ziehen sichtbar bleiben. Nach dem Verkleinern Bibliotheksbereiche
 wechseln, zum Detail navigieren, zurückkehren und das Sortiermenü bedienen.
 [Zweite Nachbesserung zu Phase 4A.1](../docs/PHASE-4A1.md#zweite-nachbesserung-stabile-navigation)
+
+
+### Profilauswahl
+
+Der Displaytest schaltet Original und Classic über die Profilauswahl
+mehrfach bei simulierter Wiedergabe um. Er prüft verfügbare Einstellfelder,
+erhaltene individuelle Werte, Titel, Zeitleiste, Lautstärke, ausbleibende
+Playerbefehle und das erneute Laden des gespeicherten Profils.
+[Phase 4A.2a](../docs/PHASE-4A2A.md)

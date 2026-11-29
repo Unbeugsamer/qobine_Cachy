@@ -111,10 +111,11 @@ Die weitergehende Rollback-Strategie bleibt separat.
 
 ## Phase 4A · Modulare Designarchitektur und Playlist Shuffle Play
 
-**Status:** [Phase 4A.1](docs/PHASE-4A1.md) ist implementiert. Die beiden
-bisherigen Darstellungen sind über den vorhandenen Schalter erreichbar.
-Die vollständige Profilauswahl und alle weiteren Teilphasen warten auf
-separate Freigabe.
+**Status:** [Phase 4A.1](docs/PHASE-4A1.md) und die
+[Profilauswahl aus 4A.2a](docs/PHASE-4A2A.md) sind umgesetzt. Der
+erneute Praxistest der festen Seitenleiste unter CachyOS mit KDE Plasma
+und Wayland bestätigte flüssige Fenstergrößenänderungen. Jede weitere
+Teilphase benötigt eine separate Freigabe.
 
 1. **4A.1 · Erweiterbare Designarchitektur und versionierte Designschnittstelle.**
    Die [Schnittstelle v1](docs/DESIGN-INTERFACE.md) registriert Metadaten,
@@ -126,30 +127,41 @@ separate Freigabe.
    Die Playerleiste kann umbrechen. Die zweite Nachbesserung hält
    die Navigation nach dem KWin-Praxistest in der Hauptansicht
    dauerhaft sichtbar. GTK berechnet das Fensterminimum aus dem Inhalt.
-2. **4A.2 · Original- und Classic-Profil, Profilwechsel und gemeinsame
-   Now-Playing-Ansicht.** Beide integrierten Profile auf der gemeinsamen
-   Architektur bereitstellen. Die Vollbildansicht erhält ein großes,
-   adaptives Cover, gut lesbare Titel-, Interpreten- und Albumdaten,
-   Wiedergabesteuerung, Zeitleiste, Lautstärke, Shuffle, Repeat und
-   Favoriten sowie eine einblendbare Warteschlange. Verfügbare
-   Katalogqualität und tatsächlich ausgegebene Qualität werden
-   eindeutig gekennzeichnet, soweit die jeweiligen Werte belegbar sind.
-   Vorhandene Aktionen, Statusmodelle und die gemeinsame Wiedergabe
-   dienen der Ansicht als Grundlage. F11, Esc und vollständige
-   Tastaturbedienung erhalten. Kontrast, Skalierung sowie Lesbarkeit
-   auf Monitoren und Fernsehern prüfen. Die visuellen Ausarbeitungen,
-   einschließlich profilspezifischer Hintergründe, gehören zum
-   jeweiligen Designprofil. Frosted und Manga folgen ihren eigenen Phasen.
-   Die Navigationsdarstellung als unabhängige Einstellung der gemeinsamen
-   Designarchitektur vorsehen. Profile können Standardwerte liefern.
-   **Standard** zeigt Symbole und Text. **Kompakt** zeigt eindeutige
-   symbolische GTK-Icons mit vollständigen Tooltips, barrierefreien Namen,
-   Tastaturbedienung und hervorgehobenem aktivem Bereich. **Adaptiv**
-   wechselt ausschließlich die Beschriftung, sofern der Wechsel unter
-   KWin stabil nachweisbar ist. Alle Bereiche bleiben erreichbar.
-   Die Widgets, Aktionen und Auswahlmodelle bleiben beim Größenwechsel
-   eingehängt. Die dauerhaft sichtbare Darstellung bleibt als Rückfall
-   verfügbar.
+2. **4A.2 · Integrierte Profile, Navigation und Player.** Die drei
+   Teilphasen werden getrennt freigegeben.
+
+   - **4A.2a · Original, Classic und Profilauswahl.** Die integrierten
+     Profile verwenden die gemeinsame Architektur. Die Auswahl speichert
+     die Profil-ID und zeigt die bearbeitbaren Optionen des aktiven Profils.
+   - **4A.2b · Kompakte Symbolleiste, Tooltips und adaptive Beschriftungen.**
+     Die Navigationsdarstellung als unabhängige Einstellung der gemeinsamen
+     Designarchitektur vorsehen. Profile können Standardwerte liefern.
+     **Standard** zeigt Symbole und Text. **Kompakt** zeigt eindeutige
+     symbolische GTK-Icons mit vollständigen Tooltips, barrierefreien Namen,
+     Tastaturbedienung und hervorgehobenem aktivem Bereich. **Adaptiv**
+     wechselt ausschließlich die Beschriftung, sofern der Wechsel unter
+     KWin stabil nachweisbar ist. Alle Bereiche bleiben erreichbar.
+     Die Widgets, Aktionen und Auswahlmodelle bleiben beim Größenwechsel
+     eingehängt. Die dauerhaft sichtbare Darstellung bleibt als Rückfall
+     verfügbar.
+     Aus dem Praxistest prüfen wir den doppelt vorhandenen Search-Button,
+     den Platzbedarf der Seitenleiste bei schmalen Fenstern und die
+     Erreichbarkeit aller Navigationseinträge bei niedrigen Fenstern.
+   - **4A.2c · Eigenständige Now-Playing-Ansicht und kompakte Playerdarstellung.**
+     Die Vollbildansicht erhält ein großes,
+     adaptives Cover, gut lesbare Titel-, Interpreten- und Albumdaten,
+     Wiedergabesteuerung, Zeitleiste, Lautstärke, Shuffle, Repeat und
+     Favoriten sowie eine einblendbare Warteschlange. Verfügbare
+     Katalogqualität und tatsächlich ausgegebene Qualität werden
+     eindeutig gekennzeichnet, soweit die jeweiligen Werte belegbar sind.
+     Vorhandene Aktionen, Statusmodelle und die gemeinsame Wiedergabe
+     dienen der Ansicht als Grundlage. F11, Esc und vollständige
+     Tastaturbedienung erhalten. Kontrast, Skalierung sowie Lesbarkeit
+     auf Monitoren und Fernsehern prüfen. Die visuellen Ausarbeitungen,
+     einschließlich profilspezifischer Hintergründe, gehören zum
+     jeweiligen Designprofil. Frosted und Manga folgen ihren eigenen Phasen.
+     Die kompakte Playerdarstellung berücksichtigt den hohen Platzbedarf
+     bei kleinen Fenstern und die stark gekürzten Metadaten.
 3. **4A.3 · Playlist Shuffle Play.** Eine vollständige Playlist über die
    vorhandene Warteschlangen- und Shuffle-Logik in zufälliger Folge spielen,
    sofern diese Logik dafür geeignet ist. Die gespeicherte Reihenfolge bleibt

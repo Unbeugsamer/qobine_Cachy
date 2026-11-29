@@ -73,10 +73,9 @@ Appearance** lassen sich Theme, Kachelabstände und Akzentquelle ändern. Die
 Wiedergabeleiste öffnet mit **F11** die Vollbildansicht. **Esc** stellt die
 Bibliotheksansicht wieder her. Die Angabe **Available** zeigt veröffentlichte
 Titelinformationen. Die tatsächliche Stream- und Geräteausgabe kann davon
-abweichen. **Original appearance** stellt die Libadwaita-Standardstile und die
-ursprüngliche Anordnung der Zeitleiste wieder her. Die schmale Navigation und
-die getrennte Paketidentität bleiben dabei erhalten. Die Architektur
-und die Übernahme bisheriger Darstellungswerte beschreibt die
+abweichen. Unter **Design profile** wählt man **Original** für die
+Libadwaita-Standardstile oder **Classic** für die bisherige Plasma-Darstellung.
+Die Architektur und die Übernahme bisheriger Darstellungswerte beschreibt die
 [Designschnittstelle v1](../docs/DESIGN-INTERFACE.md).
 
 ### Katalog und Bibliothek durchsuchen

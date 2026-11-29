@@ -30,9 +30,12 @@ Ein syntaktisch fehlerhaftes Profil-CSS wird vor der Aktivierung verworfen.
 Wenn das Standard-CSS ebenfalls fehlschlägt, bleibt die bisherige
 Originaldarstellung mit GTK-Basisstilen verwendbar.
 
-`classic` und `original` bezeichnen in 4A.1 die beiden bereits vorhandenen
-Darstellungen. Der vorhandene Schalter **Original appearance** bleibt der
-Bedienweg. Die vollständige Ausarbeitung und Profilauswahl folgt in 4A.2.
+Die Profilauswahl unter **Preferences → Appearance → Design profile**
+bezieht ihre Einträge aus der Registrierung. Sie zeigt den Namen und
+eine Kurzbeschreibung der aktiven Darstellung. **Original** verwendet
+GTK- und Libadwaita-Standardstile. **Classic** verwendet die bisherige
+Qobine-Plasma-Gestaltung. Beide greifen auf dieselben Widgets,
+Aktionen und Datenmodelle zu.
 
 ## Einstellungen und Auflösung
 
@@ -63,7 +66,11 @@ Die moderne Ansicht verwendet ohne individuelle Werte Systemfarben,
 Systemakzent, Normaldichte und keine zusätzlichen Effekte. Die bisherige
 Originalansicht akzeptiert Systemfarben, Systemakzent und Normaldichte.
 Die individuellen Einstellungen werden beim Wechsel zwischen den beiden
-Ansichten beibehalten.
+Ansichten beibehalten. Die Auswahllisten zeigen unterstützte Werte.
+Eine Einstellung mit nur einem wirksamen Wert bleibt ausgeblendet.
+Die manuelle Farbauswahl erscheint bei manueller Akzentquelle.
+Ein Profilwechsel speichert die ID und erhält die gespeicherten
+individuellen Wünsche einschließlich derzeit unwirksamer Werte.
 
 ## CSS und Layout-Erweiterungen
 

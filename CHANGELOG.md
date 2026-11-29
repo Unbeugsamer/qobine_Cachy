@@ -1,5 +1,14 @@
 # Changelog
 
+## Unveröffentlicht · Phase 4A.2a
+
+- Die Darstellungseinstellungen bieten einen sofortigen Profilwechsel
+  zwischen Original und Classic und zeigen die Beschreibung des aktiven
+  Profils.
+- Die Eingabefelder richten sich nach den Profilfähigkeiten. Individuelle
+  Darstellungswerte und ältere `appearance.ini`-Dateien bleiben verwendbar.
+- [Implementierung und Prüfungen](docs/PHASE-4A2A.md).
+
 ## Unveröffentlicht · Phase 4A.1
 
 - Die Navigation bleibt in der Hauptansicht beim Verkleinern sichtbar.
