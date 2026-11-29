@@ -64,7 +64,6 @@ pub(in crate::ui) fn exercise(apply: impl Fn(&Appearance, &str, Density, ColorMo
         .child(shell.widget())
         .build();
     navigation.add(&page);
-    shell.bind_adaptive_navigation(&window);
     shell.bind_search_actions(&app, &window, &navigation, &page);
     let player = NowPlayingBar::new(
         &window,
@@ -146,16 +145,54 @@ pub(in crate::ui) fn exercise(apply: impl Fn(&Appearance, &str, Density, ColorMo
             glib::ControlFlow::Continue
         }
     });
-    let layout_changes = Rc::new(Cell::new(0_u32));
-    shell.root.connect_collapsed_notify({
-        let changes = layout_changes.clone();
-        move |_| changes.set(changes.get().saturating_add(1))
-    });
+    let sidebar_page = shell.root.sidebar().unwrap();
+    let content_page = shell.root.content().unwrap();
+    let sidebar = sidebar_page
+        .child()
+        .and_downcast::<adw::ToolbarView>()
+        .unwrap()
+        .content()
+        .and_downcast::<adw::Sidebar>()
+        .unwrap();
+    let sort = shell
+        .filter_button
+        .parent()
+        .and_then(|tools| tools.last_child())
+        .and_downcast::<gtk4::MenuButton>()
+        .unwrap();
+    let root_changes = Rc::new(Cell::new(0_u32));
+    for widget in [
+        sidebar_page.upcast_ref::<gtk4::Widget>(),
+        content_page.upcast_ref(),
+        sort.upcast_ref(),
+    ] {
+        let changes = root_changes.clone();
+        widget.connect_root_notify(move |_| changes.set(changes.get().saturating_add(1)));
+    }
+    if std::env::var("GTK_A11Y").as_deref() == Ok("atspi") {
+        assert_eq!(sort.at_context().type_().name(), "GtkAtSpiContext");
+    }
+
+    for (item, view) in [
+        (SIDEBAR_QUEUE, "queue"),
+        (SIDEBAR_DISCOVER, "discover"),
+        (SIDEBAR_ALBUMS, "albums"),
+        (SIDEBAR_ARTISTS, "artists"),
+        (SIDEBAR_PLAYLISTS, "playlists"),
+        (SIDEBAR_TRACKS, "tracks"),
+    ] {
+        sidebar.set_selected(item);
+        assert_eq!(shell.stack.visible_child_name().as_deref(), Some(view));
+    }
 
     let started = Instant::now();
-    let cpu_before = cpu_ticks();
-    for (page, id, density, color, accent) in [
+    let cpu_before = cpu_ticks("/proc/self/stat");
+    let gtk_cpu_before = cpu_ticks("/proc/thread-self/stat");
+    let mut narrowest = i32::MAX;
+    let mut widest_minimum = 0;
+    for (item, page, id, density, color, accent) in [
         (
+            SIDEBAR_ALBUMS,
             "albums",
             CLASSIC_ID,
             Density::Normal,
@@ -163,6 +200,7 @@ pub(in crate::ui) fn exercise(apply: impl Fn(&Appearance, &str, Density, ColorMo
             AccentMode::Cover,
         ),
         (
+            SIDEBAR_ARTISTS,
             "artists",
             CLASSIC_ID,
             Density::Compact,
@@ -170,6 +208,7 @@ pub(in crate::ui) fn exercise(apply: impl Fn(&Appearance, &str, Density, ColorMo
             AccentMode::Cover,
         ),
         (
+            SIDEBAR_PLAYLISTS,
             "playlists",
             ORIGINAL_ID,
             Density::Normal,
@@ -177,6 +216,7 @@ pub(in crate::ui) fn exercise(apply: impl Fn(&Appearance, &str, Density, ColorMo
             AccentMode::System,
         ),
         (
+            SIDEBAR_TRACKS,
             "tracks",
             ORIGINAL_ID,
             Density::Compact,
@@ -185,18 +225,21 @@ pub(in crate::ui) fn exercise(apply: impl Fn(&Appearance, &str, Density, ColorMo
         ),
     ] {
         apply(&appearance, id, density, color, accent);
-        shell.stack.set_visible_child_name(page);
-        shell.root.set_show_content(true);
+        sidebar.set_selected(item);
+        assert_eq!(shell.stack.visible_child_name().as_deref(), Some(page));
         assert!(
             gtk4::prelude::WidgetExt::activate_action(&window, "win.library-filter", None).is_ok()
         );
         assert!(shell.filter_entry.is_visible());
-        let tools = shell.filter_button.parent().unwrap();
-        assert!(
-            tools
-                .activate_action("library.sort", Some(&"alphabetical".to_variant()))
-                .is_ok()
-        );
+        wait_for("sort button maps", || sort.is_mapped());
+        let popover = sort.popover().unwrap();
+        // The headless test has no input event to authorize a Wayland grab.
+        popover.set_autohide(false);
+        sort.popup();
+        wait_for("sort menu opens", || popover.is_mapped());
+        if std::env::var("GTK_A11Y").as_deref() == Ok("atspi") {
+            assert_eq!(popover.at_context().type_().name(), "GtkAtSpiContext");
+        }
 
         if accent == AccentMode::Cover {
             for pixel in [[255, 40, 10, 255], [20, 60, 240, 255]] {
@@ -212,23 +255,29 @@ pub(in crate::ui) fn exercise(apply: impl Fn(&Appearance, &str, Density, ColorMo
             }
         }
         let before = heartbeat.get();
-        let initial_changes = layout_changes.get();
         let widths = (340..941).step_by(25);
         for width in widths.clone().rev().chain(widths) {
             window.set_default_size(width, 310);
             pump_for(Duration::from_millis(24));
         }
-        wait_for("wide navigation", || {
-            window.width() >= 900 && !shell.root.is_collapsed()
-        });
+        wait_for("wide window", || window.width() >= 900);
         window.set_default_size(340, 300);
-        wait_for("narrow navigation", || shell.root.is_collapsed());
-        // A live drag continues after the layout changes its minimum size.
-        window.set_default_size(340, 300);
-        wait_for("small window", || window.width() <= 365);
+        wait_for("small window", || window.width() <= 600);
+        narrowest = narrowest.min(window.width());
+        widest_minimum = widest_minimum.max(window.width());
+        assert!(!shell.root.is_collapsed());
+        assert!(sidebar.is_mapped(), "sidebar disappeared during resize");
+        assert_eq!(sidebar.selected(), item);
+        assert_eq!(
+            root_changes.get(),
+            0,
+            "navigation was re-rooted during resize"
+        );
+        sort.popdown();
+        wait_for("sort menu closes", || !popover.is_mapped());
         assert!(
-            layout_changes.get().saturating_sub(initial_changes) <= 3,
-            "navigation oscillated during resize"
+            sort.activate_action("library.sort", Some(&"alphabetical".to_variant()))
+                .is_ok()
         );
         assert!(
             heartbeat.get().saturating_sub(before) >= 4,
@@ -251,21 +300,35 @@ pub(in crate::ui) fn exercise(apply: impl Fn(&Appearance, &str, Density, ColorMo
         );
         assert!(player.revealer.reveals_child());
         window.set_default_size(940, 640);
-        wait_for("restored navigation", || {
-            window.width() >= 900 && !shell.root.is_collapsed()
-        });
+        wait_for("restored wide window", || window.width() >= 900);
     }
     eprintln!(
-        "Resize workload: {:.2}s, {} heartbeat callbacks, {} navigation changes, {:?} process CPU ticks",
+        "Resize workload: {:.2}s, {} heartbeat callbacks, {} root changes,          {narrowest}–{widest_minimum} px narrow widths, {:?} process and {:?} GTK thread CPU ticks",
         started.elapsed().as_secs_f64(),
         heartbeat.get(),
-        layout_changes.get(),
-        cpu_ticks()
+        root_changes.get(),
+        cpu_ticks("/proc/self/stat")
             .zip(cpu_before)
+            .map(|(end, start)| end.saturating_sub(start)),
+        cpu_ticks("/proc/thread-self/stat")
+            .zip(gtk_cpu_before)
             .map(|(end, start)| end.saturating_sub(start)),
     );
 
     assert!(gtk4::prelude::WidgetExt::activate_action(&window, "win.catalog-search", None).is_ok());
+    assert_eq!(shell.stack.visible_child_name().as_deref(), Some("search"));
+    assert_eq!(sidebar.selected(), gtk4::INVALID_LIST_POSITION);
+    sidebar.set_selected(SIDEBAR_ALBUMS);
+    assert_eq!(shell.stack.visible_child_name().as_deref(), Some("albums"));
+
+    let detail = adw::NavigationPage::builder()
+        .title("Synthetic detail")
+        .child(&gtk4::Label::new(Some("Synthetic detail")))
+        .build();
+    navigation.push(&detail);
+    assert_eq!(navigation.visible_page(), Some(detail));
+    assert!(gtk4::prelude::WidgetExt::activate_action(&window, "win.catalog-search", None).is_ok());
+    assert_eq!(navigation.visible_page(), Some(page));
     assert_eq!(shell.stack.visible_child_name().as_deref(), Some("search"));
     assert_eq!(app.accels_for_action("win.player-fullscreen"), ["F11"]);
     assert_eq!(
@@ -291,17 +354,17 @@ pub(in crate::ui) fn exercise(apply: impl Fn(&Appearance, &str, Density, ColorMo
         eprintln!("Window manager did not enter fullscreen. Accelerator bindings checked.");
     }
     timer.remove();
-    let before = layout_changes.get();
-    let idle_cpu = cpu_ticks();
+    let before = root_changes.get();
+    let idle_cpu = cpu_ticks("/proc/thread-self/stat");
     pump_for(Duration::from_millis(500));
     assert_eq!(
-        layout_changes.get(),
+        root_changes.get(),
         before,
-        "navigation kept switching at rest"
+        "navigation kept re-rooting at rest"
     );
     eprintln!(
-        "Settled for 500 ms. {:?} process CPU ticks.",
-        cpu_ticks()
+        "Settled for 500 ms. {:?} GTK thread CPU ticks.",
+        cpu_ticks("/proc/thread-self/stat")
             .zip(idle_cpu)
             .map(|(end, start)| end.saturating_sub(start)),
     );
@@ -328,9 +391,9 @@ fn wait_for(label: &str, condition: impl Fn() -> bool) {
     }
 }
 
-// Linux exposes process user and system CPU time in clock ticks.
-fn cpu_ticks() -> Option<u64> {
-    let stat = std::fs::read_to_string("/proc/self/stat").ok()?;
+// Linux exposes process and thread CPU time in clock ticks.
+fn cpu_ticks(path: &str) -> Option<u64> {
+    let stat = std::fs::read_to_string(path).ok()?;
     let (_, tail) = stat.rsplit_once(')')?;
     let mut fields = tail.split_whitespace();
     let user: u64 = fields.nth(11)?.parse().ok()?;

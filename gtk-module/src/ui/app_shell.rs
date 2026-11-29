@@ -2,11 +2,7 @@
 pub(super) mod resize_test;
 
 use std::collections::{HashMap, HashSet};
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-    sync::Arc,
-};
+use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 use gtk4::prelude::*;
 use gtk4::{gio, glib};
@@ -36,9 +32,6 @@ use crate::ui::{
     playlist_detail_page::PlaylistHeaderInfo,
 };
 use crate::{UiEvent, UiEventSender};
-
-const COLLAPSE_WIDTH_SP: f64 = 760.0;
-const EXPAND_WIDTH_SP: f64 = 784.0;
 
 const SIDEBAR_QUEUE: u32 = 0;
 const SIDEBAR_DISCOVER: u32 = 1;
@@ -364,7 +357,10 @@ impl AppShell {
         sidebar_header.pack_start(&catalog_search_button());
         sidebar_header.pack_end(&preferences_button);
 
+        // Keep both panes attached while resizing. Changing `collapsed`
+        // reparents both pages and rebuilds the GTK action hierarchy.
         let split_view = adw::NavigationSplitView::builder()
+            .collapsed(false)
             .vexpand(true)
             .hexpand(true)
             .css_classes(vec!["view"])
@@ -399,25 +395,9 @@ impl AppShell {
 
         split_view.set_sidebar(Some(&sidebar_page));
         split_view.set_content(Some(&content_page));
-        split_view.set_show_content(true);
-
-        sidebar.connect_activated({
-            let split_view = split_view.downgrade();
-            move |_, _| {
-                if let Some(view) = split_view.upgrade() {
-                    view.set_show_content(true);
-                }
-            }
-        });
-        split_view
-            .bind_property("collapsed", &sidebar_header, "show-end-title-buttons")
-            .sync_create()
-            .build();
 
         sidebar.connect_selected_notify({
             let stack = stack.downgrade();
-            let split_view = split_view.downgrade();
-
             move |sb| {
                 let name = match sb.selected() {
                     SIDEBAR_QUEUE => "queue",
@@ -428,11 +408,10 @@ impl AppShell {
                     SIDEBAR_TRACKS => "tracks",
                     _ => return,
                 };
-                if let Some(stack) = stack.upgrade() {
+                if let Some(stack) = stack.upgrade()
+                    && stack.visible_child_name().as_deref() != Some(name)
+                {
                     stack.set_visible_child_name(name);
-                }
-                if let Some(view) = split_view.upgrade() {
-                    view.set_show_content(true);
                 }
             }
         });
@@ -511,37 +490,6 @@ impl AppShell {
         &self.root
     }
 
-    pub fn bind_adaptive_navigation(&self, window: &adw::ApplicationWindow) {
-        let view = self.root.downgrade();
-        window.connect_realize(move |window| {
-            let Some(surface) = window.surface() else {
-                return;
-            };
-            let view = view.clone();
-            let pending = Rc::new(Cell::new(false));
-            surface.connect_layout(move |surface, width, _| {
-                let Some(view) = view.upgrade() else {
-                    return;
-                };
-                if collapse_for_width(&view, width) == view.is_collapsed() || pending.replace(true)
-                {
-                    return;
-                }
-
-                // Apply the change after allocation and read the latest geometry.
-                let pending = pending.clone();
-                let surface = surface.downgrade();
-                let view = view.downgrade();
-                glib::idle_add_local_once(move || {
-                    pending.set(false);
-                    if let (Some(view), Some(surface)) = (view.upgrade(), surface.upgrade()) {
-                        view.set_collapsed(collapse_for_width(&view, surface.width()));
-                    }
-                });
-            });
-        });
-    }
-
     pub fn bind_search_actions(
         &self,
         app: &adw::Application,
@@ -555,7 +503,6 @@ impl AppShell {
             let root_page = root_page.downgrade();
             let window = window.downgrade();
             let stack = self.stack.clone();
-            let split_view = self.root.clone();
             let page = self.search_page.clone();
             move |_, _| {
                 let (Some(navigation), Some(root_page), Some(window)) =
@@ -568,7 +515,6 @@ impl AppShell {
                 }
                 navigation.pop_to_page(&root_page);
                 stack.set_visible_child_name("search");
-                split_view.set_show_content(true);
                 page.focus();
             }
         });
@@ -601,7 +547,6 @@ impl AppShell {
             let entry = self.filter_entry.clone();
             let navigation = navigation.downgrade();
             let root_page = root_page.downgrade();
-            let split_view = self.root.clone();
             move |_, _| {
                 if !button.is_visible() {
                     return;
@@ -611,7 +556,6 @@ impl AppShell {
                 {
                     navigation.pop_to_page(&root_page);
                 }
-                split_view.set_show_content(true);
                 button.set_active(true);
                 entry.grab_focus();
             }
@@ -642,19 +586,6 @@ impl AppShell {
     pub fn tracklist_updated(&self, tracklist: &Tracklist) {
         self.queue_page.load(tracklist);
     }
-}
-
-fn collapse_for_width(view: &adw::NavigationSplitView, width: i32) -> bool {
-    if width <= 0 {
-        return view.is_collapsed();
-    }
-    let width_sp = adw::LengthUnit::Sp.from_px(f64::from(width), Some(&view.settings()));
-    let threshold = if view.is_collapsed() {
-        EXPAND_WIDTH_SP
-    } else {
-        COLLAPSE_WIDTH_SP
-    };
-    width_sp <= threshold
 }
 
 fn is_library_view(name: &str) -> bool {
