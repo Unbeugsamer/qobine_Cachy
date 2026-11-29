@@ -28,6 +28,7 @@ mod artwork;
 use artwork::load_picture;
 pub mod artist_detail_page;
 pub mod artists_page;
+mod design;
 pub mod detail_page;
 pub mod discover_page;
 pub mod favorite_tracks_page;

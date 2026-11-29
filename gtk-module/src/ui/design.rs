@@ -1,0 +1,320 @@
+use std::borrow::Cow;
+
+pub(super) const INTERFACE_VERSION: u16 = 1;
+pub(super) const CLASSIC_ID: &str = "classic";
+pub(super) const ORIGINAL_ID: &str = "original";
+pub(super) const COMPACT_CLASS: &str = "compact";
+pub(super) const AMOLED_CLASS: &str = "amoled";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum ColorMode {
+    System,
+    Light,
+    Dark,
+    Amoled,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum AccentMode {
+    System,
+    Manual,
+    Cover,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Density {
+    Normal,
+    Compact,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum EffectStrength {
+    Off,
+    Subtle,
+    Strong,
+}
+
+impl EffectStrength {
+    pub(super) const IDS: [(Self, &'static str); 3] = [
+        (Self::Off, "off"),
+        (Self::Subtle, "subtle"),
+        (Self::Strong, "strong"),
+    ];
+}
+
+#[derive(Clone)]
+pub(super) struct Options<T: Copy + 'static> {
+    pub(super) supported: Cow<'static, [T]>,
+    pub(super) default: T,
+}
+
+impl<T: Copy + PartialEq> Options<T> {
+    pub(super) fn resolve(&self, requested: Option<T>) -> T {
+        requested
+            .filter(|choice| self.supported.contains(choice))
+            .unwrap_or(self.default)
+    }
+
+    fn valid(&self) -> bool {
+        self.supported.contains(&self.default)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum TimelinePlacement {
+    Inline,
+    Below,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct PlayerLayout {
+    pub(super) timeline: TimelinePlacement,
+    pub(super) show_quality: bool,
+    pub(super) show_fullscreen_button: bool,
+    pub(super) emphasize_play: bool,
+    pub(super) vertical_inset: i32,
+    pub(super) fullscreen_icon: Cow<'static, str>,
+    pub(super) restore_icon: Cow<'static, str>,
+}
+
+#[derive(Clone)]
+pub(super) struct DesignProfile {
+    pub(super) id: Cow<'static, str>,
+    pub(super) name: Cow<'static, str>,
+    pub(super) description: Cow<'static, str>,
+    pub(super) author: Cow<'static, str>,
+    pub(super) revision: u16,
+    pub(super) interface_version: u16,
+    pub(super) color_mode: Options<ColorMode>,
+    pub(super) accent_mode: Options<AccentMode>,
+    pub(super) density: Options<Density>,
+    pub(super) effects: Options<EffectStrength>,
+    pub(super) player: PlayerLayout,
+    pub(super) compact_player_inset: i32,
+    pub(super) css_class: Cow<'static, str>,
+    pub(super) stylesheet: Option<Cow<'static, str>>,
+}
+
+impl DesignProfile {
+    fn valid(&self) -> bool {
+        self.interface_version == INTERFACE_VERSION
+            && self.revision > 0
+            && valid_id(&self.id)
+            && valid_id(&self.css_class)
+            && [&self.name, &self.description, &self.author]
+                .into_iter()
+                .all(|text| !text.trim().is_empty())
+            && self.color_mode.valid()
+            && self.accent_mode.valid()
+            && self.density.valid()
+            && self.effects.valid()
+    }
+
+    pub(super) fn player_layout(&self, density: Density) -> PlayerLayout {
+        PlayerLayout {
+            vertical_inset: match density {
+                Density::Normal => self.player.vertical_inset,
+                Density::Compact => self.compact_player_inset,
+            },
+            ..self.player.clone()
+        }
+    }
+}
+
+const SYSTEM_COLOR: Options<ColorMode> = Options {
+    supported: Cow::Borrowed(&[ColorMode::System]),
+    default: ColorMode::System,
+};
+const SYSTEM_ACCENT: Options<AccentMode> = Options {
+    supported: Cow::Borrowed(&[AccentMode::System]),
+    default: AccentMode::System,
+};
+const NORMAL_DENSITY: Options<Density> = Options {
+    supported: Cow::Borrowed(&[Density::Normal]),
+    default: Density::Normal,
+};
+const NO_EFFECTS: Options<EffectStrength> = Options {
+    supported: Cow::Borrowed(&[EffectStrength::Off]),
+    default: EffectStrength::Off,
+};
+const ORIGINAL_PLAYER: PlayerLayout = PlayerLayout {
+    timeline: TimelinePlacement::Inline,
+    show_quality: false,
+    show_fullscreen_button: false,
+    emphasize_play: false,
+    vertical_inset: 12,
+    fullscreen_icon: Cow::Borrowed("view-fullscreen-symbolic"),
+    restore_icon: Cow::Borrowed("view-restore-symbolic"),
+};
+
+pub(super) static ORIGINAL: DesignProfile = DesignProfile {
+    id: Cow::Borrowed(ORIGINAL_ID),
+    name: Cow::Borrowed("Original appearance"),
+    description: Cow::Borrowed("Use upstream styling and follow the system theme"),
+    author: Cow::Borrowed("Qobine contributors"),
+    revision: 1,
+    interface_version: INTERFACE_VERSION,
+    color_mode: SYSTEM_COLOR,
+    accent_mode: SYSTEM_ACCENT,
+    density: NORMAL_DENSITY,
+    effects: NO_EFFECTS,
+    player: ORIGINAL_PLAYER,
+    compact_player_inset: ORIGINAL_PLAYER.vertical_inset,
+    css_class: Cow::Borrowed("original-style"),
+    stylesheet: None,
+};
+
+pub(super) static DEFAULT_PROFILE: DesignProfile = DesignProfile {
+    id: Cow::Borrowed(CLASSIC_ID),
+    name: Cow::Borrowed("Classic"),
+    description: Cow::Borrowed("The existing Qobine Plasma appearance"),
+    author: Cow::Borrowed("Qobine Plasma contributors"),
+    revision: 1,
+    interface_version: INTERFACE_VERSION,
+    color_mode: Options {
+        supported: Cow::Borrowed(&[
+            ColorMode::System,
+            ColorMode::Light,
+            ColorMode::Dark,
+            ColorMode::Amoled,
+        ]),
+        ..SYSTEM_COLOR
+    },
+    accent_mode: Options {
+        supported: Cow::Borrowed(&[AccentMode::System, AccentMode::Manual, AccentMode::Cover]),
+        ..SYSTEM_ACCENT
+    },
+    density: Options {
+        supported: Cow::Borrowed(&[Density::Normal, Density::Compact]),
+        ..NORMAL_DENSITY
+    },
+    effects: NO_EFFECTS,
+    player: PlayerLayout {
+        timeline: TimelinePlacement::Below,
+        show_quality: true,
+        show_fullscreen_button: true,
+        emphasize_play: true,
+        ..ORIGINAL_PLAYER
+    },
+    compact_player_inset: 6,
+    css_class: Cow::Borrowed("plasma-style"),
+    stylesheet: Some(Cow::Borrowed(include_str!("appearance/plasma.css"))),
+};
+
+pub(super) struct DesignRegistry {
+    profiles: Vec<DesignProfile>,
+}
+
+impl Default for DesignRegistry {
+    fn default() -> Self {
+        Self {
+            profiles: vec![DEFAULT_PROFILE.clone(), ORIGINAL.clone()],
+        }
+    }
+}
+
+impl DesignRegistry {
+    pub(super) fn resolve(&self, id: &str) -> &DesignProfile {
+        let mut matches = self.profiles.iter().filter(|profile| profile.id == id);
+        match (matches.next(), matches.next()) {
+            (Some(profile), None) if profile.valid() => profile,
+            _ => &DEFAULT_PROFILE,
+        }
+    }
+}
+
+fn valid_id(id: &str) -> bool {
+    (1..=64).contains(&id.len())
+        && id.starts_with(|character: char| character.is_ascii_lowercase())
+        && id.ends_with(|character: char| character.is_ascii_alphanumeric())
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn registered_profiles_resolve_exactly_and_define_valid_defaults() {
+        let registry = DesignRegistry::default();
+        for registered in &registry.profiles {
+            assert!(registered.valid());
+            assert!(std::ptr::eq(registry.resolve(&registered.id), registered));
+        }
+        assert_eq!(registry.resolve("unknown").id, CLASSIC_ID);
+        assert_eq!(registry.resolve("").id, CLASSIC_ID);
+    }
+
+    #[test]
+    fn incompatible_ambiguous_or_invalid_profiles_use_the_builtin_default() {
+        let extension = DesignProfile {
+            id: Cow::Owned(String::from("test-profile")),
+            css_class: Cow::Owned(String::from("test-style")),
+            ..ORIGINAL.clone()
+        };
+        let id = extension.id.clone();
+        let mut registry = DesignRegistry {
+            profiles: vec![extension.clone()],
+        };
+        assert_eq!(registry.resolve(&id).id, id);
+        let incompatible = DesignProfile {
+            interface_version: 0,
+            ..extension.clone()
+        };
+        let invalid_id = DesignProfile {
+            id: Cow::from("../test-profile"),
+            ..extension.clone()
+        };
+        let invalid_default = DesignProfile {
+            density: Options {
+                default: Density::Compact,
+                ..NORMAL_DENSITY
+            },
+            ..extension.clone()
+        };
+        for invalid in [incompatible.clone(), invalid_id, invalid_default] {
+            let id = invalid.id.clone();
+            registry.profiles = vec![invalid];
+            assert_eq!(registry.resolve(&id).id, CLASSIC_ID);
+        }
+        registry.profiles = vec![extension, incompatible];
+        assert_eq!(registry.resolve(&id).id, CLASSIC_ID);
+    }
+
+    #[test]
+    fn unsupported_choices_resolve_independently_to_profile_defaults() {
+        let registry = DesignRegistry::default();
+        let classic = registry.resolve(CLASSIC_ID);
+        let original = registry.resolve(ORIGINAL_ID);
+        assert_eq!(
+            original.color_mode.resolve(Some(ColorMode::Amoled)),
+            ColorMode::System
+        );
+        assert_eq!(
+            original.accent_mode.resolve(Some(AccentMode::Cover)),
+            AccentMode::System
+        );
+        assert_eq!(
+            original.density.resolve(Some(Density::Compact)),
+            Density::Normal
+        );
+        assert_eq!(
+            classic.effects.resolve(Some(EffectStrength::Strong)),
+            EffectStrength::Off
+        );
+        assert_eq!(
+            classic.color_mode.resolve(Some(ColorMode::Amoled)),
+            ColorMode::Amoled
+        );
+        assert_eq!(
+            classic.accent_mode.resolve(Some(AccentMode::Cover)),
+            AccentMode::Cover
+        );
+        let compact = classic.player_layout(Density::Compact);
+        assert_eq!(compact.timeline, TimelinePlacement::Below);
+        assert_eq!(compact.vertical_inset, 6);
+        assert_eq!(original.player.timeline, TimelinePlacement::Inline);
+    }
+}

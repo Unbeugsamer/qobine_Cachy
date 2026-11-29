@@ -19,8 +19,12 @@ use controls_module::{
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::ui::{
-    album_detail_page::AlbumHeaderInfo, appearance::Appearance,
-    artist_detail_page::ArtistHeaderInfo, clickable_tile, format_time, load_picture,
+    album_detail_page::AlbumHeaderInfo,
+    appearance::Appearance,
+    artist_detail_page::ArtistHeaderInfo,
+    clickable_tile,
+    design::{PlayerLayout, TimelinePlacement},
+    format_time, load_picture,
     playlist_detail_page::PlaylistHeaderInfo,
 };
 
@@ -334,6 +338,7 @@ impl NowPlayingBar {
         let progress_box = gtk::Box::builder()
             .orientation(gtk::Orientation::Horizontal)
             .spacing(2)
+            .css_classes(["player-timeline"])
             .build();
 
         progress_box.append(&progress_current_label);
@@ -446,9 +451,9 @@ impl NowPlayingBar {
             let quality = quality.clone();
             let play_button = play_button.clone();
             let title = title_label.clone();
-            move |window: &adw::ApplicationWindow| {
-                let modern = window.has_css_class("plasma-style");
+            move |window: &adw::ApplicationWindow, layout: PlayerLayout| {
                 let fullscreen = window.is_fullscreen();
+                let timeline_below = fullscreen || layout.timeline == TimelinePlacement::Below;
                 navigation.set_visible(!fullscreen);
                 leave.set_enabled(fullscreen);
                 revealer.set_vexpand(fullscreen);
@@ -478,38 +483,37 @@ impl NowPlayingBar {
                     if fullscreen { 240 } else { 56 },
                 );
                 fullscreen_button.set_icon_name(if fullscreen {
-                    "view-restore-symbolic"
+                    layout.restore_icon.as_ref()
                 } else {
-                    "view-fullscreen-symbolic"
+                    layout.fullscreen_icon.as_ref()
                 });
                 fullscreen_button.set_tooltip_text(Some(if fullscreen {
                     "Exit full-screen player (Esc)"
                 } else {
                     "Full-screen player (F11)"
                 }));
-                fullscreen_button.set_visible(modern || fullscreen);
-                quality.set_visible(modern);
-                title.set_xalign(if modern && !fullscreen { 0.0 } else { 0.5 });
-                if modern || fullscreen {
+                fullscreen_button.set_visible(layout.show_fullscreen_button || fullscreen);
+                quality.set_visible(layout.show_quality);
+                title.set_xalign(if timeline_below && !fullscreen {
+                    0.0
+                } else {
+                    0.5
+                });
+                if timeline_below {
                     controls_box.set_spacing(4);
                     controls_box.reorder_child_after(&volume_button, Some(&next_button));
                 } else {
                     controls_box.set_spacing(12);
                     controls_box.reorder_child_after(&volume_button, None::<&gtk::Widget>);
                 }
-                let inset = if modern && window.has_css_class("compact") {
-                    6
-                } else {
-                    12
-                };
-                content.set_margin_top(inset);
-                content.set_margin_bottom(inset);
-                if modern {
+                content.set_margin_top(layout.vertical_inset);
+                content.set_margin_bottom(layout.vertical_inset);
+                if layout.emphasize_play {
                     play_button.add_css_class("player-primary");
                 } else {
                     play_button.remove_css_class("player-primary");
                 }
-                if modern || fullscreen {
+                if timeline_below {
                     if progress_box.parent().as_ref() == Some(playback_box.upcast_ref()) {
                         playback_box.remove(&progress_box);
                         bar.append(&progress_box);
@@ -526,9 +530,24 @@ impl NowPlayingBar {
                 }
             }
         };
-        layout(window);
-        window.connect_css_classes_notify(layout.clone());
-        window.connect_fullscreened_notify(layout);
+        layout(window, appearance.player_layout());
+        appearance.connect_player_layout_changed({
+            let window = window.downgrade();
+            let layout = layout.clone();
+            move |options| {
+                if let Some(window) = window.upgrade() {
+                    layout(&window, options);
+                }
+            }
+        });
+        window.connect_fullscreened_notify({
+            let appearance = Rc::downgrade(appearance);
+            move |window| {
+                if let Some(appearance) = appearance.upgrade() {
+                    layout(window, appearance.player_layout());
+                }
+            }
+        });
 
         Self {
             revealer,
@@ -756,6 +775,21 @@ impl NowPlayingBar {
                 .set_icon_name("media-playback-start-symbolic"),
         }
     }
+}
+
+#[cfg(test)]
+pub(super) fn check_player_layout(bar: &NowPlayingBar, timeline_below: bool) {
+    assert_eq!(bar.quality.is_visible(), timeline_below);
+    assert_eq!(
+        bar.play_button.has_css_class("player-primary"),
+        timeline_below
+    );
+    let timeline = bar.progress_scale.parent().unwrap();
+    assert!(timeline.has_css_class("player-timeline"));
+    assert_eq!(
+        timeline.parent().unwrap().has_css_class("player-bar"),
+        timeline_below
+    );
 }
 
 #[cfg(test)]
