@@ -22,24 +22,50 @@ separat. Lade unter **Artifacts** den Build
 [Installation, Aktualisierung, Deinstallation und optionaler Profilwechsel](gtk-module/README.md)
 · [Bekannte Einschränkungen und Sicherheit](gtk-module/QA.md)
 
-## Funktionsstand
+## Funktionsvergleich mit Qobine
 
-| Stand | Umfang |
-| --- | --- |
-| **Implementiert** | Bibliothek, Favoriten, Warteschlange, Playlist-Aktionen und Wiedergabesteuerung. Adaptive GTK-Navigation, Vollbildplayer, System/Hell/Dunkel/AMOLED, Originalprofil, individuelle und dynamische Akzente. Cover ohne GVfs. GTK-Katalogsuche mit Titeln, Alben, Künstlern und Playlists. Tastaturkürzel für Katalog und Bibliotheksfilter. MPRIS-Fensteraktivierung und Flatpak-Standby-Sperre über das Desktop-Portal. |
-| **Experimentell** | Qobuz Connect und die Entwicklungspakete des Forks. Der Connect-Status hängt von Client und Gerät ab. |
-| **Geplant** | Praxistest der neuen Plasma-Integration, sicherere Speicherung und die Profile Classic, Frosted und Manga. |
+Der Vergleich bezieht sich auf den [Upstream-Stand `c984e224`](https://github.com/SofusA/qobine/tree/c984e224).
+Qobine Plasma konzentriert sich auf die grafische Linux-Desktop-Anwendung
+für KDE Plasma und Wayland. Das reguläre Plasma-Flatpak liefert das
+GTK-Programm samt Paketressourcen aus.
 
-Die [Roadmap](ROADMAP.md) und der [Phase-1-Vergleich](docs/PHASE-1.md) zeigen,
-was bereits aus dem Original übernommen und was im Fork hinzugefügt wurde.
-[Phase-2-Bericht](docs/PHASE-2.md) · [Changelog](CHANGELOG.md) · [Branding-Vorschläge](docs/BRANDING.md) · [Entwicklungsregeln](AGENTS.md)
+| Bereich | Qobine (Upstream) | Qobine Plasma |
+| --- | --- | --- |
+| Grafische Desktop-App | GTK/Libadwaita mit GNOME-Schwerpunkt, Flatpak `io.github.sofusa.qobine` auf Flathub. | GTK/Libadwaita mit Schwerpunkt KDE Plasma und Wayland, eigenes Test-Flatpak `io.github.unbeugsamer.QobinePlasma` und getrenntes Profil. |
+| Bibliothek, Suche und Wiedergabe | Bibliothek, Favoriten, Wiedergabe und GTK-Katalogsuche nach Alben, Künstlern und Playlists. | Zusätzlich GTK-Titelsuche, sichtbare globale Suche, Tastaturkürzel und erweiterte Bibliotheksfilter. Die Cover laden ohne GVfs. |
+| Darstellung | Ursprüngliches Adwaita-Layout. | Adaptive Navigation, Vollbildplayer, Originalprofil, System/Hell/Dunkel/AMOLED sowie manuelle und dynamische Akzentfarben. Classic, Frosted und Manga stehen als eigenständig wählbare Profile noch aus. |
+| Lokale Zugangsdaten | Das GTK-Profil des verglichenen Stands verwendet SQLite für Zugangsdaten. | Geschützte Speicherung im regulären GTK-Profil über das XDG Secret Portal unter Flatpak und Secret Service unter nativem Linux. |
+| Qobuz Connect | Experimentelle Integration im GTK-Client und weiteren Frontends. Ein eigenständiger Connect-Player ist im Repository verfügbar. | Experimentell im GTK-Flatpak integriert und über **Preferences → Shared playback → Connect** aktivierbar. Praxistests mit der Qobuz-App und unterschiedlichen Geräten stehen für Plasma aus. Der eigenständige Player bleibt im Repository. |
+| Disconnect | Selbst gehosteter Qobine-Dienst. Der verglichene Client verwendet das ursprüngliche Protokoll mit Zugangsdaten in der URL. | GTK-Client für Disconnect v2 mit Header-Authentifizierung über geprüftes HTTPS. Der passende Server wird separat gebaut. Upstream- und v2-Gegenstellen sind inkompatibel. |
+| Terminal-App, Webserver, Web-UI und RFID-Player | Eigene Frontends beziehungsweise Dienste im Upstream-Repository. | Als Upstream-Komponenten im Repository erhalten. Außerhalb des regulären Plasma-Flatpaks. |
+
+## Test- und Supportumfang
+
+Paketierung, Sicherheitszusagen, Praxistests und Projekt-Support von Qobine
+Plasma konzentrieren sich auf die GTK-Anwendung und ihr reguläres
+Linux-Flatpak. Der geschützte GTK-Speicher gilt für dieses Profil. Der
+[Fork-Sicherheitsstand](docs/SECURITY-CONCEPT.md) hält verbleibende
+Risiken fest. Workspace-CI prüft auch gemeinsam genutzten Code und weitere
+Komponenten. Die Terminal-App, der Webserver mit Web-UI, der RFID-Player
+und der eigenständige Connect-Player haben keine eigene Plasma-Abnahme
+oder Supportzusage.
+
+Für Qobuz Connect dokumentiert das [Connect-Modul](connect-module/README.md)
+die geerbten Fähigkeiten und Grenzen, darunter fehlende Unterstützung für
+Shuffle, Wiederholung und Autoplay im Connect-Modus. Disconnect v2 ist als
+GTK-Client und separat betreibbarer Server implementiert. Die
+[Phase-3E-Prüfungen](docs/PHASE-3E.md) decken beide Gegenstellen automatisiert
+ab. Ein Mehrgeräte-Praxistest unter KDE Plasma und Wayland sowie der
+Praxistest mit eigenem Reverse-Proxy stehen aus.
+
+[Roadmap](ROADMAP.md) · [Phase-1-Vergleich](docs/PHASE-1.md) · [Phase-2-Bericht](docs/PHASE-2.md) · [Changelog](CHANGELOG.md) · [Branding-Vorschläge](docs/BRANDING.md) · [Entwicklungsregeln](AGENTS.md)
 
 ## Weitere Frontends und Dienste
 
-Das Repository enthält die von Qobine übernommenen [Terminal-](/tui-module),
-[Web-](/web-module) und [RFID-Clients](/rfid-module), den
-[Connect-Player](/connect-module) und den [Disconnect-Dienst](/disconnect-server-module).
-Projektname und Flatpak-Identität dieser Phase betreffen die GTK-Anwendung.
+Das Repository enthält die von Qobine übernommenen [Terminal-App](tui-module),
+[Webserver und Web-UI](web-module) und den [RFID-Player](rfid-module).
+Der [eigenständige Connect-Player](connect-module) und der
+[Disconnect-Server](disconnect-server-module) werden separat gebaut.
 Die CLI-Einstiegspunkte der anderen Frontends behalten ihre bisherigen Namen.
 
 Für Linux-Builds werden ALSA-Entwicklungsdateien und pkg-config gebraucht. Für

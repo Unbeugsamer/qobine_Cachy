@@ -180,6 +180,22 @@ sind vorhanden. Eine unabhängige Profilauswahl steht aus.
 - Aktuelle Screenshots der echten Anwendung, eine eigenständige
   GitHub-Präsentation, Installationsanleitung, Versionshistorie, bekannte
   Einschränkungen und Unterschiede zu Upstream pflegen.
+- Den [Funktionsvergleich in der README](README.md#funktionsvergleich-mit-qobine)
+  bei der Release-Abnahme gegen einen benannten Upstream-Stand und das
+  aktuelle Plasma-Flatpak prüfen. Der Fork konzentriert sich auf die
+  grafische Linux-Desktop-Anwendung für KDE Plasma und Wayland. Terminal-App,
+  Webserver, Web-UI und RFID-Player bleiben als Upstream-Komponenten im
+  Repository erhalten und liegen außerhalb des regulären Plasma-Flatpaks.
+  Lizenz, Urheberrechtshinweise und Upstream-Verweise beibehalten.
+- Den integrierten experimentellen Qobuz-Connect-Modus und den
+  Disconnect-v2-Client getrennt nach Funktionsstand, Grenzen und Praxistests
+  dokumentieren. Den separat bereitzustellenden Disconnect-v2-Server und
+  die Protokollgrenze zu Upstream ausweisen.
+- Den Geltungsbereich von Sicherheitsverbesserungen, Funktionstests und
+  Supportzusagen benennen. Im Fokus stehen die GTK-Anwendung und das reguläre
+  Linux-Flatpak. Gezielte Prüfungen gemeinsamer Komponenten und des separaten
+  Disconnect-v2-Servers als solche ausweisen. Für die übernommenen
+  Frontends keine Plasma-Abnahme oder Supportzusage aus Workspace-CI ableiten.
 - Reproduzierbare Flatpaks, Aktualisierung und Rollback belegen. Eine
   nachvollziehbare Strategie für Upstream-Updates festlegen.
 - **Komplexität:** mittel bis hoch. Aufgaben für Release-Dokumentation,
