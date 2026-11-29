@@ -5,6 +5,7 @@ use controls_module::{
     models::{PlaylistSimple, SearchResults},
 };
 use gtk4::{self as gtk, glib, prelude::*};
+use libadwaita as adw;
 use player_module::client::StreamClient;
 
 use crate::UiEventSender;
@@ -13,6 +14,16 @@ use crate::ui::{
     artist_scroller, build_track_row, playlist_detail_page::PlaylistHeaderInfo, playlist_scroller,
     section,
 };
+
+pub(super) fn catalog_search_button() -> gtk::Button {
+    let button = gtk::Button::builder()
+        .icon_name("edit-find-symbolic")
+        .tooltip_text("Search Qobuz catalog (Ctrl+K)")
+        .action_name("win.catalog-search")
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label("Search Qobuz catalog")]);
+    button
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Category {
@@ -69,6 +80,7 @@ pub struct SearchPage {
     root: gtk::Box,
     entry: gtk::SearchEntry,
     category: gtk::DropDown,
+    previous_view_filter: gtk::Button,
     content: gtk::Box,
     spinner: gtk::Spinner,
     status: gtk::Label,
@@ -100,9 +112,19 @@ impl SearchPage {
             .build();
         let category = gtk::DropDown::from_strings(&Category::LABELS);
         category.set_tooltip_text(Some("Result category"));
-        let search_controls = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        search_controls.append(&entry);
+        entry.update_property(&[gtk::accessible::Property::Label("Search Qobuz catalog")]);
+        let search_controls = adw::WrapBox::builder()
+            .child_spacing(8)
+            .line_spacing(6)
+            .build();
+        search_controls.append(&gtk::Label::new(Some("Qobuz catalog")));
         search_controls.append(&category);
+        let previous_view_filter = gtk::Button::builder()
+            .label("Filter current view")
+            .tooltip_text("Return to the previous view and filter it (Ctrl+F)")
+            .action_name("win.library-filter")
+            .build();
+        search_controls.append(&previous_view_filter);
 
         let spinner = gtk::Spinner::new();
         spinner.set_visible(false);
@@ -142,6 +164,7 @@ impl SearchPage {
             root,
             entry,
             category,
+            previous_view_filter,
             content,
             spinner,
             status,
@@ -186,6 +209,53 @@ impl SearchPage {
 
     pub const fn widget(&self) -> &gtk::Box {
         &self.root
+    }
+
+    pub(super) fn navigation_page(self: &Rc<Self>) -> adw::NavigationPage {
+        let close = gtk::Button::builder()
+            .icon_name("window-close-symbolic")
+            .tooltip_text("Close search (Esc)")
+            .action_name("win.close-catalog-search")
+            .build();
+        close.update_property(&[gtk::accessible::Property::Label("Close search")]);
+        let header = adw::HeaderBar::builder()
+            .show_back_button(false)
+            .title_widget(&self.entry)
+            .build();
+        header.pack_start(&close);
+        let toolbar = adw::ToolbarView::new();
+        toolbar.add_top_bar(&header);
+        toolbar.set_content(Some(self.widget()));
+        let page = adw::NavigationPage::builder()
+            .title("Qobuz catalog")
+            .tag("catalog-search")
+            .child(&toolbar)
+            .build();
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(|controller, key, _, _| {
+            if key == gtk::gdk::Key::Escape
+                && let Some(widget) = controller.widget()
+                && widget
+                    .activate_action("win.close-catalog-search", None)
+                    .is_ok()
+            {
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        page.add_controller(keys);
+        self.entry.connect_stop_search(|entry| {
+            let _ = entry.activate_action("win.close-catalog-search", None);
+        });
+        page
+    }
+
+    pub(super) fn show_view_filter(&self, available: bool) {
+        self.previous_view_filter.set_visible(available);
+    }
+
+    pub(super) fn clear_query(&self) {
+        self.entry.set_text("");
     }
 
     pub fn focus(&self) {

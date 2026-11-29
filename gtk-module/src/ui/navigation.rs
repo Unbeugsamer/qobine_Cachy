@@ -1,0 +1,97 @@
+use gtk4::{self as gtk, accessible, prelude::*};
+use libadwaita as adw;
+
+use super::{appearance::Appearance, design::NavigationMode};
+
+pub(super) const DESTINATIONS: [(&str, &str, &str); 6] = [
+    ("queue", "Queue", "view-list-ordered-symbolic"),
+    ("discover", "Discover", "view-grid-symbolic"),
+    ("albums", "Albums", "media-optical-symbolic"),
+    ("artists", "Artists", "system-users-symbolic"),
+    ("playlists", "Playlists", "view-list-symbolic"),
+    ("tracks", "Tracks", "folder-music-symbolic"),
+];
+
+pub(super) fn sidebar(
+    stack: &adw::ViewStack,
+    split: &adw::NavigationSplitView,
+    appearance: &Appearance,
+) -> (gtk::ScrolledWindow, gtk::ListBox) {
+    let list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::Single)
+        .css_classes(["navigation-sidebar"])
+        .build();
+    list.update_property(&[accessible::Property::Label("Music navigation")]);
+
+    let heading = gtk::Label::builder()
+        .label("Library")
+        .xalign(0.0)
+        .margin_start(12)
+        .margin_top(6)
+        .css_classes(["dim-label"])
+        .build();
+    let mut labels = vec![heading.downgrade()];
+    for (name, title, icon) in DESTINATIONS {
+        let row = gtk::ListBoxRow::builder().tooltip_text(title).build();
+        row.update_property(&[accessible::Property::Label(title)]);
+        let content = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        content.set_margin_start(8);
+        content.set_margin_end(8);
+        content.set_height_request(40);
+        let image = gtk::Image::from_icon_name(icon);
+        let label = gtk::Label::new(Some(title));
+        content.append(&image);
+        content.append(&label);
+        row.set_child(Some(&content));
+        list.append(&row);
+        if name == "albums" {
+            row.set_header(Some(&heading));
+        }
+        labels.push(label.downgrade());
+    }
+
+    appearance.bind_navigation({
+        let list = list.downgrade();
+        let split = split.downgrade();
+        move |mode| {
+            let (Some(list), Some(split)) = (list.upgrade(), split.upgrade()) else {
+                return;
+            };
+            let compact = mode == NavigationMode::Compact;
+            for label in labels.iter().filter_map(gtk::glib::WeakRef::upgrade) {
+                label.set_visible(!compact);
+            }
+            for index in 0..i32::try_from(DESTINATIONS.len()).unwrap_or_default() {
+                if let Some(content) = list.row_at_index(index).and_then(|row| row.child()) {
+                    content.set_halign(if compact {
+                        gtk::Align::Center
+                    } else {
+                        gtk::Align::Fill
+                    });
+                }
+            }
+            split.set_max_sidebar_width(if compact { 56.0 } else { 220.0 });
+        }
+    });
+
+    list.connect_row_selected({
+        let stack = stack.downgrade();
+        move |_, row| {
+            if let (Some(stack), Some(index)) = (
+                stack.upgrade(),
+                row.and_then(|row| usize::try_from(row.index()).ok()),
+            ) && let Some((name, _, _)) = DESTINATIONS.get(index)
+                && stack.visible_child_name().as_deref() != Some(*name)
+            {
+                stack.set_visible_child_name(name);
+            }
+        }
+    });
+
+    let scroller = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::Automatic)
+        .child(&list)
+        .build();
+    (scroller, list)
+}

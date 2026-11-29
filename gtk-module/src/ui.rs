@@ -33,6 +33,7 @@ pub mod detail_page;
 pub mod discover_page;
 pub mod favorite_tracks_page;
 pub mod grid_page;
+mod navigation;
 pub mod now_playing_bar;
 pub mod playlist_detail_page;
 pub mod playlists_page;

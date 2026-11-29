@@ -56,7 +56,7 @@ pub struct NowPlayingBar {
 impl NowPlayingBar {
     pub fn new(
         window: &adw::ApplicationWindow,
-        navigation: &adw::NavigationView,
+        workspace: &impl IsA<gtk::Widget>,
         appearance: &Rc<Appearance>,
         controls: Controls,
         set_connect_active_device: UnboundedSender<SharedPlaybackDeviceId>,
@@ -450,7 +450,7 @@ impl NowPlayingBar {
         });
 
         let layout = {
-            let navigation = navigation.clone();
+            let workspace = workspace.as_ref().clone();
             let revealer = revealer.clone();
             let cover = cover.clone();
             let quality = quality.clone();
@@ -459,7 +459,7 @@ impl NowPlayingBar {
             move |window: &adw::ApplicationWindow, layout: PlayerLayout| {
                 let fullscreen = window.is_fullscreen();
                 let timeline_below = fullscreen || layout.timeline == TimelinePlacement::Below;
-                navigation.set_visible(!fullscreen);
+                workspace.set_visible(!fullscreen);
                 leave.set_enabled(fullscreen);
                 revealer.set_vexpand(fullscreen);
                 revealer.set_valign(if fullscreen {

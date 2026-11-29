@@ -6,6 +6,20 @@ pub(super) const ORIGINAL_ID: &str = "original";
 pub(super) const COMPACT_CLASS: &str = "compact";
 pub(super) const AMOLED_CLASS: &str = "amoled";
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum NavigationMode {
+    #[default]
+    Standard,
+    Compact,
+}
+
+impl NavigationMode {
+    pub(super) const VALUES: [(Self, &str, &str); 2] = [
+        (Self::Standard, "standard", "Standard"),
+        (Self::Compact, "compact", "Compact"),
+    ];
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum ColorMode {
     System,
@@ -88,6 +102,7 @@ pub(super) struct DesignProfile {
     pub(super) color_mode: Options<ColorMode>,
     pub(super) accent_mode: Options<AccentMode>,
     pub(super) density: Options<Density>,
+    pub(super) navigation_default: NavigationMode,
     pub(super) effects: Options<EffectStrength>,
     pub(super) player: PlayerLayout,
     pub(super) compact_player_inset: i32,
@@ -157,6 +172,7 @@ pub(super) static ORIGINAL: DesignProfile = DesignProfile {
     color_mode: SYSTEM_COLOR,
     accent_mode: SYSTEM_ACCENT,
     density: NORMAL_DENSITY,
+    navigation_default: NavigationMode::Standard,
     effects: NO_EFFECTS,
     player: ORIGINAL_PLAYER,
     compact_player_inset: ORIGINAL_PLAYER.vertical_inset,
@@ -188,6 +204,7 @@ pub(super) static DEFAULT_PROFILE: DesignProfile = DesignProfile {
         supported: Cow::Borrowed(&[Density::Normal, Density::Compact]),
         ..NORMAL_DENSITY
     },
+    navigation_default: NavigationMode::Standard,
     effects: NO_EFFECTS,
     player: PlayerLayout {
         timeline: TimelinePlacement::Below,

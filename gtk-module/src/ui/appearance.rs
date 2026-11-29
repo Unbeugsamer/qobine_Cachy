@@ -9,7 +9,7 @@ use libadwaita::{self as adw, prelude::*};
 
 use super::design::{
     self, AMOLED_CLASS, AccentMode, COMPACT_CLASS, ColorMode, DEFAULT_PROFILE, Density,
-    DesignProfile, DesignRegistry, EffectStrength, PlayerLayout,
+    DesignProfile, DesignRegistry, EffectStrength, NavigationMode, PlayerLayout,
 };
 
 mod preferences;
@@ -37,6 +37,8 @@ pub struct Appearance {
     accent_mode: Cell<AccentMode>,
     player_layout: RefCell<PlayerLayout>,
     player_layout_listeners: RefCell<Vec<Box<dyn Fn(PlayerLayout)>>>,
+    navigation: Cell<NavigationMode>,
+    navigation_listeners: RefCell<Vec<Box<dyn Fn(NavigationMode)>>>,
     path: PathBuf,
     settings: RefCell<Settings>,
     cover: glib::WeakRef<gtk::Picture>,
@@ -66,6 +68,8 @@ impl Appearance {
             accent_mode: Cell::new(AccentMode::System),
             player_layout: RefCell::new(DEFAULT_PROFILE.player.clone()),
             player_layout_listeners: RefCell::default(),
+            navigation: Cell::default(),
+            navigation_listeners: RefCell::default(),
             path,
             settings: RefCell::new(settings.clone()),
             cover: glib::WeakRef::new(),
@@ -172,6 +176,13 @@ impl Appearance {
         profile
     }
 
+    pub(super) fn bind_navigation(&self, listener: impl Fn(NavigationMode) + 'static) {
+        listener(self.navigation.get());
+        self.navigation_listeners
+            .borrow_mut()
+            .push(Box::new(listener));
+    }
+
     fn apply(&self, mut settings: Settings) {
         let Some(window) = self.window.upgrade() else {
             return;
@@ -204,6 +215,12 @@ impl Appearance {
         self.apply_accent(&window, accent_mode, settings.color);
         if settings.profile_id != profile.id {
             profile.id.as_ref().clone_into(&mut settings.profile_id);
+        }
+        let navigation = settings.navigation.unwrap_or(profile.navigation_default);
+        if self.navigation.replace(navigation) != navigation {
+            for listener in self.navigation_listeners.borrow().iter() {
+                listener(navigation);
+            }
         }
         self.settings.replace(settings);
 
@@ -576,15 +593,35 @@ mod tests {
         assert!(errors.borrow().is_empty(), "{:?}", errors.borrow());
         let search = super::super::search_page::check_gtk_results();
         assert!(search.is_ok(), "Search fixture failed: {search:?}");
-        super::super::app_shell::resize_test::exercise(|appearance, id, density, color, accent| {
-            appearance.apply(Settings {
-                profile_id: id.to_owned(),
-                density: Some(density),
-                color_mode: Some(color),
-                accent_mode: Some(accent),
-                ..Settings::load(&appearance.path)
-            });
-        });
+        let nav = combo(preferences.upcast_ref(), "Navigation").unwrap();
+        nav.set_selected(1);
+        assert_eq!(
+            Settings::load(&appearance.path).navigation,
+            Some(NavigationMode::Compact)
+        );
+        profile.set_selected(1);
+        assert_eq!(nav.selected(), 1);
+        profile.set_selected(0);
+        assert_eq!(nav.selected(), 1);
+        let restarted_window = adw::ApplicationWindow::builder().build();
+        let restarted = Appearance::install_at(&restarted_window, appearance.path.clone());
+        assert_eq!(restarted.navigation.get(), NavigationMode::Compact);
+        drop(restarted);
+        restarted_window.close();
+
+        super::super::app_shell::resize_test::exercise(
+            |appearance, id, density, color, accent, navigation| {
+                appearance.apply(Settings {
+                    profile_id: id.to_owned(),
+                    density: Some(density),
+                    color_mode: Some(color),
+                    accent_mode: Some(accent),
+                    navigation: Some(navigation),
+                    ..Settings::load(&appearance.path)
+                });
+            },
+        );
+        super::super::playlist_detail_page::check_playlist_filter();
         let account = crate::account::check_account_widgets();
         assert!(account.is_ok(), "Account fixture failed: {account:?}");
     }

@@ -38,6 +38,7 @@ impl FavoriteTracksPage {
         ui_event_sender: UiEventSender,
     ) -> Self {
         let tracks = Rc::new(RefCell::new(Vec::<Track>::new()));
+        let query = Rc::new(RefCell::new(String::new()));
 
         let title = gtk::Label::builder()
             .label("Favorite Tracks")
@@ -62,18 +63,24 @@ impl FavoriteTracksPage {
         play_button.connect_clicked({
             let controls = controls.clone();
             let tracks = tracks.clone();
+            let query = query.clone();
 
             move |_| {
-                controls.play_tracks(&tracks.borrow(), false, 0);
+                controls.play_tracks(
+                    &matching_tracks(&tracks.borrow(), &query.borrow()),
+                    false,
+                    0,
+                );
             }
         });
 
         shuffle_button.connect_clicked({
             let controls = controls.clone();
             let tracks = tracks.clone();
+            let query = query.clone();
 
             move |_| {
-                controls.play_tracks(&tracks.borrow(), true, 0);
+                controls.play_tracks(&matching_tracks(&tracks.borrow(), &query.borrow()), true, 0);
             }
         });
 
@@ -115,14 +122,19 @@ impl FavoriteTracksPage {
         listbox.connect_row_activated({
             let controls = controls.clone();
             let tracks = tracks.clone();
-
-            move |_lb, row| {
-                let idx = row.index();
-
-                if idx >= 0
-                    && let Ok(idx) = usize::try_from(idx)
+            let query = query.clone();
+            move |_, row| {
+                if let Ok(index) = usize::try_from(row.index())
+                    && row.is_visible()
                 {
-                    controls.play_tracks(&tracks.borrow(), false, idx);
+                    let tracks = tracks.borrow();
+                    let query = query.borrow();
+                    let start = tracks
+                        .iter()
+                        .take(index)
+                        .filter(|track| matches_track(track, &query))
+                        .count();
+                    controls.play_tracks(&matching_tracks(&tracks, &query), false, start);
                 }
             }
         });
@@ -150,7 +162,6 @@ impl FavoriteTracksPage {
 
         let original_tracks = Rc::new(RefCell::new(Vec::new()));
         let owned_playlists = Rc::new(RefCell::new(Vec::new()));
-        let query = Rc::new(RefCell::new(String::new()));
         let sort = Rc::new(RefCell::new(FavoriteSort::DateAdded));
 
         Self {
@@ -195,21 +206,13 @@ impl FavoriteTracksPage {
             return;
         }
         self.query.replace(normalized);
-        self.rebuild();
+        self.update_filter();
     }
 
     fn rebuild(&self) {
         self.clear();
 
-        let query = self.query.borrow();
-
-        let mut tracks: Vec<Track> = self
-            .original_tracks
-            .borrow()
-            .iter()
-            .filter(|track| matches_track(track, &query))
-            .cloned()
-            .collect();
+        let mut tracks = self.original_tracks.borrow().clone();
 
         if *self.sort.borrow() == FavoriteSort::Alphabetical {
             tracks.sort_by(|a, b| {
@@ -226,7 +229,6 @@ impl FavoriteTracksPage {
             });
         }
 
-        let is_empty = tracks.is_empty();
         let favorite_track_ids = self
             .original_tracks
             .borrow()
@@ -235,16 +237,6 @@ impl FavoriteTracksPage {
             .collect();
 
         *self.tracks.borrow_mut() = tracks;
-
-        self.listbox.set_visible(!is_empty);
-        self.empty_label.set_visible(is_empty);
-        self.empty_label.set_label(if query.is_empty() {
-            "No favorite tracks yet"
-        } else {
-            "No favorite tracks match this filter"
-        });
-        self.play_button.set_sensitive(!is_empty);
-        self.shuffle_button.set_sensitive(!is_empty);
 
         let owned_playlists = self.owned_playlists.borrow();
 
@@ -263,6 +255,21 @@ impl FavoriteTracksPage {
 
             self.listbox.append(&row);
         }
+        self.update_filter();
+    }
+
+    fn update_filter(&self) {
+        let query = self.query.borrow();
+        let is_empty = !filter_track_rows(&self.listbox, &self.tracks.borrow(), &query);
+        self.listbox.set_visible(!is_empty);
+        self.empty_label.set_visible(is_empty);
+        self.empty_label.set_label(if query.is_empty() {
+            "No favorite tracks yet"
+        } else {
+            "No favorite tracks match this filter"
+        });
+        self.play_button.set_sensitive(!is_empty);
+        self.shuffle_button.set_sensitive(!is_empty);
     }
 
     fn clear(&self) {
@@ -270,6 +277,29 @@ impl FavoriteTracksPage {
             self.listbox.remove(&child);
         }
     }
+}
+
+fn matching_tracks(tracks: &[Track], query: &str) -> Vec<Track> {
+    tracks
+        .iter()
+        .filter(|track| matches_track(track, query))
+        .cloned()
+        .collect()
+}
+
+pub(super) fn filter_track_rows(list: &gtk::ListBox, tracks: &[Track], query: &str) -> bool {
+    let mut any = false;
+    for (index, track) in tracks.iter().enumerate() {
+        if let Some(row) = i32::try_from(index)
+            .ok()
+            .and_then(|index| list.row_at_index(index))
+        {
+            let matches = matches_track(track, query);
+            row.set_visible(matches);
+            any |= matches;
+        }
+    }
+    any
 }
 
 fn matches_track(track: &Track, query: &str) -> bool {

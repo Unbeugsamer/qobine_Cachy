@@ -7,11 +7,13 @@ use gtk4::gdk;
 
 use super::*;
 use crate::ui::{
-    design::{AccentMode, CLASSIC_ID, ColorMode, Density, ORIGINAL_ID},
+    design::{AccentMode, CLASSIC_ID, ColorMode, Density, NavigationMode, ORIGINAL_ID},
     now_playing_bar::{NowPlayingBar, set_fixture_cover},
 };
 
-pub(in crate::ui) fn exercise(apply: impl Fn(&Appearance, &str, Density, ColorMode, AccentMode)) {
+pub(in crate::ui) fn exercise(
+    apply: impl Fn(&Appearance, &str, Density, ColorMode, AccentMode, NavigationMode),
+) {
     let directory = tempfile::tempdir().unwrap();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -59,15 +61,10 @@ pub(in crate::ui) fn exercise(apply: impl Fn(&Appearance, &str, Density, ColorMo
         &events,
     );
     let navigation = adw::NavigationView::new();
-    let page = adw::NavigationPage::builder()
-        .title("Resize test")
-        .child(shell.widget())
-        .build();
-    navigation.add(&page);
-    shell.bind_search_actions(&app, &window, &navigation, &page);
+    let page = shell.attach_navigation(&app, &window, &navigation);
     let player = NowPlayingBar::new(
         &window,
-        &navigation,
+        shell.widget(),
         &appearance,
         controls,
         device_tx,
@@ -77,7 +74,7 @@ pub(in crate::ui) fn exercise(apply: impl Fn(&Appearance, &str, Density, ColorMo
         0.5,
     );
     let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-    content.append(&navigation);
+    content.append(shell.widget());
     content.append(&player.revealer);
     let overlay = adw::ToastOverlay::new();
     overlay.set_child(Some(&content));
@@ -152,7 +149,15 @@ pub(in crate::ui) fn exercise(apply: impl Fn(&Appearance, &str, Density, ColorMo
         .and_downcast::<adw::ToolbarView>()
         .unwrap()
         .content()
-        .and_downcast::<adw::Sidebar>()
+        .and_downcast::<gtk4::ScrolledWindow>()
+        .unwrap();
+    let sidebar_scroll = sidebar;
+    let sidebar = sidebar_scroll
+        .child()
+        .and_downcast::<gtk4::Viewport>()
+        .unwrap()
+        .child()
+        .and_downcast::<gtk4::ListBox>()
         .unwrap();
     let sort = shell
         .filter_button
@@ -174,14 +179,14 @@ pub(in crate::ui) fn exercise(apply: impl Fn(&Appearance, &str, Density, ColorMo
     }
 
     for (item, view) in [
-        (SIDEBAR_QUEUE, "queue"),
-        (SIDEBAR_DISCOVER, "discover"),
-        (SIDEBAR_ALBUMS, "albums"),
-        (SIDEBAR_ARTISTS, "artists"),
-        (SIDEBAR_PLAYLISTS, "playlists"),
-        (SIDEBAR_TRACKS, "tracks"),
+        (0, "queue"),
+        (1, "discover"),
+        (2, "albums"),
+        (3, "artists"),
+        (4, "playlists"),
+        (5, "tracks"),
     ] {
-        sidebar.set_selected(item);
+        sidebar.select_row(sidebar.row_at_index(item).as_ref());
         assert_eq!(shell.stack.visible_child_name().as_deref(), Some(view));
     }
 
@@ -190,42 +195,62 @@ pub(in crate::ui) fn exercise(apply: impl Fn(&Appearance, &str, Density, ColorMo
     let gtk_cpu_before = cpu_ticks("/proc/thread-self/stat");
     let mut narrowest = i32::MAX;
     let mut widest_minimum = 0;
-    for (item, page, id, density, color, accent) in [
+    for (item, page, id, density, color, accent, mode) in [
         (
-            SIDEBAR_ALBUMS,
+            2,
             "albums",
             CLASSIC_ID,
             Density::Normal,
             ColorMode::Light,
             AccentMode::Cover,
+            NavigationMode::Standard,
         ),
         (
-            SIDEBAR_ARTISTS,
+            3,
             "artists",
             CLASSIC_ID,
             Density::Compact,
             ColorMode::Amoled,
             AccentMode::Cover,
+            NavigationMode::Compact,
         ),
         (
-            SIDEBAR_PLAYLISTS,
+            4,
             "playlists",
             ORIGINAL_ID,
             Density::Normal,
             ColorMode::System,
             AccentMode::System,
+            NavigationMode::Compact,
         ),
         (
-            SIDEBAR_TRACKS,
+            5,
             "tracks",
             ORIGINAL_ID,
             Density::Compact,
             ColorMode::Dark,
             AccentMode::Manual,
+            NavigationMode::Standard,
         ),
     ] {
-        apply(&appearance, id, density, color, accent);
-        sidebar.set_selected(item);
+        for mode in [NavigationMode::Standard, NavigationMode::Compact, mode] {
+            apply(&appearance, id, density, color, accent, mode);
+            for (index, (_, title, icon)) in DESTINATIONS.iter().enumerate() {
+                let row = sidebar.row_at_index(i32::try_from(index).unwrap()).unwrap();
+                assert_eq!(row.tooltip_text().as_deref(), Some(*title));
+                assert!(gtk4::test_accessible_has_property(
+                    &row,
+                    gtk4::AccessibleProperty::Label
+                ));
+                let content = row.child().unwrap();
+                let image = content.first_child().and_downcast::<gtk4::Image>().unwrap();
+                assert_eq!(image.icon_name().as_deref(), Some(*icon));
+                assert!(gtk4::IconTheme::for_display(&row.display()).has_icon(icon));
+                let label = content.last_child().unwrap();
+                assert_eq!(label.is_visible(), mode == NavigationMode::Standard);
+            }
+        }
+        sidebar.select_row(sidebar.row_at_index(item).as_ref());
         assert_eq!(shell.stack.visible_child_name().as_deref(), Some(page));
         assert!(
             gtk4::prelude::WidgetExt::activate_action(&window, "win.library-filter", None).is_ok()
@@ -267,7 +292,7 @@ pub(in crate::ui) fn exercise(apply: impl Fn(&Appearance, &str, Density, ColorMo
         widest_minimum = widest_minimum.max(window.width());
         assert!(!shell.root.is_collapsed());
         assert!(sidebar.is_mapped(), "sidebar disappeared during resize");
-        assert_eq!(sidebar.selected(), item);
+        assert_eq!(sidebar.selected_row().unwrap().index(), item);
         assert_eq!(
             root_changes.get(),
             0,
@@ -290,7 +315,7 @@ pub(in crate::ui) fn exercise(apply: impl Fn(&Appearance, &str, Density, ColorMo
             window.width()
         );
         assert_eq!(
-            shell.root.width(),
+            content_page.width(),
             navigation.width(),
             "navigation overflowed its allocation"
         );
@@ -299,6 +324,29 @@ pub(in crate::ui) fn exercise(apply: impl Fn(&Appearance, &str, Density, ColorMo
             "library filter is inaccessible"
         );
         assert!(player.revealer.reveals_child());
+        let width = window.width();
+        window.set_default_size(width, 170);
+        pump_for(Duration::from_millis(100));
+        let adjustment = sidebar_scroll.vadjustment();
+        if adjustment.upper() > adjustment.page_size() {
+            adjustment.set_value(adjustment.upper() - adjustment.page_size());
+            assert!(adjustment.value() > 0.0);
+        }
+        let last = sidebar.row_at_index(5).unwrap();
+        assert!(
+            last.grab_focus(),
+            "last destination must remain keyboard reachable"
+        );
+        assert_eq!(
+            sidebar_scroll
+                .child()
+                .and_downcast::<gtk4::Viewport>()
+                .unwrap()
+                .child()
+                .as_ref(),
+            Some(sidebar.upcast_ref())
+        );
+
         window.set_default_size(940, 640);
         wait_for("restored wide window", || window.width() >= 900);
     }
@@ -316,20 +364,40 @@ pub(in crate::ui) fn exercise(apply: impl Fn(&Appearance, &str, Density, ColorMo
     );
 
     assert!(gtk4::prelude::WidgetExt::activate_action(&window, "win.catalog-search", None).is_ok());
-    assert_eq!(shell.stack.visible_child_name().as_deref(), Some("search"));
-    assert_eq!(sidebar.selected(), gtk4::INVALID_LIST_POSITION);
-    sidebar.set_selected(SIDEBAR_ALBUMS);
-    assert_eq!(shell.stack.visible_child_name().as_deref(), Some("albums"));
+    assert_eq!(
+        navigation
+            .visible_page()
+            .and_then(|page| page.tag())
+            .as_deref(),
+        Some("catalog-search")
+    );
+    assert!(gtk4::prelude::WidgetExt::activate_action(&window, "win.library-filter", None).is_ok());
+    assert_eq!(navigation.visible_page().as_ref(), Some(&page));
+    assert!(shell.filter_entry.is_visible());
 
     let detail = adw::NavigationPage::builder()
         .title("Synthetic detail")
         .child(&gtk4::Label::new(Some("Synthetic detail")))
         .build();
     navigation.push(&detail);
-    assert_eq!(navigation.visible_page(), Some(detail));
+    assert_eq!(navigation.visible_page().as_ref(), Some(&detail));
     assert!(gtk4::prelude::WidgetExt::activate_action(&window, "win.catalog-search", None).is_ok());
-    assert_eq!(navigation.visible_page(), Some(page));
-    assert_eq!(shell.stack.visible_child_name().as_deref(), Some("search"));
+    let catalog = navigation.visible_page().unwrap();
+    assert!(sidebar.is_mapped());
+    assert_eq!(catalog.tag().as_deref(), Some("catalog-search"));
+    let result_detail = adw::NavigationPage::builder()
+        .title("Synthetic result")
+        .child(&gtk4::Label::new(Some("Synthetic result")))
+        .build();
+    navigation.push(&result_detail);
+    assert!(gtk4::prelude::WidgetExt::activate_action(&window, "win.catalog-search", None).is_ok());
+    assert_eq!(navigation.visible_page().as_ref(), Some(&catalog));
+    assert!(
+        gtk4::prelude::WidgetExt::activate_action(&window, "win.close-catalog-search", None)
+            .is_ok()
+    );
+    assert_eq!(navigation.visible_page().as_ref(), Some(&detail));
+    navigation.pop();
     assert_eq!(app.accels_for_action("win.player-fullscreen"), ["F11"]);
     assert_eq!(
         app.accels_for_action("win.leave-player-fullscreen"),
@@ -341,14 +409,14 @@ pub(in crate::ui) fn exercise(apply: impl Fn(&Appearance, &str, Density, ColorMo
     pump_for(Duration::from_millis(350));
     if window.is_fullscreen() || std::env::var_os("QOBINE_TEST_FULLSCREEN").is_some() {
         wait_for("F11 fullscreen", || {
-            window.is_fullscreen() && !navigation.is_visible()
+            window.is_fullscreen() && !shell.widget().is_visible()
         });
         assert!(
             gtk4::prelude::WidgetExt::activate_action(&window, "win.leave-player-fullscreen", None)
                 .is_ok()
         );
         wait_for("Escape from fullscreen", || {
-            !window.is_fullscreen() && navigation.is_visible()
+            !window.is_fullscreen() && shell.widget().is_visible()
         });
     } else {
         eprintln!("Window manager did not enter fullscreen. Accelerator bindings checked.");

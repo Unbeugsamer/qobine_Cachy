@@ -23,26 +23,23 @@ use crate::ui::artists_page::{ArtistsPage, new_artists_page};
 use crate::ui::discover_page::DiscoverPage;
 use crate::ui::favorite_tracks_page::FavoriteTracksPage;
 use crate::ui::grid_page::FavoriteSort;
+use crate::ui::navigation::{self, DESTINATIONS};
 use crate::ui::playlists_page::{PlaylistsPage, new_playlists_page};
 use crate::ui::preferences::build_preferences_menu;
 use crate::ui::queue::QueuePage;
-use crate::ui::search_page::SearchPage;
+use crate::ui::search_page::{SearchPage, catalog_search_button};
 use crate::ui::{
     album_detail_page::AlbumHeaderInfo, artist_detail_page::ArtistHeaderInfo,
     playlist_detail_page::PlaylistHeaderInfo,
 };
 use crate::{UiEvent, UiEventSender};
 
-const SIDEBAR_QUEUE: u32 = 0;
-const SIDEBAR_DISCOVER: u32 = 1;
-const SIDEBAR_ALBUMS: u32 = 2;
-const SIDEBAR_ARTISTS: u32 = 3;
-const SIDEBAR_PLAYLISTS: u32 = 4;
-const SIDEBAR_TRACKS: u32 = 5;
-
 #[derive(Clone)]
 pub struct AppShell {
     root: adw::NavigationSplitView,
+    content: adw::ToolbarView,
+    sidebar: gtk4::ListBox,
+    #[cfg(test)]
     stack: adw::ViewStack,
     search_page: Rc<SearchPage>,
     filter_button: gtk4::ToggleButton,
@@ -105,7 +102,6 @@ impl AppShell {
         stack.add_named(artists_page.borrow().widget(), Some("artists"));
         stack.add_named(playlists_page.borrow().widget(), Some("playlists"));
         stack.add_named(favorite_tracks_page.widget(), Some("tracks"));
-        stack.add_named(search_page.widget(), Some("search"));
 
         let spinner = gtk4::Spinner::new();
         spinner.set_visible(false);
@@ -135,62 +131,11 @@ impl AppShell {
         });
         spinner_box.append(&account_button);
 
-        let sidebar = adw::Sidebar::new();
-
-        let queue_section = adw::SidebarSection::new();
-
-        queue_section.append(
-            adw::SidebarItem::builder()
-                .title("Queue")
-                .icon_name("open-menu-symbolic")
-                .build(),
-        );
-
-        queue_section.append(
-            adw::SidebarItem::builder()
-                .title("Discover")
-                .icon_name("applications-internet-symbolic")
-                .build(),
-        );
-
-        let library_section = adw::SidebarSection::new();
-        library_section.set_title(Some("Library"));
-
-        library_section.append(
-            adw::SidebarItem::builder()
-                .title("Albums")
-                .icon_name("media-optical-symbolic")
-                .build(),
-        );
-
-        library_section.append(
-            adw::SidebarItem::builder()
-                .title("Artists")
-                .icon_name("system-users-symbolic")
-                .build(),
-        );
-
-        library_section.append(
-            adw::SidebarItem::builder()
-                .title("Playlists")
-                .icon_name("view-list-symbolic")
-                .build(),
-        );
-
-        library_section.append(
-            adw::SidebarItem::builder()
-                .title("Tracks")
-                .icon_name("folder-music-symbolic")
-                .build(),
-        );
-
-        sidebar.append(queue_section);
-        sidebar.append(library_section);
-        let sidebar_header = adw::HeaderBar::new();
-        sidebar_header.set_show_end_title_buttons(false);
-
-        let sidebar_title = adw::WindowTitle::builder().build();
-        sidebar_header.set_title_widget(Some(&sidebar_title));
+        let sidebar_header = adw::HeaderBar::builder()
+            .show_start_title_buttons(false)
+            .show_end_title_buttons(false)
+            .title_widget(&gtk4::Box::new(gtk4::Orientation::Horizontal, 0))
+            .build();
 
         let content_header = adw::HeaderBar::new();
 
@@ -198,7 +143,7 @@ impl AppShell {
         content_header.set_title_widget(Some(&content_title));
 
         let filter_button = gtk4::ToggleButton::builder()
-            .label("Filter")
+            .label("Filter view")
             .tooltip_text("Filter this library view (Ctrl+F)")
             .css_classes(vec!["flat"])
             .visible(true)
@@ -354,13 +299,15 @@ impl AppShell {
             ui_event_sender,
         );
 
-        sidebar_header.pack_start(&catalog_search_button());
-        sidebar_header.pack_end(&preferences_button);
+        preferences_button.set_tooltip_text(Some("Account and settings"));
+        preferences_button
+            .update_property(&[gtk4::accessible::Property::Label("Account and settings")]);
 
         // Keep both panes attached while resizing. Changing `collapsed`
         // reparents both pages and rebuilds the GTK action hierarchy.
         let split_view = adw::NavigationSplitView::builder()
             .collapsed(false)
+            .min_sidebar_width(0.0)
             .vexpand(true)
             .hexpand(true)
             .css_classes(vec!["view"])
@@ -369,8 +316,10 @@ impl AppShell {
             .build();
 
         let sidebar_toolbar = adw::ToolbarView::new();
+        sidebar_header.pack_start(&preferences_button);
         sidebar_toolbar.add_top_bar(&sidebar_header);
-        sidebar_toolbar.set_content(Some(&sidebar));
+        let (sidebar_scroll, sidebar) = navigation::sidebar(&stack, &split_view, appearance);
+        sidebar_toolbar.set_content(Some(&sidebar_scroll));
 
         let content_toolbar = adw::ToolbarView::new();
         content_toolbar.add_top_bar(&content_header);
@@ -388,33 +337,10 @@ impl AppShell {
             .child(&sidebar_toolbar)
             .build();
 
-        let content_page = adw::NavigationPage::builder()
-            .title("Content")
-            .child(&content_toolbar)
-            .build();
+        let content_page = adw::NavigationPage::builder().title("Content").build();
 
         split_view.set_sidebar(Some(&sidebar_page));
         split_view.set_content(Some(&content_page));
-
-        sidebar.connect_selected_notify({
-            let stack = stack.downgrade();
-            move |sb| {
-                let name = match sb.selected() {
-                    SIDEBAR_QUEUE => "queue",
-                    SIDEBAR_DISCOVER => "discover",
-                    SIDEBAR_ALBUMS => "albums",
-                    SIDEBAR_ARTISTS => "artists",
-                    SIDEBAR_PLAYLISTS => "playlists",
-                    SIDEBAR_TRACKS => "tracks",
-                    _ => return,
-                };
-                if let Some(stack) = stack.upgrade()
-                    && stack.visible_child_name().as_deref() != Some(name)
-                {
-                    stack.set_visible_child_name(name);
-                }
-            }
-        });
 
         stack.connect_visible_child_notify({
             let sidebar = sidebar.downgrade();
@@ -431,15 +357,12 @@ impl AppShell {
                 ) else {
                     return;
                 };
-                let (title, selected) = match name.as_str() {
-                    "queue" => ("Queue", SIDEBAR_QUEUE),
-                    "discover" => ("Discover", SIDEBAR_DISCOVER),
-                    "albums" => ("Albums", SIDEBAR_ALBUMS),
-                    "artists" => ("Artists", SIDEBAR_ARTISTS),
-                    "playlists" => ("Playlists", SIDEBAR_PLAYLISTS),
-                    "tracks" => ("Tracks", SIDEBAR_TRACKS),
-                    "search" => ("Search", gtk4::INVALID_LIST_POSITION),
-                    _ => return,
+                let Some((index, (_, title, _))) = DESTINATIONS
+                    .iter()
+                    .enumerate()
+                    .find(|(_, (id, _, _))| *id == name.as_str())
+                else {
+                    return;
                 };
                 let library = is_library_view(name.as_str());
                 tools.set_visible(library);
@@ -459,17 +382,22 @@ impl AppShell {
                     }
                 }
                 filter_entry.set_visible(library && filter.is_active());
-                if sidebar.selected() != selected {
-                    sidebar.set_selected(selected);
+                if let Ok(index) = i32::try_from(index) {
+                    let row = sidebar.row_at_index(index);
+                    if sidebar.selected_row() != row {
+                        sidebar.select_row(row.as_ref());
+                    }
                 }
             }
         });
 
-        sidebar.set_selected(SIDEBAR_ALBUMS);
         stack.set_visible_child_name("albums");
 
         Self {
             root: split_view,
+            content: content_toolbar,
+            sidebar,
+            #[cfg(test)]
             stack,
             search_page,
             filter_button,
@@ -490,78 +418,173 @@ impl AppShell {
         &self.root
     }
 
-    pub fn bind_search_actions(
+    pub fn attach_navigation(
         &self,
         app: &adw::Application,
         window: &adw::ApplicationWindow,
         navigation: &adw::NavigationView,
-        root_page: &adw::NavigationPage,
-    ) {
+    ) -> adw::NavigationPage {
+        if let Some(content) = self.root.content() {
+            content.set_child(Some(navigation));
+        }
+        let root_page = adw::NavigationPage::builder()
+            .title(crate::APP_NAME)
+            .child(&self.content)
+            .build();
+        navigation.add(&root_page);
+
+        let show_library = {
+            let navigation = navigation.downgrade();
+            let root = root_page.downgrade();
+            move || {
+                if let (Some(navigation), Some(root)) = (navigation.upgrade(), root.upgrade())
+                    && navigation.visible_page().as_ref() != Some(&root)
+                {
+                    navigation.pop_to_page(&root);
+                }
+            }
+        };
+        self.sidebar.connect_row_activated({
+            let show_library = show_library.clone();
+            move |_, _| show_library()
+        });
+        self.sidebar.connect_row_selected(move |_, row| {
+            if row.is_some() {
+                show_library();
+            }
+        });
+
+        let catalog_page = self.search_page.navigation_page();
+        navigation.add(&catalog_page);
+        catalog_page.connect_shown({
+            let search_page = Rc::downgrade(&self.search_page);
+            move |_| {
+                if let Some(search_page) = search_page.upgrade() {
+                    search_page.focus();
+                }
+            }
+        });
+        navigation.connect_popped({
+            let catalog = catalog_page.downgrade();
+            let search_page = Rc::downgrade(&self.search_page);
+            move |_, page| {
+                if catalog.upgrade().as_ref() == Some(page)
+                    && let Some(search_page) = search_page.upgrade()
+                {
+                    search_page.clear_query();
+                }
+            }
+        });
+
         let search = gio::SimpleAction::new("catalog-search", None);
         search.connect_activate({
             let navigation = navigation.downgrade();
-            let root_page = root_page.downgrade();
+            let catalog = catalog_page.downgrade();
+            let root = root_page.downgrade();
             let window = window.downgrade();
-            let stack = self.stack.clone();
-            let page = self.search_page.clone();
+            let search_page = self.search_page.clone();
+            let filter_button = self.filter_button.downgrade();
             move |_, _| {
-                let (Some(navigation), Some(root_page), Some(window)) =
-                    (navigation.upgrade(), root_page.upgrade(), window.upgrade())
-                else {
+                let (Some(navigation), Some(catalog), Some(root), Some(window)) = (
+                    navigation.upgrade(),
+                    catalog.upgrade(),
+                    root.upgrade(),
+                    window.upgrade(),
+                ) else {
                     return;
                 };
                 if window.is_fullscreen() {
                     window.unfullscreen();
                 }
-                navigation.pop_to_page(&root_page);
-                stack.set_visible_child_name("search");
-                page.focus();
+                if navigation.visible_page().as_ref() == Some(&catalog) {
+                    search_page.focus();
+                } else if navigation.previous_page(&catalog).is_some() {
+                    navigation.pop_to_page(&catalog);
+                } else {
+                    let available = navigation.visible_page().is_some_and(|page| {
+                        can_filter_view(&page, &root, filter_button.upgrade().as_ref())
+                    });
+                    search_page.show_view_filter(available);
+                    navigation.push(&catalog);
+                }
             }
         });
         window.add_action(&search);
         window.connect_fullscreened_notify({
-            let stack = self.stack.downgrade();
-            let page = Rc::downgrade(&self.search_page);
+            let navigation = navigation.downgrade();
+            let catalog = catalog_page.downgrade();
+            let search_page = Rc::downgrade(&self.search_page);
             move |window| {
                 if !window.is_fullscreen()
-                    && stack
-                        .upgrade()
-                        .and_then(|stack| stack.visible_child_name())
-                        .as_deref()
-                        == Some("search")
+                    && let (Some(navigation), Some(catalog), Some(search_page)) = (
+                        navigation.upgrade(),
+                        catalog.upgrade(),
+                        search_page.upgrade(),
+                    )
+                    && navigation.visible_page().as_ref() == Some(&catalog)
                 {
-                    let page = page.clone();
-                    glib::idle_add_local_once(move || {
-                        if let Some(page) = page.upgrade() {
-                            page.focus();
-                        }
-                    });
+                    glib::idle_add_local_once(move || search_page.focus());
                 }
             }
         });
         app.set_accels_for_action("win.catalog-search", &["<Control>k"]);
 
+        let close = gio::SimpleAction::new("close-catalog-search", None);
+        close.connect_activate({
+            let navigation = navigation.downgrade();
+            let catalog = catalog_page.downgrade();
+            move |_, _| {
+                if let (Some(navigation), Some(catalog)) = (navigation.upgrade(), catalog.upgrade())
+                    && navigation.visible_page().as_ref() == Some(&catalog)
+                {
+                    navigation.pop();
+                }
+            }
+        });
+        window.add_action(&close);
+
         let filter = gio::SimpleAction::new("library-filter", None);
         filter.connect_activate({
-            let button = self.filter_button.clone();
-            let entry = self.filter_entry.clone();
+            let button = self.filter_button.downgrade();
+            let entry = self.filter_entry.downgrade();
             let navigation = navigation.downgrade();
-            let root_page = root_page.downgrade();
+            let root = root_page.downgrade();
+            let catalog = catalog_page.downgrade();
             move |_, _| {
-                if !button.is_visible() {
+                let (Some(navigation), Some(root), Some(catalog)) =
+                    (navigation.upgrade(), root.upgrade(), catalog.upgrade())
+                else {
                     return;
+                };
+                let Some(mut page) = navigation.visible_page() else {
+                    return;
+                };
+                let button = button.upgrade();
+                if page == catalog {
+                    let Some(previous) = navigation.previous_page(&catalog) else {
+                        return;
+                    };
+                    if !can_filter_view(&previous, &root, button.as_ref()) {
+                        return;
+                    }
+                    navigation.pop();
+                    page = previous;
                 }
-                if let (Some(navigation), Some(root_page)) =
-                    (navigation.upgrade(), root_page.upgrade())
-                {
-                    navigation.pop_to_page(&root_page);
+                if page == root {
+                    if let (Some(button), Some(entry)) = (button, entry.upgrade())
+                        && button.is_visible()
+                    {
+                        button.set_active(true);
+                        entry.grab_focus();
+                    }
+                } else {
+                    let _ = page.activate_action("view.filter", None);
                 }
-                button.set_active(true);
-                entry.grab_focus();
             }
         });
         window.add_action(&filter);
         app.set_accels_for_action("win.library-filter", &["<Control>f"]);
+        root_page
     }
 
     pub fn signed_in(&self) {
@@ -592,12 +615,13 @@ fn is_library_view(name: &str) -> bool {
     matches!(name, "albums" | "artists" | "playlists" | "tracks")
 }
 
-fn catalog_search_button() -> gtk4::Button {
-    gtk4::Button::builder()
-        .label("Search")
-        .tooltip_text("Search Qobuz (Ctrl+K)")
-        .action_name("win.catalog-search")
-        .build()
+fn can_filter_view(
+    page: &adw::NavigationPage,
+    root: &adw::NavigationPage,
+    library_filter: Option<&gtk4::ToggleButton>,
+) -> bool {
+    (page == root && library_filter.is_some_and(WidgetExt::is_visible))
+        || page.has_css_class("playlist-detail")
 }
 
 fn reload_favorites(

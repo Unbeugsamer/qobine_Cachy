@@ -1,6 +1,6 @@
 use super::settings::{ACCENTS, THEMES};
 use super::{Appearance, DesignProfile, Settings};
-use crate::ui::design::{AccentMode, Density, EffectStrength, Options};
+use crate::ui::design::{AccentMode, Density, EffectStrength, NavigationMode, Options};
 
 use gtk4::{self as gtk, glib};
 use libadwaita::{self as adw, prelude::*};
@@ -17,6 +17,7 @@ const EFFECTS: [(EffectStrength, &str); 3] = [
 #[derive(Clone, Copy)]
 enum Edit {
     Profile,
+    Navigation,
     Theme,
     Accent,
     Density,
@@ -64,6 +65,7 @@ impl Appearance {
             .title("Design profile")
             .use_markup(false)
             .build();
+        let nav = adw::ComboRow::builder().title("Navigation").build();
         let theme = adw::ComboRow::builder().title("Theme").build();
         let accent = adw::ComboRow::builder().title("Accent source").build();
         let density = adw::ComboRow::builder().title("Spacing").build();
@@ -95,22 +97,30 @@ impl Appearance {
             .collect();
         profile.set_model(Some(&gtk::StringList::new(&names)));
 
-        for row in [&profile, &theme, &accent, &density, &effects] {
+        for row in [&profile, &nav, &theme, &accent, &density, &effects] {
             group.add(row);
         }
         group.add(&color_row);
         group.add(&failure);
 
         let refresh =
-            move |active: &DesignProfile, settings: &Settings, rows: &[adw::ComboRow; 5]| {
-                let [profile, theme, accent, density, effects] = rows;
+            move |active: &DesignProfile, settings: &Settings, rows: &[adw::ComboRow; 6]| {
+                let [profile, nav, theme, accent, density, effects] = rows;
                 profile.set_subtitle(&active.description);
+                let modes = NavigationMode::VALUES.map(|(mode, _, _)| mode);
+                nav.set_model(Some(&gtk::StringList::new(
+                    &NavigationMode::VALUES.map(|(_, _, label)| label),
+                )));
+                nav.set_selected(index_of(
+                    &modes,
+                    &settings.navigation.unwrap_or(active.navigation_default),
+                ));
                 show_options(theme, &active.color_mode, settings.color_mode, &THEMES);
                 show_options(accent, &active.accent_mode, settings.accent_mode, &ACCENTS);
                 show_options(density, &active.density, settings.density, &DENSITIES);
                 show_options(effects, &active.effects, settings.effects, &EFFECTS);
             };
-        let rows = [profile, theme, accent, density, effects];
+        let rows = [profile, nav, theme, accent, density, effects];
         let settings = self.settings.borrow().clone();
         let active = self.registry.resolve(&settings.profile_id);
         let [profile, ..] = &rows;
@@ -132,6 +142,7 @@ impl Appearance {
                 }
                 let [
                     Some(profile),
+                    Some(nav),
                     Some(theme),
                     Some(accent),
                     Some(density),
@@ -151,6 +162,11 @@ impl Appearance {
                         if let Some(id) = selected(&profiles, &profile) {
                             id.clone_into(&mut settings.profile_id);
                         }
+                    }
+                    Edit::Navigation => {
+                        settings.navigation = selected(&NavigationMode::VALUES, &nav)
+                            .map(|(mode, _, _)| *mode)
+                            .or(settings.navigation);
                     }
                     Edit::Theme if theme.is_visible() => {
                         settings.color_mode = selected(&active.color_mode.supported, &theme)
@@ -190,7 +206,7 @@ impl Appearance {
                     refresh(
                         active,
                         &settings,
-                        &[profile, theme, accent, density, effects],
+                        &[profile, nav, theme, accent, density, effects],
                     );
                     updating.set(false);
                 }
@@ -201,6 +217,7 @@ impl Appearance {
         };
         for (row, field) in rows.into_iter().zip([
             Edit::Profile,
+            Edit::Navigation,
             Edit::Theme,
             Edit::Accent,
             Edit::Density,

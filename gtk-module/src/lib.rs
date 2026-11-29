@@ -211,16 +211,11 @@ fn build_ui(
         ui_sender,
     );
 
-    let root_page = adw::NavigationPage::builder()
-        .title(APP_NAME)
-        .child(shell.widget())
-        .build();
-    app_nav.add(&root_page);
-    shell.bind_search_actions(app, &window, &app_nav, &root_page);
+    shell.attach_navigation(app, &window, &app_nav);
 
     let now_playing = NowPlayingBar::new(
         &window,
-        &app_nav,
+        shell.widget(),
         &appearance,
         controls,
         set_active_device_tx.clone(),
@@ -235,7 +230,7 @@ fn build_ui(
     let vbox = gtk4::Box::builder()
         .orientation(gtk4::Orientation::Vertical)
         .build();
-    vbox.append(&app_nav);
+    vbox.append(shell.widget());
     vbox.append(&now_playing.revealer);
 
     toast_overlay.set_child(Some(&vbox));

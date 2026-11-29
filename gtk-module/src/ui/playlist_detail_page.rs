@@ -48,6 +48,7 @@ pub struct PlaylistDetailPage {
     favorite_button: gtk::Button,
 
     tracks_list: gtk::ListBox,
+    filter_entry: gtk::SearchEntry,
 
     current_selected_index: Rc<RefCell<Option<usize>>>,
     tracks: Rc<RefCell<Vec<Track>>>,
@@ -66,6 +67,7 @@ impl PlaylistDetailPage {
     ) -> Self {
         let empty_title = gtk::Box::builder().hexpand(true).build();
         let nav_bar = adw::HeaderBar::builder().title_widget(&empty_title).build();
+        nav_bar.pack_end(&super::search_page::catalog_search_button());
 
         let title = gtk::Label::builder()
             .wrap(true)
@@ -197,11 +199,16 @@ impl PlaylistDetailPage {
         let toolbar = adw::ToolbarView::new();
         toolbar.add_top_bar(&nav_bar);
         toolbar.set_content(Some(&stack));
+        let tracks = Rc::default();
+        let (filter_entry, filter_actions) =
+            playlist_filter(&nav_bar, &toolbar, &tracks_list, &tracks);
 
         let page = adw::NavigationPage::builder()
             .title("Playlist")
+            .css_classes(["playlist-detail"])
             .child(&toolbar)
             .build();
+        page.insert_action_group("view", Some(&filter_actions));
 
         let s = Self {
             page,
@@ -215,11 +222,12 @@ impl PlaylistDetailPage {
             meta,
             playlist_menu: menu,
             tracks_list,
+            filter_entry,
             loaded: RefCell::new(false),
             current_selected_index: Rc::new(RefCell::new(None)),
             ui_event_sender,
             delete_button,
-            tracks: Rc::default(),
+            tracks,
             favorite_button,
             owner,
         };
@@ -246,6 +254,7 @@ impl PlaylistDetailPage {
         let meta = self.meta.clone();
         let owner = self.owner.clone();
         let tracks_list = self.tracks_list.clone();
+        let filter_entry = self.filter_entry.clone();
         let tracklist_receiver = self.tracklist_receiver.clone();
         let current_playing_index = self.current_selected_index.clone();
 
@@ -319,8 +328,12 @@ impl PlaylistDetailPage {
                         );
                     }
                     stack.set_visible_child_name("content");
-                    let mut tracks = stored_tracks.borrow_mut();
-                    *tracks = playlist.tracks;
+                    stored_tracks.replace(playlist.tracks);
+                    apply_playlist_filter(
+                        &tracks_list,
+                        &stored_tracks.borrow(),
+                        &filter_entry.text(),
+                    );
                 }
                 Err(err) => {
                     tracing::error!("Failed to load playlist: {err}");
@@ -345,6 +358,117 @@ impl PlaylistDetailPage {
             }
         });
     }
+}
+
+fn playlist_filter(
+    header: &adw::HeaderBar,
+    toolbar: &adw::ToolbarView,
+    list: &gtk::ListBox,
+    tracks: &Rc<RefCell<Vec<Track>>>,
+) -> (gtk::SearchEntry, gio::SimpleActionGroup) {
+    let entry = gtk::SearchEntry::builder()
+        .placeholder_text("Filter this playlist…")
+        .hexpand(true)
+        .build();
+    let close = gtk::Button::builder()
+        .icon_name("window-close-symbolic")
+        .tooltip_text("Close playlist filter (Esc)")
+        .build();
+    let row = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .spacing(6)
+        .margin_start(8)
+        .margin_end(8)
+        .visible(false)
+        .build();
+    row.append(&entry);
+    row.append(&close);
+    toolbar.add_top_bar(&row);
+
+    let filter = gio::SimpleAction::new("filter", None);
+    filter.connect_activate({
+        let row = row.downgrade();
+        let entry = entry.downgrade();
+        move |_, _| {
+            if let (Some(row), Some(entry)) = (row.upgrade(), entry.upgrade()) {
+                row.set_visible(true);
+                entry.grab_focus();
+            }
+        }
+    });
+    let actions = gio::SimpleActionGroup::new();
+    actions.add_action(&filter);
+    let button = gtk::Button::builder()
+        .label("Filter")
+        .tooltip_text("Filter this playlist (Ctrl+F)")
+        .action_name("view.filter")
+        .build();
+    header.pack_end(&button);
+    entry.connect_changed({
+        let tracks = tracks.clone();
+        let list = list.downgrade();
+        move |entry| {
+            if let Some(list) = list.upgrade() {
+                apply_playlist_filter(&list, &tracks.borrow(), &entry.text());
+            }
+        }
+    });
+    let dismiss = {
+        let row = row.downgrade();
+        let entry = entry.downgrade();
+        move || {
+            if let (Some(row), Some(entry)) = (row.upgrade(), entry.upgrade()) {
+                entry.set_text("");
+                row.set_visible(false);
+            }
+        }
+    };
+    entry.connect_stop_search({
+        let dismiss = dismiss.clone();
+        move |_| dismiss()
+    });
+    close.connect_clicked(move |_| dismiss());
+    (entry, actions)
+}
+
+fn apply_playlist_filter(list: &gtk::ListBox, tracks: &[Track], query: &str) {
+    super::favorite_tracks_page::filter_track_rows(list, tracks, &query.trim().to_lowercase());
+}
+
+#[cfg(test)]
+pub(super) fn check_playlist_filter() {
+    let header = adw::HeaderBar::new();
+    let toolbar = adw::ToolbarView::new();
+    toolbar.add_top_bar(&header);
+    let list = gtk::ListBox::new();
+    toolbar.set_content(Some(&list));
+    let tracks = Rc::new(RefCell::new(vec![
+        Track {
+            title: "First result".into(),
+            ..Track::default()
+        },
+        Track {
+            title: "Second result".into(),
+            artist_name: Some("Test artist".into()),
+            ..Track::default()
+        },
+    ]));
+    for track in tracks.borrow().iter() {
+        list.append(&gtk::Label::new(Some(&track.title)));
+    }
+    let (entry, actions) = playlist_filter(&header, &toolbar, &list, &tracks);
+    toolbar.insert_action_group("view", Some(&actions));
+    toolbar.activate_action("view.filter", None).unwrap();
+    assert!(entry.parent().unwrap().is_visible());
+    entry.set_text("TEST ARTIST");
+    let first = list.row_at_index(0).unwrap();
+    let second = list.row_at_index(1).unwrap();
+    assert!(!first.is_visible());
+    assert!(second.is_visible());
+    assert_eq!(second.index(), 1);
+    entry.emit_by_name::<()>("stop-search", &[]);
+    assert!(first.is_visible());
+    assert!(!entry.parent().unwrap().is_visible());
 }
 
 impl DetailPage for PlaylistDetailPage {
