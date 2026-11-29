@@ -179,3 +179,13 @@ Fortschrittsansichten. Ein später wiederhergestelltes Profil überschreibt
 keine bereits aktive Warteschlange. 58 Linux-Workspace-Tests, sechs
 Qobuz-Client-Tests und 15 GTK-Tests einschließlich Displaytest bestanden.
 Formatprüfung und Clippy waren erfolgreich.
+
+Ein isoliertes x86_64-Bundle mit simuliertem Secret-Portal wurde unter
+Xvfb installiert. Eine Testaktion löste den regulären GTK-Abmeldehandler
+aus. Der D-Bus-Mitschnitt zeigte leere MPRIS-Metadaten und `Stopped`
+vor dem Ende des Dienstes. SQLite enthielt keine Warteschlange mehr.
+Der Qobuz-Umschlag war entfernt. Lautstärke und Prüfsumme des
+Disconnect-Umschlags blieben erhalten. Beim anschließenden Neustart ohne
+Konto blieb eine absichtlich hinterlegte Altwarteschlange verborgen.
+Auch eine erneut gespeicherte synthetische Sitzung startete mit leerer
+Warteschlange.
