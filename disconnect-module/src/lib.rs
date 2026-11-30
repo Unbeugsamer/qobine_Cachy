@@ -110,7 +110,7 @@ impl DisconnectState {
                         .clone();
 
                     let _ = disconnect_client
-                        .set_tracklist(&tracklist)
+                        .set_tracklist(tracklist)
                         .await;
                 }
 

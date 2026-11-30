@@ -508,6 +508,16 @@ impl StreamClient {
         Ok(playlist)
     }
 
+    pub async fn complete_playlist(&self, id: u32) -> AppResult<Playlist> {
+        let client = self.get_client().await?;
+        let playlist = client.complete_playlist(id).await?;
+        Ok(parse_playlist(
+            playlist,
+            client.user_id(),
+            &*self.max_audio_quality.read().await,
+        ))
+    }
+
     pub async fn add_favorite_track(&self, id: u32) -> AppResult<()> {
         let client = self.get_client().await?;
         client.add_favorite_track(id).await?;

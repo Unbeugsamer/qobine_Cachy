@@ -384,6 +384,187 @@ fn api_client_builder() -> reqwest::ClientBuilder {
         .referer(false)
 }
 
+async fn collect_playlist<F>(id: u32, mut page: impl FnMut(usize) -> F) -> Result<Playlist>
+where
+    F: std::future::Future<Output = Result<Playlist>>,
+{
+    const MAX_ENTRIES: usize = 10_000;
+    const MAX_PAGES: usize = 100;
+    let invalid = || Error::Api {
+        message: "Could not verify the complete playlist.".into(),
+    };
+    let mut result = page(0).await?;
+    let total = result.tracks_count;
+    if total > MAX_ENTRIES {
+        return Err(Error::Api {
+            message: "Playlist exceeds the playback limit.".into(),
+        });
+    }
+
+    if result.id == id && total == 0 && result.tracks.is_none() {
+        return Ok(result);
+    }
+    let mut tracks = result.tracks.take().ok_or_else(invalid)?;
+    let mut entry_ids = std::collections::HashSet::new();
+    for request in 0..MAX_PAGES {
+        let mut batch = if request == 0 {
+            std::mem::take(&mut tracks)
+        } else {
+            let response = page(tracks.items.len()).await?;
+            if response.id != id || response.tracks_count != total {
+                return Err(invalid());
+            }
+            response.tracks.ok_or_else(invalid)?
+        };
+        if result.id != id
+            || usize::try_from(batch.total).ok() != Some(total)
+            || usize::try_from(batch.offset).ok() != Some(tracks.items.len())
+            || batch.items.len() > total.saturating_sub(tracks.items.len())
+            || batch.items.is_empty() && tracks.items.len() != total
+            || batch.items.iter().any(|entry| {
+                entry
+                    .playlist_track_id
+                    .is_some_and(|id| !entry_ids.insert(id))
+            })
+        {
+            return Err(invalid());
+        }
+        tracks.items.append(&mut batch.items);
+        if tracks.items.len() == total {
+            tracks.total = i64::try_from(total)?;
+            tracks.limit = tracks.total;
+            result.tracks = Some(tracks);
+            return Ok(result);
+        }
+    }
+    Err(invalid())
+}
+
+#[cfg(test)]
+mod playlist_pages {
+    use super::*;
+    use crate::qobuz_models::track::{Track, Tracks};
+
+    fn fixture(total: usize, offset: usize, length: usize) -> Playlist {
+        Playlist {
+            id: 8,
+            tracks_count: total,
+            tracks: Some(Tracks {
+                total: i64::try_from(total).unwrap_or_default(),
+                offset: i64::try_from(offset).unwrap_or_default(),
+                limit: 200,
+                items: (offset..offset.saturating_add(length))
+                    .map(|index| Track {
+                        id: 99,
+                        playlist_track_id: u64::try_from(index).ok(),
+                        ..Track::default()
+                    })
+                    .collect(),
+            }),
+            ..Playlist::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn collects_every_entry_even_if_all_titles_have_the_same_id() -> Result<()> {
+        let mut offsets = Vec::new();
+        let response = collect_playlist(8, |offset| {
+            offsets.push(offset);
+            std::future::ready(Ok(fixture(
+                627,
+                offset,
+                200.min(627_usize.saturating_sub(offset)),
+            )))
+        })
+        .await?;
+        assert_eq!(offsets, [0, 200, 400, 600]);
+        let tracks = response.tracks.unwrap_or_default();
+        assert_eq!(tracks.items.len(), 627);
+        assert!(
+            tracks
+                .items
+                .iter()
+                .filter_map(|track| track.playlist_track_id)
+                .eq(0..627)
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn empty_and_single_playlists_are_complete() -> Result<()> {
+        for count in [0, 1] {
+            let response = collect_playlist(8, |offset| {
+                std::future::ready(Ok(fixture(count, offset, count)))
+            })
+            .await?;
+            assert_eq!(response.tracks.unwrap_or_default().items.len(), count);
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn rejects_failed_mismatched_and_repeated_pages() {
+        for response in [
+            Err(Error::Api {
+                message: "Synthetic network failure".into(),
+            }),
+            Ok(fixture(4, 2, 0)),
+            Ok(fixture(5, 2, 2)),
+            Ok(fixture(4, 0, 2)),
+            Ok(Playlist {
+                tracks: Some(Tracks {
+                    offset: 2,
+                    ..fixture(4, 0, 2).tracks.unwrap_or_default()
+                }),
+                ..fixture(4, 2, 0)
+            }),
+        ] {
+            let mut responses = [Ok(fixture(4, 0, 2)), response].into_iter();
+            assert!(
+                collect_playlist(8, |_| std::future::ready(
+                    responses.next().unwrap_or_else(|| Err(Error::Login))
+                ))
+                .await
+                .is_err()
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn dropping_the_collector_drops_its_in_flight_page() {
+        use std::{
+            cell::Cell,
+            future::{pending, poll_fn},
+            task::Poll,
+        };
+        struct Request<'a>(&'a Cell<bool>);
+        impl Drop for Request<'_> {
+            fn drop(&mut self) {
+                self.0.set(true);
+            }
+        }
+        let dropped = Cell::new(false);
+        let mut collector = Box::pin(collect_playlist(8, |offset| {
+            let dropped = &dropped;
+            async move {
+                if offset == 0 {
+                    return Ok(fixture(2, 0, 1));
+                }
+                let _request = Request(dropped);
+                pending().await
+            }
+        }));
+        poll_fn(|context| {
+            assert!(std::future::Future::poll(collector.as_mut(), context).is_pending());
+            Poll::Ready(())
+        })
+        .await;
+        assert!(!dropped.get());
+        drop(collector);
+        assert!(dropped.get());
+    }
+}
+
 impl QobuzClient {
     pub fn new_session(user_auth_token: &str, user_id: i64, app_id: &str) -> Result<Self> {
         Self::new(
@@ -536,16 +717,39 @@ impl QobuzClient {
     }
 
     pub async fn playlist(&self, playlist_id: u32) -> Result<Playlist> {
+        self.playlist_page(playlist_id, 0, "500").await
+    }
+
+    async fn playlist_page(
+        &self,
+        playlist_id: u32,
+        offset: usize,
+        limit: &str,
+    ) -> Result<Playlist> {
         let endpoint = format!("{}{}", self.base_url, Endpoint::Playlist);
-        let id_string = playlist_id.to_string();
-        let params = vec![
-            ("limit", "500"),
+        let id = playlist_id.to_string();
+        let offset = offset.to_string();
+        let params = [
+            ("limit", limit),
             ("extra", "tracks"),
-            ("playlist_id", id_string.as_str()),
-            ("offset", "0"),
+            ("playlist_id", id.as_str()),
+            ("offset", offset.as_str()),
         ];
 
         self.get(&endpoint, Some(&params)).await
+    }
+
+    /// Fetch a verified, complete playlist without modifying its server order.
+    /// Dropping the future cancels the outstanding page request.
+    pub async fn complete_playlist(&self, id: u32) -> Result<Playlist> {
+        tokio::time::timeout(
+            std::time::Duration::from_secs(30),
+            collect_playlist(id, |offset| self.playlist_page(id, offset, "200")),
+        )
+        .await
+        .map_err(|_| Error::Api {
+            message: "Playlist loading timed out.".into(),
+        })?
     }
 
     pub async fn create_playlist(

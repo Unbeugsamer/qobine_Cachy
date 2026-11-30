@@ -3,7 +3,7 @@ use std::{path::PathBuf, time::Duration};
 use qobuz_client::client::AudioQuality;
 use tokio::sync::broadcast;
 
-use crate::models::Track;
+use crate::{models::Track, tracklist::RepeatMode};
 
 #[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
 pub enum ControlCommand {
@@ -45,6 +45,12 @@ pub enum ControlCommand {
     },
     SetVolume {
         volume: f32,
+    },
+    SetShuffle {
+        enabled: bool,
+    },
+    SetRepeat {
+        mode: RepeatMode,
     },
     SetAutoPlay {
         enable: bool,
@@ -178,6 +184,14 @@ impl Controls {
 
     pub fn set_volume(&self, volume: f32) {
         self.send(ControlCommand::SetVolume { volume });
+    }
+
+    pub fn set_shuffle(&self, enabled: bool) {
+        self.send(ControlCommand::SetShuffle { enabled });
+    }
+
+    pub fn set_repeat(&self, mode: RepeatMode) {
+        self.send(ControlCommand::SetRepeat { mode });
     }
 
     pub fn set_auto_play(&self, enable: bool) {

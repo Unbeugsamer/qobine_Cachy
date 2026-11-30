@@ -2,9 +2,10 @@ use controls_module::{
     AutoPlayReceiver, ExitReceiver, PositionReceiver, Status, StatusReceiver, TracklistReceiver,
     VolumeReceiver,
     controls::{ControlCommand, Controls, NewQueueItem, StreamingConfiguration},
-    models::{Album, Track, TrackStatus},
+    models::{Album, Playlist, Track, TrackStatus},
     tracklist::{
-        AlbumTracklist, PlaylistTracklist, QueueItem, TopTracklist, Tracklist, TracklistType,
+        AlbumTracklist, PlaylistTracklist, QueueItem, RepeatMode, TopTracklist, Tracklist,
+        TracklistType,
     },
 };
 use rand::seq::SliceRandom;
@@ -17,7 +18,14 @@ use tokio::{
     time::sleep,
 };
 
-use std::{collections::HashMap, path::Path, sync::Arc, time::Duration};
+use std::{
+    collections::HashMap,
+    future::{Future, pending},
+    path::Path,
+    pin::Pin,
+    sync::Arc,
+    time::Duration,
+};
 
 use crate::{
     AppResult,
@@ -32,6 +40,7 @@ use crate::{
 };
 
 const INTERVAL_MS: u64 = 500;
+type PlaylistRequest = Pin<Box<dyn Future<Output = AppResult<(Playlist, usize, bool)>> + Send>>;
 
 pub struct PlayerBindings {
     pub controls: Controls,
@@ -347,7 +356,11 @@ impl Player {
     }
 
     async fn broadcast_tracklist(&self, mut tracklist: Tracklist) -> AppResult<()> {
-        if *self.auto_play.borrow() && *self.active.borrow() {
+        if *self.auto_play.borrow()
+            && *self.active.borrow()
+            && !tracklist.shuffle()
+            && tracklist.repeat() == RepeatMode::Off
+        {
             let queue = tracklist.queue();
             let tracks_remaining = queue.len().saturating_sub(tracklist.current_position());
 
@@ -364,6 +377,10 @@ impl Player {
             }
         }
 
+        self.persist_tracklist(tracklist).await
+    }
+
+    async fn persist_tracklist(&self, tracklist: Tracklist) -> AppResult<()> {
         self.database.set_tracklist(&tracklist).await?;
         self.tracklist_tx.send(tracklist)?;
         Ok(())
@@ -461,21 +478,98 @@ impl Player {
     }
 
     async fn next(&mut self) -> AppResult<()> {
-        let current_position = self.tracklist_rx.borrow().current_position();
-        self.skip_to_position(current_position.saturating_add(1), true)
-            .await
+        let next = self
+            .tracklist_rx
+            .borrow()
+            .next_position(false)
+            .unwrap_or(usize::MAX);
+        self.skip_to_position(next, true).await
     }
 
     async fn previous(&mut self) -> AppResult<()> {
-        let current_position = self.tracklist_rx.borrow().current_position();
-        self.skip_to_position(current_position.saturating_sub(1), false)
-            .await
+        if self.position.borrow().as_millis() > 1000 {
+            return self.seek(Duration::ZERO);
+        }
+        let previous = self.tracklist_rx.borrow().previous_position().unwrap_or(0);
+        self.skip_to_position(previous, false).await
     }
 
     fn clear_sink_state(&mut self) {
         self.sink.clear();
+        self.track_finished.borrow_and_update();
         self.next_track_is_queried = false;
         self.next_track_in_sink_queue = false;
+    }
+
+    // Discard only queued audio, never the active source. If the sink
+    // has already taken the prepared source, settle that transition before
+    // changing the queue identity or its next entry.
+    async fn settle_queue_edit(&mut self) -> AppResult<()> {
+        if self.next_track_in_sink_queue && self.sink.clear_queue() == 0 {
+            let failed = || PlayerError::FailedToPlay {
+                message: "Audio transition was interrupted.".into(),
+            };
+            tokio::time::timeout(Duration::from_secs(2), self.track_finished.changed())
+                .await
+                .map_err(|_| failed())?
+                .map_err(|_| failed())?;
+            self.track_finished().await?;
+        } else {
+            self.next_track_is_queried = false;
+            self.next_track_in_sink_queue = false;
+            self.reports.discard_prepared();
+        }
+        Ok(())
+    }
+
+    async fn set_modes(
+        &mut self,
+        shuffle: Option<bool>,
+        repeat: Option<RepeatMode>,
+    ) -> AppResult<()> {
+        {
+            let current = self.tracklist_rx.borrow();
+            if !current.modes_available()
+                || (shuffle.is_none_or(|enabled| enabled == current.shuffle())
+                    && repeat.is_none_or(|mode| mode == current.repeat()))
+            {
+                return Ok(());
+            }
+        }
+        self.settle_queue_edit().await?;
+        let mut tracklist = self.tracklist_rx.borrow().clone();
+        if let Some(shuffle) = shuffle {
+            tracklist.set_shuffle(shuffle, |items| items.shuffle(&mut rand::rng()));
+        }
+        if let Some(repeat) = repeat {
+            tracklist.set_repeat(repeat);
+        }
+        self.persist_tracklist(tracklist).await
+    }
+
+    async fn start_local_queue(
+        &mut self,
+        mut tracklist: Tracklist,
+        index: usize,
+        shuffle: bool,
+    ) -> AppResult<()> {
+        if index >= tracklist.total() {
+            return Err(PlayerError::FailedToPlay {
+                message: "There are no playable entries at this position.".into(),
+            });
+        }
+        {
+            let current = self.tracklist_rx.borrow();
+            tracklist.set_repeat(current.repeat());
+            if shuffle || current.shuffle() {
+                tracklist.start_shuffled((!shuffle).then_some(index), |items| {
+                    items.shuffle(&mut rand::rng());
+                });
+            } else {
+                tracklist.skip_to_track(index);
+            }
+        }
+        self.restart_queue(tracklist, QueueStart::Always).await
     }
 
     async fn restart_queue(&mut self, tracklist: Tracklist, start: QueueStart) -> AppResult<()> {
@@ -557,6 +651,7 @@ impl Player {
         items: Vec<NewQueueItem>,
         keep_unknown: bool,
     ) -> AppResult<()> {
+        self.settle_queue_edit().await?;
         let mut tracklist = self.tracklist_rx.borrow().clone();
         let mut unknown: Vec<QueueItem> = tracklist
             .queue()
@@ -649,28 +744,28 @@ impl Player {
     }
 
     async fn clear_queue(&mut self) -> AppResult<()> {
+        self.settle_queue_edit().await?;
         let mut tracklist = self.tracklist_rx.borrow().clone();
 
         tracklist.clear_queue();
 
-        self.broadcast_tracklist(tracklist).await?;
+        // Clearing the upcoming entries must not append an autoplay suggestion.
+        self.persist_tracklist(tracklist).await?;
         Ok(())
     }
 
     async fn update_queue(&mut self, tracklist: Tracklist) -> AppResult<()> {
-        self.next_track_is_queried = false;
-        self.sink.clear_queue();
         self.broadcast_tracklist(tracklist).await?;
         Ok(())
     }
 
     async fn play_track(&mut self, track_id: u32) -> AppResult<()> {
         let mut track: Track = self.client.track(track_id).await?;
-        track.status = TrackStatus::Playing;
+        track.status = TrackStatus::Unplayed;
 
         let tracklist = Tracklist::new(TracklistType::Tracks, tracks_to_queue_items(vec![track]));
 
-        self.restart_queue(tracklist, QueueStart::Always).await
+        self.start_local_queue(tracklist, 0, false).await
     }
 
     async fn play_album(&mut self, album_id: &str, index: usize) -> AppResult<()> {
@@ -683,7 +778,7 @@ impl Player {
             .filter(|t| !t.available)
             .count();
 
-        let mut tracklist = Tracklist::new(
+        let tracklist = Tracklist::new(
             TracklistType::Album(AlbumTracklist {
                 title: album.title,
                 id: album.id,
@@ -692,8 +787,12 @@ impl Player {
             tracks_to_queue_items(album.tracks.into_iter().filter(|t| t.available).collect()),
         );
 
-        tracklist.skip_to_track(index.saturating_sub(unstreamable_tracks_to_index));
-        self.restart_queue(tracklist, QueueStart::Always).await
+        self.start_local_queue(
+            tracklist,
+            index.saturating_sub(unstreamable_tracks_to_index),
+            false,
+        )
+        .await
     }
 
     async fn play_top_tracks(&mut self, artist_id: u32, index: usize) -> AppResult<()> {
@@ -702,7 +801,7 @@ impl Player {
         let unstreamable_tracks_to_index =
             tracks.iter().take(index).filter(|t| !t.available).count();
 
-        let mut tracklist = Tracklist::new(
+        let tracklist = Tracklist::new(
             TracklistType::TopTracks(TopTracklist {
                 artist_name: artist.name,
                 id: artist_id,
@@ -711,8 +810,12 @@ impl Player {
             tracks_to_queue_items(tracks.into_iter().filter(|t| t.available).collect()),
         );
 
-        tracklist.skip_to_track(index.saturating_sub(unstreamable_tracks_to_index));
-        self.restart_queue(tracklist, QueueStart::Always).await
+        self.start_local_queue(
+            tracklist,
+            index.saturating_sub(unstreamable_tracks_to_index),
+            false,
+        )
+        .await
     }
 
     async fn play_tracks(
@@ -721,55 +824,49 @@ impl Player {
         shuffle: bool,
         index: usize,
     ) -> AppResult<()> {
-        let unstreamable_tracks_to_index = if shuffle {
-            0
-        } else {
-            tracks.iter().take(index).filter(|t| !t.available).count()
-        };
-
-        let mut tracks: Vec<_> = tracks.into_iter().filter(|t| t.available).collect();
-
-        if shuffle {
-            tracks.shuffle(&mut rand::rng());
-        }
-
-        let mut tracklist = Tracklist::new(TracklistType::Tracks, tracks_to_queue_items(tracks));
-        tracklist.skip_to_track(index.saturating_sub(unstreamable_tracks_to_index));
-        self.restart_queue(tracklist, QueueStart::Always).await
+        let before = tracks
+            .iter()
+            .take(index)
+            .filter(|track| !track.available)
+            .count();
+        let queue =
+            tracks_to_queue_items(tracks.into_iter().filter(|track| track.available).collect());
+        self.start_local_queue(
+            Tracklist::new(TracklistType::Tracks, queue),
+            if shuffle {
+                0
+            } else {
+                index.saturating_sub(before)
+            },
+            shuffle,
+        )
+        .await
     }
 
     async fn play_playlist(
         &mut self,
-        playlist_id: u32,
+        playlist: Playlist,
         index: usize,
         shuffle: bool,
     ) -> AppResult<()> {
-        let playlist = self.client.playlist(playlist_id).await?;
-
-        let unstreamable_tracks_to_index = if shuffle {
+        let queue: Vec<_> = playlist
+            .tracks
+            .into_iter()
+            .enumerate()
+            .filter(|(_, track)| track.available)
+            .map(|(index, track)| QueueItem {
+                track,
+                index,
+                queue_id: u64::try_from(index).unwrap_or_default(),
+                connect_id: None,
+            })
+            .collect();
+        let start = if shuffle {
             0
         } else {
-            playlist
-                .tracks
-                .iter()
-                .take(index)
-                .filter(|t| !t.available)
-                .count()
+            queue.partition_point(|entry| entry.index < index)
         };
-
-        let mut queue: Vec<QueueItem> = tracks_to_queue_items(
-            playlist
-                .tracks
-                .into_iter()
-                .filter(|t| t.available)
-                .collect(),
-        );
-
-        if shuffle {
-            queue.shuffle(&mut rand::rng());
-        }
-
-        let mut tracklist = Tracklist::new(
+        let tracklist = Tracklist::new(
             TracklistType::Playlist(PlaylistTracklist {
                 title: playlist.title,
                 id: playlist.id,
@@ -777,21 +874,27 @@ impl Player {
             }),
             queue,
         );
-
-        tracklist.skip_to_track(index.saturating_sub(unstreamable_tracks_to_index));
-
-        self.restart_queue(tracklist, QueueStart::Always).await
+        self.start_local_queue(tracklist, start, shuffle).await
     }
 
     async fn remove_index_from_queue(&mut self, index: usize) -> AppResult<()> {
+        self.settle_queue_edit().await?;
         let mut tracklist = self.tracklist_rx.borrow().clone();
 
+        let removed_current =
+            tracklist.current_queue_id().is_some() && index == tracklist.current_position();
         tracklist.remove_track(index);
-        self.update_queue(tracklist).await?;
+        if removed_current {
+            tracklist.skip_to_track(index.min(tracklist.total().saturating_sub(1)));
+            self.restart_queue(tracklist, QueueStart::IfPlaying).await?;
+        } else {
+            self.update_queue(tracklist).await?;
+        }
         Ok(())
     }
 
     async fn add_tracks_to_queue(&mut self, tracks: Vec<Track>) -> AppResult<()> {
+        self.settle_queue_edit().await?;
         let mut tracklist = self.tracklist_rx.borrow().clone();
         tracklist.set_list_type(TracklistType::Tracks);
 
@@ -810,6 +913,7 @@ impl Player {
     }
 
     async fn play_tracks_next(&mut self, mut tracks: Vec<Track>) -> AppResult<()> {
+        self.settle_queue_edit().await?;
         let mut tracklist = self.tracklist_rx.borrow().clone();
         tracklist.set_list_type(TracklistType::Tracks);
 
@@ -831,6 +935,7 @@ impl Player {
     }
 
     async fn reorder_queue(&mut self, new_order: &[usize]) -> AppResult<()> {
+        self.settle_queue_edit().await?;
         let mut tracklist = self.tracklist_rx.borrow().clone();
 
         tracklist.reorder_queue(new_order);
@@ -850,6 +955,9 @@ impl Player {
 
         let position = self.sink.position();
         self.position.send(position)?;
+        if position.is_zero() {
+            return Ok(());
+        }
 
         let duration = self
             .tracklist_rx
@@ -868,7 +976,7 @@ impl Player {
 
                 let tracklist = self.tracklist_rx.borrow().clone();
 
-                if let Some(next_track) = tracklist.next_track() {
+                if let Some(next_track) = tracklist.automatic_next_track() {
                     self.query_track(next_track, true).await?;
                 }
             }
@@ -887,9 +995,9 @@ impl Player {
             ControlCommand::Album { id, index } => {
                 self.play_album(&id, index).await?;
             }
-            ControlCommand::Playlist { id, index, shuffle } => {
-                self.play_playlist(id, index, shuffle).await?;
-            }
+            ControlCommand::Playlist { .. } => {} // handled without blocking the player loop
+            ControlCommand::SetShuffle { enabled } => self.set_modes(Some(enabled), None).await?,
+            ControlCommand::SetRepeat { mode } => self.set_modes(None, Some(mode)).await?,
             ControlCommand::ArtistTopTracks { artist_id, index } => {
                 self.play_top_tracks(artist_id, index).await?;
             }
@@ -989,10 +1097,10 @@ impl Player {
 
         let mut tracklist = self.tracklist_rx.borrow().clone();
 
-        let current_position = tracklist.current_position();
-        let new_position = current_position.saturating_add(1);
-
-        let next_track = tracklist.skip_to_track(new_position).cloned();
+        let next_track = tracklist
+            .next_position(true)
+            .and_then(|position| tracklist.skip_to_track(position))
+            .cloned();
 
         if let Some(next_track) = next_track {
             if self.next_track_in_sink_queue {
@@ -1042,7 +1150,7 @@ impl Player {
             }
         } else {
             self.reports.deactivated(self.sink.position());
-            self.sink.clear();
+            self.clear_sink_state();
         }
 
         Ok(())
@@ -1051,17 +1159,15 @@ impl Player {
     pub async fn player_loop(&mut self, mut exit_receiver: ExitReceiver) -> AppResult<()> {
         let mut interval = tokio::time::interval(Duration::from_millis(INTERVAL_MS));
 
+        let mut playlist_request: Option<PlaylistRequest> = None;
         loop {
             select! {
-                _ = interval.tick() => {
-                    if let Err(err) = self.tick().await {
-                        self.broadcast.send_error(err.to_string());
-                    }
-                }
+                biased;
 
-                Ok(notification) = self.controls_rx.recv() => {
-                    if let Err(err) = self.handle_message(notification).await {
-                        self.broadcast.send_error(err.to_string());
+                Ok(exit) = exit_receiver.recv() => {
+                    if exit {
+                        self.reports.stopped(self.sink.position());
+                        break;
                     }
                 }
 
@@ -1077,22 +1183,85 @@ impl Player {
                         *active
                     };
 
-                    if let Err(err) =  self.handle_active_change(active).await {
+                    if !active {
+                        playlist_request = None;
+                    }
+                    if let Err(err) = self.handle_active_change(active).await {
                         self.broadcast.send_error(err.to_string());
                     }
                 }
 
-                Ok(exit) = exit_receiver.recv() => {
-                    if exit {
-                        self.reports.stopped(self.sink.position());
-                        break;
+                Ok(notification) = self.controls_rx.recv() => {
+                    if let ControlCommand::Playlist { id, index, shuffle } = notification {
+                        if *self.active.borrow() {
+                            let client = self.client.clone();
+                            playlist_request = Some(Box::pin(async move {
+                                let playlist = client.complete_playlist(id).await?;
+                                Ok((playlist, index, shuffle))
+                            }));
+                        }
+                    } else {
+                        if cancels_playlist_request(&notification) {
+                            playlist_request = None;
+                        }
+                        if let Err(err) = self.handle_message(notification).await {
+                            self.broadcast.send_error(err.to_string());
+                        }
                     }
                 }
+
+                result = async {
+                    match playlist_request.as_mut() {
+                        Some(request) => request.await,
+                        None => pending().await,
+                    }
+                } => {
+                    playlist_request = None;
+                    if *self.active.borrow() {
+                        let outcome = match result {
+                            Ok((playlist, index, shuffle)) => self.play_playlist(playlist, index, shuffle).await,
+                            Err(error) => Err(error),
+                        };
+                        if let Err(error) = outcome {
+                            self.broadcast.send_error(error.to_string());
+                        }
+                    }
+                }
+
+                _ = interval.tick() => {
+                    if let Err(err) = self.tick().await {
+                        self.broadcast.send_error(err.to_string());
+                    }
+                }
+
             }
         }
 
         Ok(())
     }
+}
+
+fn cancels_playlist_request(command: &ControlCommand) -> bool {
+    matches!(
+        command,
+        ControlCommand::Album { .. }
+            | ControlCommand::ArtistTopTracks { .. }
+            | ControlCommand::Track { .. }
+            | ControlCommand::Tracks { .. }
+            | ControlCommand::Stop
+            | ControlCommand::Pause
+            | ControlCommand::PlayPause
+            | ControlCommand::Next
+            | ControlCommand::Previous
+            | ControlCommand::SkipToPosition { .. }
+            | ControlCommand::NewQueue { .. }
+            | ControlCommand::ReplaceQueue { .. }
+            | ControlCommand::AddTracksToQueue { .. }
+            | ControlCommand::PlayTracksNext { .. }
+            | ControlCommand::RemoveIndexFromQueue { .. }
+            | ControlCommand::ReorderQueue { .. }
+            | ControlCommand::ClearQueue
+    )
 }
 
 fn fingerprint(tracklist: &Tracklist) -> Vec<(u64, Option<i32>, TrackStatus)> {

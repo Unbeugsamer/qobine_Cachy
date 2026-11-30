@@ -172,10 +172,11 @@ impl DisconnectClient {
         Ok(())
     }
 
-    pub async fn set_tracklist(&self, tracklist: &Tracklist) -> AppResult<()> {
+    pub async fn set_tracklist(&self, mut tracklist: Tracklist) -> AppResult<()> {
+        tracklist.clear_playback_modes();
         send(
             self.device_request(Method::POST, "/tracklist")
-                .json(tracklist),
+                .json(&tracklist),
         )
         .await?;
         Ok(())
@@ -206,6 +207,12 @@ impl DisconnectClient {
     }
 
     pub async fn control(&self, command: &ControlCommand) -> AppResult<()> {
+        if matches!(
+            command,
+            ControlCommand::SetShuffle { .. } | ControlCommand::SetRepeat { .. }
+        ) {
+            return Ok(());
+        }
         send(self.device_request(Method::POST, "/control").json(command)).await?;
         Ok(())
     }

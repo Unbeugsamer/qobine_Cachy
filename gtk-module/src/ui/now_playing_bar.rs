@@ -30,12 +30,15 @@ use crate::ui::{
     playlist_detail_page::PlaylistHeaderInfo,
 };
 
+mod modes;
 mod view;
+use modes::PlaybackModes;
 use view::NowPlayingView;
 
 #[derive(Clone)]
 pub struct NowPlayingBar {
     stack: gtk::Stack,
+    modes: PlaybackModes,
     now_playing: NowPlayingView,
     pub(super) revealer: gtk::Revealer,
     track_title_label: gtk::Label,
@@ -284,6 +287,8 @@ impl NowPlayingBar {
         let output = gtk::Box::new(gtk::Orientation::Horizontal, 2);
         output.append(&volume_button);
         output.append(&connect_button);
+        let modes = PlaybackModes::new(controls);
+        output.append(&modes.button);
         controls_box.append(&transport);
         controls_box.append(&output);
 
@@ -457,6 +462,7 @@ impl NowPlayingBar {
             let title = title_label.clone();
             let subtitle = subtitle_box.clone();
             let connect_button = connect_button.clone();
+            let modes_button = modes.button.clone();
             move |fullscreen: bool, layout: &PlayerLayout| {
                 let compact = layout.size == PlayerSize::Compact && !fullscreen;
                 let (cover_min, cover_max, inset, gap) = if fullscreen {
@@ -475,6 +481,7 @@ impl NowPlayingBar {
                 if into_full || into_bar {
                     volume_button.popdown();
                     connect_button.popdown();
+                    modes_button.popdown();
                 }
                 if into_full {
                     content.remove(&left_box);
@@ -692,6 +699,7 @@ impl NowPlayingBar {
 
         Self {
             stack,
+            modes,
             now_playing,
             revealer,
             artwork_request: Rc::new(RefCell::new(None)),
@@ -735,6 +743,11 @@ impl NowPlayingBar {
 
     pub fn set_output_devices(&self, available_devices: Vec<SharedPlaybackDevice>) {
         let has_devices = !available_devices.is_empty();
+        self.modes.set_remote(
+            available_devices
+                .iter()
+                .any(|device| device.active && !device.is_self),
+        );
 
         *self.available_devices.borrow_mut() = available_devices;
         self.connect_button.set_visible(has_devices);
@@ -742,6 +755,7 @@ impl NowPlayingBar {
 
     pub fn update(&self, tracklist: &Tracklist) {
         self.now_playing.update_queue(tracklist);
+        self.modes.update(tracklist);
         let Some(track) = tracklist.current_track() else {
             self.now_playing.set_track(None, None, None);
             self.update_artwork(None);
@@ -1089,6 +1103,32 @@ pub(super) fn exercise_now_playing_controls(
     wait: impl Fn(&dyn Fn() -> bool),
     commands: &mut tokio::sync::broadcast::Receiver<controls_module::controls::ControlCommand>,
 ) {
+    assert_eq!(
+        bar.modes.button.tooltip_text().as_deref(),
+        Some("Playback modes · Shuffle on · Repeat one"),
+    );
+    assert!(
+        bar.modes
+            .button
+            .activate_action("playback-modes.shuffle", None)
+            .is_ok()
+    );
+    assert!(
+        bar.modes
+            .button
+            .activate_action("playback-modes.repeat", Some(&"all".to_variant()))
+            .is_ok()
+    );
+    assert!(matches!(
+        commands.try_recv(),
+        Ok(controls_module::controls::ControlCommand::SetShuffle { enabled: false })
+    ));
+    assert!(matches!(
+        commands.try_recv(),
+        Ok(controls_module::controls::ControlCommand::SetRepeat {
+            mode: controls_module::tracklist::RepeatMode::All,
+        })
+    ));
     let queue = bar.now_playing.queue_button();
     assert!(queue.grab_focus());
     let popover = queue.popover().unwrap();

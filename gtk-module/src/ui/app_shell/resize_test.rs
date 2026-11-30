@@ -1,8 +1,8 @@
 use std::cell::Cell;
 use std::time::{Duration, Instant};
 
-use controls_module::Status;
 use controls_module::models::{AlbumSimple, Artist, Track};
+use controls_module::{Status, tracklist::RepeatMode};
 use gtk4::gdk;
 
 use super::*;
@@ -136,17 +136,26 @@ pub(in crate::ui) fn exercise(
         ..Track::default()
     });
     assert!(tracks.skip_to_track(0).is_some());
+    tracks.set_shuffle(true, <[_]>::reverse);
+    tracks.set_repeat(RepeatMode::One);
     player.update(&tracks);
     player.update_now_playing_button_icon(Status::Playing);
     player.set_output_devices(vec![cli_module::SharedPlaybackDevice {
         id: cli_module::SharedPlaybackDeviceId::Connect(1),
         name: "Test output".into(),
         active: true,
-        is_self: false,
+        is_self: true,
     }]);
 
     window.present();
     wait_for("initial window allocation", || window.width() >= 900);
+    shell.stack.set_visible_child_name("tracks");
+    shell.tracklist_updated(&tracks);
+    assert_eq!(shell.queue_page.rendered_rows(), 0);
+    shell.stack.set_visible_child_name("queue");
+    wait_for("deferred queue renders when selected", || {
+        shell.queue_page.rendered_rows() == 2
+    });
     let heartbeat = Rc::new(Cell::new(0_u32));
     let timer = glib::timeout_add_local(Duration::from_millis(12), {
         let heartbeat = heartbeat.clone();

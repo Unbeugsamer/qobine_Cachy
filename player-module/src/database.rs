@@ -998,7 +998,14 @@ mod tests {
             title: "Synthetic playback".into(),
             ..controls_module::models::Track::default()
         });
+        queue.skip_to_track(0);
+        queue.set_shuffle(true, |_| {});
+        queue.set_repeat(controls_module::tracklist::RepeatMode::One);
         database.set_tracklist(&queue).await.unwrap();
+        let before_logout = Database::init(pool.clone(), PathBuf::new(), Some(store.clone()))
+            .await
+            .unwrap();
+        assert_eq!(before_logout.get_tracklist().await.as_ref(), Some(&queue));
 
         let client = Arc::new(crate::client::StreamClient::new(
             None,
@@ -1029,7 +1036,13 @@ mod tests {
         database.set_credentials(None).await.unwrap();
         player.reset_after_sign_out().await.unwrap();
 
-        assert!(player.tracklist().borrow().queue().is_empty());
+        let current = player.tracklist();
+        assert!(current.borrow().queue().is_empty());
+        assert!(!current.borrow().shuffle());
+        assert_eq!(
+            current.borrow().repeat(),
+            controls_module::tracklist::RepeatMode::Off
+        );
         assert_eq!(*player.status().borrow(), controls_module::Status::Paused);
         assert_eq!(*player.position().borrow(), std::time::Duration::ZERO);
 

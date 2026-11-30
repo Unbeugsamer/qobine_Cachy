@@ -63,6 +63,10 @@ impl StreamReporter {
         });
     }
 
+    pub fn discard_prepared(&mut self) {
+        self.prepared = None;
+    }
+
     pub async fn prepared_track_started(&mut self, position: Duration) {
         if !self.is_active() {
             self.prepared = None;

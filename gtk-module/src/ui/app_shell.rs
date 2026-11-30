@@ -52,7 +52,7 @@ pub struct AppShell {
     artists_page: Rc<RefCell<ArtistsPage>>,
     playlists_page: Rc<RefCell<PlaylistsPage>>,
     favorite_tracks_page: FavoriteTracksPage,
-    queue_page: QueuePage,
+    queue_page: Rc<QueuePage>,
 }
 
 impl AppShell {
@@ -614,7 +614,7 @@ fn reload_favorites(
     artists_page: &Rc<RefCell<ArtistsPage>>,
     playlists_page: &Rc<RefCell<PlaylistsPage>>,
     favorite_tracks_page: &FavoriteTracksPage,
-    queue_page: &QueuePage,
+    queue_page: &Rc<QueuePage>,
     search_page: &Rc<SearchPage>,
     on_track_favorites: impl FnOnce(&HashSet<u32>) + 'static,
 ) {

@@ -97,7 +97,8 @@ impl PlaylistDetailPage {
         });
 
         let shuffle_button = gtk::Button::builder()
-            .label("Shuffle")
+            .label("Shuffle Play")
+            .tooltip_text("Play the complete playlist in random order")
             .icon_name("media-playlist-shuffle-symbolic")
             .css_classes(vec!["pill"])
             .build();
@@ -272,7 +273,15 @@ impl PlaylistDetailPage {
                     title.set_label(&playlist.title);
 
                     let dur_str = format_time(playlist.duration_seconds);
-                    meta.set_label(&dur_str.clone());
+                    if playlist.tracks.len() < playlist.tracks_count {
+                        meta.set_label(&format!(
+                            "{dur_str} · Showing {} of {} entries",
+                            playlist.tracks.len(),
+                            playlist.tracks_count,
+                        ));
+                    } else {
+                        meta.set_label(&dur_str);
+                    }
                     owner.set_label(&format!("By {}", playlist.owner.name));
 
                     set_picture_from_url(playlist.image.as_deref(), &cover);

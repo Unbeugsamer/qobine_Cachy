@@ -124,12 +124,10 @@ impl Sink {
         }
     }
 
-    pub fn clear_queue(&mut self) {
-        tracing::info!("Clearing sink queue");
-
-        if let Some(playback) = self.playback.as_ref() {
-            playback.sender.clear();
-        }
+    pub fn clear_queue(&mut self) -> usize {
+        self.playback
+            .as_ref()
+            .map_or(0, |playback| playback.sender.clear())
     }
 
     pub const fn is_empty(&self) -> bool {
@@ -214,14 +212,18 @@ impl Sink {
 
         let track_handle = tokio::spawn(async move {
             loop {
-                if signal.try_recv().is_ok() {
-                    {
-                        let mut duration_played = duration_played.lock();
-                        *duration_played = duration_played.saturating_add(track_duration);
-                    }
+                match signal.try_recv() {
+                    Ok(()) => {
+                        {
+                            let mut duration_played = duration_played.lock();
+                            *duration_played = duration_played.saturating_add(track_duration);
+                        }
 
-                    let _ = track_finished.send(());
-                    break;
+                        let _ = track_finished.send(());
+                        break;
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => break,
+                    Err(std::sync::mpsc::TryRecvError::Empty) => (),
                 }
 
                 sleep(Duration::from_millis(200)).await;

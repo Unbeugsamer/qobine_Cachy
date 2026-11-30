@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use controls_module::{
     ExitReceiver, ExitSender, PositionReceiver, Status, StatusReceiver, TracklistReceiver,
-    VolumeReceiver, controls::Controls, models::Track,
+    VolumeReceiver, controls::Controls, models::Track, tracklist::RepeatMode,
 };
 use mpris_server::{
     LoopStatus, Metadata, PlaybackRate, PlaybackStatus, PlayerInterface, Property, RootInterface,
@@ -35,6 +35,7 @@ pub fn spawn_mpris_with_identity(
     let volume_receiver = player.volume();
     let status_receiver = player.status();
     let controls = player.controls();
+    let active = player.active();
     let exit_receiver = exit_sender.subscribe();
     let exit_sender = exit_sender.clone();
     let quit_on_error = activation.is_none();
@@ -46,6 +47,7 @@ pub fn spawn_mpris_with_identity(
             volume_receiver,
             status_receiver,
             controls,
+            active,
             exit_sender.clone(),
             exit_receiver,
             mpris_suffix,
@@ -66,6 +68,7 @@ pub fn spawn_mpris_with_identity(
 
 struct MprisPlayer {
     controls: Controls,
+    active: tokio::sync::watch::Receiver<bool>,
     position_receiver: PositionReceiver,
     tracklist_receiver: TracklistReceiver,
     volume_receiver: VolumeReceiver,
@@ -74,6 +77,24 @@ struct MprisPlayer {
     mpris_suffix: String,
     identity: String,
     activation: Option<mpsc::Sender<()>>,
+}
+
+impl MprisPlayer {
+    fn check_mode_control(&self) -> zbus::Result<()> {
+        if *self.active.borrow() && self.tracklist_receiver.borrow().modes_available() {
+            Ok(())
+        } else {
+            Err(zbus::Error::Unsupported)
+        }
+    }
+}
+
+fn loop_status(mode: RepeatMode) -> LoopStatus {
+    match mode {
+        RepeatMode::Off => LoopStatus::None,
+        RepeatMode::All => LoopStatus::Playlist,
+        RepeatMode::One => LoopStatus::Track,
+    }
 }
 
 impl RootInterface for MprisPlayer {
@@ -235,12 +256,18 @@ impl PlayerInterface for MprisPlayer {
 
     #[allow(clippy::unused_async_trait_impl)]
     async fn loop_status(&self) -> fdo::Result<LoopStatus> {
-        Err(fdo::Error::NotSupported("Not supported".into()))
+        Ok(loop_status(self.tracklist_receiver.borrow().repeat()))
     }
 
     #[allow(clippy::unused_async_trait_impl)]
-    async fn set_loop_status(&self, _loop_status: LoopStatus) -> zbus::Result<()> {
-        Err(zbus::Error::Unsupported)
+    async fn set_loop_status(&self, loop_status: LoopStatus) -> zbus::Result<()> {
+        self.check_mode_control()?;
+        self.controls.set_repeat(match loop_status {
+            LoopStatus::None => RepeatMode::Off,
+            LoopStatus::Playlist => RepeatMode::All,
+            LoopStatus::Track => RepeatMode::One,
+        });
+        Ok(())
     }
 
     #[allow(clippy::unused_async_trait_impl)]
@@ -255,12 +282,14 @@ impl PlayerInterface for MprisPlayer {
 
     #[allow(clippy::unused_async_trait_impl)]
     async fn shuffle(&self) -> fdo::Result<bool> {
-        Ok(false)
+        Ok(self.tracklist_receiver.borrow().shuffle())
     }
 
     #[allow(clippy::unused_async_trait_impl)]
-    async fn set_shuffle(&self, _shuffle: bool) -> zbus::Result<()> {
-        Err(zbus::Error::Unsupported)
+    async fn set_shuffle(&self, shuffle: bool) -> zbus::Result<()> {
+        self.check_mode_control()?;
+        self.controls.set_shuffle(shuffle);
+        Ok(())
     }
 
     #[allow(clippy::unused_async_trait_impl)]
@@ -310,16 +339,13 @@ impl PlayerInterface for MprisPlayer {
     #[allow(clippy::unused_async_trait_impl)]
     async fn can_go_next(&self) -> fdo::Result<bool> {
         let tracklist = self.tracklist_receiver.borrow();
-        let queue_length = tracklist.queue().len();
-        let current_position = tracklist.current_position();
-
-        Ok(current_position.saturating_add(1) < queue_length)
+        Ok(tracklist.next_position(false).is_some())
     }
 
     #[allow(clippy::unused_async_trait_impl)]
     async fn can_go_previous(&self) -> fdo::Result<bool> {
         let tracklist = self.tracklist_receiver.borrow();
-        Ok(tracklist.current_track().is_some() && tracklist.current_position() != 0)
+        Ok(tracklist.previous_position().is_some())
     }
 
     #[allow(clippy::unused_async_trait_impl)]
@@ -350,6 +376,7 @@ async fn init(
     mut volume_receiver: VolumeReceiver,
     mut status_receiver: StatusReceiver,
     controls: Controls,
+    active: tokio::sync::watch::Receiver<bool>,
     exit_sender: ExitSender,
     mut exit_receiver: ExitReceiver,
     mpris_suffix: String,
@@ -360,6 +387,7 @@ async fn init(
         &mpris_suffix.clone(),
         MprisPlayer {
             controls,
+            active,
             position_receiver,
             tracklist_receiver: tracklist_receiver.clone(),
             volume_receiver: volume_receiver.clone(),
@@ -380,14 +408,15 @@ async fn init(
             Ok(()) = tracklist_receiver.changed() => {
                 let tracklist = tracklist_receiver.borrow_and_update().clone();
                 let metadata = tracklist.current_track().map_or_else(Metadata::new, track_to_metadata);
-                let current_position = tracklist.current_position();
                 let has_track = tracklist.current_track().is_some();
                 let status = *status_receiver.borrow();
                 let can_play = has_track && status != Status::Buffering;
                 server.properties_changed([
                     Property::Metadata(metadata),
-                    Property::CanGoPrevious(has_track && current_position != 0),
-                    Property::CanGoNext(has_track && current_position.saturating_add(1) < tracklist.total()),
+                    Property::CanGoPrevious(tracklist.previous_position().is_some()),
+                    Property::CanGoNext(tracklist.next_position(false).is_some()),
+                    Property::Shuffle(tracklist.shuffle()),
+                    Property::LoopStatus(loop_status(tracklist.repeat())),
                     Property::CanPlay(can_play),
                     Property::CanPause(can_play),
                     Property::CanSeek(has_track),
@@ -424,6 +453,8 @@ async fn init(
                             Property::PlaybackStatus(PlaybackStatus::Stopped),
                             Property::CanGoPrevious(false),
                             Property::CanGoNext(false),
+                            Property::Shuffle(false),
+                            Property::LoopStatus(LoopStatus::None),
                             Property::CanPlay(false),
                             Property::CanPause(false),
                             Property::CanSeek(false),
@@ -490,6 +521,7 @@ mod tests {
         let (position, position_receiver) = watch::channel(Duration::from_secs(7));
         let player = MprisPlayer {
             controls: Controls::new(),
+            active: watch::channel(true).1,
             position_receiver,
             tracklist_receiver,
             volume_receiver: watch::channel(0.5).1,
@@ -516,10 +548,59 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn mpris_uses_the_shared_modes_and_rejects_remote_writes()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use controls_module::{controls::ControlCommand, tracklist::Tracklist};
+        let (active, active_rx) = watch::channel(true);
+        let (queue, tracklist_receiver) = watch::channel(Tracklist::default());
+        let controls = Controls::new();
+        let mut commands = controls.subscribe();
+        let player = MprisPlayer {
+            controls,
+            active: active_rx,
+            tracklist_receiver,
+            position_receiver: watch::channel(Duration::ZERO).1,
+            volume_receiver: watch::channel(0.5).1,
+            status_receiver: watch::channel(Status::Paused).1,
+            exit_sender: broadcast::channel(1).0,
+            mpris_suffix: "test.player".into(),
+            identity: "Test player".into(),
+            activation: None,
+        };
+        player.set_shuffle(true).await?;
+        player.set_loop_status(LoopStatus::Playlist).await?;
+        assert!(matches!(
+            commands.try_recv()?,
+            ControlCommand::SetShuffle { enabled: true }
+        ));
+        assert!(matches!(
+            commands.try_recv()?,
+            ControlCommand::SetRepeat {
+                mode: RepeatMode::All
+            }
+        ));
+        queue.send_modify(|tracklist| {
+            tracklist.push_track(Track::default());
+            tracklist.skip_to_track(0);
+            tracklist.set_shuffle(true, |_| {});
+            tracklist.set_repeat(RepeatMode::All);
+        });
+        assert!(player.shuffle().await? && player.can_go_next().await?);
+        assert_eq!(player.loop_status().await?, LoopStatus::Playlist);
+        active.send_replace(false);
+        assert!(player.set_shuffle(false).await.is_err());
+        queue.send_replace(Tracklist::default());
+        assert!(!player.shuffle().await?);
+        assert_eq!(player.loop_status().await?, LoopStatus::None);
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn raise_is_optional_and_coalesces_requests() -> Result<(), Box<dyn std::error::Error>> {
         let (activation, mut requests) = mpsc::channel(1);
         let player = MprisPlayer {
             controls: Controls::new(),
+            active: watch::channel(true).1,
             position_receiver: watch::channel(Duration::default()).1,
             tracklist_receiver: watch::channel(Default::default()).1,
             volume_receiver: watch::channel(0.5).1,
