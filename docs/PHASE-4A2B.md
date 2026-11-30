@@ -92,4 +92,6 @@ je nach Inhaltsminimum einige Breiten- und Höhenwünsche begrenzen kann.
 Die Headless-Tests verwenden einen eigenen AT-SPI-Bus und öffnen das
 Test-Popover ohne Zeiger-Grab. Sie prüfen keine manuellen Resize-Gesten,
 KWin-Fokus-/Eingabeverhalten, Plasma-Skalierungsstufen oder echte
-Qobuz-Wiedergabe. Diese praktische Abnahme des neuen Pakets steht aus.
+Qobuz-Wiedergabe. Der Nutzer bestätigte anschließend elf bestandene
+Praxistests zu 4A.2b unter CachyOS mit KDE Plasma und Wayland.
+[Phase 4A.2c.1](PHASE-4A2C1.md)

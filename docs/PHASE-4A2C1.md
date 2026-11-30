@@ -45,17 +45,30 @@ Die GTK-Seitenleiste bleibt fest eingehängt.
 
 - Linux-Workspace- und Qobuz-Unit-Tests, Formatprüfung sowie Clippy
   für Workspace und GTK bestanden. GTK-Build mit dem GNOME SDK 50 bestanden.
+  Ein zusätzlicher strikter GTK-Clippy-Lauf mit `--all-targets` meldet
+  weiterhin vorhandene Lints in Test-Fixtures, darunter `unwrap()`
+  und ein `assert!` mit Gleichheitsvergleich.
 - Je 20 GTK-Tests unter X11/Xvfb mit EWMH und headless Weston mit jeweils
   aktivem AT-SPI. Die Test-Fixture deckt beide Größen und Profile,
   Wechsel bei simulierter Wiedergabe, unveränderte Wiedergabebefehle,
   Titel, Position und Lautstärke sowie ältere und ungültige Einstellwerte
   ab. Die Tests prüfen Tooltips, zugängliche Namen, fokussierbare Steuerung,
   F11/Esc, Suche, Bibliotheksfilter, Größenänderungen mit offenem
-  Sortiermenü und Null Root-Wechsel durch Größenänderung.
+  Sortiermenü sowie null Root-Wechsel der beobachteten Navigations-
+  und Playerwidgets beim Resize. Die geringste Fensterbreite war
+  350 px unter X11 und 360 px unter Weston. Der Größenwechsel der
+  Playerleiste selbst änderte ihren Root ebenfalls nicht. Profilwechsel
+  mit anderer Zeitleistenposition hängten weiterhin die Zeitleiste um.
 - Der Displaytest verwendet GTK 4.22.4 und Libadwaita 1.9.3. Mesa-,
   IBus- und Portalwarnungen der isolierten Testumgebung traten mit
   Software-Rendering und ohne regulären Flatpak-Portal-Dienst auf.
   Sie führten zu keinem fehlgeschlagenen Test.
+- Das lokale x86_64-Paket mit dem SDK-Build wurde über die isolierte
+  4A.2b-Fixture installiert. Frisches und vorhandenes geschütztes Profil
+  starteten offline und die SQLite-Integritätsprüfung bestand. SQLite 3.54.0
+  war eingebunden. Der Hash von `appearance.ini` mit `player-size=compact`
+  und die Hashes der synthetischen versiegelten Qobuz- und Disconnect-Datensätze
+  blieben gleich. Die Datensätze waren mit dem Test-Secret-Portal weiterhin lesbar.
 - Für das reguläre x86_64-Testpaket prüft der Flatpak-Job die beibehaltene
   SQLite-Version vor dem Upload. [Draft-PR #1](https://github.com/Unbeugsamer/qobine_Cachy/pull/1/checks)
 

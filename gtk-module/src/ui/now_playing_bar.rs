@@ -860,8 +860,13 @@ pub(super) fn check_compact_player(bar: &NowPlayingBar, compact: bool) {
     assert_eq!(bar.cover.height_request(), expected);
     assert_eq!(bar.cover.width_request(), expected);
     let title = bar.track_title_label.text();
-    let tooltip = bar.track_title_label.tooltip_text().unwrap();
-    assert_eq!(tooltip.lines().collect::<Vec<_>>(), [title.as_str(); 3]);
+    let tooltip = bar.track_title_label.tooltip_text();
+    assert_eq!(
+        tooltip
+            .as_deref()
+            .map(|text| text.lines().collect::<Vec<_>>()),
+        Some(vec![title.as_str(); 3])
+    );
     assert_eq!(bar.play_button.tooltip_text().as_deref(), Some("Pause"));
     assert!(gtk::test_accessible_has_property(
         &bar.play_button,

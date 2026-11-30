@@ -2,6 +2,8 @@
 
 ## Referenzen und Recherchegrenzen
 
+Recherchestand 30. November 2026.
+
 Für Phase 6 sind **Dandadan** (inklusive der genannten Bildreferenz
 `Manga_Ref_Dandadan.png`), **Demon Slayer**, **My Hero Academia** und
 **Fullmetal Alchemist** als Vergleichspunkte vorgesehen. Die Bildreferenz

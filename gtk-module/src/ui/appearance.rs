@@ -493,7 +493,8 @@ mod tests {
         let density = combo(preferences.upcast_ref(), "Spacing").unwrap();
         let accent = combo(preferences.upcast_ref(), "Accent source").unwrap();
         let effects = combo(preferences.upcast_ref(), "Effect strength").unwrap();
-        let player_size = combo(preferences.upcast_ref(), "Player size").unwrap();
+        let player_size = combo(preferences.upcast_ref(), "Player size").unwrap_or_default();
+        assert_eq!(player_size.title(), "Player size");
         assert_eq!(player_size.selected(), 0);
         player_size.set_selected(1);
         settings.player_size = Some(PlayerSize::Compact);
