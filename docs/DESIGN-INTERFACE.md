@@ -21,9 +21,9 @@ können eingebettet sein oder in einem Deskriptor gehalten werden. Ein integrier
 | `interface_version` | Exakte Kompatibilität mit der aktuellen Version 1. Jede inkompatible Änderung benötigt eine eigene Version. |
 | `color_mode`, `accent_mode`, `density`, `effects` | Jeweils unterstützte Werte und ein unterstützter Standardwert. |
 | `navigation_default` | Standardwert für die gemeinsame Navigationsliste. Beide bisherigen Profile verwenden Standard. |
-| `player` | Typisierte Anordnung der Playerleiste, Sichtbarkeit von Qualitätsanzeige und Vollbildknopf und Hervorhebung der Wiedergabetaste. `player.size` definiert die Playergröße ohne explizite Benutzerwahl. Im Vollbild setzt die gemeinsame Umsetzung die Zeitleiste unter die Steuerelemente. F11 und Esc bleiben gemeinsame Aktionen. |
+| `player` | Typisierte Anordnung der Playerleiste, Sichtbarkeit der Qualitätsanzeige in der Standard-Playerleiste und Hervorhebung der Wiedergabetaste. `player.size` definiert die Playergröße ohne explizite Benutzerwahl. Im Vollbild setzt die gemeinsame Umsetzung die Zeitleiste unter die Steuerelemente. F11 und Esc bleiben gemeinsame Aktionen. |
 | `css_class`, `stylesheet` | GTK-Klasse am Fenster und optionales mit dem Programm gebündeltes CSS. Die Registrierung verwendet direkte Verweise auf die eingebetteten Ressourcen. |
-| `fullscreen_icon`, `restore_icon` | Explizite Grafikplätze für den Vollbildknopf im Playerlayout. Die integrierten Profile verwenden symbolische GTK-Icons. |
+| `fullscreen_icon` | Symbol für den permanent erreichbaren Zugang zu Now Playing in der aktiven Playerleiste. Die Rückkehraktion sitzt im Kopf der eigenen Ansicht. |
 
 Die Registrierung wird über die ID abgefragt. Eine unbekannte, doppelte,
 ungültige oder inkompatible ID führt zum integrierten Standard `classic`.
@@ -83,8 +83,10 @@ Navigation eingehängt. Adaptiv bleibt für eine spätere Abnahme vorgemerkt.
 
 **Preferences → Appearance → Player size** gilt in beiden Profilen und bleibt
 bei Profilwechseln erhalten. Die Einstellung wirkt auf Cover und Abstände der
-Playerleiste und verwendet dieselben Widgets und Aktionen. Die Größen der
-bestehenden Vollbildansicht sind von der Auswahl unabhängig.
+Playerleiste und verwendet dieselben Widgets und Aktionen. Compact
+kann auf einer Zeile stehen und bei beengtem Platz umbrechen.
+Now Playing verwendet eine eigene Fläche mit adaptivem Cover,
+Favoritenzugang und Warteschlangen-Popover.
 
 ## CSS und Layout-Erweiterungen
 
@@ -98,9 +100,9 @@ vorhandene Cover-Farbprobe bleiben erhalten.
 | Anknüpfungspunkt | Verwendung in v1 |
 | --- | --- |
 | `--qobine-tile-margin`, `--qobine-tile-padding`, `--qobine-cover-size` | Gemeinsame Gestaltung der Bibliothekskacheln. Normal und Kompakt überschreiben Werte innerhalb des Profilbereichs. |
-| `.library-tile`, `.library-cover`, `.player-bar`, `.player-cover`, `.player-primary`, `.player-quality`, `.player-timeline` | Definierte Gestaltungsbereiche vorhandener Widgets. |
+| `.library-tile`, `.library-cover`, `.now-playing-view`, `.player-bar`, `.player-cover`, `.player-primary`, `.player-quality`, `.player-timeline` | Definierte Gestaltungsbereiche vorhandener Widgets. |
 | `.compact`, `.amoled`, `.design-effects-subtle`, `.design-effects-strong` | Wirksame, vom Profil unterstützte Optionen am Fenster. Fehlende Effektklasse entspricht `off`. |
-| `PlayerLayout` | Die Zeitleiste sitzt inline oder unterhalb. Transport- und Ausgabesteuerung bilden eigene Gruppen. Beim Größenwechsel ändern sich nur Maße und Abstände. Die Zeitleiste wechselt ihren Container ausschließlich bei Änderung der Platzierung durch Profil- oder Vollbildwechsel. |
+| `PlayerLayout` | Die Zeitleiste sitzt je nach Profil und Playergröße in einer Leiste oder darunter. Umschalten zwischen Bibliothek und Now Playing setzt Cover, Metadaten, Steuerung und Zeitleiste in die jeweilige Fläche. GTK bricht beim Fenster-Resize innerhalb der aktuellen Fläche um, die Widgets bleiben eingehängt. |
 
 Weitere Profile können andere geprüfte Layoutwerte und CSS-Token verwenden.
 Neue Layoutplätze werden in den gemeinsamen Widgets umgesetzt und in der
@@ -118,7 +120,7 @@ Schnittstellenvertrag geprüft. [Manga-Konzept](DESIGN-MANGA-CONCEPT.md)
 
 ## Grenzen für zukünftige Community-Designs
 
-Der Import und das Paketformat folgen in 4A.4. Die obigen Angaben beschreiben
+Der Import und das Paketformat folgen in Phase 7 nach Frosted und Manga. Die obigen Angaben beschreiben
 den internen Vertrag, den dann ein eigener Validator aus einem
 deklarativen Paket erzeugen kann. Die Laufzeit erhält nur geprüfte Profile,
 CSS und gezielt gebundene Ressourcen. Für den späteren Import gelten

@@ -134,3 +134,17 @@ Sie berücksichtigt schmale und niedrige Fenster, laufende synthetische
 Positionsupdates, Suche und Filter. Der Konfigurationstest lädt eine
 ältere Datei ohne `player-size` sowie einen ungültigen Wert.
 [Phase 4A.2c.1](../docs/PHASE-4A2C1.md)
+
+
+### Now Playing
+
+In Original und Classic einen Titel abspielen. Now Playing über die
+Playerleiste und F11 öffnen, per Rücktaste und Esc zur vorherigen Ansicht
+zurückkehren. Titel, Wiedergabestatus, Position und Lautstärke beobachten.
+Mit Tab die Steuerung erreichen, die Warteschlange öffnen und einen Titel
+wählen. Einen Favoriten hinzufügen und wieder entfernen. Bei langer
+Metadatenanzeige die Tooltips, Anordnungen bei kleinen Fenstern und die
+Lesbarkeit bei hoher Skalierung prüfen. Im Kompaktmodus die reale Höhe
+mit Standard vergleichen. Abmeldung aus Now Playing muss den Player und
+seine kontobezogenen Inhalte zurücksetzen.
+[Phase 4A.2c.2](../docs/PHASE-4A2C2.md)

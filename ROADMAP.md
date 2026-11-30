@@ -109,7 +109,7 @@ Die weitergehende Rollback-Strategie bleibt separat.
   Speicher-/Migrationsentwurf und Protokollvorschlag. Manuell gesperrte und
   fehlende Wallets, Rollback, native Installation und Flatpak prüfen.
 
-## Phase 4A · Modulare Designarchitektur und Playlist Shuffle Play
+## Phase 4A · Designarchitektur, Player und Bedienung
 
 **Status:** [Phase 4A.1](docs/PHASE-4A1.md), die
 [Profilauswahl aus 4A.2a](docs/PHASE-4A2A.md) und
@@ -118,7 +118,10 @@ Der Nutzer hat 4A.2a unter CachyOS mit KDE Plasma und Wayland in allen
 sechs Praxistests abgenommen. Er hat anschließend alle elf Praxistests
 zu 4A.2b unter CachyOS mit KDE Plasma und Wayland bestanden.
 [Playerleiste und Playergröße aus 4A.2c.1](docs/PHASE-4A2C1.md) sind
-umgesetzt. Jede weitere Teilphase benötigt eine separate Freigabe.
+umgesetzt. 4A.2c.1 bestand unter CachyOS mit KDE Plasma und Wayland alle
+Funktionstests. Die kompakte Playerleiste sparte weniger Platz als erwartet,
+die kompakte Navigation brachte den größeren Gewinn. Jede weitere Teilphase
+benötigt eine separate Freigabe.
 
 1. **4A.1 · Erweiterbare Designarchitektur und versionierte Designschnittstelle.**
    Die [Schnittstelle v1](docs/DESIGN-INTERFACE.md) registriert Metadaten,
@@ -154,79 +157,45 @@ umgesetzt. Jede weitere Teilphase benötigt eine separate Freigabe.
      Katalogqualität ist ausdrücklich gekennzeichnet. Standard und Kompakt
      ändern Covergröße und Abstände unabhängig von Bibliotheksdichte und
      Designprofil. Die Wahl bleibt beim Profilwechsel und nach Neustart erhalten.
-   - **4A.2c.2 · Eigenständige Now-Playing-Ansicht.**
-     Die Vollbildansicht erhält ein großes,
-     adaptives Cover, gut lesbare Titel-, Interpreten- und Albumdaten,
-     Wiedergabesteuerung, Zeitleiste, Lautstärke, Shuffle, Repeat und
-     Favoriten sowie eine einblendbare Warteschlange. Verfügbare
-     Katalogqualität und tatsächlich ausgegebene Qualität werden
-     eindeutig gekennzeichnet, soweit die jeweiligen Werte belegbar sind.
-     Vorhandene Aktionen, Statusmodelle und die gemeinsame Wiedergabe
-     dienen der Ansicht als Grundlage. F11, Esc und vollständige
-     Tastaturbedienung erhalten. Kontrast, Skalierung sowie Lesbarkeit
-     auf Monitoren und Fernsehern prüfen. Die visuellen Ausarbeitungen,
-     einschließlich profilspezifischer Hintergründe, gehören zum
-     jeweiligen Designprofil. Frosted und Manga folgen ihren eigenen Phasen.
-   - **4A.2d · Bibliotheksübergreifende Suche „Meine Musik“.**
-     Gespeicherte Alben, Künstler, Favoriten und eigene Playlists
-     durchsuchen. Titel in eigenen Playlists finden, zugehörige
-     Playlists anzeigen und Mehrfachtreffer zusammenführen.
-     Vorhandene Modelle wiederverwenden. Begrenzte Antworten und
-     fehlende Playlist-Titel über Seitenabruf und einen belegten
-     Vollständigkeitsstatus behandeln. Wiederverwendbare Ergebnisse
-     außerhalb der Texteingabe laden oder indizieren. Datenschutz,
-     Abbruch und Aktualisierung prüfen. Diese Funktion und ihr
-     eigener Suchbereich warten auf separate Freigabe.
-   - **4A.2e · Benutzerfreundlichkeit und Layoutoptimierung.**
-     Alle Ansichten aus Sicht neuer Nutzer prüfen. Bestehende Bedienelemente
-     verständlicher gruppieren und Einstellungen, Konto, Suche, Filter und
-     Sortierung leichter auffindbar machen. Aktive Filter und Sortierung
-     kennzeichnen. Einheitliche Symbole, Bezeichnungen und Tooltips einsetzen
-     und eine zentrale Übersicht der Tastenkürzel anbieten. Albumcovergröße,
-     Titelzeilenhöhe und Covergröße in Titellisten unabhängig vom Design
-     einstellbar machen. Flexible Layoutvarianten für spätere Profile
-     berücksichtigen.
-3. **4A.3 · Playlist Shuffle Play.** Eine vollständige Playlist über die
-   vorhandene Warteschlangen- und Shuffle-Logik in zufälliger Folge spielen,
-   sofern diese Logik dafür geeignet ist. Die gespeicherte Reihenfolge bleibt
-   erhalten. Die Funktion steht in allen Profilen zur Verfügung.
-4. **4A.4 · Community-Designs, Importfunktion und Entwicklerdokumentation.**
-   Deklarative Designpakete vor dem Anwenden gegen die versionierte
-   Schnittstelle validieren. Zulässig sind dokumentierte Parameter und
-   Layoutoptionen sowie kontrollierte CSS- und Grafikressourcen.
-   Pakete dürfen weder Plugins noch Skripte ausführen, externe Ressourcen
-   abrufen oder auf Zugangsdaten zugreifen. Größen begrenzen, Pfade und
-   Archivbestandteile validieren und bei Fehlern auf ein integriertes Design
-   zurückfallen. Format, Ressourcenregeln und Erstellung eigener Designs
-   für Autorinnen und Autoren dokumentieren.
+   - **4A.2c.2 · Now Playing und abschließende Playeroptimierung.**
+     [Umgesetzt](docs/PHASE-4A2C2.md). Original und Classic bieten einen
+     eigenen Vollbildbereich mit adaptivem Cover, deutlichen Titel-,
+     Interpreten- und Albumdaten, Wiedergabesteuerung, Zeitleiste, Lautstärke,
+     Ausgabewahl, Favoriten und einblendbarer Warteschlange. F11 und Esc
+     bleiben verfügbar. Katalogwerte sind als solche gekennzeichnet.
+     Tatsächliche Ausgabequalität ausweisen, sofern sie künftig belegbar
+     ist. Kontrast, Skalierung und Lesbarkeit auf Monitoren und Fernsehern
+     praktisch prüfen. Profilspezifische Hintergründe und Anordnungen
+     gehören zur jeweiligen Designphase.
+3. **4A.3 · Playlist Shuffle Play und Wiedergabeverbesserungen.**
+   Vollständige Playlists in zufälliger Reihenfolge abspielen. Begrenzte
+   Qobuz-Antworten und notwendige Seitenabrufe berücksichtigen. Vorhandene
+   Wiedergabe- und Warteschlangenlogik wiederverwenden. Globale Shuffle-
+   und Repeat-Funktionen prüfen und bei Bedarf ergänzen. Gespeicherte
+   Playlistreihenfolgen bleiben erhalten. Die gemeinsame Funktion steht
+   in allen Profilen zur Verfügung.
+4. **4A.4 · Bibliotheksübergreifende Suche „Meine Musik“.**
+   Gespeicherte Alben, Künstler, Favoriten und eigene Playlists
+   durchsuchen. Titel in eigenen Playlists finden, zugehörige
+   Playlists anzeigen und Mehrfachtreffer zusammenführen.
+   Vorhandene Modelle wiederverwenden. Begrenzte Antworten und
+   fehlende Playlist-Titel über Seitenabruf und einen belegten
+   Vollständigkeitsstatus behandeln. Wiederverwendbare Ergebnisse
+   außerhalb der Texteingabe laden oder indizieren. Datenschutz,
+   Abbruch und Aktualisierung prüfen. Diese Funktion und ihr
+   eigener Suchbereich warten auf separate Freigabe.
+5. **4A.5 · Benutzerfreundlichkeit und individuelle Darstellungsgrößen.**
+   Alle Ansichten aus Sicht neuer Nutzer prüfen. Bestehende Bedienelemente
+   verständlicher gruppieren und Einstellungen, Konto, Suche, Filter und
+   Sortierung leichter auffindbar machen. Aktive Filter und Sortierung
+   kennzeichnen. Einheitliche Symbole, Bezeichnungen und Tooltips einsetzen
+   und eine zentrale Übersicht der Tastenkürzel anbieten. Albumcovergröße,
+   Titelzeilenhöhe und Covergröße in Titellisten unabhängig vom Design
+   einstellbar machen. Flexible Layoutvarianten für spätere Profile
+   berücksichtigen.
 
 Komplexität mittel bis hoch. Die Schnittstelle und ihre Sicherheitsgrenzen
 bilden die Grundlage für die späteren Teilaufgaben.
-
-## Phase 4B · Optionale Desktop-Integrationen
-
-**Status:** geplant. Discord Rich Presence wartet auf eigene Freigabe.
-
-- Integration freiwillig und standardmäßig deaktiviert anbieten.
-  Aktuellen Titel, Interpret, Album und Wiedergabefortschritt anzeigen.
-  Albumcover und öffentlicher Qobuz-Titellink sind jeweils optional.
-  Verhalten bei pausierter Wiedergabe einstellbar machen.
-- Vorhandene Wiedergabemetadaten wiederverwenden. Die Funktion steht
-  allen Designprofilen gemeinsam zur Verfügung. Lokale Dateipfade,
-  Zugangsdaten und private URLs aus der Ausgabe ausschließen.
-- Über lokale Discord-IPC ohne Discord-Benutzertoken kommunizieren.
-  Native und Flatpak-basierte Discord-Installationen erproben und
-  die Sandbox-Rechte auf den erforderlichen IPC-Zugriff begrenzen.
-- Ereignisbasiert und mit geringem Ressourcenverbrauch aktualisieren.
-  Die App übernimmt die Integration ohne zusätzlichen Hintergrunddienst.
-  Fehlendes, geschlossenes oder neu gestartetes Discord behandeln.
-  Den Status bei Deaktivierung und Programmende entfernen.
-- Vor Umsetzung die unterstützten Discord-Schnittstellen,
-  Bibliotheksoptionen, Lizenzierung und tatsächliche Darstellung
-  mit beiden Installationsarten prüfen.
-- **Komplexität:** mittel bis hoch. Die IPC- und Sandbox-Prüfung
-  geht der Implementierung voraus. Manuell den Übergang zwischen
-  Wiedergabe, Pause, Deaktivierung und Discord-Neustart abnehmen.
 
 ## Phase 5 · Frosted
 
@@ -278,7 +247,46 @@ als schlichte, ressourcenschonende Alternativen verfügbar.
   eigenständig prüfbare Profilaufgaben. Manuell Fokus, Lesbarkeit, Abstände
   und Überlagerungen auf kleinen und großen Displays prüfen.
 
-## Phase 7 · Qualitätssicherung
+## Phase 7 · Community-Designs
+
+**Status:** geplant nach Frosted und Manga. Erfahrungen aus beiden
+Profilen fließen in die versionierte externe Designschnittstelle ein.
+
+Deklarative Designpakete vor dem Anwenden gegen die versionierte
+Schnittstelle validieren. Zulässig sind dokumentierte Parameter und
+Layoutoptionen sowie kontrollierte CSS- und Grafikressourcen.
+Pakete dürfen weder Plugins noch Skripte ausführen, externe Ressourcen
+abrufen oder auf Zugangsdaten zugreifen. Größen begrenzen, Pfade und
+Archivbestandteile validieren und bei Fehlern auf ein integriertes Design
+zurückfallen. Format, Ressourcenregeln und Erstellung eigener Designs
+für Autorinnen und Autoren dokumentieren.
+
+## Phase 8 · Optionale Discord Rich Presence
+
+**Status:** geplant. Discord Rich Presence wartet auf eigene Freigabe.
+
+- Integration freiwillig und standardmäßig deaktiviert anbieten.
+  Aktuellen Titel, Interpret, Album und Wiedergabefortschritt anzeigen.
+  Albumcover und öffentlicher Qobuz-Titellink sind jeweils optional.
+  Verhalten bei pausierter Wiedergabe einstellbar machen.
+- Vorhandene Wiedergabemetadaten wiederverwenden. Die Funktion steht
+  allen Designprofilen gemeinsam zur Verfügung. Lokale Dateipfade,
+  Zugangsdaten und private URLs aus der Ausgabe ausschließen.
+- Über lokale Discord-IPC ohne Discord-Benutzertoken kommunizieren.
+  Native und Flatpak-basierte Discord-Installationen erproben und
+  die Sandbox-Rechte auf den erforderlichen IPC-Zugriff begrenzen.
+- Ereignisbasiert und mit geringem Ressourcenverbrauch aktualisieren.
+  Die App übernimmt die Integration ohne zusätzlichen Hintergrunddienst.
+  Fehlendes, geschlossenes oder neu gestartetes Discord behandeln.
+  Den Status bei Deaktivierung und Programmende entfernen.
+- Vor Umsetzung die unterstützten Discord-Schnittstellen,
+  Bibliotheksoptionen, Lizenzierung und tatsächliche Darstellung
+  mit beiden Installationsarten prüfen.
+- **Komplexität:** mittel bis hoch. Die IPC- und Sandbox-Prüfung
+  geht der Implementierung voraus. Manuell den Übergang zwischen
+  Wiedergabe, Pause, Deaktivierung und Discord-Neustart abnehmen.
+
+## Phase 9 · Qualitätssicherung, Performance und Sicherheit
 
 **Status:** geplant. Die vorherige GTK-Basis wurde bereits separat geprüft.
 
@@ -292,13 +300,21 @@ als schlichte, ressourcenschonende Alternativen verfügbar.
 - **Komplexität:** hoch wegen Testmatrix und Praxishardware. Separate
   Funktions-, Last-, Sicherheits- und Paketchecks.
 
-## Phase 8 · Stabiles Release vorbereiten
+## Phase 10 · Repository-Bereinigung und GitHub-Projektauftritt
 
-**Status:** geplant. Veröffentlichung nach Praxistest und ausdrücklicher Freigabe.
+**Status:** geplant. Umbenennung und Branch-Löschungen benötigen eine
+separate Freigabe.
 
-- Aktuelle Screenshots der echten Anwendung, eine eigenständige
-  GitHub-Präsentation, Installationsanleitung, Versionshistorie, bekannte
-  Einschränkungen und Unterschiede zu Upstream pflegen.
+- Ungenutzten Code, veraltete Prototypen, Abhängigkeiten, Ressourcen,
+  Buildskripte und CI prüfen. Dokumentation konsolidieren und historische
+  Berichte archivieren. Sicherheits- und Regressionstests erhalten.
+  Alte Branches und Artefakte vor einer möglichen Entfernung prüfen.
+  Keine pauschalen Löschungen, History-Rewrites oder Force-Pushes.
+- Geplanten Repositorynamen `qobine-plasma`, README, Beschreibung,
+  Projektidentität, aktuelle Screenshots der tatsächlich verfügbaren
+  Designs, Installationsanleitung, Release-Dokumentation,
+  Sicherheitsinformationen und Issue-Vorlagen vorbereiten. Lizenz,
+  Copyright, Credits und Fork-Herkunft beibehalten.
 - Den [Funktionsvergleich in der README](README.md#funktionsvergleich-mit-qobine)
   bei der Release-Abnahme gegen einen benannten Upstream-Stand und das
   aktuelle Plasma-Flatpak prüfen. Der Fork konzentriert sich auf die
@@ -315,10 +331,32 @@ als schlichte, ressourcenschonende Alternativen verfügbar.
   Linux-Flatpak. Gezielte Prüfungen gemeinsamer Komponenten und des separaten
   Disconnect-v2-Servers als solche ausweisen. Für die übernommenen
   Frontends keine Plasma-Abnahme oder Supportzusage aus Workspace-CI ableiten.
+## Phase 11 · Release
+
+**Status:** geplant. Stabile Veröffentlichung nach erfolgreicher
+Praxiserprobung und ausdrücklicher Freigabe.
+
+- Installationsanleitung, Versionshistorie, bekannte Einschränkungen
+  und dokumentierte Upstream-Abweichungen in die Release-Dokumentation
+  übernehmen. Funktionsvergleich und Geltungsbereich der Zusagen
+  gegen den tatsächlich ausgelieferten Build bestätigen.
 - Reproduzierbare Flatpaks, Aktualisierung und Rollback belegen. Eine
   nachvollziehbare Strategie für Upstream-Updates festlegen.
 - **Komplexität:** mittel bis hoch. Aufgaben für Release-Dokumentation,
   reproduzierbaren Build und Ende-zu-Ende-Abnahme.
+
+## Zuordnung zur früheren Roadmap
+
+| Früherer Planungspunkt | Aktuelle Zuordnung |
+| --- | --- |
+| 4A.2d · Meine Musik | 4A.4 |
+| 4A.2e · Benutzerfreundlichkeit | 4A.5 |
+| 4A.4 · Community-Designs | Phase 7 |
+| 4B · Discord Rich Presence | Phase 8 |
+| Phase 7 · Qualitätssicherung | Phase 9 |
+| Phase 8 · Stabiles Release vorbereiten | Phasen 10 und 11 |
+
+Historische Berichte behalten den damaligen Stand und ihre Phasennummern.
 
 ## Gemeinsamer Ablauf
 

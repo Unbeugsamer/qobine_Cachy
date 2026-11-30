@@ -1,5 +1,17 @@
 # Changelog
 
+## Unveröffentlicht · Phase 4A.2c.2
+
+- Original und Classic öffnen Now Playing mit größerem Cover,
+  Titel-, Interpreten- und Albumdaten, Warteschlange und Favoriten.
+  F11 und Esc bleiben verfügbar. Die Rückkehr stellt die vorherige
+  Bibliotheks- oder Suchansicht wieder her.
+- Compact bringt Transport und Zeitleiste bei genügend Breite auf
+  eine Zeile. Die Playergröße bleibt unabhängig von der Bibliotheksdichte.
+- Der Praxistest zu 4A.2c.1 bestand funktional mit geringerem Platzgewinn
+  als erwartet. Die Roadmap konsolidiert die folgenden Phasen.
+- [Implementierung und Prüfungen](docs/PHASE-4A2C2.md).
+
 ## Unveröffentlicht · Phase 4A.2c.1
 
 - **Preferences → Appearance → Player size** speichert Standard oder
