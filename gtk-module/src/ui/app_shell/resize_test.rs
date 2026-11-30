@@ -7,12 +7,14 @@ use gtk4::gdk;
 
 use super::*;
 use crate::ui::{
-    design::{AccentMode, CLASSIC_ID, ColorMode, Density, NavigationMode, ORIGINAL_ID},
-    now_playing_bar::{NowPlayingBar, set_fixture_cover},
+    design::{AccentMode, CLASSIC_ID, ColorMode, Density, NavigationMode, ORIGINAL_ID, PlayerSize},
+    now_playing_bar::{
+        NowPlayingBar, check_compact_player, player_resize_widgets, set_fixture_cover,
+    },
 };
 
 pub(in crate::ui) fn exercise(
-    apply: impl Fn(&Appearance, &str, Density, ColorMode, AccentMode, NavigationMode),
+    apply: impl Fn(&Appearance, &str, Density, ColorMode, AccentMode, NavigationMode, PlayerSize),
 ) {
     let directory = tempfile::tempdir().unwrap();
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -190,6 +192,13 @@ pub(in crate::ui) fn exercise(
         assert_eq!(shell.stack.visible_child_name().as_deref(), Some(view));
     }
 
+    let player_roots = Rc::new(Cell::new(0_u32));
+    for widget in player_resize_widgets(&player) {
+        let changes = player_roots.clone();
+        widget.connect_root_notify(move |_| changes.set(changes.get().saturating_add(1)));
+    }
+
+    let initial_player_roots = player_roots.get();
     let started = Instant::now();
     let cpu_before = cpu_ticks("/proc/self/stat");
     let gtk_cpu_before = cpu_ticks("/proc/thread-self/stat");
@@ -234,7 +243,15 @@ pub(in crate::ui) fn exercise(
         ),
     ] {
         for mode in [NavigationMode::Standard, NavigationMode::Compact, mode] {
-            apply(&appearance, id, density, color, accent, mode);
+            apply(
+                &appearance,
+                id,
+                density,
+                color,
+                accent,
+                mode,
+                PlayerSize::Standard,
+            );
             for (index, (_, title, icon)) in DESTINATIONS.iter().enumerate() {
                 let row = sidebar.row_at_index(i32::try_from(index).unwrap()).unwrap();
                 assert_eq!(row.tooltip_text().as_deref(), Some(*title));
@@ -250,6 +267,24 @@ pub(in crate::ui) fn exercise(
                 assert_eq!(label.is_visible(), mode == NavigationMode::Standard);
             }
         }
+        let player_changes = player_roots.get();
+        let player_heights = [PlayerSize::Standard, PlayerSize::Compact].map(|size| {
+            apply(&appearance, id, density, color, accent, mode, size);
+            check_compact_player(&player, size == PlayerSize::Compact);
+            player.revealer.measure(gtk4::Orientation::Vertical, 600).0
+        });
+        assert!(player_heights[1] < player_heights[0], "{player_heights:?}");
+        let size = if item % 2 == 0 {
+            PlayerSize::Standard
+        } else {
+            PlayerSize::Compact
+        };
+        apply(&appearance, id, density, color, accent, mode, size);
+        assert_eq!(
+            player_roots.get(),
+            player_changes,
+            "player size switch re-rooted widgets"
+        );
         sidebar.select_row(sidebar.row_at_index(item).as_ref());
         assert_eq!(shell.stack.visible_child_name().as_deref(), Some(page));
         assert!(
@@ -297,6 +332,11 @@ pub(in crate::ui) fn exercise(
             root_changes.get(),
             0,
             "navigation was re-rooted during resize"
+        );
+        assert_eq!(
+            player_roots.get(),
+            player_changes,
+            "window resize re-rooted the player"
         );
         sort.popdown();
         wait_for("sort menu closes", || !popover.is_mapped());
@@ -350,6 +390,10 @@ pub(in crate::ui) fn exercise(
         window.set_default_size(940, 640);
         wait_for("restored wide window", || window.width() >= 900);
     }
+    eprintln!(
+        "Player root changes across profile switches: {}. Zero during sizing and resize.",
+        player_roots.get().saturating_sub(initial_player_roots)
+    );
     eprintln!(
         "Resize workload: {:.2}s, {} heartbeat callbacks, {} root changes,          {narrowest}–{widest_minimum} px narrow widths, {:?} process and {:?} GTK thread CPU ticks",
         started.elapsed().as_secs_f64(),

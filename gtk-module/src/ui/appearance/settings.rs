@@ -4,6 +4,7 @@ use gtk4::{gdk, glib};
 
 use crate::ui::design::{
     AccentMode, CLASSIC_ID, ColorMode, Density, EffectStrength, NavigationMode, ORIGINAL_ID,
+    PlayerSize,
 };
 
 const GROUP: &str = "Appearance";
@@ -29,6 +30,7 @@ pub(super) struct Settings {
     pub(super) color: Option<gdk::RGBA>,
     pub(super) navigation: Option<NavigationMode>,
     pub(super) effects: Option<EffectStrength>,
+    pub(super) player_size: Option<PlayerSize>,
 }
 
 impl Settings {
@@ -66,6 +68,12 @@ impl Settings {
                     .find_map(|(mode, id, _)| (saved.as_str() == id).then_some(mode))
                     .unwrap_or_default()
             }),
+            player_size: file.string(GROUP, "player-size").ok().map(|saved| {
+                PlayerSize::VALUES
+                    .into_iter()
+                    .find_map(|(size, id, _)| (saved.as_str() == id).then_some(size))
+                    .unwrap_or_default()
+            }),
             effects: file.string(GROUP, "effects").ok().and_then(|saved| {
                 EffectStrength::IDS
                     .into_iter()
@@ -100,6 +108,13 @@ impl Settings {
                 .find(|(known, _, _)| *known == mode)
         {
             file.set_string(GROUP, "navigation", id);
+        }
+        if let Some(size) = self.player_size
+            && let Some((_, id, _)) = PlayerSize::VALUES
+                .into_iter()
+                .find(|(known, _, _)| *known == size)
+        {
+            file.set_string(GROUP, "player-size", id);
         }
         if let Some(effect) = self.effects
             && let Some((_, id)) = EffectStrength::IDS
@@ -174,6 +189,10 @@ mod tests {
                 "effects",
             ),
             (settings.color.is_none(), "manual accent"),
+            (
+                profile.player_layout(settings.player_size).size == PlayerSize::Standard,
+                "player size",
+            ),
         ] {
             assert!(matches, "{label}");
         }
@@ -200,10 +219,12 @@ mod tests {
         );
         assert_eq!(settings.effects, None);
         assert_eq!(settings.navigation, None);
+        assert_eq!(settings.player_size, None);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
 
         settings.profile_id = CLASSIC_ID.to_owned();
         settings.effects = Some(EffectStrength::Strong);
+        settings.player_size = Some(PlayerSize::Compact);
         assert!(settings.save(&path));
         assert_eq!(Settings::load(&path), settings);
         let file = glib::KeyFile::new();
@@ -221,7 +242,7 @@ mod tests {
         let path = root.path().join("appearance.ini");
         std::fs::write(
             &path,
-            "[Appearance]\nprofile-id=unregistered\noriginal=true\ntheme=-1\ncompact=maybe\naccent-mode=2147483647\naccent=invalid\neffects=unknown\nnavigation=unsupported\n",
+            "[Appearance]\nprofile-id=unregistered\noriginal=true\ntheme=-1\ncompact=maybe\naccent-mode=2147483647\naccent=invalid\neffects=unknown\nnavigation=unsupported\nplayer-size=outsize\n",
         )
         .unwrap();
         let settings = Settings::load(&path);
@@ -238,5 +259,6 @@ mod tests {
         assert_eq!(settings.color, None);
         assert_eq!(settings.effects, None);
         assert_eq!(settings.navigation, Some(NavigationMode::Standard));
+        assert_eq!(settings.player_size, Some(PlayerSize::Standard));
     }
 }

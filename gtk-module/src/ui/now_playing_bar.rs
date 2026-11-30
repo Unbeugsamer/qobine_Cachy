@@ -23,7 +23,7 @@ use crate::ui::{
     appearance::Appearance,
     artist_detail_page::ArtistHeaderInfo,
     clickable_tile,
-    design::{PlayerLayout, TimelinePlacement},
+    design::{PlayerLayout, PlayerSize, TimelinePlacement},
     format_time, load_picture,
     playlist_detail_page::PlaylistHeaderInfo,
 };
@@ -87,7 +87,7 @@ impl NowPlayingBar {
 
         let track_info_box = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
-            .valign(gtk::Align::Fill)
+            .valign(gtk::Align::Center)
             .build();
 
         track_info_box.append(&title_label);
@@ -103,7 +103,7 @@ impl NowPlayingBar {
 
         let connect_button = gtk::MenuButton::builder()
             .icon_name("audio-speakers-symbolic")
-            .tooltip_text("Connect")
+            .tooltip_text("Select output device")
             .css_classes(vec!["flat"])
             .visible(false)
             .valign(gtk::Align::Center)
@@ -256,7 +256,7 @@ impl NowPlayingBar {
         let controls_play_pause = controls.clone();
         let play_button = gtk::Button::builder()
             .icon_name("media-playback-start-symbolic")
-            .tooltip_text("Play / Pause")
+            .tooltip_text("Play")
             .css_classes(vec!["flat"])
             .build();
         play_button.connect_clicked(move |_| controls_play_pause.play_pause());
@@ -269,11 +269,16 @@ impl NowPlayingBar {
             .build();
         next_button.connect_clicked(move |_| controls_next.next());
 
-        controls_box.append(&prev_button);
-        controls_box.append(&play_button);
-        controls_box.append(&next_button);
-        controls_box.append(&volume_button);
-        controls_box.append(&connect_button);
+        let transport = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+        transport.append(&prev_button);
+        transport.append(&play_button);
+        transport.append(&next_button);
+
+        let output = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+        output.append(&volume_button);
+        output.append(&connect_button);
+        controls_box.append(&transport);
+        controls_box.append(&output);
 
         let fullscreen_button = gtk::Button::builder()
             .icon_name("view-fullscreen-symbolic")
@@ -281,7 +286,7 @@ impl NowPlayingBar {
             .action_name("win.player-fullscreen")
             .css_classes(["flat"])
             .build();
-        controls_box.append(&fullscreen_button);
+        output.append(&fullscreen_button);
 
         let progress_current_label = gtk::Label::builder()
             .label("0:00")
@@ -482,11 +487,23 @@ impl NowPlayingBar {
                 } else {
                     gtk::Orientation::Horizontal
                 });
-                clamp.set_maximum_size(if fullscreen { 360 } else { 70 });
-                cover.set_size_request(
-                    if fullscreen { 240 } else { 56 },
-                    if fullscreen { 240 } else { 56 },
-                );
+                let (cover_min, cover_max, inset, gap, timeline_bottom) =
+                    match (fullscreen, layout.size) {
+                        (true, _) => (240, 360, 12, 12, 8),
+                        (false, PlayerSize::Standard) => (56, 64, 8, 12, 6),
+                        (false, PlayerSize::Compact) => (36, 40, 3, 6, 2),
+                    };
+                clamp.set_maximum_size(cover_max);
+                cover.set_size_request(cover_min, cover_min);
+                track_info_spacer.set_visible(fullscreen);
+                track_info_box.set_valign(if fullscreen {
+                    gtk::Align::Fill
+                } else {
+                    gtk::Align::Center
+                });
+                left_box.set_spacing(gap);
+                content.set_child_spacing(gap);
+                controls_box.set_spacing(gap / 2);
                 fullscreen_button.set_icon_name(if fullscreen {
                     layout.restore_icon.as_ref()
                 } else {
@@ -499,20 +516,9 @@ impl NowPlayingBar {
                 }));
                 fullscreen_button.set_visible(layout.show_fullscreen_button || fullscreen);
                 quality.set_visible(layout.show_quality);
-                title.set_xalign(if timeline_below && !fullscreen {
-                    0.0
-                } else {
-                    0.5
-                });
-                if timeline_below {
-                    controls_box.set_spacing(4);
-                    controls_box.reorder_child_after(&volume_button, Some(&next_button));
-                } else {
-                    controls_box.set_spacing(12);
-                    controls_box.reorder_child_after(&volume_button, None::<&gtk::Widget>);
-                }
-                content.set_margin_top(layout.vertical_inset);
-                content.set_margin_bottom(layout.vertical_inset);
+                title.set_xalign(if fullscreen { 0.5 } else { 0.0 });
+                content.set_margin_top(inset);
+                content.set_margin_bottom(inset);
                 if layout.emphasize_play {
                     play_button.add_css_class("player-primary");
                 } else {
@@ -525,7 +531,7 @@ impl NowPlayingBar {
                     }
                     progress_box.set_margin_start(16);
                     progress_box.set_margin_end(16);
-                    progress_box.set_margin_bottom(8);
+                    progress_box.set_margin_bottom(timeline_bottom);
                 } else if progress_box.parent().as_ref() == Some(bar.upcast_ref()) {
                     bar.remove(&progress_box);
                     playback_box.append(&progress_box);
@@ -603,6 +609,7 @@ impl NowPlayingBar {
                 self.subtitle_box.remove(&child);
             }
             self.quality.set_label("");
+            self.quality.set_tooltip_text(None);
             self.progress_scale.set_range(0.0, 1.0);
             self.progress_total_label.set_text(&format_time(0));
             self.update_progress(&Duration::ZERO);
@@ -633,7 +640,18 @@ impl NowPlayingBar {
         .cloned();
 
         self.track_title_label.set_text(&track.title);
-        self.track_title_label.set_tooltip_text(Some(&track.title));
+        let tooltip = std::iter::once(Some(track.title.as_str()))
+            .chain([
+                track.artist_name.as_deref(),
+                match tracklist.list_type() {
+                    TracklistType::Album(album) => Some(album.title.as_str()),
+                    _ => track.album_title.as_deref(),
+                },
+            ])
+            .flatten()
+            .collect::<Vec<_>>()
+            .join("\n");
+        self.track_title_label.set_tooltip_text(Some(&tooltip));
 
         while let Some(child) = self.subtitle_box.first_child() {
             self.subtitle_box.remove(&child);
@@ -706,7 +724,9 @@ impl NowPlayingBar {
                 }
 
                 if let (Some(name), Some(artist_id)) = (&track.artist_name, track.artist_id) {
-                    append_sep();
+                    if self.subtitle_box.first_child().is_some() {
+                        append_sep();
+                    }
                     let label = make_label(name);
                     let on_open = self.on_open_artist.clone();
                     let button = clickable_tile(&label.upcast(), move || {
@@ -732,11 +752,16 @@ impl NowPlayingBar {
         {
             available.push(format!("{rate} kHz"));
         }
-        self.quality.set_label(&if available.is_empty() {
-            String::new()
+        if available.is_empty() {
+            self.quality.set_label("");
+            self.quality.set_tooltip_text(None);
         } else {
-            format!("Available · {}", available.join(" / "))
-        });
+            let catalog = format!("Catalog · {}", available.join(" / "));
+            self.quality.set_label(&catalog);
+            self.quality.set_tooltip_text(Some(&format!(
+                "{catalog}\nThe audio output format is not reported."
+            )));
+        }
         self.update_artwork(image.as_deref());
 
         self.revealer.set_reveal_child(true);
@@ -774,15 +799,15 @@ impl NowPlayingBar {
     }
 
     pub fn update_now_playing_button_icon(&self, status: Status) {
-        match status {
-            Status::Playing => self
-                .play_button
-                .set_icon_name("media-playback-pause-symbolic"),
-            Status::Buffering => self.play_button.set_icon_name("content-loading-symbolic"),
-            Status::Paused => self
-                .play_button
-                .set_icon_name("media-playback-start-symbolic"),
-        }
+        let (icon, label) = match status {
+            Status::Playing => ("media-playback-pause-symbolic", "Pause"),
+            Status::Buffering => ("content-loading-symbolic", "Buffering"),
+            Status::Paused => ("media-playback-start-symbolic", "Play"),
+        };
+        self.play_button.set_icon_name(icon);
+        self.play_button.set_tooltip_text(Some(label));
+        self.play_button
+            .update_property(&[gtk::accessible::Property::Label(label)]);
     }
 }
 
@@ -798,6 +823,8 @@ pub(super) fn check_profile_switch_playback(bar: &NowPlayingBar) {
         bar.play_button.icon_name().as_deref(),
         Some("media-playback-pause-symbolic"),
     );
+    assert_eq!(bar.play_button.tooltip_text().as_deref(), Some("Pause"));
+    assert_eq!(bar.quality.label(), "Catalog · 24 bit / 96 kHz");
     assert_eq!(bar.progress_scale.value().to_bits(), 5000_f64.to_bits());
     assert_eq!(bar.volume_scale.value().to_bits(), 0.25_f64.to_bits());
     assert!(bar.revealer.reveals_child());
@@ -816,6 +843,31 @@ pub(super) fn check_player_layout(bar: &NowPlayingBar, timeline_below: bool) {
         timeline.parent().unwrap().has_css_class("player-bar"),
         timeline_below
     );
+}
+
+#[cfg(test)]
+pub(super) fn player_resize_widgets(bar: &NowPlayingBar) -> [&gtk::Widget; 3] {
+    [
+        bar.cover.upcast_ref(),
+        bar.progress_scale.upcast_ref(),
+        bar.play_button.upcast_ref(),
+    ]
+}
+
+#[cfg(test)]
+pub(super) fn check_compact_player(bar: &NowPlayingBar, compact: bool) {
+    let expected = if compact { 36 } else { 56 };
+    assert_eq!(bar.cover.height_request(), expected);
+    assert_eq!(bar.cover.width_request(), expected);
+    let title = bar.track_title_label.text();
+    let tooltip = bar.track_title_label.tooltip_text().unwrap();
+    assert_eq!(tooltip.lines().collect::<Vec<_>>(), [title.as_str(); 3]);
+    assert_eq!(bar.play_button.tooltip_text().as_deref(), Some("Pause"));
+    assert!(gtk::test_accessible_has_property(
+        &bar.play_button,
+        gtk::AccessibleProperty::Label
+    ));
+    assert!(bar.play_button.is_focusable());
 }
 
 #[cfg(test)]

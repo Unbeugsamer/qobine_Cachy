@@ -1,6 +1,6 @@
 use super::settings::{ACCENTS, THEMES};
 use super::{Appearance, DesignProfile, Settings};
-use crate::ui::design::{AccentMode, Density, EffectStrength, NavigationMode, Options};
+use crate::ui::design::{AccentMode, Density, EffectStrength, NavigationMode, Options, PlayerSize};
 
 use gtk4::{self as gtk, glib};
 use libadwaita::{self as adw, prelude::*};
@@ -21,6 +21,7 @@ enum Edit {
     Theme,
     Accent,
     Density,
+    PlayerSize,
     Effects,
     Color,
 }
@@ -69,6 +70,13 @@ impl Appearance {
         let theme = adw::ComboRow::builder().title("Theme").build();
         let accent = adw::ComboRow::builder().title("Accent source").build();
         let density = adw::ComboRow::builder().title("Spacing").build();
+        let player_size = adw::ComboRow::builder()
+            .title("Player size")
+            .subtitle("Cover size and spacing in the player bar")
+            .model(&gtk::StringList::new(
+                &PlayerSize::VALUES.map(|(_, _, label)| label),
+            ))
+            .build();
         let effects = adw::ComboRow::builder().title("Effect strength").build();
         let color_row = adw::ActionRow::builder().title("Accent color").build();
         let color = gtk::ColorDialogButton::new(Some(
@@ -97,15 +105,23 @@ impl Appearance {
             .collect();
         profile.set_model(Some(&gtk::StringList::new(&names)));
 
-        for row in [&profile, &nav, &theme, &accent, &density, &effects] {
+        for row in [
+            &profile,
+            &nav,
+            &theme,
+            &accent,
+            &density,
+            &player_size,
+            &effects,
+        ] {
             group.add(row);
         }
         group.add(&color_row);
         group.add(&failure);
 
         let refresh =
-            move |active: &DesignProfile, settings: &Settings, rows: &[adw::ComboRow; 6]| {
-                let [profile, nav, theme, accent, density, effects] = rows;
+            move |active: &DesignProfile, settings: &Settings, rows: &[adw::ComboRow; 7]| {
+                let [profile, nav, theme, accent, density, player_size, effects] = rows;
                 profile.set_subtitle(&active.description);
                 let modes = NavigationMode::VALUES.map(|(mode, _, _)| mode);
                 nav.set_model(Some(&gtk::StringList::new(
@@ -118,9 +134,13 @@ impl Appearance {
                 show_options(theme, &active.color_mode, settings.color_mode, &THEMES);
                 show_options(accent, &active.accent_mode, settings.accent_mode, &ACCENTS);
                 show_options(density, &active.density, settings.density, &DENSITIES);
+                player_size.set_selected(index_of(
+                    &PlayerSize::VALUES.map(|(size, _, _)| size),
+                    &settings.player_size.unwrap_or(active.player.size),
+                ));
                 show_options(effects, &active.effects, settings.effects, &EFFECTS);
             };
-        let rows = [profile, nav, theme, accent, density, effects];
+        let rows = [profile, nav, theme, accent, density, player_size, effects];
         let settings = self.settings.borrow().clone();
         let active = self.registry.resolve(&settings.profile_id);
         let [profile, ..] = &rows;
@@ -146,6 +166,7 @@ impl Appearance {
                     Some(theme),
                     Some(accent),
                     Some(density),
+                    Some(player_size),
                     Some(effects),
                 ] = rows.each_ref().map(glib::WeakRef::upgrade)
                 else {
@@ -183,6 +204,11 @@ impl Appearance {
                             .copied()
                             .or(settings.density);
                     }
+                    Edit::PlayerSize => {
+                        settings.player_size = selected(&PlayerSize::VALUES, &player_size)
+                            .map(|(size, _, _)| *size)
+                            .or(settings.player_size);
+                    }
                     Edit::Effects if effects.is_visible() => {
                         settings.effects = selected(&active.effects.supported, &effects)
                             .copied()
@@ -206,7 +232,7 @@ impl Appearance {
                     refresh(
                         active,
                         &settings,
-                        &[profile, nav, theme, accent, density, effects],
+                        &[profile, nav, theme, accent, density, player_size, effects],
                     );
                     updating.set(false);
                 }
@@ -221,6 +247,7 @@ impl Appearance {
             Edit::Theme,
             Edit::Accent,
             Edit::Density,
+            Edit::PlayerSize,
             Edit::Effects,
         ]) {
             let edit = edit.clone();

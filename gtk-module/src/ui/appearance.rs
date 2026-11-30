@@ -66,7 +66,7 @@ impl Appearance {
             accent_provider: gtk::CssProvider::new(),
             active_accent: Cell::default(),
             accent_mode: Cell::new(AccentMode::System),
-            player_layout: RefCell::new(DEFAULT_PROFILE.player.clone()),
+            player_layout: RefCell::new(DEFAULT_PROFILE.player_layout(None)),
             player_layout_listeners: RefCell::default(),
             navigation: Cell::default(),
             navigation_listeners: RefCell::default(),
@@ -222,9 +222,8 @@ impl Appearance {
                 listener(navigation);
             }
         }
+        let layout = profile.player_layout(settings.player_size);
         self.settings.replace(settings);
-
-        let layout = profile.player_layout(density);
         if *self.player_layout.borrow() != layout {
             self.player_layout.replace(layout.clone());
             for callback in self.player_layout_listeners.borrow().iter() {
@@ -365,6 +364,7 @@ fn sample_cover(picture: &gtk::Picture) -> Option<gdk::RGBA> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::design::PlayerSize;
     use super::*;
     use crate::ui::design::{CLASSIC_ID, ORIGINAL_ID};
 
@@ -440,10 +440,10 @@ mod tests {
         };
         appearance.apply(settings.clone());
         check_cover_size(128);
-        assert_eq!(layout_changes.get(), 1);
+        assert_eq!(layout_changes.get(), 0);
         settings.color = Some(gdk::RGBA::parse("rgb(128,64,32)").unwrap());
         appearance.apply(settings.clone());
-        assert_eq!(layout_changes.get(), 1);
+        assert_eq!(layout_changes.get(), 0);
         let navigation = adw::NavigationView::new();
         let (device_tx, _device_rx) = tokio::sync::mpsc::unbounded_channel();
         let controls = Controls::new();
@@ -482,7 +482,7 @@ mod tests {
         assert!(window.has_css_class("compact"));
 
         assert!(window.has_css_class(ACCENT_CLASS));
-        assert_eq!(appearance.player_layout().vertical_inset, 6);
+        assert_eq!(appearance.player_layout().size, PlayerSize::Standard);
         super::super::now_playing_bar::check_player_layout(&player, true);
 
         settings.effects = Some(EffectStrength::Strong);
@@ -493,6 +493,12 @@ mod tests {
         let density = combo(preferences.upcast_ref(), "Spacing").unwrap();
         let accent = combo(preferences.upcast_ref(), "Accent source").unwrap();
         let effects = combo(preferences.upcast_ref(), "Effect strength").unwrap();
+        let player_size = combo(preferences.upcast_ref(), "Player size").unwrap();
+        assert_eq!(player_size.selected(), 0);
+        player_size.set_selected(1);
+        settings.player_size = Some(PlayerSize::Compact);
+        assert_eq!(layout_changes.get(), 1);
+        assert_eq!(Settings::load(&appearance.path), settings);
         let profiles = profile.model().and_downcast::<gtk::StringList>().unwrap();
         assert_eq!(profiles.n_items(), 2);
         assert_eq!(profiles.string(0).as_deref(), Some("Classic"));
@@ -506,6 +512,9 @@ mod tests {
             assert!(!window.has_css_class(AMOLED_CLASS));
             assert!(!window.has_css_class(ACCENT_CLASS));
             assert!(!window.has_css_class(COMPACT_CLASS));
+            assert!(player_size.is_visible());
+            assert_eq!(player_size.selected(), 1);
+            assert_eq!(appearance.player_layout().size, PlayerSize::Compact);
             assert!(
                 [&theme, &density, &accent, &effects]
                     .iter()
@@ -606,17 +615,19 @@ mod tests {
         let restarted_window = adw::ApplicationWindow::builder().build();
         let restarted = Appearance::install_at(&restarted_window, appearance.path.clone());
         assert_eq!(restarted.navigation.get(), NavigationMode::Compact);
+        assert_eq!(restarted.player_layout().size, PlayerSize::Compact);
         drop(restarted);
         restarted_window.close();
 
         super::super::app_shell::resize_test::exercise(
-            |appearance, id, density, color, accent, navigation| {
+            |appearance, id, density, color, accent, navigation, player_size| {
                 appearance.apply(Settings {
                     profile_id: id.to_owned(),
                     density: Some(density),
                     color_mode: Some(color),
                     accent_mode: Some(accent),
                     navigation: Some(navigation),
+                    player_size: Some(player_size),
                     ..Settings::load(&appearance.path)
                 });
             },

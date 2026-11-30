@@ -20,6 +20,20 @@ impl NavigationMode {
     ];
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum PlayerSize {
+    #[default]
+    Standard,
+    Compact,
+}
+
+impl PlayerSize {
+    pub(super) const VALUES: [(Self, &str, &str); 2] = [
+        (Self::Standard, "standard", "Standard"),
+        (Self::Compact, "compact", "Compact"),
+    ];
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum ColorMode {
     System,
@@ -86,7 +100,7 @@ pub(super) struct PlayerLayout {
     pub(super) show_quality: bool,
     pub(super) show_fullscreen_button: bool,
     pub(super) emphasize_play: bool,
-    pub(super) vertical_inset: i32,
+    pub(super) size: PlayerSize,
     pub(super) fullscreen_icon: Cow<'static, str>,
     pub(super) restore_icon: Cow<'static, str>,
 }
@@ -105,7 +119,6 @@ pub(super) struct DesignProfile {
     pub(super) navigation_default: NavigationMode,
     pub(super) effects: Options<EffectStrength>,
     pub(super) player: PlayerLayout,
-    pub(super) compact_player_inset: i32,
     pub(super) css_class: Cow<'static, str>,
     pub(super) stylesheet: Option<Cow<'static, str>>,
 }
@@ -125,12 +138,9 @@ impl DesignProfile {
             && self.effects.valid()
     }
 
-    pub(super) fn player_layout(&self, density: Density) -> PlayerLayout {
+    pub(super) fn player_layout(&self, requested: Option<PlayerSize>) -> PlayerLayout {
         PlayerLayout {
-            vertical_inset: match density {
-                Density::Normal => self.player.vertical_inset,
-                Density::Compact => self.compact_player_inset,
-            },
+            size: requested.unwrap_or(self.player.size),
             ..self.player.clone()
         }
     }
@@ -157,7 +167,7 @@ const ORIGINAL_PLAYER: PlayerLayout = PlayerLayout {
     show_quality: false,
     show_fullscreen_button: false,
     emphasize_play: false,
-    vertical_inset: 12,
+    size: PlayerSize::Standard,
     fullscreen_icon: Cow::Borrowed("view-fullscreen-symbolic"),
     restore_icon: Cow::Borrowed("view-restore-symbolic"),
 };
@@ -175,7 +185,6 @@ pub(super) static ORIGINAL: DesignProfile = DesignProfile {
     navigation_default: NavigationMode::Standard,
     effects: NO_EFFECTS,
     player: ORIGINAL_PLAYER,
-    compact_player_inset: ORIGINAL_PLAYER.vertical_inset,
     css_class: Cow::Borrowed("original-style"),
     stylesheet: None,
 };
@@ -213,7 +222,6 @@ pub(super) static DEFAULT_PROFILE: DesignProfile = DesignProfile {
         emphasize_play: true,
         ..ORIGINAL_PLAYER
     },
-    compact_player_inset: 6,
     css_class: Cow::Borrowed("plasma-style"),
     stylesheet: Some(Cow::Borrowed(include_str!("appearance/plasma.css"))),
 };
@@ -335,9 +343,22 @@ mod tests {
             classic.accent_mode.resolve(Some(AccentMode::Cover)),
             AccentMode::Cover
         );
-        let compact = classic.player_layout(Density::Compact);
+        let compact = classic.player_layout(Some(PlayerSize::Compact));
         assert_eq!(compact.timeline, TimelinePlacement::Below);
-        assert_eq!(compact.vertical_inset, 6);
+        assert_eq!(compact.size, PlayerSize::Compact);
+        assert_eq!(classic.player_layout(None).size, PlayerSize::Standard);
+        let custom = DesignProfile {
+            player: PlayerLayout {
+                size: PlayerSize::Compact,
+                ..classic.player.clone()
+            },
+            ..classic.clone()
+        };
+        assert_eq!(custom.player_layout(None).size, PlayerSize::Compact);
+        assert_eq!(
+            custom.player_layout(Some(PlayerSize::Standard)).size,
+            PlayerSize::Standard
+        );
         assert_eq!(original.player.timeline, TimelinePlacement::Inline);
     }
 }
