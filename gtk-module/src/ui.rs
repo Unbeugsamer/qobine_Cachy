@@ -204,6 +204,25 @@ where
     button
 }
 
+pub(crate) async fn set_track_favorite(
+    client: &StreamClient,
+    events: &UiEventSender,
+    track_id: u32,
+    favorite: bool,
+) -> bool {
+    let result = if favorite {
+        client.add_favorite_track(track_id).await
+    } else {
+        client.remove_favorite_track(track_id).await
+    };
+    if result.is_err() {
+        let _ = events.send(crate::UiEvent::Toast("Could not update favorites.".into()));
+        return false;
+    }
+    let _ = events.send(crate::UiEvent::FavoritesChanged);
+    true
+}
+
 pub fn format_time(seconds: u32) -> String {
     let m = seconds / 60;
     let s = seconds % 60;
@@ -412,29 +431,11 @@ pub fn build_track_row(
 
     toggle_favorite_action.connect_activate({
         let track_id = track.id;
-        let client = client;
-        let ui_event_sender = ui_event_sender;
-
         move |_, _| {
-            glib::MainContext::default().spawn_local({
-                let client = client.clone();
-                let ui_event_sender = ui_event_sender.clone();
-
-                async move {
-                    let result = if is_favorite {
-                        client.remove_favorite_track(track_id).await
-                    } else {
-                        client.add_favorite_track(track_id).await
-                    };
-
-                    if let Err(error) = result {
-                        tracing::error!("{error}");
-                    }
-
-                    if let Err(error) = ui_event_sender.send(crate::UiEvent::FavoritesChanged) {
-                        tracing::error!("{error}");
-                    }
-                }
+            let client = client.clone();
+            let ui_event_sender = ui_event_sender.clone();
+            gtk::glib::spawn_future_local(async move {
+                set_track_favorite(&client, &ui_event_sender, track_id, !is_favorite).await;
             });
         }
     });

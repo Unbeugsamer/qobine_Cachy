@@ -1,5 +1,7 @@
 use std::{
     cell::{Cell, RefCell},
+    collections::HashSet,
+    future::Future,
     rc::Rc,
     time::Duration,
 };
@@ -28,9 +30,14 @@ use crate::ui::{
     playlist_detail_page::PlaylistHeaderInfo,
 };
 
+mod view;
+use view::NowPlayingView;
+
 #[derive(Clone)]
 pub struct NowPlayingBar {
-    pub revealer: gtk::Revealer,
+    stack: gtk::Stack,
+    now_playing: NowPlayingView,
+    pub(super) revealer: gtk::Revealer,
     track_title_label: gtk::Label,
     subtitle_box: gtk::Box,
     cover: gtk::Picture,
@@ -54,17 +61,21 @@ pub struct NowPlayingBar {
 }
 
 impl NowPlayingBar {
-    pub fn new(
+    pub fn new<F>(
         window: &adw::ApplicationWindow,
         workspace: &impl IsA<gtk::Widget>,
         appearance: &Rc<Appearance>,
-        controls: Controls,
+        controls: &Controls,
         set_connect_active_device: UnboundedSender<SharedPlaybackDeviceId>,
         on_open_album: Rc<dyn Fn(AlbumHeaderInfo)>,
         on_open_artist: Rc<dyn Fn(ArtistHeaderInfo)>,
         on_open_playlist: Rc<dyn Fn(PlaylistHeaderInfo)>,
         volume: f32,
-    ) -> Self {
+        request_favorite: impl Fn(u32, bool) -> F + 'static,
+    ) -> Self
+    where
+        F: Future<Output = bool> + 'static,
+    {
         let setting_volume_from_backend = Rc::new(Cell::new(false));
         let available_devices = Rc::new(RefCell::new(Vec::<SharedPlaybackDevice>::new()));
 
@@ -82,16 +93,12 @@ impl NowPlayingBar {
             .halign(gtk::Align::Fill)
             .build();
 
-        let track_info_spacer = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        track_info_spacer.set_vexpand(true);
-
         let track_info_box = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .valign(gtk::Align::Center)
             .build();
 
         track_info_box.append(&title_label);
-        track_info_box.append(&track_info_spacer);
         track_info_box.append(&subtitle_box);
 
         let quality = gtk::Label::builder()
@@ -142,9 +149,7 @@ impl NowPlayingBar {
             let connect_list = connect_list;
             let available_devices = available_devices.clone();
             let sender = set_connect_active_device;
-            let popover = connect_popover.clone();
-
-            move |_| {
+            move |popover| {
                 while let Some(child) = connect_list.first_child() {
                     connect_list.remove(&child);
                 }
@@ -164,11 +169,13 @@ impl NowPlayingBar {
 
                     let row_device = device.clone();
                     let row_sender = sender.clone();
-                    let row_popover = popover.clone();
+                    let row_popover = popover.downgrade();
 
                     row.connect_activated(move |_| {
                         let _ = row_sender.send(row_device.id.clone());
-                        row_popover.popdown();
+                        if let Some(popover) = row_popover.upgrade() {
+                            popover.popdown();
+                        }
                     });
 
                     connect_list.append(&row);
@@ -282,7 +289,7 @@ impl NowPlayingBar {
 
         let fullscreen_button = gtk::Button::builder()
             .icon_name("view-fullscreen-symbolic")
-            .tooltip_text("Full-screen player (F11)")
+            .tooltip_text("Now Playing (F11)")
             .action_name("win.player-fullscreen")
             .css_classes(["flat"])
             .build();
@@ -314,7 +321,7 @@ impl NowPlayingBar {
 
         progress_scale.adjustment().set_step_increment(5_000.0);
         progress_scale.adjustment().set_page_increment(15_000.0);
-        let controls_seek = controls;
+        let controls_seek = controls.clone();
         progress_scale.connect_change_value(move |_, _, value| {
             if let Some(value) = value.to_u64() {
                 controls_seek.seek(Duration::from_millis(value));
@@ -334,7 +341,23 @@ impl NowPlayingBar {
             .build();
 
         appearance.watch_cover(&cover);
-        let clamp = adw::Clamp::builder().child(&cover).maximum_size(70).build();
+        let placeholder = gtk::Image::from_icon_name("audio-x-generic-symbolic");
+        placeholder.add_css_class("dim-label");
+        placeholder.set_can_target(false);
+        cover.connect_paintable_notify({
+            let placeholder = placeholder.downgrade();
+            move |cover| {
+                if let Some(placeholder) = placeholder.upgrade() {
+                    placeholder.set_visible(cover.paintable().is_none());
+                }
+            }
+        });
+        let artwork = gtk::Overlay::builder().child(&cover).build();
+        artwork.add_overlay(&placeholder);
+        let clamp = adw::Clamp::builder()
+            .child(&artwork)
+            .maximum_size(70)
+            .build();
 
         let cover_frame = gtk::Frame::builder()
             .child(&clamp)
@@ -344,6 +367,7 @@ impl NowPlayingBar {
         let progress_box = gtk::Box::builder()
             .orientation(gtk::Orientation::Horizontal)
             .spacing(2)
+            .width_request(120)
             .css_classes(["player-timeline"])
             .build();
 
@@ -361,7 +385,6 @@ impl NowPlayingBar {
 
         playback_box.append(&controls_box);
         playback_box.append(&playback_spacer);
-        playback_box.append(&progress_box);
 
         let content = adw::WrapBox::builder()
             .orientation(gtk::Orientation::Horizontal)
@@ -411,156 +434,265 @@ impl NowPlayingBar {
             .vexpand(false)
             .build();
 
+        let now_playing = NowPlayingView::new(controls, request_favorite);
+        track_info_box.insert_child_after(&now_playing.details, Some(&subtitle_box));
+        let normal = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        normal.append(workspace);
+        normal.append(&revealer);
+        let stack = gtk::Stack::builder()
+            .hhomogeneous(false)
+            .vhomogeneous(false)
+            .build();
+        stack.add_child(&normal);
+        stack.add_child(&now_playing.root);
+
+        let open = Rc::new(Cell::new(false));
+        let layout = Rc::new(RefCell::new(appearance.player_layout()));
+        let apply_layout = {
+            let full = now_playing.body.clone();
+            let details = now_playing.details.clone();
+            let cover = cover.clone();
+            let quality = quality.clone();
+            let play = play_button.clone();
+            let title = title_label.clone();
+            let subtitle = subtitle_box.clone();
+            let connect_button = connect_button.clone();
+            move |fullscreen: bool, layout: &PlayerLayout| {
+                let compact = layout.size == PlayerSize::Compact && !fullscreen;
+                let (cover_min, cover_max, inset, gap) = if fullscreen {
+                    (120, 450, 16, 12)
+                } else if compact {
+                    (32, 36, 3, 6)
+                } else {
+                    (56, 64, 8, 12)
+                };
+
+                // Sharing these three groups preserves controls, focusability and
+                // artwork. Only explicit view/size/profile changes can move them.
+                let into_full = fullscreen && left_box.parent().as_ref() != Some(full.upcast_ref());
+                let into_bar =
+                    !fullscreen && left_box.parent().as_ref() != Some(content.upcast_ref());
+                if into_full || into_bar {
+                    volume_button.popdown();
+                    connect_button.popdown();
+                }
+                if into_full {
+                    content.remove(&left_box);
+                    playback_box.remove(&controls_box);
+                    full.append(&left_box);
+                    full.append(&controls_box);
+                } else if into_bar {
+                    full.remove(&left_box);
+                    full.remove(&controls_box);
+                    content.prepend(&left_box);
+                    playback_box.prepend(&controls_box);
+                }
+                let destination: &gtk::Widget = if fullscreen {
+                    full.upcast_ref()
+                } else if compact {
+                    content.upcast_ref()
+                } else if layout.timeline == TimelinePlacement::Below {
+                    bar.upcast_ref()
+                } else {
+                    playback_box.upcast_ref()
+                };
+                if progress_box.parent().as_ref() != Some(destination) {
+                    if let Some(parent) = progress_box.parent() {
+                        if parent == content {
+                            content.remove(&progress_box);
+                        } else if let Ok(parent) = parent.downcast::<gtk::Box>() {
+                            parent.remove(&progress_box);
+                        }
+                    }
+                    if let Some(destination) = destination.downcast_ref::<adw::WrapBox>() {
+                        destination.append(&progress_box);
+                    } else if let Some(destination) = destination.downcast_ref::<gtk::Box>() {
+                        destination.append(&progress_box);
+                    }
+                }
+
+                left_box.set_orientation(if fullscreen {
+                    gtk::Orientation::Vertical
+                } else {
+                    gtk::Orientation::Horizontal
+                });
+                cover_frame.set_hexpand(fullscreen);
+                clamp.set_maximum_size(cover_max);
+                cover.set_size_request(cover_min, cover_min);
+                placeholder.set_pixel_size(if fullscreen { 64 } else { 20 });
+                left_box.set_spacing(gap);
+                content.set_child_spacing(gap);
+                controls_box.set_spacing(gap / 2);
+                controls_box.set_valign(gtk::Align::Center);
+                title.set_wrap(fullscreen);
+                title.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+                title.set_lines(if fullscreen { 2 } else { 1 });
+                title.set_max_width_chars(if fullscreen { 48 } else { 30 });
+                title.set_xalign(if fullscreen { 0.5 } else { 0.0 });
+                if fullscreen {
+                    title.remove_css_class("title-3");
+                    title.add_css_class("title-1");
+                } else {
+                    title.remove_css_class("title-1");
+                    title.add_css_class("title-3");
+                }
+                title.set_justify(if fullscreen {
+                    gtk::Justification::Center
+                } else {
+                    gtk::Justification::Left
+                });
+                subtitle.set_visible(!fullscreen);
+                details.set_visible(fullscreen && !details.text().is_empty());
+                quality.set_visible(fullscreen || (!compact && layout.show_quality));
+                quality.set_xalign(if fullscreen { 0.5 } else { 0.0 });
+
+                fullscreen_button.set_icon_name(&layout.fullscreen_icon);
+                fullscreen_button.set_visible(!fullscreen);
+                content.set_margin_top(inset);
+                content.set_margin_bottom(inset);
+                if layout.emphasize_play {
+                    play.add_css_class("player-primary");
+                } else {
+                    play.remove_css_class("player-primary");
+                }
+                let below = !fullscreen && !compact && layout.timeline == TimelinePlacement::Below;
+                progress_box.set_hexpand(true);
+                progress_box.set_margin_start(if below { 16 } else { 0 });
+                progress_box.set_margin_end(if below { 16 } else { 0 });
+                progress_box.set_margin_bottom(if below { 6 } else { 0 });
+                playback_spacer.set_visible(!compact);
+            }
+        };
+        apply_layout(false, &layout.borrow());
+        appearance.connect_player_layout_changed({
+            let open = open.clone();
+            let layout = layout.clone();
+            let apply = apply_layout.clone();
+            move |options| {
+                apply(open.get(), &options);
+                layout.replace(options);
+            }
+        });
+
         let toggle = gio::SimpleAction::new("player-fullscreen", None);
         let leave = gio::SimpleAction::new("leave-player-fullscreen", None);
         toggle.set_enabled(false);
         leave.set_enabled(false);
+        let previous_focus = Rc::new(gtk::glib::WeakRef::<gtk::Widget>::new());
+        let show = {
+            let stack = stack.downgrade();
+            let normal = normal.downgrade();
+            let full = now_playing.root.downgrade();
+            let back = now_playing.back.downgrade();
+            let queue_button = now_playing.queue_button().downgrade();
+            let leave = leave.downgrade();
+            move |window: &adw::ApplicationWindow, active: bool| {
+                if open.replace(active) == active {
+                    return;
+                }
+                let (Some(stack), Some(normal), Some(full)) =
+                    (stack.upgrade(), normal.upgrade(), full.upgrade())
+                else {
+                    return;
+                };
+                if let Some(leave) = leave.upgrade() {
+                    leave.set_enabled(active);
+                }
+                if active {
+                    previous_focus.set(gtk::prelude::RootExt::focus(window).as_ref());
+                    apply_layout(true, &layout.borrow());
+                    stack.set_visible_child(&full);
+                    if let Some(back) = back.upgrade() {
+                        back.grab_focus();
+                    }
+                    window.fullscreen();
+                } else {
+                    if let Some(queue_button) = queue_button.upgrade() {
+                        queue_button.popdown();
+                    }
+                    apply_layout(false, &layout.borrow());
+                    stack.set_visible_child(&normal);
+                    window.unfullscreen();
+                    if window.is_fullscreen() {
+                        // A Wayland compositor can discard an unset request before
+                        // the first fullscreen buffer is committed. Retry once
+                        // after the next frame if this view is still closed.
+                        let open = open.clone();
+                        window.add_tick_callback(move |window, _| {
+                            let window = window.downgrade();
+                            let open = open.clone();
+                            gtk::glib::idle_add_local_once(move || {
+                                if !open.get()
+                                    && let Some(window) = window.upgrade()
+                                    && window.is_fullscreen()
+                                {
+                                    window.unfullscreen();
+                                }
+                            });
+                            gtk::glib::ControlFlow::Break
+                        });
+                    }
+                    if let Some(focus) = previous_focus.upgrade() {
+                        focus.grab_focus();
+                    }
+                    previous_focus.set(None);
+                }
+            }
+        };
         toggle.connect_activate({
             let window = window.downgrade();
+            let stack = stack.downgrade();
+            let full = now_playing.root.downgrade();
+            let show = show.clone();
             move |_, _| {
-                if let Some(window) = window.upgrade() {
-                    if window.is_fullscreen() {
-                        window.unfullscreen();
-                    } else {
-                        window.fullscreen();
-                    }
+                if let (Some(window), Some(stack), Some(full)) =
+                    (window.upgrade(), stack.upgrade(), full.upgrade())
+                {
+                    show(
+                        &window,
+                        stack.visible_child().as_ref() != Some(full.upcast_ref()),
+                    );
                 }
             }
         });
         leave.connect_activate({
             let window = window.downgrade();
+            let show = show.clone();
             move |_, _| {
                 if let Some(window) = window.upgrade() {
-                    window.unfullscreen();
+                    show(&window, false);
+                }
+            }
+        });
+        window.connect_fullscreened_notify({
+            let show = show.clone();
+            move |window| {
+                if !window.is_fullscreen() {
+                    show(window, false);
                 }
             }
         });
         window.add_action(&toggle);
-        window.add_action(&leave);
-        if let Some(app) = window.application() {
-            app.set_accels_for_action("win.player-fullscreen", &["F11"]);
-            app.set_accels_for_action("win.leave-player-fullscreen", &["Escape"]);
-        }
         revealer.connect_reveal_child_notify({
             let window = window.downgrade();
             move |revealer| {
                 toggle.set_enabled(revealer.reveals_child());
                 if !revealer.reveals_child()
                     && let Some(window) = window.upgrade()
-                    && window.is_fullscreen()
                 {
-                    window.unfullscreen();
+                    show(&window, false);
                 }
             }
         });
-
-        let layout = {
-            let workspace = workspace.as_ref().clone();
-            let revealer = revealer.clone();
-            let cover = cover.clone();
-            let quality = quality.clone();
-            let play_button = play_button.clone();
-            let title = title_label.clone();
-            move |window: &adw::ApplicationWindow, layout: PlayerLayout| {
-                let fullscreen = window.is_fullscreen();
-                let timeline_below = fullscreen || layout.timeline == TimelinePlacement::Below;
-                workspace.set_visible(!fullscreen);
-                leave.set_enabled(fullscreen);
-                revealer.set_vexpand(fullscreen);
-                revealer.set_valign(if fullscreen {
-                    gtk::Align::Fill
-                } else {
-                    gtk::Align::End
-                });
-                bar.set_valign(if fullscreen {
-                    gtk::Align::Center
-                } else {
-                    gtk::Align::Fill
-                });
-                content.set_orientation(if fullscreen {
-                    gtk::Orientation::Vertical
-                } else {
-                    gtk::Orientation::Horizontal
-                });
-                left_box.set_orientation(if fullscreen {
-                    gtk::Orientation::Vertical
-                } else {
-                    gtk::Orientation::Horizontal
-                });
-                let (cover_min, cover_max, inset, gap, timeline_bottom) =
-                    match (fullscreen, layout.size) {
-                        (true, _) => (240, 360, 12, 12, 8),
-                        (false, PlayerSize::Standard) => (56, 64, 8, 12, 6),
-                        (false, PlayerSize::Compact) => (36, 40, 3, 6, 2),
-                    };
-                clamp.set_maximum_size(cover_max);
-                cover.set_size_request(cover_min, cover_min);
-                track_info_spacer.set_visible(fullscreen);
-                track_info_box.set_valign(if fullscreen {
-                    gtk::Align::Fill
-                } else {
-                    gtk::Align::Center
-                });
-                left_box.set_spacing(gap);
-                content.set_child_spacing(gap);
-                controls_box.set_spacing(gap / 2);
-                fullscreen_button.set_icon_name(if fullscreen {
-                    layout.restore_icon.as_ref()
-                } else {
-                    layout.fullscreen_icon.as_ref()
-                });
-                fullscreen_button.set_tooltip_text(Some(if fullscreen {
-                    "Exit full-screen player (Esc)"
-                } else {
-                    "Full-screen player (F11)"
-                }));
-                fullscreen_button.set_visible(layout.show_fullscreen_button || fullscreen);
-                quality.set_visible(layout.show_quality);
-                title.set_xalign(if fullscreen { 0.5 } else { 0.0 });
-                content.set_margin_top(inset);
-                content.set_margin_bottom(inset);
-                if layout.emphasize_play {
-                    play_button.add_css_class("player-primary");
-                } else {
-                    play_button.remove_css_class("player-primary");
-                }
-                if timeline_below {
-                    if progress_box.parent().as_ref() == Some(playback_box.upcast_ref()) {
-                        playback_box.remove(&progress_box);
-                        bar.append(&progress_box);
-                    }
-                    progress_box.set_margin_start(16);
-                    progress_box.set_margin_end(16);
-                    progress_box.set_margin_bottom(timeline_bottom);
-                } else if progress_box.parent().as_ref() == Some(bar.upcast_ref()) {
-                    bar.remove(&progress_box);
-                    playback_box.append(&progress_box);
-                    progress_box.set_margin_start(0);
-                    progress_box.set_margin_end(0);
-                    progress_box.set_margin_bottom(0);
-                }
-            }
-        };
-        layout(window, appearance.player_layout());
-        appearance.connect_player_layout_changed({
-            let window = window.downgrade();
-            let layout = layout.clone();
-            move |options| {
-                if let Some(window) = window.upgrade() {
-                    layout(&window, options);
-                }
-            }
-        });
-        window.connect_fullscreened_notify({
-            let appearance = Rc::downgrade(appearance);
-            move |window| {
-                if let Some(appearance) = appearance.upgrade() {
-                    layout(window, appearance.player_layout());
-                }
-            }
-        });
+        window.add_action(&leave);
+        if let Some(app) = window.application() {
+            app.set_accels_for_action("win.player-fullscreen", &["F11"]);
+            app.set_accels_for_action("win.leave-player-fullscreen", &["Escape"]);
+        }
 
         Self {
+            stack,
+            now_playing,
             revealer,
             artwork_request: Rc::new(RefCell::new(None)),
             quality,
@@ -579,6 +711,14 @@ impl NowPlayingBar {
             volume_scale,
             setting_volume_from_backend,
         }
+    }
+
+    pub const fn widget(&self) -> &gtk::Stack {
+        &self.stack
+    }
+
+    pub fn update_favorites(&self, tracks: &HashSet<u32>) {
+        self.now_playing.update_favorites(tracks);
     }
 
     pub fn set_volume(&self, volume: f32) {
@@ -601,7 +741,9 @@ impl NowPlayingBar {
     }
 
     pub fn update(&self, tracklist: &Tracklist) {
+        self.now_playing.update_queue(tracklist);
         let Some(track) = tracklist.current_track() else {
+            self.now_playing.set_track(None, None, None);
             self.update_artwork(None);
             self.track_title_label.set_text("");
             self.track_title_label.set_tooltip_text(None);
@@ -640,18 +782,23 @@ impl NowPlayingBar {
         .cloned();
 
         self.track_title_label.set_text(&track.title);
-        let tooltip = std::iter::once(Some(track.title.as_str()))
-            .chain([
-                track.artist_name.as_deref(),
-                match tracklist.list_type() {
-                    TracklistType::Album(album) => Some(album.title.as_str()),
-                    _ => track.album_title.as_deref(),
-                },
-            ])
+        let album = match tracklist.list_type() {
+            TracklistType::Album(album) => Some(album.title.as_str()),
+            _ => track.album_title.as_deref(),
+        };
+        let artist = track
+            .artist_name
+            .as_deref()
+            .or(match tracklist.list_type() {
+                TracklistType::TopTracks(top) => Some(top.artist_name.as_str()),
+                _ => None,
+            });
+        self.now_playing.set_track(Some(track.id), artist, album);
+        let mut tooltip = std::iter::once(Some(track.title.as_str()))
+            .chain([artist, album])
             .flatten()
             .collect::<Vec<_>>()
             .join("\n");
-        self.track_title_label.set_tooltip_text(Some(&tooltip));
 
         while let Some(child) = self.subtitle_box.first_child() {
             self.subtitle_box.remove(&child);
@@ -757,11 +904,14 @@ impl NowPlayingBar {
             self.quality.set_tooltip_text(None);
         } else {
             let catalog = format!("Catalog · {}", available.join(" / "));
+            tooltip.push('\n');
+            tooltip.push_str(&catalog);
             self.quality.set_label(&catalog);
             self.quality.set_tooltip_text(Some(&format!(
                 "{catalog}\nThe audio output format is not reported."
             )));
         }
+        self.track_title_label.set_tooltip_text(Some(&tooltip));
         self.update_artwork(image.as_deref());
 
         self.revealer.set_reveal_child(true);
@@ -832,7 +982,8 @@ pub(super) fn check_profile_switch_playback(bar: &NowPlayingBar) {
 
 #[cfg(test)]
 pub(super) fn check_player_layout(bar: &NowPlayingBar, timeline_below: bool) {
-    assert_eq!(bar.quality.is_visible(), timeline_below);
+    let compact = bar.cover.height_request() == 32;
+    assert_eq!(bar.quality.is_visible(), timeline_below && !compact);
     assert_eq!(
         bar.play_button.has_css_class("player-primary"),
         timeline_below
@@ -841,7 +992,7 @@ pub(super) fn check_player_layout(bar: &NowPlayingBar, timeline_below: bool) {
     assert!(timeline.has_css_class("player-timeline"));
     assert_eq!(
         timeline.parent().unwrap().has_css_class("player-bar"),
-        timeline_below
+        timeline_below && !compact
     );
 }
 
@@ -856,7 +1007,7 @@ pub(super) fn player_resize_widgets(bar: &NowPlayingBar) -> [&gtk::Widget; 3] {
 
 #[cfg(test)]
 pub(super) fn check_compact_player(bar: &NowPlayingBar, compact: bool) {
-    let expected = if compact { 36 } else { 56 };
+    let expected = if compact { 32 } else { 56 };
     assert_eq!(bar.cover.height_request(), expected);
     assert_eq!(bar.cover.width_request(), expected);
     let title = bar.track_title_label.text();
@@ -864,7 +1015,7 @@ pub(super) fn check_compact_player(bar: &NowPlayingBar, compact: bool) {
     assert_eq!(
         tooltip
             .as_deref()
-            .map(|text| text.lines().collect::<Vec<_>>()),
+            .map(|text| text.lines().take(3).collect::<Vec<_>>()),
         Some(vec![title.as_str(); 3])
     );
     assert_eq!(bar.play_button.tooltip_text().as_deref(), Some("Pause"));
@@ -899,4 +1050,80 @@ pub(super) fn check_playback_reset(bar: &NowPlayingBar) {
     assert!(bar.quality.label().is_empty());
     assert_eq!(bar.progress_current_label.text().as_str(), format_time(0));
     assert_eq!(bar.progress_total_label.text().as_str(), format_time(0));
+}
+
+#[cfg(test)]
+pub(super) fn close_fixture_view(bar: &NowPlayingBar) {
+    bar.now_playing.back.emit_clicked();
+}
+
+#[cfg(test)]
+pub(super) fn fixture_cover_width(bar: &NowPlayingBar) -> i32 {
+    bar.cover.width()
+}
+
+#[cfg(test)]
+pub(super) fn check_now_playing(bar: &NowPlayingBar) {
+    assert_eq!(
+        bar.widget().visible_child().as_ref(),
+        Some(bar.now_playing.root.upcast_ref())
+    );
+    assert!(bar.now_playing.back.is_focusable());
+    assert!(bar.track_title_label.is_mapped());
+    assert!(bar.track_title_label.wraps());
+    assert_eq!(bar.track_title_label.lines(), 2);
+    assert!(bar.now_playing.details.is_mapped());
+    assert_eq!(bar.now_playing.details.text().lines().count(), 2);
+    assert!(bar.quality.is_mapped());
+    assert_eq!(bar.quality.label(), "Catalog · 24 bit / 96 kHz");
+    assert_eq!(bar.play_button.tooltip_text().as_deref(), Some("Pause"));
+    assert_eq!(bar.volume_scale.value().to_bits(), 0.25_f64.to_bits());
+    assert_eq!(bar.progress_scale.value().to_bits(), 31_000_f64.to_bits());
+    let actual = bar.cover.width();
+    assert!(actual > 200, "cover width {actual}");
+}
+
+#[cfg(test)]
+pub(super) fn exercise_now_playing_controls(
+    bar: &NowPlayingBar,
+    wait: impl Fn(&dyn Fn() -> bool),
+    commands: &mut tokio::sync::broadcast::Receiver<controls_module::controls::ControlCommand>,
+) {
+    let queue = bar.now_playing.queue_button();
+    assert!(queue.grab_focus());
+    let popover = queue.popover().unwrap();
+    // A real Wayland grab requires an input event not generated by this fixture.
+    popover.set_autohide(false);
+    queue.popup();
+    wait(&|| popover.is_mapped());
+    let list = popover
+        .child()
+        .and_then(|box_| box_.last_child())
+        .and_downcast::<gtk::ScrolledWindow>()
+        .and_then(|scroll| scroll.child())
+        .and_downcast::<gtk::ListView>()
+        .unwrap();
+    assert_eq!(list.model().map(|model| model.n_items()), Some(2));
+    list.emit_by_name::<()>("activate", &[&1_u32]);
+    assert!(matches!(
+        commands.try_recv(),
+        Ok(controls_module::controls::ControlCommand::SkipToPosition {
+            new_position: 1,
+            force: true,
+        })
+    ));
+    queue.popdown();
+    wait(&|| !popover.is_mapped());
+
+    let favorite = bar.now_playing.favorite_button();
+    assert!(favorite.is_sensitive() && favorite.is_focusable());
+    assert_eq!(favorite.tooltip_text().as_deref(), Some("Add to favorites"));
+    favorite.emit_clicked();
+    favorite.emit_clicked();
+    wait(&|| favorite.tooltip_text().as_deref() == Some("Remove from favorites"));
+    favorite.emit_clicked();
+    wait(&|| favorite.tooltip_text().as_deref() == Some("Add to favorites"));
+    favorite.emit_clicked();
+    wait(&|| favorite.is_sensitive());
+    assert_eq!(favorite.tooltip_text().as_deref(), Some("Add to favorites"));
 }

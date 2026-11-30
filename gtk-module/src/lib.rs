@@ -106,7 +106,7 @@ pub fn init(
                 status_receiver.clone(),
                 position_receiver.clone(),
                 volume_receiver.clone(),
-                controls.clone(),
+                &controls,
                 client.clone(),
                 database.clone(),
                 &exit_sender,
@@ -148,7 +148,7 @@ fn build_ui(
     status_receiver: StatusReceiver,
     position_receiver: PositionReceiver,
     volume_receiver: VolumeReceiver,
-    controls: Controls,
+    controls: &Controls,
     client: Arc<StreamClient>,
     database: Arc<Database>,
     exit_sender: &ExitSender,
@@ -187,7 +187,7 @@ fn build_ui(
 
     let callback_handles = Rc::new(build_callbacks(
         &app_nav,
-        &controls,
+        controls,
         client.clone(),
         detail_pages.clone(),
         &tracklist_receiver,
@@ -201,8 +201,8 @@ fn build_ui(
     let shell = AppShell::new(
         app,
         &appearance,
-        client,
-        &controls,
+        client.clone(),
+        controls,
         database,
         audio_cache_ttl_sender,
         &on_open_album,
@@ -223,17 +223,18 @@ fn build_ui(
         on_open_artist,
         on_open_playlist,
         *volume_receiver.borrow(),
+        {
+            let ui_sender = ui_sender.clone();
+            move |id, favorite| {
+                let client = client.clone();
+                let ui_sender = ui_sender.clone();
+                async move { ui::set_track_favorite(&client, &ui_sender, id, favorite).await }
+            }
+        },
     );
 
     let toast_overlay = adw::ToastOverlay::new();
-
-    let vbox = gtk4::Box::builder()
-        .orientation(gtk4::Orientation::Vertical)
-        .build();
-    vbox.append(shell.widget());
-    vbox.append(&now_playing.revealer);
-
-    toast_overlay.set_child(Some(&vbox));
+    toast_overlay.set_child(Some(now_playing.widget()));
 
     window.set_content(Some(&toast_overlay));
 
@@ -384,10 +385,12 @@ fn setup_listener(
                     if let Some(saved_queue) = saved_queue {
                         restore_queue(&tracklist_sender, saved_queue);
                     }
-                    shell.signed_in();
+                    let player = now_playing_bar.clone();
+                    shell.signed_in(move |tracks| player.update_favorites(tracks));
                 }
                 UiEvent::FavoritesChanged => {
-                    shell.reload();
+                    let player = now_playing_bar.clone();
+                    shell.reload(move |tracks| player.update_favorites(tracks));
                 }
                 UiEvent::Toast(message) => {
                     let toast = adw::Toast::builder().title(&message).timeout(3).build();

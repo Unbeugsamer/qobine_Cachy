@@ -9,7 +9,8 @@ use super::*;
 use crate::ui::{
     design::{AccentMode, CLASSIC_ID, ColorMode, Density, NavigationMode, ORIGINAL_ID, PlayerSize},
     now_playing_bar::{
-        NowPlayingBar, check_compact_player, player_resize_widgets, set_fixture_cover,
+        NowPlayingBar, check_compact_player, fixture_cover_width, player_resize_widgets,
+        set_fixture_cover,
     },
 };
 
@@ -44,6 +45,8 @@ pub(in crate::ui) fn exercise(
         .build();
     let appearance = Appearance::install_at(&window, directory.path().join("appearance.ini"));
     let controls = Controls::new();
+    let mut commands = controls.subscribe();
+    let favorite_requests = Rc::new(RefCell::new(Vec::new()));
     let (cache_ttl_tx, _cache_ttl_rx) = mpsc::unbounded_channel();
     let (device_tx, _device_rx) = mpsc::unbounded_channel();
     let (events, _receiver) = mpsc::unbounded_channel();
@@ -68,18 +71,24 @@ pub(in crate::ui) fn exercise(
         &window,
         shell.widget(),
         &appearance,
-        controls,
+        &controls,
         device_tx,
         album,
         artist,
         playlist,
         0.5,
+        {
+            let requests = favorite_requests.clone();
+            move |id, favorite| {
+                let mut requests = requests.borrow_mut();
+                requests.push((id, favorite));
+                std::future::ready(requests.len() < 3)
+            }
+        },
     );
-    let content = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-    content.append(shell.widget());
-    content.append(&player.revealer);
+    let content = player.widget();
     let overlay = adw::ToastOverlay::new();
-    overlay.set_child(Some(&content));
+    overlay.set_child(Some(content));
     window.set_content(Some(&overlay));
 
     let name = "Lange untrennbare Zeichen: ".to_owned() + &"W".repeat(160);
@@ -119,6 +128,11 @@ pub(in crate::ui) fn exercise(
         artist_id: Some(12),
         bit_depth: Some(24),
         sampling_rate: Some(96.0),
+        ..Track::default()
+    });
+    tracks.push_track(Track {
+        id: 43,
+        title: "Next fixture track".to_owned(),
         ..Track::default()
     });
     assert!(tracks.skip_to_track(0).is_some());
@@ -267,12 +281,16 @@ pub(in crate::ui) fn exercise(
                 assert_eq!(label.is_visible(), mode == NavigationMode::Standard);
             }
         }
-        let player_changes = player_roots.get();
         let player_heights = [PlayerSize::Standard, PlayerSize::Compact].map(|size| {
             apply(&appearance, id, density, color, accent, mode, size);
+            pump_for(Duration::from_millis(75));
             check_compact_player(&player, size == PlayerSize::Compact);
-            player.revealer.measure(gtk4::Orientation::Vertical, 600).0
+            player.revealer.height()
         });
+        eprintln!(
+            "{id} at {}px: Standard / Compact heights = {player_heights:?}",
+            window.width()
+        );
         assert!(player_heights[1] < player_heights[0], "{player_heights:?}");
         let size = if item % 2 == 0 {
             PlayerSize::Standard
@@ -280,11 +298,7 @@ pub(in crate::ui) fn exercise(
             PlayerSize::Compact
         };
         apply(&appearance, id, density, color, accent, mode, size);
-        assert_eq!(
-            player_roots.get(),
-            player_changes,
-            "player size switch re-rooted widgets"
-        );
+        let player_changes = player_roots.get();
         sidebar.select_row(sidebar.row_at_index(item).as_ref());
         assert_eq!(shell.stack.visible_child_name().as_deref(), Some(page));
         assert!(
@@ -321,8 +335,7 @@ pub(in crate::ui) fn exercise(
             pump_for(Duration::from_millis(24));
         }
         wait_for("wide window", || window.width() >= 900);
-        window.set_default_size(340, 300);
-        wait_for("small window", || window.width() <= 600);
+        settle_narrow_resize(&window, content, 340);
         narrowest = narrowest.min(window.width());
         widest_minimum = widest_minimum.max(window.width());
         assert!(!shell.root.is_collapsed());
@@ -340,6 +353,16 @@ pub(in crate::ui) fn exercise(
         );
         sort.popdown();
         wait_for("sort menu closes", || !popover.is_mapped());
+        let narrow_player_heights = [PlayerSize::Standard, PlayerSize::Compact].map(|size| {
+            apply(&appearance, id, density, color, accent, mode, size);
+            pump_for(Duration::from_millis(75));
+            player.revealer.height()
+        });
+        eprintln!(
+            "{id} at {}px: Standard / Compact heights = {narrow_player_heights:?}",
+            window.width()
+        );
+        apply(&appearance, id, density, color, accent, mode, size);
         assert!(
             sort.activate_action("library.sort", Some(&"alphabetical".to_variant()))
                 .is_ok()
@@ -391,7 +414,7 @@ pub(in crate::ui) fn exercise(
         wait_for("restored wide window", || window.width() >= 900);
     }
     eprintln!(
-        "Player root changes across profile switches: {}. Zero during sizing and resize.",
+        "Player root changes during profile or player-size switches: {}. Zero during window resize.",
         player_roots.get().saturating_sub(initial_player_roots)
     );
     eprintln!(
@@ -447,25 +470,111 @@ pub(in crate::ui) fn exercise(
         app.accels_for_action("win.leave-player-fullscreen"),
         ["Escape"]
     );
+    timer.remove();
+    settle_narrow_resize(&window, content, 360);
+    let mut exits = 0;
+    for (profile, size) in [
+        (CLASSIC_ID, PlayerSize::Compact),
+        (ORIGINAL_ID, PlayerSize::Standard),
+    ] {
+        apply(
+            &appearance,
+            profile,
+            Density::Normal,
+            ColorMode::System,
+            AccentMode::System,
+            NavigationMode::Compact,
+            size,
+        );
+        sidebar.select_row(sidebar.row_at_index(5).as_ref());
+        assert!(
+            gtk4::prelude::WidgetExt::activate_action(&window, "win.catalog-search", None).is_ok()
+        );
+        let return_page = navigation.visible_page().unwrap();
+        wait_for("catalog is visible", || return_page.is_mapped());
+        pump_for(Duration::from_millis(220));
+        shell.search_page.focus();
+        let previous_focus = gtk4::prelude::RootExt::focus(&window);
+        let texture = gdk::MemoryTexture::new(
+            448,
+            448,
+            gdk::MemoryFormat::R8g8b8a8,
+            &glib::Bytes::from_owned(vec![100; 448 * 448 * 4]),
+            448 * 4,
+        );
+        set_fixture_cover(&player, &texture);
+        player.update_progress(&Duration::from_secs(31));
+        player.set_volume(0.25);
+
+        for pass in 0..2 {
+            assert!(
+                gtk4::prelude::WidgetExt::activate_action(&window, "win.player-fullscreen", None)
+                    .is_ok()
+            );
+            wait_for("Now Playing page", || !shell.widget().is_mapped());
+            if std::env::var_os("QOBINE_TEST_FULLSCREEN").is_some() {
+                wait_for("F11 fullscreen", || window.is_fullscreen());
+            }
+            if window.is_fullscreen() {
+                wait_for("adaptive artwork allocation", || {
+                    fixture_cover_width(&player) > 200
+                });
+            }
+            super::super::now_playing_bar::check_now_playing(&player);
+            if exits == 0 && pass == 0 {
+                player.update_favorites(&HashSet::new());
+                super::super::now_playing_bar::exercise_now_playing_controls(
+                    &player,
+                    |test| {
+                        wait_for("Now Playing control", test);
+                    },
+                    &mut commands,
+                );
+                assert_eq!(
+                    *favorite_requests.borrow(),
+                    vec![(42, true), (42, false), (42, true)]
+                );
+            }
+            assert!(
+                commands.try_recv().is_err(),
+                "view switch sent a playback command"
+            );
+            if pass == 0 {
+                super::super::now_playing_bar::close_fixture_view(&player);
+            } else {
+                assert!(
+                    gtk4::prelude::WidgetExt::activate_action(
+                        &window,
+                        "win.leave-player-fullscreen",
+                        None
+                    )
+                    .is_ok()
+                );
+            }
+            wait_for("return from Now Playing", || {
+                !window.is_fullscreen() && shell.widget().is_mapped()
+            });
+            assert_eq!(navigation.visible_page().as_ref(), Some(&return_page));
+            if let Some(previous_focus) = previous_focus.as_ref() {
+                assert_eq!(
+                    gtk4::prelude::RootExt::focus(&window).as_ref(),
+                    Some(previous_focus)
+                );
+            }
+            assert_eq!(shell.stack.visible_child_name().as_deref(), Some("tracks"));
+            check_compact_player(&player, size == PlayerSize::Compact);
+            exits += 1;
+        }
+    }
     assert!(
         gtk4::prelude::WidgetExt::activate_action(&window, "win.player-fullscreen", None).is_ok()
     );
-    pump_for(Duration::from_millis(350));
-    if window.is_fullscreen() || std::env::var_os("QOBINE_TEST_FULLSCREEN").is_some() {
-        wait_for("F11 fullscreen", || {
-            window.is_fullscreen() && !shell.widget().is_visible()
-        });
-        assert!(
-            gtk4::prelude::WidgetExt::activate_action(&window, "win.leave-player-fullscreen", None)
-                .is_ok()
-        );
-        wait_for("Escape from fullscreen", || {
-            !window.is_fullscreen() && shell.widget().is_visible()
-        });
-    } else {
-        eprintln!("Window manager did not enter fullscreen. Accelerator bindings checked.");
-    }
-    timer.remove();
+    wait_for("Now Playing before logout", || !shell.widget().is_mapped());
+    player.update(&Tracklist::default());
+    wait_for("logout leaves Now Playing", || {
+        !window.is_fullscreen() && shell.widget().is_mapped()
+    });
+    assert!(!player.revealer.reveals_child());
     let before = root_changes.get();
     let idle_cpu = cpu_ticks("/proc/thread-self/stat");
     pump_for(Duration::from_millis(500));
@@ -490,6 +599,23 @@ fn pump_for(duration: Duration) {
         context.iteration(false);
         std::thread::sleep(Duration::from_millis(2));
     }
+}
+
+fn settle_narrow_resize(window: &adw::ApplicationWindow, content: &gtk4::Stack, width: i32) {
+    // The test compositors can coalesce the final request in the rapid sweep.
+    for offset in 0..4 {
+        window.set_default_size(width + offset, 300 + offset);
+        pump_for(Duration::from_millis(100));
+        if window.width() <= 600 {
+            return;
+        }
+    }
+    let minimum = content.measure(gtk4::Orientation::Horizontal, -1).0;
+    assert!(
+        window.width() <= 600,
+        "Expected narrow resize after large window, actual {} px, GTK minimum {minimum}px",
+        window.width()
+    );
 }
 
 fn wait_for(label: &str, condition: impl Fn() -> bool) {

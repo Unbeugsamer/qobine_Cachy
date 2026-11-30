@@ -98,11 +98,9 @@ pub(super) enum TimelinePlacement {
 pub(super) struct PlayerLayout {
     pub(super) timeline: TimelinePlacement,
     pub(super) show_quality: bool,
-    pub(super) show_fullscreen_button: bool,
     pub(super) emphasize_play: bool,
     pub(super) size: PlayerSize,
     pub(super) fullscreen_icon: Cow<'static, str>,
-    pub(super) restore_icon: Cow<'static, str>,
 }
 
 #[derive(Clone)]
@@ -165,11 +163,9 @@ const NO_EFFECTS: Options<EffectStrength> = Options {
 const ORIGINAL_PLAYER: PlayerLayout = PlayerLayout {
     timeline: TimelinePlacement::Inline,
     show_quality: false,
-    show_fullscreen_button: false,
     emphasize_play: false,
     size: PlayerSize::Standard,
     fullscreen_icon: Cow::Borrowed("view-fullscreen-symbolic"),
-    restore_icon: Cow::Borrowed("view-restore-symbolic"),
 };
 
 pub(super) static ORIGINAL: DesignProfile = DesignProfile {
@@ -218,7 +214,6 @@ pub(super) static DEFAULT_PROFILE: DesignProfile = DesignProfile {
     player: PlayerLayout {
         timeline: TimelinePlacement::Below,
         show_quality: true,
-        show_fullscreen_button: true,
         emphasize_play: true,
         ..ORIGINAL_PLAYER
     },

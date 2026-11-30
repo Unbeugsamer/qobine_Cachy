@@ -493,9 +493,7 @@ impl AppShell {
                 ) else {
                     return;
                 };
-                if window.is_fullscreen() {
-                    window.unfullscreen();
-                }
+                let _ = WidgetExt::activate_action(&window, "win.leave-player-fullscreen", None);
                 if navigation.visible_page().as_ref() == Some(&catalog) {
                     search_page.focus();
                 } else if navigation.previous_page(&catalog).is_some() {
@@ -510,23 +508,6 @@ impl AppShell {
             }
         });
         window.add_action(&search);
-        window.connect_fullscreened_notify({
-            let navigation = navigation.downgrade();
-            let catalog = catalog_page.downgrade();
-            let search_page = Rc::downgrade(&self.search_page);
-            move |window| {
-                if !window.is_fullscreen()
-                    && let (Some(navigation), Some(catalog), Some(search_page)) = (
-                        navigation.upgrade(),
-                        catalog.upgrade(),
-                        search_page.upgrade(),
-                    )
-                    && navigation.visible_page().as_ref() == Some(&catalog)
-                {
-                    glib::idle_add_local_once(move || search_page.focus());
-                }
-            }
-        });
         app.set_accels_for_action("win.catalog-search", &["<Control>k"]);
 
         let close = gio::SimpleAction::new("close-catalog-search", None);
@@ -587,12 +568,12 @@ impl AppShell {
         root_page
     }
 
-    pub fn signed_in(&self) {
+    pub fn signed_in(&self, on_track_favorites: impl FnOnce(&HashSet<u32>) + 'static) {
         self.discover_page.load();
-        self.reload();
+        self.reload(on_track_favorites);
     }
 
-    pub fn reload(&self) {
+    pub fn reload(&self, on_track_favorites: impl FnOnce(&HashSet<u32>) + 'static) {
         reload_favorites(
             self.client.clone(),
             &self.spinner,
@@ -603,6 +584,7 @@ impl AppShell {
             &self.favorite_tracks_page,
             &self.queue_page,
             &self.search_page,
+            on_track_favorites,
         );
     }
 
@@ -634,6 +616,7 @@ fn reload_favorites(
     favorite_tracks_page: &FavoriteTracksPage,
     queue_page: &QueuePage,
     search_page: &Rc<SearchPage>,
+    on_track_favorites: impl FnOnce(&HashSet<u32>) + 'static,
 ) {
     let search_page = search_page.clone();
     let albums_page = albums_page.clone();
@@ -676,6 +659,7 @@ fn reload_favorites(
 
                 playlists_page.borrow_mut().load(favorite_playlists);
 
+                on_track_favorites(&favorite_tracks);
                 search_page.update_track_actions(favorite_tracks.clone(), owned_playlists.clone());
                 queue_page.favorite_tracks_changed(favorite_tracks);
                 queue_page.owned_playlists_changed(owned_playlists);

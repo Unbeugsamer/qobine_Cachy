@@ -452,12 +452,13 @@ mod tests {
             &window,
             &navigation,
             &appearance,
-            controls,
+            &controls,
             device_tx,
             Rc::new(|_| {}),
             Rc::new(|_| {}),
             Rc::new(|_| {}),
             0.5,
+            |_, _| async { false },
         );
         let mut tracks = Tracklist::default();
         tracks.push_track(Track {
