@@ -21,7 +21,7 @@ können eingebettet sein oder in einem Deskriptor gehalten werden. Ein integrier
 | `interface_version` | Exakte Kompatibilität mit der aktuellen Version 1. Jede inkompatible Änderung benötigt eine eigene Version. |
 | `color_mode`, `accent_mode`, `density`, `effects` | Jeweils unterstützte Werte und ein unterstützter Standardwert. |
 | `navigation_default` | Standardwert für die gemeinsame Navigationsliste. Beide bisherigen Profile verwenden Standard. |
-| `player`, `compact_player_inset` | Typisierte Anordnung der Playerleiste, Sichtbarkeit von Qualitätsanzeige und Vollbildknopf, Hervorhebung der Wiedergabetaste und vertikale Abstände. Im Vollbild setzt die gemeinsame Umsetzung die Zeitleiste unter die Steuerelemente. F11 und Esc bleiben gemeinsame Aktionen. |
+| `player` | Typisierte Anordnung der Playerleiste, Sichtbarkeit von Qualitätsanzeige und Vollbildknopf und Hervorhebung der Wiedergabetaste. `player.size` definiert die Playergröße ohne explizite Benutzerwahl. Im Vollbild setzt die gemeinsame Umsetzung die Zeitleiste unter die Steuerelemente. F11 und Esc bleiben gemeinsame Aktionen. |
 | `css_class`, `stylesheet` | GTK-Klasse am Fenster und optionales mit dem Programm gebündeltes CSS. Die Registrierung verwendet direkte Verweise auf die eingebetteten Ressourcen. |
 | `fullscreen_icon`, `restore_icon` | Explizite Grafikplätze für den Vollbildknopf im Playerlayout. Die integrierten Profile verwenden symbolische GTK-Icons. |
 
@@ -56,6 +56,7 @@ kompatiblen Profil wieder wirksam.
 | Manuelle Farbe | `accent` | GTK-Farbwert. Dient auch als Ersatz, wenn das Cover keine geeignete Farbe liefert. |
 | Dichte | `compact` | `false` normal, `true` kompakt. |
 | Navigation | `navigation` | `standard` oder `compact`. Der Profilwert gilt bei fehlendem Schlüssel. Unbekannte Werte verwenden Standard. |
+| Playergröße | `player-size` | `standard` oder `compact`. Bei älteren Dateien ohne Wert gilt der Profilstandard, derzeit Standard. Unbekannte Werte verwenden Standard. Die Bibliotheksdichte bleibt unabhängig. |
 | Effektstärke | `effects` | `off`, `subtle`, `strong`. Beide aktuellen Darstellungen unterstützen `off`. Die Effektstärke wird als eigener Wert geführt. |
 
 Beim nächsten Speichern wird `profile-id` gesetzt und `original` als
@@ -80,6 +81,11 @@ Der Modus ändert die Sichtbarkeit der Beschriftungen, Ausrichtung und
 Seitenleistenbreite. Profil- und Fenstergrößenwechsel lassen die
 Navigation eingehängt. Adaptiv bleibt für eine spätere Abnahme vorgemerkt.
 
+**Preferences → Appearance → Player size** gilt in beiden Profilen und bleibt
+bei Profilwechseln erhalten. Die Einstellung wirkt auf Cover und Abstände der
+Playerleiste und verwendet dieselben Widgets und Aktionen. Die Größen der
+bestehenden Vollbildansicht sind von der Auswahl unabhängig.
+
 ## CSS und Layout-Erweiterungen
 
 Der gemeinsame CSS-Provider lädt `ui/appearance.css` einmal. Der
@@ -94,12 +100,21 @@ vorhandene Cover-Farbprobe bleiben erhalten.
 | `--qobine-tile-margin`, `--qobine-tile-padding`, `--qobine-cover-size` | Gemeinsame Gestaltung der Bibliothekskacheln. Normal und Kompakt überschreiben Werte innerhalb des Profilbereichs. |
 | `.library-tile`, `.library-cover`, `.player-bar`, `.player-cover`, `.player-primary`, `.player-quality`, `.player-timeline` | Definierte Gestaltungsbereiche vorhandener Widgets. |
 | `.compact`, `.amoled`, `.design-effects-subtle`, `.design-effects-strong` | Wirksame, vom Profil unterstützte Optionen am Fenster. Fehlende Effektklasse entspricht `off`. |
-| `PlayerLayout` | Die Zeitleiste sitzt inline oder unterhalb. Lautstärkeposition und Titel-Ausrichtung folgen der vorgesehenen Anordnung. GTK verschiebt die vorhandenen Widgets. Ein Farbwechsel löst keine Neuanordnung aus. |
+| `PlayerLayout` | Die Zeitleiste sitzt inline oder unterhalb. Transport- und Ausgabesteuerung bilden eigene Gruppen. Beim Größenwechsel ändern sich nur Maße und Abstände. Die Zeitleiste wechselt ihren Container ausschließlich bei Änderung der Platzierung durch Profil- oder Vollbildwechsel. |
 
 Weitere Profile können andere geprüfte Layoutwerte und CSS-Token verwenden.
 Neue Layoutplätze werden in den gemeinsamen Widgets umgesetzt und in der
 Schnittstelle dokumentiert. Die adaptiven Größenregeln, Fokusreihenfolge
 und Aktionen bleiben Aufgabe der Anwendung.
+
+Gemeinsame Aktionen, Modelle und Komponenten können künftig in
+unterschiedlichen Profilanordnungen erscheinen. Als Erweiterung kommen
+typisierte Layoutplätze für Hintergrund, Bedienung und Vordergrund infrage.
+Zulässige Überlagerungen, Maskierungen und Größenvarianten müssen
+Eingabedurchlässigkeit der Dekoration, sichtbaren Fokus, Lesbarkeit und
+vorhersehbare Mindestgrößen erhalten. Die technische Machbarkeit und die
+Auswirkungen auf die Versionierung werden vor einem zusätzlichen
+Schnittstellenvertrag geprüft. [Manga-Konzept](DESIGN-MANGA-CONCEPT.md)
 
 ## Grenzen für zukünftige Community-Designs
 

@@ -115,3 +115,22 @@ geöffnetem Sortiermenü sowie die Rückkehr aus Suche und Ergebnisdetails.
 Der Playlist-Filter testet unveränderte Titelindizes. Der Neustarttest
 lädt die gespeicherte Navigationsdarstellung erneut.
 [Phase 4A.2b](../docs/PHASE-4A2B.md)
+
+
+### Playergröße
+
+Unter **Preferences → Appearance → Player size** während der
+Wiedergabe mehrfach zwischen Standard und Compact wechseln. In beiden
+Profilen auf kleinere Cover und vertikale Abstände, lesbare Titel,
+vollständige Tooltips und erreichbare Transport- und Ausgabeaktionen
+achten. Die Bibliotheksdichte unabhängig umstellen. Einen langen Titel
+bei geringer Fensterbreite sowie F11 und Esc prüfen. Nach Profilwechsel,
+Neustart und Flatpak-Update sollten die gespeicherte Playergröße und das
+geschützte Profil verfügbar sein.
+
+Die Display-Fixture prüft Standard und Compact in beiden Profilen,
+die GTK-Mindesthöhe, Widget-Rooting, Play/Pause-Zustand und Fokus.
+Sie berücksichtigt schmale und niedrige Fenster, laufende synthetische
+Positionsupdates, Suche und Filter. Der Konfigurationstest lädt eine
+ältere Datei ohne `player-size` sowie einen ungültigen Wert.
+[Phase 4A.2c.1](../docs/PHASE-4A2C1.md)

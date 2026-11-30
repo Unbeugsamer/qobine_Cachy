@@ -115,8 +115,10 @@ Die weitergehende Rollback-Strategie bleibt separat.
 [Profilauswahl aus 4A.2a](docs/PHASE-4A2A.md) und
 [Navigation und Suche aus 4A.2b](docs/PHASE-4A2B.md) sind umgesetzt.
 Der Nutzer hat 4A.2a unter CachyOS mit KDE Plasma und Wayland in allen
-sechs Praxistests abgenommen. Jede weitere Teilphase benötigt eine
-separate Freigabe.
+sechs Praxistests abgenommen. Er hat anschließend alle elf Praxistests
+zu 4A.2b unter CachyOS mit KDE Plasma und Wayland bestanden.
+[Playerleiste und Playergröße aus 4A.2c.1](docs/PHASE-4A2C1.md) sind
+umgesetzt. Jede weitere Teilphase benötigt eine separate Freigabe.
 
 1. **4A.1 · Erweiterbare Designarchitektur und versionierte Designschnittstelle.**
    Die [Schnittstelle v1](docs/DESIGN-INTERFACE.md) registriert Metadaten,
@@ -146,7 +148,13 @@ separate Freigabe.
      Beschriftungswechsel setzt stabil nachgewiesene Hysterese und
      geeignete Größenmessung unter KWin voraus. Die Widgets und Aktionen
      sollen dabei eingehängt bleiben.
-   - **4A.2c · Eigenständige Now-Playing-Ansicht und kompakte Playerdarstellung.**
+   - **4A.2c.1 · Gemeinsame Playerleiste und individuelle Playergröße.**
+     Original und Classic verwenden gemeinsam gruppierte Wiedergabesteuerung,
+     Lautstärke und Ausgabewahl. Tooltips zeigen vollständige Metadaten.
+     Katalogqualität ist ausdrücklich gekennzeichnet. Standard und Kompakt
+     ändern Covergröße und Abstände unabhängig von Bibliotheksdichte und
+     Designprofil. Die Wahl bleibt beim Profilwechsel und nach Neustart erhalten.
+   - **4A.2c.2 · Eigenständige Now-Playing-Ansicht.**
      Die Vollbildansicht erhält ein großes,
      adaptives Cover, gut lesbare Titel-, Interpreten- und Albumdaten,
      Wiedergabesteuerung, Zeitleiste, Lautstärke, Shuffle, Repeat und
@@ -159,8 +167,6 @@ separate Freigabe.
      auf Monitoren und Fernsehern prüfen. Die visuellen Ausarbeitungen,
      einschließlich profilspezifischer Hintergründe, gehören zum
      jeweiligen Designprofil. Frosted und Manga folgen ihren eigenen Phasen.
-     Die kompakte Playerdarstellung berücksichtigt den hohen Platzbedarf
-     bei kleinen Fenstern und die stark gekürzten Metadaten.
    - **4A.2d · Bibliotheksübergreifende Suche „Meine Musik“.**
      Gespeicherte Alben, Künstler, Favoriten und eigene Playlists
      durchsuchen. Titel in eigenen Playlists finden, zugehörige
@@ -171,6 +177,15 @@ separate Freigabe.
      außerhalb der Texteingabe laden oder indizieren. Datenschutz,
      Abbruch und Aktualisierung prüfen. Diese Funktion und ihr
      eigener Suchbereich warten auf separate Freigabe.
+   - **4A.2e · Benutzerfreundlichkeit und Layoutoptimierung.**
+     Alle Ansichten aus Sicht neuer Nutzer prüfen. Bestehende Bedienelemente
+     verständlicher gruppieren und Einstellungen, Konto, Suche, Filter und
+     Sortierung leichter auffindbar machen. Aktive Filter und Sortierung
+     kennzeichnen. Einheitliche Symbole, Bezeichnungen und Tooltips einsetzen
+     und eine zentrale Übersicht der Tastenkürzel anbieten. Albumcovergröße,
+     Titelzeilenhöhe und Covergröße in Titellisten unabhängig vom Design
+     einstellbar machen. Flexible Layoutvarianten für spätere Profile
+     berücksichtigen.
 3. **4A.3 · Playlist Shuffle Play.** Eine vollständige Playlist über die
    vorhandene Warteschlangen- und Shuffle-Logik in zufälliger Folge spielen,
    sofern diese Logik dafür geeignet ist. Die gespeicherte Reihenfolge bleibt
@@ -215,7 +230,10 @@ bilden die Grundlage für die späteren Teilaufgaben.
 
 ## Phase 5 · Frosted
 
-**Status:** geplant. Standard erst nach Abnahme.
+**Status:** geplant. Frosted wird nur bei nachgewiesener Stabilität,
+Performance und Lesbarkeit zum Standard für Neuinstallationen. Gespeicherte
+Profilauswahlen bleiben bei Updates erhalten. Original und Classic bleiben
+als schlichte, ressourcenschonende Alternativen verfügbar.
 
 - Eigenes Musikclient-Design, inspiriert von Tidal und Apple Music. Schmale
   adaptive Navigation, kompakte Titellisten, dezente Hover-/Auswahlzustände,
@@ -236,15 +254,26 @@ bilden die Grundlage für die späteren Teilaufgaben.
 
 **Status:** visuelle Konzepte geplant. Vollständige Umsetzung nach Abstimmung.
 
-- Eigenständige helle und dunkle Manga-Variante mit Schwarz-Weiß, optionalem
-  Einzelakzent, Tuschekonturen, variablen Rahmen, Halftone, Schraffuren,
-  Überschriften, Negativflächen, optional monochromen Covern und dezenten
-  Speedlines.
-- Asymmetrische Panels, Ausbrüche, Overframes, überstehende Cover und
-  überlagerte Wiedergabeelemente erproben. Optionale Sprechblasen für Hinweise.
-  Dynamik und Alltagstauglichkeit verbinden. Dekoration verdeckt keine
-  Bedienelemente. Eigene oder passend lizenzierte Ressourcen einsetzen,
-  keine fremden Manga-Seiten einbetten.
+- Eigenständige helle und dunkle Manga-Layouts mit optionalem Einzelakzent.
+  Unterschiedlich proportionierte, rechteckige, asymmetrische und rahmenlose
+  Panels, eingeschobene Panels, Overframes und unterbrochene Rahmen bilden
+  eine eigene Leseführung. Cover oder Bedienelemente können Panelgrenzen
+  überschreiten, Vordergrundgrafiken benachbarte Rahmen überlagern.
+- Tuschekonturen, Rasterpunkte, Schraffuren, Speedlines, expressive
+  Typografie, Weißraum, klare Kontraste und optionale Sprechblasen für Hinweise
+  und Tooltips unterstützen die Hierarchie. Bei Skalierung und knapper
+  Fläche bleiben Aktionen, Fokus und Beschriftungen sichtbar und erreichbar.
+  Grafiken stammen aus eigenen oder passend lizenzierten Quellen.
+- Separate Hintergrund-, Bedien- und Vordergrundebenen, kontrollierte
+  Überlagerungen und Maskierungen sowie profilspezifische Layoutvarianten
+  für Fenstergröße und persönliche Maße prüfen. Dekoration bleibt
+  durchlässig für Eingaben. Die spätere Designschnittstelle wahrt die
+  Sicherheitsgrenzen für Community-Pakete.
+- Lokale Graustufen-, Halftone- und Palettenfilter für Cover nur nach
+  Prüfung von Technik, Urheberrecht und Qobuz-Nutzungsbedingungen
+  freigeben. Originalcover bleiben erhalten. Export, dauerhafte Änderung
+  und Weiterverbreitung sind ausgeschlossen.
+  [Manga-Konzept und Recherche](docs/DESIGN-MANGA-CONCEPT.md)
 - **Komplexität:** hoch. Erst mehrere Konzeptentwürfe, anschließend
   eigenständig prüfbare Profilaufgaben. Manuell Fokus, Lesbarkeit, Abstände
   und Überlagerungen auf kleinen und großen Displays prüfen.

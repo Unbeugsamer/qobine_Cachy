@@ -1,5 +1,16 @@
 # Changelog
 
+## Unveröffentlicht · Phase 4A.2c.1
+
+- **Preferences → Appearance → Player size** speichert Standard oder
+  Kompakt unabhängig von Profil und Bibliotheksdichte. Beide Profile
+  verwenden dieselbe Playerleiste.
+- Transportsteuerung und Ausgabeoptionen sind gruppiert. Tooltips zeigen
+  vollständige Titelinformationen und den aktuellen Play/Pause-Zustand.
+  Classic kennzeichnet Bittiefe und Abtastrate als Katalogwerte.
+- Alle elf Plasma-Praxistests zu 4A.2b bestanden.
+- [Implementierung und Prüfungen](docs/PHASE-4A2C1.md).
+
 ## Unveröffentlicht · Phase 4A.2b
 
 - Die feste Seitenleiste bietet eine speicherbare Standard- und
