@@ -148,3 +148,26 @@ Lesbarkeit bei hoher Skalierung prüfen. Im Kompaktmodus die reale Höhe
 mit Standard vergleichen. Abmeldung aus Now Playing muss den Player und
 seine kontobezogenen Inhalte zurücksetzen.
 [Phase 4A.2c.2](../docs/PHASE-4A2C2.md)
+
+
+### Vollständige Playlists und Wiedergabemodi
+
+Eine lange Playlist mit doppelten Einträgen über **Shuffle Play** starten.
+Die Warteschlange mit der Quellreihenfolge vergleichen und den Durchlauf
+ohne Repeat verfolgen. Eine leere Playlist und einen abgebrochenen bzw.
+fehlgeschlagenen Abruf bei laufender Musik prüfen. Der laufende Titel
+soll bei einem Ladefehler weiterlaufen.
+
+Shuffle an und aus sowie Repeat Off, All und One über **Playback modes**
+in Original, Classic, Compact, Now Playing und MPRIS prüfen. Position
+und Titel müssen beim bloßen Moduswechsel erhalten bleiben. Bei Repeat
+One einen Titel manuell überspringen, bei Repeat All die Queue-Grenzen
+in beide Richtungen prüfen. Beim Wiederöffnen einer geschützten Sitzung
+müssen Reihenfolge und Modi verfügbar sein. Abmeldung muss beides leeren.
+Bei Connect oder entferntem Disconnect bleiben die lokalen Modi als
+nicht verfügbar gekennzeichnet.
+
+Die Display-Fixture läuft mit echtem AT-SPI unter X11 und headless
+Wayland. Native Abnahme erfolgt unter KDE Plasma/Wayland. Die regulären
+GitHub-Prüfungen decken Linux x86_64 und aarch64 sowie Flatpak ab.
+[Phase 4A.3](../docs/PHASE-4A3.md)

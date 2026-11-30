@@ -5,7 +5,11 @@
 - Prüfe zu Beginn den Git-Stand, bestehende Änderungen, `ROADMAP.md`, diese Datei und die betroffene Dokumentation.
 - Arbeite innerhalb der ausdrücklich freigegebenen Phase. Teile größere Änderungen in unabhängig prüfbare Aufgaben auf. Beginne keine weitere Phase ohne Freigabe.
 - Verwende derzeit das Repository `Unbeugsamer/qobine_Cachy`, den Branch `codex/cachy-gtk-modernization` und PR #1. Eine Repository-Umbenennung, weitere PRs, Merges oder stabile Releases erfordern eine Freigabe. Respektiere Branch-Schutzregeln.
-- Qobine Plasma ist ein unabhängiger Linux-Fork für KDE Plasma und Wayland. Halte Bereitstellung und Dokumentation distributionsübergreifend. Behalte Rust, GTK4 und Libadwaita sowie die Lizenz und Upstream-Attributionen bei.
+- Qobine Plasma ist ein unabhängiger Linux-Fork für KDE Plasma und Wayland. KDE Plasma unter Wayland ist die primäre Entwicklungs- und
+  Testplattform. CachyOS ist die Praxisreferenz. Halte die Bereitstellung
+  distributionsübergreifend und erhalte die X11-Kompatibilität nach
+  Möglichkeit. Andere Linux-Desktops können funktionieren. Windows und
+  macOS gehören außerhalb der Plasma-Zielplattformen zum geerbten Bestand. Behalte Rust, GTK4 und Libadwaita sowie die Lizenz und Upstream-Attributionen bei.
 
 ## Implementierung
 
@@ -27,6 +31,10 @@
 
 ## Prüfung und Übergabe
 
+- Reguläre CI umfasst Linux x86_64, Linux aarch64 und Flatpak. Erhalte
+  GTK-Display-Regressionstests unter X11 und headless Wayland mit aktivem
+  AT-SPI. Das Entfernen anderer Plattformen aus der regulären Matrix
+  ist unabhängig von der Pflege des plattformübergreifenden Upstream-Codes.
 - Prüfe nach jeder Änderung die Auswirkungen auf bestehendes Verhalten. Führe passende Regressionstests und relevante Build-Prüfungen aus. Halte Ergebnisse, Fehlversuche und nicht praktisch ausgeführte Prüfungen getrennt fest.
 - Führe nachvollziehbare, getrennte Commits. Aktualisiere Roadmap, relevante Dokumentation und Versionshistorie. Bewerte den Aufwand anhand von Komplexität, Abhängigkeiten, Fehlerrisiko, Codex-Aufgaben und manueller Abnahme.
 - Erstelle nach jeder abgeschlossenen Implementierungsphase ein überprüfbares, separat installierbares x86_64-Test-Flatpak und verlinke das Artefakt. Ein stabiler Release setzt erfolgreiche Praxistests und ausdrückliche Freigabe voraus.

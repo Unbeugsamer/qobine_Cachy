@@ -87,6 +87,11 @@ Playerleiste und verwendet dieselben Widgets und Aktionen. Compact
 kann auf einer Zeile stehen und bei beengtem Platz umbrechen.
 Now Playing verwendet eine eigene Fläche mit adaptivem Cover,
 Favoritenzugang und Warteschlangen-Popover.
+Die Wiedergabemodi verwenden einen gemeinsamen Menüknopf in Standard,
+Compact und Now Playing. Anzeige und Aktionen beziehen sich auf den
+bestätigten Zustand des Players. Die Modi gehören zur Warteschlange
+des aktiven Kontos, unabhängig von Darstellung und Profil.
+[Wiedergabeverhalten](PHASE-4A3.md)
 
 ## CSS und Layout-Erweiterungen
 

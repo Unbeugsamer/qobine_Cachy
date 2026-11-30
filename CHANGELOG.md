@@ -1,5 +1,17 @@
 # Changelog
 
+## Unveröffentlicht · Phase 4A.3
+
+- Playlist Shuffle Play lädt und prüft alle Qobuz-Seiten. Doppelte
+  Playlist-Einträge behalten ihre jeweilige Position und Identität.
+- Lokale Wiedergabe bietet Shuffle sowie Repeat Off, All und One.
+  Standard, Compact, Now Playing und MPRIS verwenden die gespeicherten
+  Wiedergabemodi der gemeinsamen Warteschlange.
+- Die funktionale Abnahme von 4A.2c.2 unter Plasma/Wayland ist
+  dokumentiert. Die reguläre CI ist auf Linux x86_64, aarch64 und Flatpak
+  ausgerichtet.
+- [Implementierung und Prüfungen](docs/PHASE-4A3.md).
+
 ## Unveröffentlicht · Phase 4A.2c.2
 
 - Original und Classic öffnen Now Playing mit größerem Cover,

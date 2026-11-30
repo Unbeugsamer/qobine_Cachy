@@ -158,7 +158,8 @@ benötigt eine separate Freigabe.
      ändern Covergröße und Abstände unabhängig von Bibliotheksdichte und
      Designprofil. Die Wahl bleibt beim Profilwechsel und nach Neustart erhalten.
    - **4A.2c.2 · Now Playing und abschließende Playeroptimierung.**
-     [Umgesetzt](docs/PHASE-4A2C2.md). Original und Classic bieten einen
+     [Umgesetzt und funktional unter Plasma/Wayland abgenommen](docs/PHASE-4A2C2.md).
+     Original und Classic bieten einen
      eigenen Vollbildbereich mit adaptivem Cover, deutlichen Titel-,
      Interpreten- und Albumdaten, Wiedergabesteuerung, Zeitleiste, Lautstärke,
      Ausgabewahl, Favoriten und einblendbarer Warteschlange. F11 und Esc
@@ -168,12 +169,10 @@ benötigt eine separate Freigabe.
      praktisch prüfen. Profilspezifische Hintergründe und Anordnungen
      gehören zur jeweiligen Designphase.
 3. **4A.3 · Playlist Shuffle Play und Wiedergabeverbesserungen.**
-   Vollständige Playlists in zufälliger Reihenfolge abspielen. Begrenzte
-   Qobuz-Antworten und notwendige Seitenabrufe berücksichtigen. Vorhandene
-   Wiedergabe- und Warteschlangenlogik wiederverwenden. Globale Shuffle-
-   und Repeat-Funktionen prüfen und bei Bedarf ergänzen. Gespeicherte
-   Playlistreihenfolgen bleiben erhalten. Die gemeinsame Funktion steht
-   in allen Profilen zur Verfügung.
+   [Umgesetzt](docs/PHASE-4A3.md). Vollständiger geprüfter Playlistabruf
+   mit Paginierung, lokale Shuffle- und Repeat-Modi, gemeinsames GTK-Menü
+   und MPRIS. Mehrgeräte-Abnahme sowie KDE-/Hardware-Praxistests bleiben
+   offen. Gespeicherte Qobuz-Playlistreihenfolgen bleiben erhalten.
 4. **4A.4 · Bibliotheksübergreifende Suche „Meine Musik“.**
    Gespeicherte Alben, Künstler, Favoriten und eigene Playlists
    durchsuchen. Titel in eigenen Playlists finden, zugehörige
@@ -357,6 +356,16 @@ Praxiserprobung und ausdrücklicher Freigabe.
 | Phase 8 · Stabiles Release vorbereiten | Phasen 10 und 11 |
 
 Historische Berichte behalten den damaligen Stand und ihre Phasennummern.
+
+## Zielplattform und CI
+
+KDE Plasma auf Wayland bildet die primäre Entwicklungs- und Testplattform.
+CachyOS ist die praktische Referenz. X11 bleibt ein Kompatibilitätsziel.
+Andere Linux-Desktops können funktionieren. Windows und macOS gehören
+nicht zur verpflichtenden Plasma-CI. Reguläre Prüfungen decken Linux
+x86_64 und aarch64, Flatpak sowie GTK-Regressionen auf X11 und headless
+Wayland mit AT-SPI ab. Der plattformübergreifende Upstream-Bestand
+bleibt für seine eigenen Einsatzpfade erhalten.
 
 ## Gemeinsamer Ablauf
 

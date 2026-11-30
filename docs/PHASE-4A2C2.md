@@ -74,8 +74,20 @@ Bedienelemente weiterhin mehrere Zeilen.
 - Der frühere strikte GTK-Clippy-Lauf mit `--all-targets` meldete
   bestehende Test-Fixture-Lints. Diese verbleiben für Phase 9.
 
-Für die manuelle Abnahme ausstehend sind KWin, echtes Qobuz/Connect,
-physische Eingabegeräte, Monitor- und TV-Lesbarkeit, Skalierung sowie
-das Update mit einer echten Wallet-Sitzung.
+## Praktische Abnahme
+
+Der Nutzer hat 4A.2c.2 unter CachyOS mit KDE Plasma und Wayland
+funktional abgenommen. Die kompakte Playerleiste spart deutlich mehr
+Platz und Now Playing funktioniert in Original und Classic. Die beiden
+Profile unterscheiden sich optisch weiterhin geringfügig. Albumcover
+lassen sich in Original bislang nicht individuell verkleinern. Bei sehr
+kleinen Fenstern bleibt die Lesbarkeit eingeschränkt, Tooltips sind
+verfügbar. Neue Stabilitätsprobleme wurden nicht gemeldet.
+
+Individuelle Größen und Platzverteilung gehören zu 4A.5. Eigene
+Now-Playing-Gestaltungen folgen in Frosted und Manga. Für Connect mit
+mehreren Geräten, unterschiedliche TV-Größen und Skalierungen sowie
+Updates mit einer echten Wallet-Sitzung wurden in der Rückmeldung
+keine separaten Ergebnisse genannt.
 [GTK-QA](../gtk-module/QA.md) ·
 [Draft-PR #1](https://github.com/Unbeugsamer/qobine_Cachy/pull/1/checks)
