@@ -451,6 +451,28 @@ pub(in crate::ui) fn exercise(
     assert_eq!(navigation.visible_page().as_ref(), Some(&page));
     assert!(shell.filter_entry.is_visible());
 
+    assert_eq!(
+        app.accels_for_action("win.library-search"),
+        ["<Shift><Control>f"]
+    );
+    assert!(gtk4::prelude::WidgetExt::activate_action(&window, "win.library-search", None).is_ok());
+    let library_page = navigation.visible_page().unwrap();
+    assert_eq!(library_page.tag().as_deref(), Some("library-search"));
+    assert!(gtk4::prelude::WidgetExt::activate_action(&window, "win.catalog-search", None).is_ok());
+    assert_eq!(
+        navigation
+            .visible_page()
+            .and_then(|page| page.tag())
+            .as_deref(),
+        Some("catalog-search")
+    );
+    assert!(gtk4::prelude::WidgetExt::activate_action(&window, "win.library-search", None).is_ok());
+    assert_eq!(navigation.visible_page().as_ref(), Some(&library_page));
+    assert!(gtk4::prelude::WidgetExt::activate_action(&window, "win.library-filter", None).is_ok());
+    assert_eq!(navigation.visible_page().as_ref(), Some(&page));
+    assert!(shell.filter_entry.is_visible());
+    assert!(commands.try_recv().is_err(), "search changed playback");
+
     let detail = adw::NavigationPage::builder()
         .title("Synthetic detail")
         .child(&gtk4::Label::new(Some("Synthetic detail")))

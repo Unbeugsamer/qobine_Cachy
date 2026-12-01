@@ -57,7 +57,7 @@ pub fn build_detail_header(
     let favorite_button = new_favorite_button(
         client.clone(),
         favorite_button_type.clone(),
-        ui_event_sender,
+        ui_event_sender.clone(),
     );
 
     let menu = gio::Menu::new();
@@ -142,19 +142,25 @@ pub fn build_detail_header(
 
             glib::MainContext::default().spawn_local({
                 let client = client.clone();
+                let ui_event_sender = ui_event_sender.clone();
                 let detail_type = detail_type.clone();
 
                 async move {
                     match fetch_tracks(&client, detail_type).await {
                         Ok(track_ids) => {
-                            if let Err(err) = client
+                            if client
                                 .playlist_add_track(
                                     playlist_id,
                                     &track_ids.iter().map(|x| x.id).collect::<Vec<_>>(),
                                 )
                                 .await
+                                .is_ok()
                             {
-                                tracing::error!("Failed to add tracks to playlist: {err}");
+                                let _ = ui_event_sender
+                                    .send(UiEvent::PlaylistContentsChanged(playlist_id));
+                            } else {
+                                let _ = ui_event_sender
+                                    .send(UiEvent::Toast("Could not update playlist.".into()));
                             }
                         }
                         Err(err) => {

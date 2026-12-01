@@ -1,3 +1,4 @@
+mod library;
 use crate::{
     Error, Result,
     qobuz_models::{

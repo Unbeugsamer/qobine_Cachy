@@ -71,6 +71,7 @@ impl AlbumDetailPage {
         let empty_title = gtk::Box::builder().hexpand(true).build();
         let nav_bar = adw::HeaderBar::builder().title_widget(&empty_title).build();
         nav_bar.pack_end(&super::search_page::catalog_search_button());
+        nav_bar.pack_end(&super::search_page::library_search_button());
 
         let title = gtk::Label::builder()
             .wrap(true)

@@ -389,14 +389,17 @@ fn setup_listener(
                     shell.signed_in(move |tracks| player.update_favorites(tracks));
                 }
                 UiEvent::FavoritesChanged => {
+                    shell.library_changed(None);
                     let player = now_playing_bar.clone();
                     shell.reload(move |tracks| player.update_favorites(tracks));
                 }
+                UiEvent::PlaylistContentsChanged(id) => shell.library_changed(Some(id)),
                 UiEvent::Toast(message) => {
                     let toast = adw::Toast::builder().title(&message).timeout(3).build();
                     toast_overlay.add_toast(toast);
                 }
                 UiEvent::SignedOut | UiEvent::Exit => {
+                    shell.reset_library_search();
                     if matches!(update, UiEvent::SignedOut) {
                         let _ = logout_sender.try_send(());
                         now_playing_bar.update(&Tracklist::default());
@@ -443,6 +446,7 @@ enum UiEvent {
     SignedIn(Option<Tracklist>),
     SignedOut,
     FavoritesChanged,
+    PlaylistContentsChanged(u32),
     Exit,
     Toast(String),
     SharedPlaybackConfig(SharedPlaybackConfig),

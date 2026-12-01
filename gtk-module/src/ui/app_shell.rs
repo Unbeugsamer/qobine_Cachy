@@ -27,7 +27,7 @@ use crate::ui::navigation::{self, DESTINATIONS};
 use crate::ui::playlists_page::{PlaylistsPage, new_playlists_page};
 use crate::ui::preferences::build_preferences_menu;
 use crate::ui::queue::QueuePage;
-use crate::ui::search_page::{SearchPage, catalog_search_button};
+use crate::ui::search_page::{SearchPage, catalog_search_button, library_search_button};
 use crate::ui::{
     album_detail_page::AlbumHeaderInfo, artist_detail_page::ArtistHeaderInfo,
     playlist_detail_page::PlaylistHeaderInfo,
@@ -42,6 +42,7 @@ pub struct AppShell {
     #[cfg(test)]
     stack: adw::ViewStack,
     search_page: Rc<SearchPage>,
+    library_search: Rc<SearchPage>,
     filter_button: gtk4::ToggleButton,
     filter_entry: gtk4::SearchEntry,
     client: Arc<StreamClient>,
@@ -87,6 +88,16 @@ impl AppShell {
             on_open_album,
             on_open_artist,
             on_open_playlist,
+        );
+
+        let library_search = SearchPage::new_scope(
+            client.clone(),
+            controls,
+            ui_event_sender,
+            on_open_album,
+            on_open_artist,
+            on_open_playlist,
+            true,
         );
 
         let stack = adw::ViewStack::builder()
@@ -165,6 +176,7 @@ impl AppShell {
         });
 
         content_header.pack_start(&catalog_search_button());
+        content_header.pack_start(&library_search_button());
 
         let sort_order = gio::SimpleAction::new_stateful(
             "sort",
@@ -400,6 +412,7 @@ impl AppShell {
             #[cfg(test)]
             stack,
             search_page,
+            library_search,
             filter_button,
             filter_entry,
             client,
@@ -454,69 +467,77 @@ impl AppShell {
             }
         });
 
-        let catalog_page = self.search_page.navigation_page();
-        navigation.add(&catalog_page);
-        catalog_page.connect_shown({
-            let search_page = Rc::downgrade(&self.search_page);
-            move |_| {
-                if let Some(search_page) = search_page.upgrade() {
-                    search_page.focus();
+        for (page, action, shortcut) in [
+            (&self.search_page, "catalog-search", "<Control>k"),
+            (&self.library_search, "library-search", "<Control><Shift>f"),
+        ] {
+            let navigation_page = page.navigation_page();
+            navigation.add(&navigation_page);
+            navigation_page.connect_shown({
+                let page = Rc::downgrade(page);
+                move |_| {
+                    if let Some(page) = page.upgrade() {
+                        page.focus();
+                    }
                 }
-            }
-        });
-        navigation.connect_popped({
-            let catalog = catalog_page.downgrade();
-            let search_page = Rc::downgrade(&self.search_page);
-            move |_, page| {
-                if catalog.upgrade().as_ref() == Some(page)
-                    && let Some(search_page) = search_page.upgrade()
-                {
-                    search_page.clear_query();
+            });
+            navigation.connect_popped({
+                let search = navigation_page.downgrade();
+                let page = Rc::downgrade(page);
+                move |_, popped| {
+                    if search.upgrade().as_ref() == Some(popped)
+                        && let Some(page) = page.upgrade()
+                    {
+                        page.clear_query();
+                    }
                 }
-            }
-        });
-
-        let search = gio::SimpleAction::new("catalog-search", None);
-        search.connect_activate({
-            let navigation = navigation.downgrade();
-            let catalog = catalog_page.downgrade();
-            let root = root_page.downgrade();
-            let window = window.downgrade();
-            let search_page = self.search_page.clone();
-            let filter_button = self.filter_button.downgrade();
-            move |_, _| {
-                let (Some(navigation), Some(catalog), Some(root), Some(window)) = (
-                    navigation.upgrade(),
-                    catalog.upgrade(),
-                    root.upgrade(),
-                    window.upgrade(),
-                ) else {
-                    return;
-                };
-                let _ = WidgetExt::activate_action(&window, "win.leave-player-fullscreen", None);
-                if navigation.visible_page().as_ref() == Some(&catalog) {
-                    search_page.focus();
-                } else if navigation.previous_page(&catalog).is_some() {
-                    navigation.pop_to_page(&catalog);
-                } else {
-                    let available = navigation.visible_page().is_some_and(|page| {
-                        can_filter_view(&page, &root, filter_button.upgrade().as_ref())
-                    });
-                    search_page.show_view_filter(available);
-                    navigation.push(&catalog);
+            });
+            let open = gio::SimpleAction::new(action, None);
+            open.connect_activate({
+                let navigation = navigation.downgrade();
+                let target = navigation_page.downgrade();
+                let root = root_page.downgrade();
+                let window = window.downgrade();
+                let page = page.clone();
+                let filter_button = self.filter_button.downgrade();
+                move |_, _| {
+                    let (Some(navigation), Some(target), Some(root), Some(window)) = (
+                        navigation.upgrade(),
+                        target.upgrade(),
+                        root.upgrade(),
+                        window.upgrade(),
+                    ) else {
+                        return;
+                    };
+                    let _ =
+                        WidgetExt::activate_action(&window, "win.leave-player-fullscreen", None);
+                    if navigation.visible_page().as_ref() == Some(&target) {
+                        page.focus();
+                    } else if navigation.previous_page(&target).is_some() {
+                        navigation.pop_to_page(&target);
+                    } else {
+                        let previous = navigation
+                            .visible_page()
+                            .and_then(|current| previous_filter_view(&navigation, current));
+                        page.show_view_filter(previous.is_some_and(|previous| {
+                            can_filter_view(&previous, &root, filter_button.upgrade().as_ref())
+                        }));
+                        navigation.push(&target);
+                    }
                 }
-            }
-        });
-        window.add_action(&search);
-        app.set_accels_for_action("win.catalog-search", &["<Control>k"]);
+            });
+            window.add_action(&open);
+            app.set_accels_for_action(&format!("win.{action}"), &[shortcut]);
+        }
 
         let close = gio::SimpleAction::new("close-catalog-search", None);
         close.connect_activate({
             let navigation = navigation.downgrade();
-            let catalog = catalog_page.downgrade();
             move |_, _| {
-                if let (Some(navigation), Some(catalog)) = (navigation.upgrade(), catalog.upgrade())
-                    && navigation.visible_page().as_ref() == Some(&catalog)
+                if let Some(navigation) = navigation.upgrade()
+                    && navigation
+                        .visible_page()
+                        .is_some_and(|page| is_search(&page))
                 {
                     navigation.pop();
                 }
@@ -530,26 +551,22 @@ impl AppShell {
             let entry = self.filter_entry.downgrade();
             let navigation = navigation.downgrade();
             let root = root_page.downgrade();
-            let catalog = catalog_page.downgrade();
             move |_, _| {
-                let (Some(navigation), Some(root), Some(catalog)) =
-                    (navigation.upgrade(), root.upgrade(), catalog.upgrade())
-                else {
+                let (Some(navigation), Some(root)) = (navigation.upgrade(), root.upgrade()) else {
                     return;
                 };
-                let Some(mut page) = navigation.visible_page() else {
+                let Some(current) = navigation.visible_page() else {
+                    return;
+                };
+                let Some(page) = previous_filter_view(&navigation, current.clone()) else {
                     return;
                 };
                 let button = button.upgrade();
-                if page == catalog {
-                    let Some(previous) = navigation.previous_page(&catalog) else {
-                        return;
-                    };
-                    if !can_filter_view(&previous, &root, button.as_ref()) {
+                if page != current {
+                    if !can_filter_view(&page, &root, button.as_ref()) {
                         return;
                     }
-                    navigation.pop();
-                    page = previous;
+                    navigation.pop_to_page(&page);
                 }
                 if page == root {
                     if let (Some(button), Some(entry)) = (button, entry.upgrade())
@@ -568,7 +585,16 @@ impl AppShell {
         root_page
     }
 
+    pub fn reset_library_search(&self) {
+        self.library_search.reset_library(false);
+    }
+
+    pub fn library_changed(&self, playlist: Option<u32>) {
+        self.library_search.library_changed(playlist);
+    }
+
     pub fn signed_in(&self, on_track_favorites: impl FnOnce(&HashSet<u32>) + 'static) {
+        self.library_search.reset_library(true);
         self.discover_page.load();
         self.reload(on_track_favorites);
     }
@@ -595,6 +621,23 @@ impl AppShell {
 
 fn is_library_view(name: &str) -> bool {
     matches!(name, "albums" | "artists" | "playlists" | "tracks")
+}
+
+fn is_search(page: &adw::NavigationPage) -> bool {
+    matches!(
+        page.tag().as_deref(),
+        Some("catalog-search" | "library-search")
+    )
+}
+
+fn previous_filter_view(
+    navigation: &adw::NavigationView,
+    mut page: adw::NavigationPage,
+) -> Option<adw::NavigationPage> {
+    while is_search(&page) {
+        page = navigation.previous_page(&page)?;
+    }
+    Some(page)
 }
 
 fn can_filter_view(

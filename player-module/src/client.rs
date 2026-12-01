@@ -57,6 +57,26 @@ pub struct StreamClient {
     stream_tokens: Cache<u32, StreamToken>,
 }
 
+#[derive(Clone, Default)]
+pub struct LibraryCatalog {
+    pub albums: Vec<Album>,
+    pub artists: Vec<controls_module::models::Artist>,
+    pub playlists: Vec<Playlist>,
+    pub tracks: Vec<Track>,
+    pub complete: bool,
+}
+
+fn album_has_complete_tracks(album: &qobuz_client::qobuz_models::album::Album) -> bool {
+    album
+        .tracks
+        .as_ref()
+        .map_or(album.tracks_count == 0, |tracks| {
+            tracks.offset == 0
+                && tracks.total == i64::from(album.tracks_count)
+                && usize::try_from(album.tracks_count).ok() == Some(tracks.items.len())
+        })
+}
+
 impl StreamClient {
     pub fn credentials_is_set(&self) -> AppResult<bool> {
         Ok(self.credentials.lock()?.is_some())
@@ -624,6 +644,74 @@ impl StreamClient {
         Ok(favorites)
     }
 
+    pub async fn library_album_tracks(&self, id: &str) -> AppResult<Vec<Track>> {
+        let client = self.get_client().await?;
+        let album = client.album(id).await?;
+        if album.id != id || !album_has_complete_tracks(&album) {
+            return Err(PlayerError::Client {
+                message: "Could not verify album tracks.".into(),
+            });
+        }
+        let album = parse_album(album, &*self.max_audio_quality.read().await);
+        self.album_cache.insert(id.to_owned(), album.clone()).await;
+        Ok(album.tracks)
+    }
+
+    /// Search membership independent of the existing limited browse cache.
+    pub async fn library_catalog(&self) -> AppResult<LibraryCatalog> {
+        let client = self.get_client().await?;
+        let (favorites, playlists) = tokio::join!(
+            tokio::time::timeout(
+                std::time::Duration::from_secs(20),
+                client.library_favorites()
+            ),
+            tokio::time::timeout(
+                std::time::Duration::from_secs(20),
+                client.library_playlists()
+            ),
+        );
+        let favorites = favorites.ok().and_then(Result::ok);
+        let playlists = playlists.ok().and_then(Result::ok);
+        if favorites.is_none() && playlists.is_none() {
+            return Err(PlayerError::Client {
+                message: "Could not load music library.".into(),
+            });
+        }
+        let (favorites, all_favorites) = favorites.unwrap_or_default();
+        let (playlists, all_playlists) = playlists.unwrap_or_default();
+        let quality = *self.max_audio_quality.read().await;
+        Ok(LibraryCatalog {
+            albums: favorites
+                .albums
+                .items
+                .into_iter()
+                .map(|mut album| {
+                    if !album_has_complete_tracks(&album) {
+                        album.tracks = None;
+                    }
+                    parse_album(album, &quality)
+                })
+                .collect(),
+            artists: favorites
+                .artists
+                .items
+                .into_iter()
+                .map(parse_artist)
+                .collect(),
+            tracks: favorites
+                .tracks
+                .items
+                .into_iter()
+                .map(|track| parse_track(track, &quality))
+                .collect(),
+            playlists: playlists
+                .into_iter()
+                .map(|playlist| parse_playlist(playlist, client.user_id(), &quality))
+                .collect(),
+            complete: all_favorites && all_playlists,
+        })
+    }
+
     pub async fn create_playlist(
         &self,
         name: String,
@@ -665,6 +753,7 @@ impl StreamClient {
     ) -> AppResult<Playlist> {
         let client = self.get_client().await?;
         client.playlist_add_track(playlist_id, track_ids).await?;
+        drop(client);
         self.playlist_cache.invalidate(&playlist_id).await;
         self.playlist(playlist_id).await
     }
@@ -678,6 +767,7 @@ impl StreamClient {
         client
             .playlist_delete_track(playlist_id, playlist_track_ids)
             .await?;
+        drop(client);
         self.playlist_cache.invalidate(&playlist_id).await;
         self.playlist(playlist_id).await
     }
@@ -692,6 +782,7 @@ impl StreamClient {
         client
             .update_playlist_track_position(index.saturating_add(1), playlist_id, playlist_track_id)
             .await?;
+        drop(client);
         self.playlist_cache.invalidate(&playlist_id).await;
         self.playlist(playlist_id).await
     }

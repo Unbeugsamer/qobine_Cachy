@@ -1,10 +1,16 @@
-use std::{cell::RefCell, collections::HashSet, rc::Rc, sync::Arc, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    collections::{HashMap, HashSet},
+    rc::Rc,
+    sync::Arc,
+    time::Duration,
+};
 
 use controls_module::{
     controls::Controls,
     models::{PlaylistSimple, SearchResults},
 };
-use gtk4::{self as gtk, glib, prelude::*};
+use gtk4::{self as gtk, gio, glib, prelude::*};
 use libadwaita as adw;
 use player_module::client::StreamClient;
 
@@ -14,6 +20,18 @@ use crate::ui::{
     artist_scroller, build_track_row, playlist_detail_page::PlaylistHeaderInfo, playlist_scroller,
     section,
 };
+
+mod library;
+
+pub(super) fn library_search_button() -> gtk::Button {
+    let button = gtk::Button::builder()
+        .icon_name("folder-music-symbolic")
+        .tooltip_text("Search My Music (Ctrl+Shift+F)")
+        .action_name("win.library-search")
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label("Search My Music")]);
+    button
+}
 
 pub(super) fn catalog_search_button() -> gtk::Button {
     let button = gtk::Button::builder()
@@ -76,7 +94,64 @@ struct TrackActions {
     playlists: Vec<PlaylistSimple>,
 }
 
+struct AbortOnDrop(tokio::task::AbortHandle);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+struct RefreshTask {
+    ui: glib::JoinHandle<()>,
+    worker: tokio::task::AbortHandle,
+}
+
+struct LibraryState {
+    signed_in: Cell<bool>,
+    snapshot: RefCell<Option<Arc<library::Snapshot>>>,
+    changes: RefCell<library::Changes>,
+    full_refresh: Cell<bool>,
+    refresh_task: RefCell<Option<RefreshTask>>,
+    feedback: gtk::Label,
+    refresh: gtk::Button,
+    previous: gtk::Button,
+    next: gtk::Button,
+    page: Cell<usize>,
+    locations: RefCell<HashMap<u32, library::Locations>>,
+}
+
+impl LibraryState {
+    fn new() -> Self {
+        Self {
+            signed_in: Cell::new(false),
+            snapshot: RefCell::default(),
+            changes: RefCell::default(),
+            full_refresh: Cell::new(false),
+            refresh_task: RefCell::default(),
+            feedback: gtk::Label::builder()
+                .label("Sign in to search your library.")
+                .wrap(true)
+                .xalign(0.0)
+                .build(),
+            refresh: gtk::Button::with_label("Refresh library"),
+            previous: gtk::Button::with_label("Previous results"),
+            next: gtk::Button::with_label("More results"),
+            page: Cell::new(0),
+            locations: RefCell::default(),
+        }
+    }
+
+    fn abort(&self) {
+        if let Some(task) = self.refresh_task.take() {
+            task.worker.abort();
+            task.ui.abort();
+        }
+    }
+}
+
 pub struct SearchPage {
+    library: Option<LibraryState>,
     root: gtk::Box,
     entry: gtk::SearchEntry,
     category: gtk::DropDown,
@@ -106,18 +181,48 @@ impl SearchPage {
         on_open_artist: &Rc<dyn Fn(ArtistHeaderInfo)>,
         on_open_playlist: &Rc<dyn Fn(PlaylistHeaderInfo)>,
     ) -> Rc<Self> {
+        Self::new_scope(
+            client,
+            controls,
+            ui_event_sender,
+            on_open_album,
+            on_open_artist,
+            on_open_playlist,
+            false,
+        )
+    }
+
+    pub(super) fn new_scope(
+        client: Arc<StreamClient>,
+        controls: &Controls,
+        ui_event_sender: &UiEventSender,
+        on_open_album: &Rc<dyn Fn(AlbumHeaderInfo)>,
+        on_open_artist: &Rc<dyn Fn(ArtistHeaderInfo)>,
+        on_open_playlist: &Rc<dyn Fn(PlaylistHeaderInfo)>,
+        personal: bool,
+    ) -> Rc<Self> {
+        let title = if personal {
+            "Search My Music"
+        } else {
+            "Search Qobuz"
+        };
+        let library = personal.then(LibraryState::new);
         let entry = gtk::SearchEntry::builder()
-            .placeholder_text("Search Qobuz")
+            .placeholder_text(title)
             .hexpand(true)
             .build();
         let category = gtk::DropDown::from_strings(&Category::LABELS);
         category.set_tooltip_text(Some("Result category"));
-        entry.update_property(&[gtk::accessible::Property::Label("Search Qobuz catalog")]);
+        entry.update_property(&[gtk::accessible::Property::Label(title)]);
         let search_controls = adw::WrapBox::builder()
             .child_spacing(8)
             .line_spacing(6)
             .build();
-        search_controls.append(&gtk::Label::new(Some("Qobuz catalog")));
+        search_controls.append(&gtk::Label::new(Some(if personal {
+            "My Music library"
+        } else {
+            "Qobuz catalog"
+        })));
         search_controls.append(&category);
         let previous_view_filter = gtk::Button::builder()
             .label("Filter current view")
@@ -125,6 +230,25 @@ impl SearchPage {
             .action_name("win.library-filter")
             .build();
         search_controls.append(&previous_view_filter);
+        let other_scope = gtk::Button::builder()
+            .label(if personal {
+                "Search Qobuz"
+            } else {
+                "Search My Music"
+            })
+            .action_name(if personal {
+                "win.catalog-search"
+            } else {
+                "win.library-search"
+            })
+            .build();
+        search_controls.append(&other_scope);
+        if let Some(state) = &library {
+            state.refresh.set_sensitive(false);
+            state.previous.set_visible(false);
+            state.next.set_visible(false);
+            search_controls.append(&state.refresh);
+        }
 
         let spinner = gtk::Spinner::new();
         spinner.set_visible(false);
@@ -157,10 +281,18 @@ impl SearchPage {
             .margin_end(12)
             .build();
         root.append(&search_controls);
+        if let Some(state) = &library {
+            root.append(&state.feedback);
+            let pagination = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            pagination.append(&state.previous);
+            pagination.append(&state.next);
+            root.append(&pagination);
+        }
         root.append(&feedback);
         root.append(&scroll);
 
         let page = Rc::new(Self {
+            library,
             root,
             entry,
             category,
@@ -184,6 +316,9 @@ impl SearchPage {
             let page = Rc::downgrade(&page);
             move |_| {
                 if let Some(page) = page.upgrade() {
+                    if let Some(state) = &page.library {
+                        state.page.set(0);
+                    }
                     page.request(false);
                 }
             }
@@ -200,10 +335,41 @@ impl SearchPage {
             let page = Rc::downgrade(&page);
             move |_| {
                 if let Some(page) = page.upgrade() {
-                    page.render();
+                    if let Some(state) = &page.library {
+                        state.page.set(0);
+                        page.request(true);
+                    } else {
+                        page.render();
+                    }
                 }
             }
         });
+        if let Some(state) = &page.library {
+            state.refresh.connect_clicked({
+                let page = Rc::downgrade(&page);
+                move |_| {
+                    if let Some(page) = page.upgrade() {
+                        page.refresh_library(true);
+                    }
+                }
+            });
+            for (button, forward) in [(&state.previous, false), (&state.next, true)] {
+                let page = Rc::downgrade(&page);
+                button.connect_clicked(move |_| {
+                    if let Some(page) = page.upgrade()
+                        && let Some(state) = &page.library
+                    {
+                        let current = state.page.get();
+                        state.page.set(if forward {
+                            current.saturating_add(1)
+                        } else {
+                            current.saturating_sub(1)
+                        });
+                        page.request(true);
+                    }
+                });
+            }
+        }
         page
     }
 
@@ -227,8 +393,16 @@ impl SearchPage {
         toolbar.add_top_bar(&header);
         toolbar.set_content(Some(self.widget()));
         let page = adw::NavigationPage::builder()
-            .title("Qobuz catalog")
-            .tag("catalog-search")
+            .title(if self.library.is_some() {
+                "My Music"
+            } else {
+                "Qobuz catalog"
+            })
+            .tag(if self.library.is_some() {
+                "library-search"
+            } else {
+                "catalog-search"
+            })
             .child(&toolbar)
             .build();
         let keys = gtk::EventControllerKey::new();
@@ -256,10 +430,130 @@ impl SearchPage {
 
     pub(super) fn clear_query(&self) {
         self.entry.set_text("");
+        if let Some(state) = &self.library
+            && state.refresh_task.borrow().is_some()
+        {
+            state.abort();
+            state.feedback.set_label("Library refresh paused.");
+        }
     }
 
-    pub fn focus(&self) {
+    pub fn focus(self: &Rc<Self>) {
         self.entry.grab_focus();
+        if let Some(state) = &self.library
+            && state.signed_in.get()
+            && state.refresh_task.borrow().is_none()
+        {
+            let force = state
+                .snapshot
+                .borrow()
+                .as_ref()
+                .is_some_and(|snapshot| snapshot.expired());
+            let changes = state.changes.borrow();
+            let dirty = changes.membership || !changes.playlists.is_empty();
+            if force || state.snapshot.borrow().is_none() || dirty || state.full_refresh.get() {
+                self.refresh_library(force);
+            }
+        }
+    }
+
+    pub(super) fn reset_library(self: &Rc<Self>, signed_in: bool) {
+        let Some(state) = &self.library else { return };
+        state.abort();
+        state.signed_in.set(signed_in);
+        state.snapshot.take();
+        state.locations.take();
+        state.changes.take();
+        state.full_refresh.set(false);
+        state.page.set(0);
+        self.actions.take();
+        self.clear_query();
+        self.result.take();
+        self.clear_results();
+        state.refresh.set_sensitive(signed_in);
+        state.feedback.set_label(if signed_in {
+            "Open My Music to load your library."
+        } else {
+            "Sign in to search your library."
+        });
+        if signed_in && self.root.is_mapped() {
+            self.refresh_library(false);
+        }
+    }
+
+    pub(super) fn library_changed(self: &Rc<Self>, playlist: Option<u32>) {
+        let Some(state) = &self.library else { return };
+        if let Some(id) = playlist {
+            state.changes.borrow_mut().playlists.insert(id);
+        } else {
+            state.changes.borrow_mut().membership = true;
+        }
+        if self.root.is_mapped() {
+            self.refresh_library(false);
+        } else {
+            state.abort();
+            state.feedback.set_label(
+                "Your library has changed. Results are being kept until the next refresh.",
+            );
+        }
+    }
+
+    fn refresh_library(self: &Rc<Self>, all: bool) {
+        let Some(state) = &self.library else { return };
+        if !state.signed_in.get() {
+            return;
+        }
+        state.abort();
+        state.full_refresh.set(state.full_refresh.get() || all);
+        let all = state.full_refresh.get();
+        let previous = state.snapshot.borrow().clone();
+        state.feedback.set_label(if previous.is_some() {
+            "Refreshing library. Showing results from the previous load."
+        } else {
+            "Loading library…"
+        });
+        let changes = state.changes.borrow().clone();
+        let client = self.client.clone();
+        let page = Rc::downgrade(self);
+        let work = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            library::refresh(client, previous, all, changes).await
+        });
+        let worker = work.abort_handle();
+        let task = glib::MainContext::default().spawn_local(async move {
+            let result = work.await;
+            let Some(page) = page.upgrade() else { return };
+            let Some(state) = &page.library else { return };
+            state.refresh_task.take();
+            if let Ok(Ok(snapshot)) = result {
+                let (favorites, playlists) = snapshot.actions();
+                page.actions.replace(TrackActions {
+                    favorites,
+                    playlists,
+                });
+                state.feedback.set_label(if snapshot.complete {
+                    "Library up to date. All verified items are searchable."
+                } else {
+                    "Library results may be incomplete. Some items could not be verified."
+                });
+                state.snapshot.replace(Some(Arc::new(snapshot)));
+                state.full_refresh.set(false);
+                state.changes.take();
+                state.page.set(0);
+                page.request(true);
+            } else {
+                state
+                    .feedback
+                    .set_label(if state.snapshot.borrow().is_some() {
+                        "Library refresh failed. Showing older results."
+                    } else {
+                        "Could not load your library. Try Refresh library."
+                    });
+            }
+        });
+        state
+            .refresh_task
+            .replace(Some(RefreshTask { ui: task, worker }));
     }
 
     pub fn update_track_actions(&self, favorites: HashSet<u32>, playlists: Vec<PlaylistSimple>) {
@@ -282,6 +576,10 @@ impl SearchPage {
         };
         if let Some(task) = self.pending.borrow_mut().take() {
             task.abort();
+        }
+        if self.library.is_some() {
+            self.request_library(revision, &query);
+            return;
         }
         self.result.replace(None);
         self.clear_results();
@@ -322,6 +620,47 @@ impl SearchPage {
                     .set_label("Search failed. Check your connection and try again.");
                 page.retry.set_visible(true);
             }
+        });
+        self.pending.replace(Some(task));
+    }
+
+    fn request_library(self: &Rc<Self>, revision: u64, query: &str) {
+        let Some(state) = &self.library else { return };
+        self.result.take();
+        state.locations.take();
+        self.clear_results();
+        self.retry.set_visible(false);
+        self.status.set_visible(true);
+        self.status
+            .set_label("Enter a title, album, artist or playlist.");
+        state.previous.set_visible(false);
+        state.next.set_visible(false);
+        let snapshot = state.snapshot.borrow().clone();
+        let Some(snapshot) = snapshot.filter(|_| !query.is_empty()) else {
+            return;
+        };
+        let query: String = query.chars().take(256).collect();
+        let category = Category::from_index(self.category.selected());
+        let index = state.page.get();
+        let page = Rc::downgrade(self);
+        let task = glib::MainContext::default().spawn_local(async move {
+            glib::timeout_future(Duration::from_millis(100)).await;
+            let work =
+                tokio::task::spawn_blocking(move || snapshot.search(&query, category, index));
+            let _cancel = AbortOnDrop(work.abort_handle());
+            let Ok((result, locations, more)) = work.await else {
+                return;
+            };
+            let Some(page) = page.upgrade() else { return };
+            let Some(state) = &page.library else { return };
+            if page.revision.borrow().revision != revision {
+                return;
+            }
+            page.result.replace(Some(result));
+            state.locations.replace(locations);
+            state.previous.set_visible(index != 0);
+            state.next.set_visible(more);
+            page.render();
         });
         self.pending.replace(Some(task));
     }
@@ -374,7 +713,21 @@ impl SearchPage {
             ));
         }
         let empty = self.content.first_child().is_none();
-        self.status.set_label("No results in this category.");
+        self.status.set_label(
+            if self.library.as_ref().is_some_and(|state| {
+                state
+                    .snapshot
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|snapshot| !snapshot.complete)
+                    || state.refresh_task.borrow().is_some()
+                    || state.full_refresh.get()
+            }) {
+                "No matches in the data available so far."
+            } else {
+                "No results in this category."
+            },
+        );
         self.status.set_visible(empty);
     }
 
@@ -385,6 +738,7 @@ impl SearchPage {
             .css_classes(["boxed-list"])
             .build();
         let actions = self.actions.borrow();
+        let locations = self.library.as_ref().map(|state| state.locations.borrow());
         for track in &results.tracks {
             let row = build_track_row(
                 track,
@@ -397,6 +751,12 @@ impl SearchPage {
                 &actions.favorites,
                 &actions.playlists,
             );
+            if let Some(locations) = locations
+                .as_ref()
+                .and_then(|locations| locations.get(&track.id))
+            {
+                self.add_locations(&row, track, locations);
+            }
             row.set_activatable(track.available);
             list.append(&row);
         }
@@ -413,10 +773,91 @@ impl SearchPage {
         });
         list
     }
+    fn add_locations(
+        &self,
+        row: &gtk::ListBoxRow,
+        track: &controls_module::models::Track,
+        locations: &library::Locations,
+    ) {
+        let Some(content) = row.child().and_downcast::<gtk::Box>() else {
+            return;
+        };
+        let text = [
+            Some(track.title.as_str()),
+            track.artist_name.as_deref(),
+            track.album_title.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("\n");
+        row.set_tooltip_text(Some(&text));
+        if locations.favorite {
+            let star = gtk::Image::from_icon_name("starred-symbolic");
+            star.set_tooltip_text(Some("Favorite track"));
+            star.update_property(&[gtk::accessible::Property::Label("Favorite track")]);
+            content.append(&star);
+        }
+        let menu = gio::Menu::new();
+        let group = gio::SimpleActionGroup::new();
+        if let (Some(id), Some(name)) = (&track.album_id, &track.album_title) {
+            menu.append(Some(name), Some("location.album"));
+            let action = gio::SimpleAction::new("album", None);
+            let open = self.on_open_album.clone();
+            let id = id.clone();
+            action.connect_activate(move |_, _| open(AlbumHeaderInfo { id: id.clone() }));
+            group.add_action(&action);
+        }
+        if let (Some(id), Some(name)) = (track.artist_id, &track.artist_name) {
+            menu.append(Some(name), Some("location.artist"));
+            let action = gio::SimpleAction::new("artist", None);
+            let open = self.on_open_artist.clone();
+            action.connect_activate(move |_, _| open(ArtistHeaderInfo { id }));
+            group.add_action(&action);
+        }
+        if menu.n_items() == 0 && locations.playlists.is_empty() {
+            return;
+        }
+        let button = gtk::MenuButton::builder()
+            .icon_name("folder-open-symbolic")
+            .tooltip_text("Open album, artist or related playlists")
+            .css_classes(["flat"])
+            .build();
+        let action = gio::SimpleAction::new("playlist", Some(glib::VariantTy::UINT32));
+        let open = self.on_open_playlist.clone();
+        action.connect_activate(move |_, parameter| {
+            if let Some(id) = parameter.and_then(glib::Variant::get::<u32>) {
+                open(PlaylistHeaderInfo { id });
+            }
+        });
+        group.add_action(&action);
+        button.insert_action_group("location", Some(&group));
+
+        let playlists = locations.playlists.clone();
+        button.set_create_popup_func(move |button| {
+            if !playlists.is_empty() {
+                let related = gio::Menu::new();
+                for (id, name) in &playlists {
+                    let item = gio::MenuItem::new(Some(name), None);
+                    item.set_action_and_target_value(
+                        Some("location.playlist"),
+                        Some(&id.to_variant()),
+                    );
+                    related.append_item(&item);
+                }
+                menu.append_submenu(Some("Related playlists"), &related);
+            }
+            button.set_menu_model(Some(&menu));
+        });
+        content.append(&button);
+    }
 }
 
 impl Drop for SearchPage {
     fn drop(&mut self) {
+        if let Some(state) = &self.library {
+            state.abort();
+        }
         if let Some(task) = self.pending.get_mut().take() {
             task.abort();
         }
@@ -430,7 +871,8 @@ pub(super) fn check_gtk_results() -> Result<(), Box<dyn std::error::Error>> {
     use player_module::AudioQuality;
 
     let directory = tempfile::tempdir()?;
-    let runtime = tokio::runtime::Builder::new_current_thread()
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
         .enable_all()
         .build()?;
     let database =
@@ -443,7 +885,7 @@ pub(super) fn check_gtk_results() -> Result<(), Box<dyn std::error::Error>> {
     let open_artist: Rc<dyn Fn(ArtistHeaderInfo)> = Rc::new(|_| {});
     let open_playlist: Rc<dyn Fn(PlaylistHeaderInfo)> = Rc::new(|_| {});
     let page = SearchPage::new(
-        client,
+        client.clone(),
         &controls,
         &sender,
         &open_album,
@@ -488,6 +930,81 @@ pub(super) fn check_gtk_results() -> Result<(), Box<dyn std::error::Error>> {
     assert!(page.content.first_child().is_none() && page.status.is_visible());
     page.category.set_selected(1);
     assert!(page.content.first_child().is_some() && !page.status.is_visible());
+    let _runtime = runtime.enter();
+    let personal = SearchPage::new_scope(
+        client,
+        &controls,
+        &sender,
+        &open_album,
+        &open_artist,
+        &open_playlist,
+        true,
+    );
+    personal.reset_library(true);
+    let state = personal.library.as_ref().ok_or("missing library state")?;
+    state.snapshot.replace(Some(Arc::new(library::fixture())));
+    personal.entry.set_text("Playlist rarity");
+    personal.entry.set_text("STRASSE 東京");
+    let start = std::time::Instant::now();
+    loop {
+        while glib::MainContext::default().pending() {
+            glib::MainContext::default().iteration(false);
+        }
+        let count = personal
+            .result
+            .borrow()
+            .as_ref()
+            .map(|results| results.tracks.len());
+        if count == Some(2) {
+            break;
+        }
+        if start.elapsed() > Duration::from_secs(3) {
+            return Err("library query did not settle".into());
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(matches!(
+        commands.try_recv(),
+        Err(tokio::sync::broadcast::error::TryRecvError::Empty)
+    ));
+    personal.library_changed(Some(30));
+    assert!(state.changes.borrow().playlists.contains(&30));
+    assert!(!state.changes.borrow().membership);
+    personal.library_changed(None);
+    assert!(state.changes.borrow().membership);
+    personal.entry.set_text("Album rarity");
+    let (release, mut canceled) = tokio::sync::oneshot::channel::<()>();
+    let network = tokio::spawn(async move {
+        let _release = release;
+        std::future::pending::<()>().await;
+    });
+    let worker = network.abort_handle();
+    let ui = glib::MainContext::default().spawn_local(async move {
+        let _ = network.await;
+    });
+    state.refresh_task.replace(Some(RefreshTask { ui, worker }));
+    personal.reset_library(false);
+    personal.reset_library(true);
+    let start = std::time::Instant::now();
+    loop {
+        while glib::MainContext::default().pending() {
+            glib::MainContext::default().iteration(false);
+        }
+        if canceled.try_recv() == Err(tokio::sync::oneshot::error::TryRecvError::Closed) {
+            break;
+        }
+        if start.elapsed() > Duration::from_secs(3) {
+            return Err("old library refresh did not cancel".into());
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    personal.reset_library(false);
+    assert!(state.snapshot.borrow().is_none());
+    assert!(personal.result.borrow().is_none() && state.locations.borrow().is_empty());
+    assert!(personal.content.first_child().is_none());
+    assert!(!state.refresh.is_sensitive());
+    personal.reset_library(true);
+    assert!(state.snapshot.borrow().is_none());
     Ok(())
 }
 

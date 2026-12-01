@@ -391,6 +391,7 @@ pub fn build_track_row(
 
     add_to_playlist_action.connect_activate({
         let client = client.clone();
+        let events = ui_event_sender.clone();
         let track_id = track.id;
 
         move |_, parameter| {
@@ -401,10 +402,18 @@ pub fn build_track_row(
 
             glib::MainContext::default().spawn_local({
                 let client = client.clone();
+                let events = events.clone();
 
                 async move {
-                    if let Err(err) = client.playlist_add_track(playlist_id, &[track_id]).await {
-                        tracing::error!("Failed to add track to playlist: {err}");
+                    if client
+                        .playlist_add_track(playlist_id, &[track_id])
+                        .await
+                        .is_ok()
+                    {
+                        let _ = events.send(crate::UiEvent::PlaylistContentsChanged(playlist_id));
+                    } else {
+                        let _ =
+                            events.send(crate::UiEvent::Toast("Could not update playlist.".into()));
                     }
                 }
             });
@@ -414,6 +423,7 @@ pub fn build_track_row(
     action_group.add_action(&add_to_playlist_action);
 
     let add_to_queue_action = gio::SimpleAction::new("add-to-queue", None);
+    add_to_queue_action.set_enabled(track.available);
 
     add_to_queue_action.connect_activate({
         let controls = controls.clone();
@@ -443,6 +453,7 @@ pub fn build_track_row(
     action_group.add_action(&toggle_favorite_action);
 
     let play_next_action = gio::SimpleAction::new("play-next", None);
+    play_next_action.set_enabled(track.available);
 
     play_next_action.connect_activate({
         let controls = controls;

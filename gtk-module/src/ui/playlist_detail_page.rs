@@ -68,6 +68,7 @@ impl PlaylistDetailPage {
         let empty_title = gtk::Box::builder().hexpand(true).build();
         let nav_bar = adw::HeaderBar::builder().title_widget(&empty_title).build();
         nav_bar.pack_end(&super::search_page::catalog_search_button());
+        nav_bar.pack_end(&super::search_page::library_search_button());
 
         let title = gtk::Label::builder()
             .wrap(true)
@@ -321,6 +322,7 @@ impl PlaylistDetailPage {
                                 client.clone(),
                                 stored_tracks.clone(),
                                 current_playing_index.clone(),
+                                &ui_event_sender,
                             );
                         }
 
@@ -538,6 +540,7 @@ fn add_owned_playlist_track_controls(
     client: Arc<StreamClient>,
     stored_tracks: Rc<RefCell<Vec<Track>>>,
     current_selected_index: Rc<RefCell<Option<usize>>>,
+    events: &UiEventSender,
 ) {
     let listbox_row = row.upcast_ref::<gtk::ListBoxRow>();
 
@@ -553,6 +556,7 @@ fn add_owned_playlist_track_controls(
         let tracks_list = tracks_list.clone();
         let client = client.clone();
         let stored_tracks = stored_tracks.clone();
+        let events = events.clone();
 
         move |_| {
             let Ok(row_index) = usize::try_from(row.index()) else {
@@ -572,6 +576,7 @@ fn add_owned_playlist_track_controls(
             let client = client.clone();
             let stored_tracks = stored_tracks.clone();
             let current_selected_index = current_selected_index.clone();
+            let events = events.clone();
 
             glib::MainContext::default().spawn_local(async move {
                 if let Err(error) = client
@@ -582,6 +587,7 @@ fn add_owned_playlist_track_controls(
                     return;
                 }
 
+                let _ = events.send(UiEvent::PlaylistContentsChanged(playlist_id));
                 let Ok(removed_index) = usize::try_from(row.index()) else {
                     return;
                 };
