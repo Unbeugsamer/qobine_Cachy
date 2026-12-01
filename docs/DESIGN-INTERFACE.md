@@ -93,6 +93,11 @@ bestätigten Zustand des Players. Die Modi gehören zur Warteschlange
 des aktiven Kontos, unabhängig von Darstellung und Profil.
 [Wiedergabeverhalten](PHASE-4A3.md)
 
+Search Qobuz und Search My Music teilen Sucheingabe, Ergebnisbereiche
+und Aktionen, verwenden aber getrennte Suchdaten. Der Filter der
+aktuellen Ansicht bleibt eine eigene Aktion. Die drei Suchbereiche
+sind in allen Designs verfügbar. [Bibliothekssuche](PHASE-4A4.md)
+
 ## CSS und Layout-Erweiterungen
 
 Der gemeinsame CSS-Provider lädt `ui/appearance.css` einmal. Der

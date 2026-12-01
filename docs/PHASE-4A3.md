@@ -59,6 +59,15 @@ Abbruchs ist aus dem öffentlichen Lauf nicht belegbar. Die reguläre
 CI-Matrix umfasst gemäß Projektziel Linux x86_64 und aarch64 sowie
 beide Flatpak-Architekturen. [GitHub Actions 46496357536](https://github.com/Unbeugsamer/qobine_Cachy/actions/runs/46496357536)
 
+## Praktische Abnahme
+
+4A.3 wurde auf CachyOS mit KDE Plasma und Wayland mit 15 von 15
+bestandenen Prüfpunkten funktional abgenommen. Die Vollständigkeit
+der geprüften Playlist wurde bestätigt. Globales Shuffle mischt bei
+laufendem Titel weiterhin die nachfolgenden Einträge. Ein vollständiges
+Reshuffle und Anpassungen an Metadaten, Zeitleiste und Lautstärke sind
+für 4A.5 vorgemerkt. [Roadmap](../ROADMAP.md)
+
 ## Prüfung
 
 Die Qobuz-Fixtures prüfen 627 Einträge über vier Seiten, doppelte
@@ -77,7 +86,9 @@ bestanden. Das Wiedergabemenü blieb über den Ansichtswechsel konsistent.
 Beim Fenster-Resize wurden null Root-Wechsel an den beobachteten
 Player- und Navigationswidgets erfasst.
 
-Offen bleiben Tests mit einem echten Konto, echter Audioausgabe an
-einer Titelgrenze, großen sichtbaren GTK-Warteschlangen und einem
-Connect- bzw. Disconnect-Gerätewechsel unter KWin. Für das aktuelle
+Zum Zeitpunkt der automatisierten Prüfung standen die Praxistests mit
+echtem Konto, Audioausgabe, großer sichtbarer Queue und Gerätewechsel
+noch aus. Die spätere funktionale Abnahme ist oben festgehalten. Für
+Connect- und Disconnect-Gerätewechsel wurden keine separaten
+Prüfergebnisse übermittelt. Für das aktuelle
 Testpaket siehe [Draft-PR #1](https://github.com/Unbeugsamer/qobine_Cachy/pull/1/checks).

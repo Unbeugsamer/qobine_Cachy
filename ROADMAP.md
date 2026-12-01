@@ -171,18 +171,15 @@ benötigt eine separate Freigabe.
 3. **4A.3 · Playlist Shuffle Play und Wiedergabeverbesserungen.**
    [Umgesetzt](docs/PHASE-4A3.md). Vollständiger geprüfter Playlistabruf
    mit Paginierung, lokale Shuffle- und Repeat-Modi, gemeinsames GTK-Menü
-   und MPRIS. Mehrgeräte-Abnahme sowie KDE-/Hardware-Praxistests bleiben
-   offen. Gespeicherte Qobuz-Playlistreihenfolgen bleiben erhalten.
-4. **4A.4 · Bibliotheksübergreifende Suche „Meine Musik“.**
-   Gespeicherte Alben, Künstler, Favoriten und eigene Playlists
-   durchsuchen. Titel in eigenen Playlists finden, zugehörige
-   Playlists anzeigen und Mehrfachtreffer zusammenführen.
-   Vorhandene Modelle wiederverwenden. Begrenzte Antworten und
-   fehlende Playlist-Titel über Seitenabruf und einen belegten
-   Vollständigkeitsstatus behandeln. Wiederverwendbare Ergebnisse
-   außerhalb der Texteingabe laden oder indizieren. Datenschutz,
-   Abbruch und Aktualisierung prüfen. Diese Funktion und ihr
-   eigener Suchbereich warten auf separate Freigabe.
+   und MPRIS. Unter CachyOS mit KDE Plasma und Wayland wurden 15 von
+   15 Prüfpunkten bestanden. Gespeicherte Qobuz-Playlistreihenfolgen
+   bleiben erhalten.
+4. **4A.4 · Bibliotheksübergreifende Suche „My Music“.**
+   [Umgesetzt](docs/PHASE-4A4.md). Favorisierte und gespeicherte Inhalte
+   einschließlich bestätigter Playlist- und Albumtitel durchsuchen.
+   Fundstellen nach Titel-ID zusammenfassen. Die Suchansicht zeigt
+   Ladezustand, Fehler und belegte Vollständigkeitsgrenzen und arbeitet
+   mit einem aktualisierbaren Index im Arbeitsspeicher.
 5. **4A.5 · Benutzerfreundlichkeit und individuelle Darstellungsgrößen.**
    Alle Ansichten aus Sicht neuer Nutzer prüfen. Bestehende Bedienelemente
    verständlicher gruppieren und Einstellungen, Konto, Suche, Filter und
@@ -191,7 +188,18 @@ benötigt eine separate Freigabe.
    und eine zentrale Übersicht der Tastenkürzel anbieten. Albumcovergröße,
    Titelzeilenhöhe und Covergröße in Titellisten unabhängig vom Design
    einstellbar machen. Flexible Layoutvarianten für spätere Profile
-   berücksichtigen.
+   berücksichtigen. Bei gleichbleibender Fenstergröße sollen
+   Player-Schaltflächen und Zeitleistenbreite trotz wechselnder Titel-,
+   Interpreten- und Albumtexte stabil bleiben. Metadatenbereiche begrenzen
+   und vollständige Tooltips vorsehen. Die App-Lautstärke leichter
+   erreichbar machen und direkt sichtbare Regler für Standard und
+   Now Playing prüfen. Compact bleibt platzsparend.
+   Eine Aktion zum erneuten Mischen der ganzen Queue, einschließlich
+   gespielter Titel, soll den laufenden Titel erhalten. Shuffle der
+   verbleibenden Titel, vollständiges Reshuffle und Playlist Shuffle
+   Play verständlich benennen und ihre Zustände sichtbar machen.
+   Auswirkungen des Reshuffle auf Duplikate, ursprüngliche Reihenfolge,
+   Repeat und MPRIS prüfen.
 
 Komplexität mittel bis hoch. Die Schnittstelle und ihre Sicherheitsgrenzen
 bilden die Grundlage für die späteren Teilaufgaben.

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unveröffentlicht · Phase 4A.4
+
+- **Search My Music** durchsucht die persönliche Sammlung mit
+  Ctrl+Shift+F. Qobuz-Katalogsuche und Ansichtsfilter behalten ihre
+  eigenen Einstiege.
+- Treffer führen identische Titel-IDs zusammen und zeigen verknüpfte
+  Alben, Künstler und Playlists. Bibliotheksstatus und manuelle
+  Aktualisierung sind sichtbar.
+- Die funktionale Abnahme von 4A.3 mit 15 von 15 Prüfpunkten ist
+  dokumentiert. Die ergänzenden Player-Anforderungen stehen in 4A.5.
+- [Implementierung und Prüfungen](docs/PHASE-4A4.md).
+
 ## Unveröffentlicht · Phase 4A.3
 
 - Playlist Shuffle Play lädt und prüft alle Qobuz-Seiten. Doppelte

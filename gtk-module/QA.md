@@ -171,3 +171,21 @@ Die Display-Fixture läuft mit echtem AT-SPI unter X11 und headless
 Wayland. Native Abnahme erfolgt unter KDE Plasma/Wayland. Die regulären
 GitHub-Prüfungen decken Linux x86_64 und aarch64 sowie Flatpak ab.
 [Phase 4A.3](../docs/PHASE-4A3.md)
+
+
+### Search My Music
+
+Ctrl+Shift+F und den sichtbaren My-Music-Einstieg prüfen. Zwischen
+Katalogsuche, My Music und Ansichtsfilter wechseln. Beim Öffnen eines
+Trefferdetails und Zurücknavigieren müssen Suchbegriff, Kategorie und
+Ergebnisse verfügbar bleiben. Einen Titel suchen, der nur in einem
+gespeicherten Album oder einer Playlist vorkommt. Mehrere Fundstellen
+öffnen und gleichnamige Aufnahmen unterscheiden.
+
+Eine Aktualisierung bei gültigen Treffern starten, dann während eines
+Abrufs abmelden und mit einer anderen Testbibliothek neu anmelden.
+Vorübergehend Netzwerkverbindungen trennen und die Anzeige unvollständiger
+bzw. älterer Daten prüfen. Lokale Playliständerungen und manuelle
+Aktualisierung nach einer externen Qobuz-Änderung testen. Bei großen
+Bibliotheken CPU und Speicher auf der Zielplattform beobachten.
+[Phase 4A.4](../docs/PHASE-4A4.md)
