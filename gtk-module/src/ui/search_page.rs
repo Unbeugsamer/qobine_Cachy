@@ -43,17 +43,13 @@ enum Category {
 }
 
 impl Category {
-    const LABELS: [&str; 5] = ["All", "Tracks", "Albums", "Artists", "Playlists"];
-
-    const fn from_index(index: u32) -> Self {
-        match index {
-            1 => Self::Tracks,
-            2 => Self::Albums,
-            3 => Self::Artists,
-            4 => Self::Playlists,
-            _ => Self::All,
-        }
-    }
+    const OPTIONS: [(Self, &'static str); 5] = [
+        (Self::All, "All"),
+        (Self::Tracks, "Tracks"),
+        (Self::Albums, "Albums"),
+        (Self::Artists, "Artists"),
+        (Self::Playlists, "Playlists"),
+    ];
 
     fn includes(self, category: Self) -> bool {
         self == Self::All || self == category
@@ -144,8 +140,9 @@ pub struct SearchPage {
     library: Option<LibraryState>,
     root: gtk::Box,
     entry: gtk::SearchEntry,
-    category: gtk::DropDown,
-    previous_view_filter: gtk::Button,
+    category: Cell<Category>,
+    #[cfg(test)]
+    category_buttons: [gtk::ToggleButton; 5],
     content: gtk::Box,
     spinner: gtk::Spinner,
     status: gtk::Label,
@@ -201,42 +198,63 @@ impl SearchPage {
             .placeholder_text(title)
             .hexpand(true)
             .build();
-        let category = gtk::DropDown::from_strings(&Category::LABELS);
-        category.set_tooltip_text(Some("Result category"));
         entry.update_property(&[gtk::accessible::Property::Label(title)]);
-        let search_controls = adw::WrapBox::builder()
-            .child_spacing(8)
-            .line_spacing(6)
+        let scope = adw::WrapBox::builder()
+            .child_spacing(6)
+            .line_spacing(4)
             .build();
-        let scope = gtk::DropDown::from_strings(&["Qobuz catalog", "My Music"]);
-        let selected_scope = u32::from(personal);
-        scope.set_selected(selected_scope);
-        scope.update_property(&[gtk::accessible::Property::Label("Search scope")]);
-        scope.connect_selected_notify(move |scope| {
-            let selected = scope.selected();
-            if selected != selected_scope {
-                scope.set_selected(selected_scope);
-                let action = if selected == 0 {
-                    "win.catalog-search"
-                } else {
-                    "win.library-search"
-                };
-                let _ = scope.activate_action(action, None);
+        scope
+            .upcast_ref::<gtk::Widget>()
+            .update_property(&[gtk::accessible::Property::Label("Search scope")]);
+        for (is_library, label, action) in [
+            (false, "Qobuz catalog", "win.catalog-search"),
+            (true, "My Music", "win.library-search"),
+        ] {
+            let button = gtk::Button::builder()
+                .label(label)
+                .action_name(action)
+                .css_classes(["search-choice"])
+                .build();
+            let selected = personal == is_library;
+            if selected {
+                button.add_css_class("suggested-action");
             }
-        });
-        search_controls.append(&scope);
-        search_controls.append(&category);
-        let previous_view_filter = gtk::Button::builder()
-            .label("Filter current view")
-            .tooltip_text("Return to the previous view and filter it (Ctrl+F)")
-            .action_name("win.library-filter")
+            button.update_state(&[gtk::accessible::State::Pressed(if selected {
+                gtk::AccessibleTristate::True
+            } else {
+                gtk::AccessibleTristate::False
+            })]);
+            scope.append(&button);
+        }
+        let description = gtk::Label::builder()
+            .label(if personal {
+                "Search your saved tracks, albums, artists and playlists."
+            } else {
+                "Search the entire Qobuz music catalog."
+            })
+            .wrap(true)
+            .xalign(0.0)
+            .css_classes(["dim-label"])
             .build();
-        search_controls.append(&previous_view_filter);
-        if let Some(state) = &library {
-            state.refresh.set_sensitive(false);
-            state.previous.set_visible(false);
-            state.next.set_visible(false);
-            search_controls.append(&state.refresh);
+
+        let categories = adw::WrapBox::builder()
+            .child_spacing(4)
+            .line_spacing(4)
+            .build();
+        categories
+            .upcast_ref::<gtk::Widget>()
+            .update_property(&[gtk::accessible::Property::Label("Result categories")]);
+        let category_buttons = Category::OPTIONS.map(|(_, label)| {
+            let button = gtk::ToggleButton::with_label(label);
+            button.add_css_class("search-choice");
+            categories.append(&button);
+            button
+        });
+        if let Some((first, rest)) = category_buttons.split_first() {
+            first.set_active(true);
+            for button in rest {
+                button.set_group(Some(first));
+            }
         }
 
         let spinner = gtk::Spinner::new();
@@ -254,38 +272,59 @@ impl SearchPage {
         feedback.append(&spinner);
         feedback.append(&status);
         feedback.append(&retry);
+        status
+            .bind_property("visible", &feedback, "visible")
+            .sync_create()
+            .build();
 
         let content = gtk::Box::new(gtk::Orientation::Vertical, 8);
-        let scroll = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .vexpand(true)
-            .child(&content)
-            .build();
-        let root = gtk::Box::builder()
+        content.update_property(&[gtk::accessible::Property::Label(if personal {
+            "My Music results"
+        } else {
+            "Qobuz catalog results"
+        })]);
+        let body = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
-            .spacing(8)
-            .margin_top(12)
-            .margin_bottom(12)
+            .spacing(6)
+            .margin_top(8)
+            .margin_bottom(10)
             .margin_start(12)
             .margin_end(12)
             .build();
-        root.append(&search_controls);
+        body.append(&scope);
+        body.append(&description);
+        body.append(&categories);
         if let Some(state) = &library {
-            root.append(&state.feedback);
-            let pagination = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-            pagination.append(&state.previous);
-            pagination.append(&state.next);
-            root.append(&pagination);
+            state.refresh.set_sensitive(false);
+            state.previous.set_visible(false);
+            state.next.set_visible(false);
+            let library_actions = adw::WrapBox::builder()
+                .child_spacing(6)
+                .line_spacing(4)
+                .build();
+            library_actions.append(&state.feedback);
+            library_actions.append(&state.refresh);
+            library_actions.append(&state.previous);
+            library_actions.append(&state.next);
+            body.append(&library_actions);
         }
-        root.append(&feedback);
+        body.append(&feedback);
+        body.append(&content);
+        let scroll = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vexpand(true)
+            .child(&body)
+            .build();
+        let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         root.append(&scroll);
 
         let page = Rc::new(Self {
             library,
             root,
             entry,
-            category,
-            previous_view_filter,
+            category: Cell::new(Category::All),
+            #[cfg(test)]
+            category_buttons: category_buttons.clone(),
             content,
             spinner,
             status,
@@ -320,19 +359,24 @@ impl SearchPage {
                 }
             }
         });
-        page.category.connect_selected_notify({
-            let page = Rc::downgrade(&page);
-            move |_| {
-                if let Some(page) = page.upgrade() {
-                    if let Some(state) = &page.library {
-                        state.page.set(0);
-                        page.request(true);
-                    } else {
-                        page.render();
+        for ((category, _), button) in Category::OPTIONS.into_iter().zip(category_buttons) {
+            button.connect_toggled({
+                let page = Rc::downgrade(&page);
+                move |button| {
+                    if button.is_active()
+                        && let Some(page) = page.upgrade()
+                        && page.category.replace(category) != category
+                    {
+                        if let Some(state) = &page.library {
+                            state.page.set(0);
+                            page.request(true);
+                        } else {
+                            page.render();
+                        }
                     }
                 }
-            }
-        });
+            });
+        }
         if let Some(state) = &page.library {
             state.refresh.connect_clicked({
                 let page = Rc::downgrade(&page);
@@ -400,8 +444,24 @@ impl SearchPage {
         toolbar
     }
 
-    pub(super) fn show_view_filter(&self, available: bool) {
-        self.previous_view_filter.set_visible(available);
+    #[cfg(test)]
+    pub(super) fn fixture_results(&self, results: SearchResults) {
+        if let Some(task) = self.pending.take() {
+            task.abort();
+        }
+        self.spinner.stop();
+        self.spinner.set_visible(false);
+        if let Some(state) = &self.library {
+            state.feedback.set_label("Library up to date");
+            state.refresh.set_sensitive(true);
+        }
+        self.result.replace(Some(results));
+        self.render();
+    }
+
+    #[cfg(test)]
+    pub(super) const fn search_entry(&self) -> &gtk::SearchEntry {
+        &self.entry
     }
 
     pub(super) fn query(&self) -> glib::GString {
@@ -426,6 +486,7 @@ impl SearchPage {
 
     pub fn focus(self: &Rc<Self>) {
         self.entry.grab_focus();
+        self.entry.set_position(-1);
         if let Some(state) = &self.library
             && state.signed_in.get()
             && state.refresh_task.borrow().is_none()
@@ -549,7 +610,7 @@ impl SearchPage {
         };
         if *self.actions.borrow() != actions {
             self.actions.replace(actions);
-            if Category::from_index(self.category.selected()).includes(Category::Tracks) {
+            if self.category.get().includes(Category::Tracks) {
                 self.render();
             }
         }
@@ -626,7 +687,7 @@ impl SearchPage {
             return;
         };
         let query: String = query.chars().take(256).collect();
-        let category = Category::from_index(self.category.selected());
+        let category = self.category.get();
         let index = state.page.get();
         let page = Rc::downgrade(self);
         let task = glib::MainContext::default().spawn_local(async move {
@@ -663,7 +724,7 @@ impl SearchPage {
             return;
         };
         self.clear_results();
-        let category = Category::from_index(self.category.selected());
+        let category = self.category.get();
         if category.includes(Category::Tracks) && !results.tracks.is_empty() {
             self.content
                 .append(&section("Tracks", self.track_rows(results).upcast_ref()));
@@ -699,13 +760,7 @@ impl SearchPage {
             ));
         }
         let empty = self.content.first_child().is_none();
-        let label = if !empty {
-            if self.library.is_some() {
-                "My Music results"
-            } else {
-                "Qobuz catalog results"
-            }
-        } else if self.library.as_ref().is_some_and(|state| {
+        let label = if self.library.as_ref().is_some_and(|state| {
             state
                 .snapshot
                 .borrow()
@@ -719,7 +774,7 @@ impl SearchPage {
             "No results in this category."
         };
         self.status.set_label(label);
-        self.status.set_visible(true);
+        self.status.set_visible(empty);
     }
 
     fn track_rows(&self, results: &SearchResults) -> gtk::ListBox {
@@ -917,11 +972,10 @@ pub(super) fn check_gtk_results() -> Result<(), Box<dyn std::error::Error>> {
         list.row_at_index(1)
             .is_some_and(|row| !row.is_activatable())
     );
-    page.category.set_selected(2);
+    page.category_buttons[2].set_active(true);
     assert!(page.content.first_child().is_none() && page.status.is_visible());
-    page.category.set_selected(1);
-    assert!(page.content.first_child().is_some() && page.status.is_visible());
-    assert_eq!(page.status.label(), "Qobuz catalog results");
+    page.category_buttons[1].set_active(true);
+    assert!(page.content.first_child().is_some() && !page.status.is_visible());
     let _runtime = runtime.enter();
     let personal = SearchPage::new_scope(
         client,
@@ -955,7 +1009,7 @@ pub(super) fn check_gtk_results() -> Result<(), Box<dyn std::error::Error>> {
         }
         std::thread::sleep(Duration::from_millis(5));
     }
-    assert_eq!(personal.status.label(), "My Music results");
+    assert!(!personal.status.is_visible());
     assert!(matches!(
         commands.try_recv(),
         Err(tokio::sync::broadcast::error::TryRecvError::Empty)
@@ -1024,7 +1078,7 @@ mod tests {
     #[test]
     fn all_and_tracks_include_track_results() {
         assert!(Category::All.includes(Category::Tracks));
-        assert!(Category::from_index(1).includes(Category::Tracks));
-        assert!(!Category::from_index(2).includes(Category::Tracks));
+        assert!(Category::Tracks.includes(Category::Tracks));
+        assert!(!Category::Albums.includes(Category::Tracks));
     }
 }

@@ -29,9 +29,11 @@ pub fn build_preferences_menu(
     let menu = gio::Menu::new();
     menu.append(Some("Qobuz Account"), Some("app.account"));
     menu.append(Some("Preferences"), Some("app.preferences"));
-    menu.append(Some("Keyboard Shortcuts"), Some("app.shortcuts"));
-    menu.append(Some("About Qobine Plasma"), Some("app.about"));
-    menu.append(Some("Quit"), Some("app.exit"));
+    let application = gio::Menu::new();
+    application.append(Some("Keyboard Shortcuts"), Some("app.shortcuts"));
+    application.append(Some("About Qobine Plasma"), Some("app.about"));
+    application.append(Some("Quit"), Some("app.exit"));
+    menu.append_section(None, &application);
 
     let menu_model = gtk::PopoverMenu::from_model(Some(&menu));
 

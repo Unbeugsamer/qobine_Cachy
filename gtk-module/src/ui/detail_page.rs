@@ -37,7 +37,7 @@ pub fn build_detail_header(
     let header_text = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .valign(gtk::Align::End)
-        .spacing(12)
+        .spacing(8)
         .hexpand(true)
         .build();
 
@@ -191,11 +191,11 @@ pub fn build_detail_header(
 
     let header_section = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
-        .spacing(18)
-        .margin_top(18)
-        .margin_bottom(18)
-        .margin_start(18)
-        .margin_end(18)
+        .spacing(12)
+        .margin_top(12)
+        .margin_bottom(12)
+        .margin_start(12)
+        .margin_end(12)
         .build();
 
     header_section.append(&cover_frame);
@@ -268,9 +268,9 @@ pub fn build_detail_scaffold(
         .selection_mode(gtk::SelectionMode::Single)
         .activate_on_single_click(true)
         .css_classes(vec!["boxed-list"])
-        .margin_start(18)
-        .margin_end(18)
-        .margin_bottom(18)
+        .margin_start(12)
+        .margin_end(12)
+        .margin_bottom(12)
         .build();
 
     tracks_list.connect_row_activated(move |_, row| {
@@ -285,7 +285,7 @@ pub fn build_detail_scaffold(
 
     let content = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(18)
+        .spacing(12)
         .hexpand(true)
         .vexpand(false)
         .valign(gtk::Align::Start)

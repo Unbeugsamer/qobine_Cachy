@@ -27,6 +27,7 @@ pub struct FavoriteTracksPage {
     tracks: Rc<RefCell<Vec<Track>>>,
     owned_playlists: Rc<RefCell<Vec<PlaylistSimple>>>,
     query: Rc<RefCell<String>>,
+    actions: gtk::Box,
     sort: Rc<RefCell<FavoriteSort>>,
     ui_event_sender: UiEventSender,
 }
@@ -40,22 +41,14 @@ impl FavoriteTracksPage {
         let tracks = Rc::new(RefCell::new(Vec::<Track>::new()));
         let query = Rc::new(RefCell::new(String::new()));
 
-        let title = gtk::Label::builder()
-            .label("Favorite Tracks")
-            .halign(gtk::Align::Start)
-            .css_classes(vec!["title-1".to_string()])
-            .build();
-
         let play_button = gtk::Button::builder()
             .label("Play")
-            .icon_name("media-playback-start-symbolic")
             .sensitive(false)
             .css_classes(vec!["suggested-action".to_string(), "pill".to_string()])
             .build();
 
         let shuffle_button = gtk::Button::builder()
             .label("Shuffle")
-            .icon_name("media-playlist-shuffle-symbolic")
             .sensitive(false)
             .css_classes(vec!["pill".to_string()])
             .build();
@@ -86,20 +79,12 @@ impl FavoriteTracksPage {
 
         let actions = gtk::Box::builder()
             .orientation(gtk::Orientation::Horizontal)
-            .spacing(12)
+            .spacing(4)
             .halign(gtk::Align::Start)
             .build();
 
         actions.append(&play_button);
         actions.append(&shuffle_button);
-
-        let header = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(12)
-            .build();
-
-        header.append(&title);
-        header.append(&actions);
 
         let empty_label = gtk::Label::builder()
             .label("No favorite tracks yet")
@@ -148,15 +133,12 @@ impl FavoriteTracksPage {
 
         let root = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
-            .spacing(18)
-            .margin_start(24)
-            .margin_end(24)
-            .margin_top(24)
-            .margin_bottom(24)
+            .margin_start(12)
+            .margin_end(12)
+            .margin_bottom(8)
             .vexpand(true)
             .build();
 
-        root.append(&header);
         root.append(&scrolled);
         root.append(&empty_label);
 
@@ -176,9 +158,14 @@ impl FavoriteTracksPage {
             tracks,
             owned_playlists,
             query,
+            actions,
             sort,
             ui_event_sender,
         }
+    }
+
+    pub(super) fn actions(&self) -> gtk::Box {
+        self.actions.clone()
     }
 
     pub const fn widget(&self) -> &gtk::Box {

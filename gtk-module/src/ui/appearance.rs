@@ -326,6 +326,28 @@ fn set_class(window: &adw::ApplicationWindow, class: &str, enabled: bool) {
     }
 }
 
+#[cfg(test)]
+pub(super) fn set_fixture_layout(
+    appearance: &Appearance,
+    profile: &str,
+    navigation: NavigationMode,
+    large: bool,
+) {
+    let mut settings = appearance.settings.borrow().clone();
+    profile.clone_into(&mut settings.profile_id);
+    settings.navigation = Some(navigation);
+    settings.player_size = Some(super::design::PlayerSize::Compact);
+    settings.density = Some(Density::Normal);
+    settings.color_mode = Some(ColorMode::System);
+    settings.accent_mode = Some(AccentMode::System);
+    settings.library_sizes.album = if large {
+        SizePreset::Large
+    } else {
+        SizePreset::Small
+    };
+    appearance.apply(settings);
+}
+
 fn sample_cover(picture: &gtk::Picture) -> Option<gdk::RGBA> {
     let texture = picture.paintable()?.downcast::<gdk::Texture>().ok()?;
     let width = usize::try_from(texture.width()).ok()?;

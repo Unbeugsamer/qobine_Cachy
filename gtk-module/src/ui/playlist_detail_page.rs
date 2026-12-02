@@ -85,7 +85,6 @@ impl PlaylistDetailPage {
 
         let play_button = gtk::Button::builder()
             .label("Play")
-            .icon_name("media-playback-start-symbolic")
             .css_classes(vec!["suggested-action", "pill"])
             .build();
 
@@ -99,7 +98,6 @@ impl PlaylistDetailPage {
         let shuffle_button = gtk::Button::builder()
             .label("Shuffle Play")
             .tooltip_text("Play the complete playlist in random order")
-            .icon_name("media-playlist-shuffle-symbolic")
             .css_classes(vec!["pill"])
             .build();
 
@@ -201,8 +199,7 @@ impl PlaylistDetailPage {
         toolbar.add_top_bar(&nav_bar);
         toolbar.set_content(Some(&stack));
         let tracks = Rc::default();
-        let (filter_entry, filter_actions) =
-            playlist_filter(&nav_bar, &toolbar, &tracks_list, &tracks);
+        let (filter_entry, filter_actions) = playlist_filter(&toolbar, &tracks_list, &tracks);
 
         let page = adw::NavigationPage::builder()
             .title("Playlist")
@@ -371,52 +368,40 @@ impl PlaylistDetailPage {
 }
 
 fn playlist_filter(
-    header: &adw::HeaderBar,
     toolbar: &adw::ToolbarView,
     list: &gtk::ListBox,
     tracks: &Rc<RefCell<Vec<Track>>>,
 ) -> (gtk::SearchEntry, gio::SimpleActionGroup) {
     let entry = gtk::SearchEntry::builder()
-        .placeholder_text("Filter playlist…")
+        .placeholder_text("Filter playlist tracks…")
+        .tooltip_text("Filter playlist tracks (Ctrl+F)")
+        .width_chars(10)
+        .max_width_chars(40)
         .hexpand(true)
         .build();
-    entry.update_property(&[gtk::accessible::Property::Label("Filter playlist")]);
-    let close = gtk::Button::builder()
-        .icon_name("window-close-symbolic")
-        .tooltip_text("Close playlist filter (Esc)")
+    entry.update_property(&[gtk::accessible::Property::Label("Filter playlist tracks")]);
+    let row = adw::Clamp::builder()
+        .maximum_size(560)
+        .tightening_threshold(440)
+        .margin_start(12)
+        .margin_end(12)
+        .margin_top(4)
+        .margin_bottom(4)
+        .child(&entry)
         .build();
-    let row = gtk::Box::builder()
-        .orientation(gtk::Orientation::Horizontal)
-        .spacing(6)
-        .margin_start(8)
-        .margin_end(8)
-        .visible(false)
-        .build();
-    row.append(&entry);
-    row.append(&close);
     toolbar.add_top_bar(&row);
 
     let filter = gio::SimpleAction::new("filter", None);
     filter.connect_activate({
-        let row = row.downgrade();
         let entry = entry.downgrade();
         move |_, _| {
-            if let (Some(row), Some(entry)) = (row.upgrade(), entry.upgrade()) {
-                row.set_visible(true);
+            if let Some(entry) = entry.upgrade() {
                 entry.grab_focus();
             }
         }
     });
     let actions = gio::SimpleActionGroup::new();
     actions.add_action(&filter);
-    let button = gtk::ToggleButton::builder()
-        .label("Filter playlist")
-        .tooltip_text("Filter playlist (Ctrl+F)")
-        .build();
-    row.bind_property("visible", &button, "active")
-        .sync_create()
-        .build();
-    header.pack_end(&button);
     entry.connect_changed({
         let tracks = tracks.clone();
         let list = list.downgrade();
@@ -426,31 +411,7 @@ fn playlist_filter(
             }
         }
     });
-    let dismiss = {
-        let row = row.downgrade();
-        let entry = entry.downgrade();
-        move || {
-            if let (Some(row), Some(entry)) = (row.upgrade(), entry.upgrade()) {
-                entry.set_text("");
-                row.set_visible(false);
-            }
-        }
-    };
-    button.connect_clicked({
-        let dismiss = dismiss.clone();
-        move |button| {
-            if button.is_active() {
-                let _ = button.activate_action("view.filter", None);
-            } else {
-                dismiss();
-            }
-        }
-    });
-    entry.connect_stop_search({
-        let dismiss = dismiss.clone();
-        move |_| dismiss()
-    });
-    close.connect_clicked(move |_| dismiss());
+    entry.connect_stop_search(|entry| entry.set_text(""));
     (entry, actions)
 }
 
@@ -479,7 +440,7 @@ pub(super) fn check_playlist_filter() {
     for track in tracks.borrow().iter() {
         list.append(&gtk::Label::new(Some(&track.title)));
     }
-    let (entry, actions) = playlist_filter(&header, &toolbar, &list, &tracks);
+    let (entry, actions) = playlist_filter(&toolbar, &list, &tracks);
     toolbar.insert_action_group("view", Some(&actions));
     toolbar.activate_action("view.filter", None).unwrap();
     assert!(entry.parent().unwrap().is_visible());
@@ -491,7 +452,8 @@ pub(super) fn check_playlist_filter() {
     assert_eq!(second.index(), 1);
     entry.emit_by_name::<()>("stop-search", &[]);
     assert!(first.is_visible());
-    assert!(!entry.parent().unwrap().is_visible());
+    assert!(entry.parent().unwrap().is_visible());
+    assert!(entry.text().is_empty());
 }
 
 impl DetailPage for PlaylistDetailPage {

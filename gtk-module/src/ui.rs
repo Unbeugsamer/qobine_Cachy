@@ -50,7 +50,7 @@ pub fn set_picture_from_url(url: Option<&str>, picture: &gtk::Picture) {
 pub fn build_album_tile(album: &AlbumSimple) -> adw::Bin {
     let vbox = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(6)
+        .spacing(4)
         .build();
 
     let cover = gtk::Picture::builder()
@@ -74,21 +74,25 @@ pub fn build_album_tile(album: &AlbumSimple) -> adw::Bin {
 
     let title = gtk::Label::builder()
         .label(&album.title)
+        .tooltip_text(&album.title)
         .xalign(0.0)
         .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
         .lines(2)
         .ellipsize(gtk::pango::EllipsizeMode::End)
-        .max_width_chars(20)
+        .max_width_chars(16)
         .build();
 
     let artist = gtk::Label::builder()
         .label(&album.artist.name)
+        .tooltip_text(&album.artist.name)
         .xalign(0.0)
         .css_classes(vec!["dim-label"])
         .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
         .lines(2)
         .ellipsize(gtk::pango::EllipsizeMode::End)
-        .max_width_chars(20)
+        .max_width_chars(16)
         .build();
 
     vbox.append(&artwork);
@@ -511,8 +515,8 @@ fn section(title: &str, content: &gtk::Widget) -> gtk::Box {
 
     let box_ = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(12)
-        .margin_top(24)
+        .spacing(8)
+        .margin_top(12)
         .build();
 
     box_.append(&title);

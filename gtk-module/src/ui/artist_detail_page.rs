@@ -76,7 +76,6 @@ impl ArtistDetailPage {
 
         let play_button = gtk::Button::builder()
             .label("Play")
-            .icon_name("media-playback-start-symbolic")
             .css_classes(vec!["suggested-action", "pill"])
             .build();
 
@@ -87,13 +86,11 @@ impl ArtistDetailPage {
             }
         });
 
-        let spacer = gtk::Box::builder().height_request(50).build();
-
         let header = build_detail_header(
             client.clone(),
             controls.clone(),
             ui_event_sender.clone(),
-            vec![name.clone().upcast(), spacer.upcast()],
+            vec![name.clone().upcast()],
             vec![play_button],
             DetailType::Artist(artist_id),
         );

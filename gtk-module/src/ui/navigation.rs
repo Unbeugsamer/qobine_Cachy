@@ -4,13 +4,18 @@ use libadwaita as adw;
 use super::{appearance::Appearance, design::NavigationMode};
 
 pub(super) const DESTINATIONS: [(&str, &str, &str); 6] = [
-    ("queue", "Queue", "view-list-ordered-symbolic"),
-    ("discover", "Discover", "view-grid-symbolic"),
+    ("discover", "Discover", "find-location-symbolic"),
+    ("tracks", "Favorite Tracks", "folder-music-symbolic"),
     ("albums", "Albums", "media-optical-symbolic"),
     ("artists", "Artists", "system-users-symbolic"),
     ("playlists", "Playlists", "view-list-symbolic"),
-    ("tracks", "Tracks", "folder-music-symbolic"),
+    ("queue", "Queue", "view-list-ordered-symbolic"),
 ];
+
+pub(super) fn destination_row(list: &gtk::ListBox, name: &str) -> Option<gtk::ListBoxRow> {
+    let index = DESTINATIONS.iter().position(|(id, _, _)| *id == name)?;
+    list.row_at_index(i32::try_from(index).ok()?)
+}
 
 pub(super) fn sidebar(
     stack: &adw::ViewStack,
@@ -24,8 +29,48 @@ pub(super) fn sidebar(
     list.update_property(&[accessible::Property::Label("Music navigation")]);
 
     let mut labels = Vec::new();
+    let headings = ["Browse", "My Music"].map(|title| {
+        gtk::Label::builder()
+            .label(title)
+            .xalign(0.0)
+            .margin_start(12)
+            .margin_top(8)
+            .margin_bottom(3)
+            .css_classes(["heading", "navigation-heading"])
+            .accessible_role(gtk::AccessibleRole::Heading)
+            .build()
+    });
+    let divider = gtk::Separator::builder()
+        .margin_top(4)
+        .margin_bottom(4)
+        .build();
+    let music_header = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    music_header.append(&headings[1]);
+    music_header.append(&divider);
+    divider.set_visible(false);
+    let queue_separator = gtk::Separator::builder()
+        .margin_top(8)
+        .margin_bottom(5)
+        .build();
+    list.set_header_func({
+        let browse = headings[0].clone();
+        move |row, _| {
+            let header: Option<&gtk::Widget> = match row.widget_name().as_str() {
+                "discover" => Some(browse.upcast_ref()),
+                "tracks" => Some(music_header.upcast_ref()),
+                "queue" => Some(queue_separator.upcast_ref()),
+                _ => None,
+            };
+            if row.header().as_ref() != header {
+                row.set_header(header);
+            }
+        }
+    });
     for (name, title, icon) in DESTINATIONS {
-        let row = gtk::ListBoxRow::builder().tooltip_text(title).build();
+        let row = gtk::ListBoxRow::builder()
+            .tooltip_text(title)
+            .name(name)
+            .build();
         row.update_property(&[accessible::Property::Label(title)]);
         let content = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         content.set_margin_start(8);
@@ -37,21 +82,6 @@ pub(super) fn sidebar(
         content.append(&label);
         row.set_child(Some(&content));
         list.append(&row);
-        if let Some(group) = match name {
-            "discover" => Some("Browse"),
-            "albums" => Some("My Music"),
-            _ => None,
-        } {
-            let heading = gtk::Label::builder()
-                .label(group)
-                .xalign(0.0)
-                .margin_start(12)
-                .margin_top(6)
-                .css_classes(["dim-label", "caption-heading"])
-                .build();
-            row.set_header(Some(&heading));
-            labels.push(heading.downgrade());
-        }
         labels.push(label.downgrade());
     }
 
@@ -63,6 +93,10 @@ pub(super) fn sidebar(
                 return;
             };
             let compact = mode == NavigationMode::Compact;
+            for heading in &headings {
+                heading.set_visible(!compact);
+            }
+            divider.set_visible(compact);
             for label in labels.iter().filter_map(gtk::glib::WeakRef::upgrade) {
                 label.set_visible(!compact);
             }
@@ -75,7 +109,7 @@ pub(super) fn sidebar(
                     });
                 }
             }
-            split.set_max_sidebar_width(if compact { 56.0 } else { 220.0 });
+            split.set_max_sidebar_width(if compact { 56.0 } else { 192.0 });
         }
     });
 

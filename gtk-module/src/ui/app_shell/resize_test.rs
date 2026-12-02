@@ -6,6 +6,8 @@ use controls_module::{Status, tracklist::RepeatMode};
 use gtk4::gdk;
 
 use super::*;
+
+mod rendered;
 use crate::ui::{
     design::{AccentMode, CLASSIC_ID, ColorMode, Density, NavigationMode, ORIGINAL_ID, PlayerSize},
     now_playing_bar::{
@@ -197,12 +199,7 @@ pub(in crate::ui) fn exercise(
         .child()
         .and_downcast::<gtk4::ListBox>()
         .unwrap();
-    let sort = shell
-        .filter_button
-        .parent()
-        .and_then(|tools| tools.last_child())
-        .and_downcast::<gtk4::MenuButton>()
-        .unwrap();
+    let sort = &shell.sort_button;
     let root_changes = Rc::new(Cell::new(0_u32));
     for widget in [
         sidebar_page.upcast_ref::<gtk4::Widget>(),
@@ -216,15 +213,10 @@ pub(in crate::ui) fn exercise(
         assert_eq!(sort.at_context().type_().name(), "GtkAtSpiContext");
     }
 
-    for (item, view) in [
-        (0, "queue"),
-        (1, "discover"),
-        (2, "albums"),
-        (3, "artists"),
-        (4, "playlists"),
-        (5, "tracks"),
-    ] {
-        sidebar.select_row(sidebar.row_at_index(item).as_ref());
+    for (index, (view, _, _)) in DESTINATIONS.into_iter().enumerate() {
+        let row = sidebar.row_at_index(i32::try_from(index).unwrap()).unwrap();
+        assert_eq!(row.widget_name(), view);
+        sidebar.select_row(Some(&row));
         assert_eq!(shell.stack.visible_child_name().as_deref(), Some(view));
     }
 
@@ -269,7 +261,7 @@ pub(in crate::ui) fn exercise(
             NavigationMode::Compact,
         ),
         (
-            5,
+            1,
             "tracks",
             ORIGINAL_ID,
             Density::Compact,
@@ -330,7 +322,14 @@ pub(in crate::ui) fn exercise(
         assert!(shell.filter_entry.is_visible());
         assert_eq!(
             shell.filter_entry.placeholder_text().as_deref(),
-            Some(format!("Filter {page}…").as_str()),
+            Some(
+                if page == "tracks" {
+                    "Filter favorite tracks…".to_owned()
+                } else {
+                    format!("Filter {page}…")
+                }
+                .as_str()
+            ),
         );
         wait_for("sort button maps", || sort.is_mapped());
         let popover = sort.popover().unwrap();
@@ -537,7 +536,7 @@ pub(in crate::ui) fn exercise(
             NavigationMode::Compact,
             size,
         );
-        sidebar.select_row(sidebar.row_at_index(5).as_ref());
+        sidebar.select_row(navigation::destination_row(&sidebar, "tracks").as_ref());
         assert!(
             gtk4::prelude::WidgetExt::activate_action(&window, "win.catalog-search", None).is_ok()
         );
@@ -617,6 +616,11 @@ pub(in crate::ui) fn exercise(
             exits += 1;
         }
     }
+    rendered::exercise_rendered_ui(&window, &navigation, &appearance, &shell, &player);
+    assert!(
+        commands.try_recv().is_err(),
+        "search or layout changed playback"
+    );
     assert!(
         gtk4::prelude::WidgetExt::activate_action(&window, "win.player-fullscreen", None).is_ok()
     );

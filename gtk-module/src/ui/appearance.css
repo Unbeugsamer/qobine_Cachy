@@ -1,5 +1,5 @@
 .library-tile {
-  margin: var(--qobine-tile-margin, 12px);
+  margin: var(--qobine-tile-margin, 4px);
 }
 
 .library-cover {
@@ -27,4 +27,18 @@
 .track-list-cover {
   min-width: var(--qobine-track-cover-size, 40px);
   min-height: var(--qobine-track-cover-size, 40px);
+}
+
+
+.library-grid > child {
+  padding: 3px;
+}
+
+.navigation-heading {
+  color: var(--sidebar-fg-color, currentColor);
+}
+
+.search-choice {
+  padding-left: 12px;
+  padding-right: 12px;
 }

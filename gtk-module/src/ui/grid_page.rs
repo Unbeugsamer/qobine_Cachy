@@ -116,10 +116,10 @@ impl<T: 'static> GridPage<T> {
 
             let wrapper = gtk::Box::new(gtk::Orientation::Vertical, 0);
 
-            wrapper.set_margin_top(6);
-            wrapper.set_margin_bottom(6);
-            wrapper.set_margin_start(6);
-            wrapper.set_margin_end(6);
+            wrapper.set_margin_top(3);
+            wrapper.set_margin_bottom(3);
+            wrapper.set_margin_start(3);
+            wrapper.set_margin_end(3);
             wrapper.set_halign(gtk::Align::Center);
             wrapper.set_valign(gtk::Align::Start);
 
@@ -157,6 +157,7 @@ impl<T: 'static> GridPage<T> {
 
         let grid = gtk::GridView::new(Some(selection_model), Some(factory));
 
+        grid.add_css_class("library-grid");
         grid.set_vexpand(true);
         grid.set_hexpand(true);
         grid.set_min_columns(min_columns);

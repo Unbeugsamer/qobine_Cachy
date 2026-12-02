@@ -91,7 +91,6 @@ impl AlbumDetailPage {
 
         let play_button = gtk::Button::builder()
             .label("Play")
-            .icon_name("media-playback-start-symbolic")
             .css_classes(vec!["suggested-action", "pill"])
             .build();
 
@@ -106,7 +105,6 @@ impl AlbumDetailPage {
 
         let info_button = gtk::Button::builder()
             .label("More info")
-            .icon_name("info-outline-symbolic")
             .css_classes(vec!["pill"])
             .build();
 
