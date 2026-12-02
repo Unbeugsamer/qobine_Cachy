@@ -69,11 +69,11 @@ impl DiscoverPage {
     ) -> Self {
         let root = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
-            .spacing(24)
-            .margin_top(24)
-            .margin_bottom(24)
-            .margin_start(24)
-            .margin_end(24)
+            .spacing(16)
+            .margin_top(14)
+            .margin_bottom(14)
+            .margin_start(12)
+            .margin_end(12)
             .build();
 
         let scroller = gtk::ScrolledWindow::builder()
@@ -147,32 +147,7 @@ impl DiscoverPage {
 
             page.clear();
 
-            let header = gtk::Box::builder()
-                .orientation(gtk::Orientation::Horizontal)
-                .spacing(12)
-                .build();
-
-            let title = gtk::Label::builder()
-                .label("Discover")
-                .xalign(0.0)
-                .hexpand(true)
-                .css_classes(["title-1"])
-                .build();
-
-            header.append(&title);
-
-            let genre_button = page.genre_selector_button(&genres);
-            header.append(&genre_button);
-
-            page.root.append(&header);
-
-            add_album_section(
-                &page.root,
-                "New releases",
-                &discover_data.new_releases,
-                &page.on_open_album,
-            );
-
+            page.show_new_releases(&genres, &discover_data.new_releases);
             page.add_playlist_section(&discover_data.playlists_tags, &playlists);
 
             add_album_section(
@@ -210,6 +185,35 @@ impl DiscoverPage {
                 &page.on_open_album,
             );
         });
+    }
+
+    #[cfg(test)]
+    pub(super) fn fixture_releases(&self, albums: &[AlbumSimple]) {
+        self.clear();
+        self.show_new_releases(&[], albums);
+    }
+
+    fn show_new_releases(&self, genres: &[Genre], albums: &[AlbumSimple]) {
+        let header = gtk::Box::builder()
+            .orientation(gtk::Orientation::Horizontal)
+            .spacing(12)
+            .build();
+
+        let title = gtk::Label::builder()
+            .label("Discover")
+            .xalign(0.0)
+            .hexpand(true)
+            .css_classes(["title-1"])
+            .build();
+
+        header.append(&title);
+
+        let genre_button = self.genre_selector_button(genres);
+        header.append(&genre_button);
+
+        self.root.append(&header);
+
+        add_album_section(&self.root, "New releases", albums, &self.on_open_album);
     }
 
     fn clear(&self) {

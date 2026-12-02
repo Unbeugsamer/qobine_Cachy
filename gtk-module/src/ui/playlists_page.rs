@@ -25,7 +25,7 @@ pub fn new_playlists_page(on_open: Rc<dyn Fn(PlaylistHeaderInfo)>) -> PlaylistsP
     };
 
     GridPage::new(
-        2,
+        1,
         10,
         gtk::Align::End,
         matches_query,

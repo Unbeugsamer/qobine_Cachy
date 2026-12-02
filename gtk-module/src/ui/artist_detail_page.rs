@@ -66,15 +66,16 @@ impl ArtistDetailPage {
     ) -> Self {
         let empty_title = gtk::Box::builder().hexpand(true).build();
         let nav_bar = adw::HeaderBar::builder().title_widget(&empty_title).build();
+        nav_bar.pack_end(&super::search_page::search_button());
 
         let name = gtk::Label::builder()
             .css_classes(["title-1"])
             .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
             .build();
 
         let play_button = gtk::Button::builder()
             .label("Play")
-            .icon_name("media-playback-start-symbolic")
             .css_classes(vec!["suggested-action", "pill"])
             .build();
 
@@ -85,13 +86,11 @@ impl ArtistDetailPage {
             }
         });
 
-        let spacer = gtk::Box::builder().height_request(50).build();
-
         let header = build_detail_header(
             client.clone(),
             controls.clone(),
             ui_event_sender.clone(),
-            vec![name.clone().upcast(), spacer.upcast()],
+            vec![name.clone().upcast()],
             vec![play_button],
             DetailType::Artist(artist_id),
         );
@@ -258,7 +257,7 @@ impl ArtistDetailPage {
                     stack.set_visible_child_name("content");
                 }
                 Err(err) => {
-                    tracing::error!("Failed to load artist {artist_id}: {err}");
+                    tracing::error!("Failed to load artist: {err}");
                     stack.set_visible_child_name("content");
                 }
             }

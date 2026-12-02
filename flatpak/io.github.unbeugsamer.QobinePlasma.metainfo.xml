@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 2026 Sofus Addington -->
+<component type="desktop-application">
+  <id>io.github.unbeugsamer.QobinePlasma</id>
+  <name>Qobine Plasma</name>
+  <summary>Independent Qobuz player for KDE Plasma</summary>
+
+  <description>
+    <p>Powered by Qobuz. Requires a paid subscription.
+    This application uses the Qobuz API but is not certified by Qobuz, and is not affiliated with Qobuz in any way.</p>
+
+    <p>Qobine implements streaming reporting using Qobuz API to ensure compliance and fair artist compensation.</p>
+
+    <p>Qobine Plasma is an independent fork of Qobine by Sofus Addington. It uses GTK and Libadwaita and targets KDE Plasma and Wayland across Linux distributions. It is neither an official KDE application nor an official Qobuz client.</p>
+    <p>On first launch, sign in to Qobuz in the application window.</p>
+
+    <p>Output quality depends on the source, your Qobuz subscription and the local audio configuration.</p>
+
+    <ul>
+      <li>View and stream your favorite albums, artists and playlists</li>
+      <li>Search the Qobuz catalogue for albums, artists and playlists</li>
+      <li>Add / remove favorites</li>
+      <li>Add to queue / play next</li>
+      <li>Create / edit / delete playlists</li>
+    </ul>
+  </description>
+
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+
+  <launchable type="desktop-id">io.github.unbeugsamer.QobinePlasma.desktop</launchable>
+
+  <branding>
+    <color type="primary" scheme_preference="light">#4B378C</color>
+    <color type="primary" scheme_preference="dark">#211937</color>
+  </branding>
+
+  <content_rating type="oars-1.1" />
+
+  <developer id="io.github.unbeugsamer">
+    <name>Qobine Plasma contributors</name>
+  </developer>
+
+  <recommends>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </recommends>
+
+  <url type="homepage">https://github.com/Unbeugsamer/qobine_Cachy</url>
+  <url type="contribute">https://github.com/Unbeugsamer/qobine_Cachy</url>
+  <url type="vcs-browser">https://github.com/Unbeugsamer/qobine_Cachy</url>
+  <url type="bugtracker">https://github.com/Unbeugsamer/qobine_Cachy/issues</url>
+
+  <releases>
+    <release type="development" version="0.1.0-alpha.3" date="2026-11-29">
+      <description>
+        <p>Keyring-backed account storage enabled by default in the regular app with a dedicated private profile.</p>
+      </description>
+    </release>
+  </releases>
+</component>

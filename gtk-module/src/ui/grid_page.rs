@@ -72,9 +72,7 @@ impl<T: 'static> GridPage<T> {
 
             let item: Ref<'_, T> = boxed.borrow();
             let query = query_for_filter.borrow();
-            let normalized_query = query.trim().to_lowercase();
-
-            normalized_query.is_empty() || matches_query(&item, &normalized_query)
+            query.is_empty() || matches_query(&item, &query)
         });
 
         let sort_for_sorter = Rc::clone(&sort);
@@ -118,10 +116,10 @@ impl<T: 'static> GridPage<T> {
 
             let wrapper = gtk::Box::new(gtk::Orientation::Vertical, 0);
 
-            wrapper.set_margin_top(6);
-            wrapper.set_margin_bottom(6);
-            wrapper.set_margin_start(6);
-            wrapper.set_margin_end(6);
+            wrapper.set_margin_top(3);
+            wrapper.set_margin_bottom(3);
+            wrapper.set_margin_start(3);
+            wrapper.set_margin_end(3);
             wrapper.set_halign(gtk::Align::Center);
             wrapper.set_valign(gtk::Align::Start);
 
@@ -159,6 +157,7 @@ impl<T: 'static> GridPage<T> {
 
         let grid = gtk::GridView::new(Some(selection_model), Some(factory));
 
+        grid.add_css_class("library-grid");
         grid.set_vexpand(true);
         grid.set_hexpand(true);
         grid.set_min_columns(min_columns);
@@ -212,7 +211,6 @@ impl<T: 'static> GridPage<T> {
             self.store.append(&BoxedAnyObject::new(item));
         }
 
-        *self.query.borrow_mut() = String::new();
         self.filter.changed(gtk::FilterChange::Different);
     }
 
@@ -226,13 +224,11 @@ impl<T: 'static> GridPage<T> {
     }
 
     pub fn filter(&self, query: &str) {
-        *self.query.borrow_mut() = query.trim().to_string();
-        self.filter.changed(gtk::FilterChange::Different);
-    }
-
-    pub fn clear(&self) {
-        self.store.remove_all();
-        *self.query.borrow_mut() = String::new();
+        let normalized = query.trim().to_lowercase();
+        if *self.query.borrow() == normalized {
+            return;
+        }
+        self.query.replace(normalized);
         self.filter.changed(gtk::FilterChange::Different);
     }
 }

@@ -4,13 +4,11 @@ use std::sync::Arc;
 
 use cli_module::ParsedDisconnect;
 use cli_module::SharedPlaybackConfig;
-use futures::executor::block_on;
 use gtk::gio;
 use gtk::prelude::*;
 use gtk4 as gtk;
 
 use adw::prelude::*;
-use controls_module::ExitSender;
 use controls_module::controls::Controls;
 use libadwaita as adw;
 use player_module::AudioQuality;
@@ -18,21 +16,24 @@ use player_module::database::Configuration;
 use player_module::database::Database;
 use tokio::sync::mpsc;
 
-use crate::UiEventSender;
+use crate::{UiEventSender, ui::appearance::Appearance};
 
 pub fn build_preferences_menu(
     app: &adw::Application,
+    appearance: &Rc<Appearance>,
     controls: &Controls,
     database: Arc<Database>,
-    exit_sender: &ExitSender,
     audio_cache_ttl_sender: &mpsc::UnboundedSender<u32>,
     ui_event_sender: &UiEventSender,
 ) -> gtk::MenuButton {
     let menu = gio::Menu::new();
+    menu.append(Some("Qobuz Account"), Some("app.account"));
     menu.append(Some("Preferences"), Some("app.preferences"));
-    menu.append(Some("Keyboard Shortcuts"), Some("app.shortcuts"));
-    menu.append(Some("About Qobine"), Some("app.about"));
-    menu.append(Some("Quit"), Some("app.exit"));
+    let application = gio::Menu::new();
+    application.append(Some("Keyboard Shortcuts"), Some("app.shortcuts"));
+    application.append(Some("About Qobine Plasma"), Some("app.about"));
+    application.append(Some("Quit"), Some("app.exit"));
+    menu.append_section(None, &application);
 
     let menu_model = gtk::PopoverMenu::from_model(Some(&menu));
 
@@ -56,17 +57,17 @@ pub fn build_preferences_menu(
 
     preferences_action.connect_activate({
         let app = app.clone();
+        let appearance = appearance.clone();
         let controls = controls.clone();
-        let exit_sender = exit_sender.clone();
         let audio_cache_ttl_sender = audio_cache_ttl_sender.clone();
         let ui_event_sender = ui_event_sender.clone();
 
         move |_, _| {
             show_preferences_dialog(
                 &app,
+                &appearance,
                 controls.clone(),
                 database.clone(),
-                exit_sender.clone(),
                 audio_cache_ttl_sender.clone(),
                 &ui_event_sender,
             );
@@ -82,15 +83,39 @@ pub fn build_preferences_menu(
                 return;
             };
 
-            let section = adw::ShortcutsSection::new(Some("General"));
-            section.add(adw::ShortcutsItem::from_action(
-                "Show Keyboard Shortcuts",
-                "app.shortcuts",
-            ));
-            section.add(adw::ShortcutsItem::from_action("Quit", "app.exit"));
-
             let dialog = adw::ShortcutsDialog::new();
-            dialog.add(section);
+            for (heading, actions) in [
+                (
+                    "General",
+                    &[
+                        ("Qobuz Account", "app.account"),
+                        ("Preferences", "app.preferences"),
+                        ("Keyboard Shortcuts", "app.shortcuts"),
+                        ("Quit", "app.exit"),
+                    ][..],
+                ),
+                (
+                    "Search and library",
+                    &[
+                        ("Search the Qobuz catalog", "win.catalog-search"),
+                        ("Search My Music", "win.library-search"),
+                        ("Filter current view", "win.library-filter"),
+                    ][..],
+                ),
+                (
+                    "Playback",
+                    &[
+                        ("Toggle Now Playing", "win.player-fullscreen"),
+                        ("Leave Now Playing", "win.leave-player-fullscreen"),
+                    ][..],
+                ),
+            ] {
+                let section = adw::ShortcutsSection::new(Some(heading));
+                for (title, action) in actions {
+                    section.add(adw::ShortcutsItem::from_action(title, action));
+                }
+                dialog.add(section);
+            }
             dialog.present(Some(&window));
         }
     });
@@ -105,11 +130,14 @@ pub fn build_preferences_menu(
             };
 
             let dialog = adw::AboutDialog::builder()
-                .application_name("Qobine")
-                .application_icon("io.github.sofusa.qobine")
-                .developers(["Sofus Addington"])
-                .website("https://github.com/sofusa/qobine")
-                .issue_url("https://github.com/sofusa/qobine/issues")
+                .application_name(crate::APP_NAME)
+                .application_icon(crate::APP_ID)
+                .developers([
+                    "Sofus Addington (Qobine upstream)",
+                    "Qobine Plasma contributors",
+                ])
+                .website("https://github.com/Unbeugsamer/qobine_Cachy")
+                .issue_url("https://github.com/Unbeugsamer/qobine_Cachy/issues")
                 .build();
 
             dialog.present(Some(&window));
@@ -120,6 +148,7 @@ pub fn build_preferences_menu(
     app.add_action(&about_action);
 
     app.set_accels_for_action("app.shortcuts", &["<Control>question"]);
+    app.set_accels_for_action("app.preferences", &["<Control>comma"]);
     app.set_accels_for_action("app.exit", &["<Control>q"]);
 
     app.add_action(&preferences_action);
@@ -130,59 +159,63 @@ pub fn build_preferences_menu(
 
 fn show_preferences_dialog(
     app: &adw::Application,
+    appearance: &Rc<Appearance>,
     controls: Controls,
     database: Arc<Database>,
-    exit_sender: ExitSender,
     audio_cache_ttl_sender: mpsc::UnboundedSender<u32>,
     ui_event_sender: &UiEventSender,
 ) {
-    let dialog = adw::PreferencesDialog::new();
+    let app = app.clone();
+    let appearance = appearance.clone();
+    let ui_event_sender = ui_event_sender.clone();
+    glib::MainContext::default().spawn_local(async move {
+        let dialog = adw::PreferencesDialog::new();
+        let appearance_page = adw::PreferencesPage::builder()
+            .title("Appearance")
+            .icon_name("preferences-desktop-appearance-symbolic")
+            .build();
+        appearance_page.add(&appearance.preferences());
+        dialog.add(&appearance_page);
+        if let Ok(mut configuration) = database.get_configuration().await {
+            let storage_error = match database.protected_disconnect().await {
+                Ok(Some((server_url, password))) => {
+                    configuration.disconnect_server_url = Some(server_url);
+                    configuration.disconnect_password = Some(password);
+                    None
+                }
+                Ok(None) => None,
+                Err(error) => Some(error.to_string()),
+            };
+            let playback = adw::PreferencesPage::builder()
+                .title("Playback")
+                .icon_name("media-playback-start-symbolic")
+                .build();
+            let storage = adw::PreferencesPage::builder()
+                .title("Storage")
+                .icon_name("drive-harddisk-symbolic")
+                .build();
+            storage.add(&cache_group(
+                &app,
+                &controls,
+                audio_cache_ttl_sender,
+                &configuration,
+            ));
+            playback.add(&audio_group(controls.clone(), &configuration));
+            playback.add(&queue_group(controls, &configuration));
+            playback.add(&shared_playback_group(
+                &configuration,
+                &ui_event_sender,
+                database,
+                storage_error.as_deref(),
+            ));
+            dialog.add(&playback);
+            dialog.add(&storage);
+        }
 
-    dialog.add(&preferences_page(
-        app,
-        controls,
-        database,
-        exit_sender,
-        audio_cache_ttl_sender,
-        ui_event_sender,
-    ));
-    dialog.present(app.active_window().as_ref());
-}
-
-fn preferences_page(
-    app: &adw::Application,
-    controls: Controls,
-    database: Arc<Database>,
-    exit_sender: ExitSender,
-    audio_cache_ttl_sender: mpsc::UnboundedSender<u32>,
-    ui_event_sender: &UiEventSender,
-) -> adw::PreferencesPage {
-    let page = adw::PreferencesPage::new();
-    page.set_title("Preferences");
-
-    let Ok(configuration) = block_on(database.get_configuration()) else {
-        return page;
-    };
-
-    page.add(&cache_group(
-        app,
-        &controls,
-        audio_cache_ttl_sender,
-        &configuration,
-    ));
-
-    page.add(&audio_group(controls.clone(), &configuration));
-
-    page.add(&queue_group(controls, &configuration));
-
-    page.add(&shared_playback_group(
-        &configuration,
-        ui_event_sender,
-        database.clone(),
-    ));
-    page.add(&logout_group(exit_sender, database));
-
-    page
+        if let Some(window) = app.active_window() {
+            dialog.present(Some(&window));
+        }
+    });
 }
 
 fn cache_group(
@@ -366,32 +399,11 @@ fn queue_group(controls: Controls, configuration: &Configuration) -> adw::Prefer
     group
 }
 
-fn logout_group(exit_sender: ExitSender, database: Arc<Database>) -> adw::PreferencesGroup {
-    let group = adw::PreferencesGroup::new();
-
-    let logout = adw::ButtonRow::new();
-    logout.set_title("Log out");
-    logout.add_css_class("destructive-action");
-
-    logout.connect_activated(move |_| {
-        let database = database.clone();
-        let exit_sender = exit_sender.clone();
-
-        glib::MainContext::default().spawn_local(async move {
-            if database.set_credentials(None).await.is_ok() {
-                _ = exit_sender.send(true);
-            }
-        });
-    });
-
-    group.add(&logout);
-    group
-}
-
 fn shared_playback_group(
     configuration: &Configuration,
     ui_event_sender: &UiEventSender,
     database: Arc<Database>,
+    storage_error: Option<&str>,
 ) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::new();
     group.set_title("Shared playback");
@@ -404,7 +416,7 @@ fn shared_playback_group(
 
     info.connect_clicked(move |_| {
         if let Err(error) = gio::AppInfo::launch_default_for_uri(
-            "https://github.com/SofusA/qobine/tree/main/disconnect-module",
+            "https://github.com/Unbeugsamer/qobine_Cachy/blob/codex/cachy-gtk-modernization/docs/PHASE-3E.md",
             None::<&gio::AppLaunchContext>,
         ) {
             tracing::error!("Failed to open information page: {error}");
@@ -442,6 +454,7 @@ fn shared_playback_group(
 
     playback_type.add(disabled_toggle);
     playback_type.add(connect_toggle);
+    disconnect_toggle.set_enabled(storage_error.is_none());
     playback_type.add(disconnect_toggle);
 
     let initial_type = if configuration.enable_connect {
@@ -468,7 +481,7 @@ fn shared_playback_group(
      */
 
     let server_row = adw::EntryRow::new();
-    server_row.set_title("Server URL");
+    server_row.set_title("HTTPS server URL");
     server_row.set_text(
         configuration
             .disconnect_server_url
@@ -477,7 +490,7 @@ fn shared_playback_group(
     );
 
     let password_row = adw::PasswordEntryRow::new();
-    password_row.set_title("Password");
+    password_row.set_title("Disconnect v2 access key");
     password_row.set_text(
         configuration
             .disconnect_password
@@ -620,9 +633,11 @@ fn shared_playback_group(
             let connect_name_valid =
                 !connect_active || !connect_device_row.text().trim().is_empty();
 
-            let server_valid = !disconnect_active || !server_row.text().trim().is_empty();
+            let server_valid = !disconnect_active
+                || shared_playback_module::valid_server_url(server_row.text().trim());
 
-            let password_valid = !disconnect_active || !password_row.text().is_empty();
+            let password_valid = !disconnect_active
+                || shared_playback_module::valid_access_key(password_row.text().as_str());
 
             let disconnect_name_valid =
                 !disconnect_active || !disconnect_device_row.text().trim().is_empty();
@@ -692,101 +707,69 @@ fn shared_playback_group(
      * Apply and persist the configuration.
      */
 
+    let feedback = adw::ActionRow::new();
+    feedback.set_title("Disconnect storage");
+    feedback.set_subtitle(storage_error.unwrap_or(""));
+    feedback.set_visible(storage_error.is_some());
     save.connect_activated({
         let playback_type = playback_type.clone();
         let saved_state = saved_state.clone();
         let current_state = current_state.clone();
         let validate = validate.clone();
         let ui_event_sender = ui_event_sender.clone();
+        let feedback = feedback.downgrade();
 
-        move |_| {
+        move |button| {
             let (config, connect_device_name, server_url, password, disconnect_device_name) =
                 current_state();
-
             let active_name = playback_type.active_name();
-
             let enable_connect = active_name.as_deref() == Some("connect");
-
             let enable_disconnect = active_name.as_deref() == Some("disconnect");
+            let edit = {
+                let saved = saved_state.borrow();
+                server_url != saved.2 || password != saved.3
+            };
 
-            /*
-             * Apply the new runtime configuration immediately.
-             */
-
-            if let Err(error) =
-                ui_event_sender.send(crate::UiEvent::SharedPlaybackConfig(config.clone()))
-            {
-                tracing::error!("Failed to apply shared playback configuration: {error}");
-                return;
-            }
-
-            saved_state.borrow_mut().clone_from(&(
-                config,
-                connect_device_name.clone(),
-                server_url.clone(),
-                password.clone(),
-                disconnect_device_name.clone(),
-            ));
-
-            validate();
-
-            /*
-             * Persist the configuration asynchronously.
-             */
-
-            let database = Arc::clone(&database);
-
+            button.set_sensitive(false);
+            let database = database.clone();
+            let ui_event_sender = ui_event_sender.clone();
+            let saved_state = saved_state.clone();
+            let validate = validate.clone();
+            let feedback = feedback.clone();
             glib::MainContext::default().spawn_local(async move {
-                /*
-                 * Preserve the values for both implementations, even when
-                 * they are not currently selected.
-                 */
-
-                if let Err(error) = database.set_device_name(&connect_device_name).await {
-                    tracing::error!("Failed to save Connect device name: {error}");
-                    return;
-                }
-
-                if let Err(error) = database
-                    .set_disconnect_config(&server_url, &password, &disconnect_device_name)
-                    .await
-                {
-                    tracing::error!("Failed to save Disconnect configuration: {error}");
-                    return;
-                }
-
-                /*
-                 * Disable the inactive implementation before enabling the
-                 * selected implementation.
-                 */
-
-                if enable_connect {
-                    if let Err(error) = database.set_disconnect_enabled(false).await {
-                        tracing::error!("Failed to disable Disconnect: {error}");
-                        return;
-                    }
-
-                    if let Err(error) = database.set_connect_enabled(true).await {
-                        tracing::error!("Failed to enable Connect: {error}");
-                    }
-                } else if enable_disconnect {
-                    if let Err(error) = database.set_connect_enabled(false).await {
-                        tracing::error!("Failed to disable Connect: {error}");
-                        return;
-                    }
-
-                    if let Err(error) = database.set_disconnect_enabled(true).await {
-                        tracing::error!("Failed to enable Disconnect: {error}");
-                    }
+                let name = if enable_disconnect {
+                    &disconnect_device_name
                 } else {
-                    if let Err(error) = database.set_connect_enabled(false).await {
-                        tracing::error!("Failed to disable Connect: {error}");
+                    &connect_device_name
+                };
+                let result: player_module::AppResult<()> = async {
+                    if edit {
+                        database
+                            .set_disconnect_config(&server_url, &password, name)
+                            .await?;
                     }
-
-                    if let Err(error) = database.set_disconnect_enabled(false).await {
-                        tracing::error!("Failed to disable Disconnect: {error}");
+                    database
+                        .set_shared_playback_mode(name, enable_connect, enable_disconnect)
+                        .await
+                }
+                .await;
+                if let Some(feedback) = feedback.upgrade() {
+                    feedback.set_visible(result.is_err());
+                    if let Err(error) = &result {
+                        feedback.set_subtitle(&error.to_string());
                     }
                 }
+                if result.is_ok() {
+                    saved_state.replace((
+                        config.clone(),
+                        connect_device_name,
+                        server_url,
+                        password,
+                        disconnect_device_name,
+                    ));
+                    let _ = ui_event_sender.send(crate::UiEvent::SharedPlaybackConfig(config));
+                }
+                validate();
             });
         }
     });
@@ -796,6 +779,7 @@ fn shared_playback_group(
     group.add(&server_row);
     group.add(&password_row);
     group.add(&disconnect_device_row);
+    group.add(&feedback);
     group.add(&save);
 
     validate();

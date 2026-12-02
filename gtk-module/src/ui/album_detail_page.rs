@@ -70,9 +70,11 @@ impl AlbumDetailPage {
     ) -> Self {
         let empty_title = gtk::Box::builder().hexpand(true).build();
         let nav_bar = adw::HeaderBar::builder().title_widget(&empty_title).build();
+        nav_bar.pack_end(&super::search_page::search_button());
 
         let title = gtk::Label::builder()
             .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
             .css_classes(vec!["title-1"])
             .build();
 
@@ -83,12 +85,12 @@ impl AlbumDetailPage {
 
         let meta = gtk::Label::builder()
             .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
             .css_classes(vec!["dim-label"])
             .build();
 
         let play_button = gtk::Button::builder()
             .label("Play")
-            .icon_name("media-playback-start-symbolic")
             .css_classes(vec!["suggested-action", "pill"])
             .build();
 
@@ -103,7 +105,6 @@ impl AlbumDetailPage {
 
         let info_button = gtk::Button::builder()
             .label("More info")
-            .icon_name("info-outline-symbolic")
             .css_classes(vec!["pill"])
             .build();
 
@@ -212,6 +213,7 @@ impl AlbumDetailPage {
                     let artist_label = gtk::Label::builder()
                         .label(&album.artist.name)
                         .wrap(true)
+                        .wrap_mode(gtk::pango::WrapMode::WordChar)
                         .css_classes(vec!["title-3", "dim-label"])
                         .build();
 
@@ -312,6 +314,7 @@ impl AlbumDetailPage {
                             .label(&dialog_album.artist.name)
                             .xalign(0.0)
                             .wrap(true)
+                            .wrap_mode(gtk::pango::WrapMode::WordChar)
                             .css_classes(vec!["title-2"])
                             .focusable(false)
                             .selectable(false)
@@ -321,6 +324,7 @@ impl AlbumDetailPage {
                             .label(&dialog_album.title)
                             .xalign(0.0)
                             .wrap(true)
+                            .wrap_mode(gtk::pango::WrapMode::WordChar)
                             .css_classes(vec!["title-1"])
                             .focusable(false)
                             .selectable(false)
@@ -341,6 +345,7 @@ impl AlbumDetailPage {
                             ))
                             .xalign(0.0)
                             .wrap(true)
+                            .wrap_mode(gtk::pango::WrapMode::WordChar)
                             .css_classes(vec!["dim-label"])
                             .focusable(false)
                             .selectable(false)
@@ -354,6 +359,7 @@ impl AlbumDetailPage {
                             ))
                             .xalign(0.0)
                             .wrap(true)
+                            .wrap_mode(gtk::pango::WrapMode::WordChar)
                             .css_classes(vec!["dim-label"])
                             .focusable(false)
                             .selectable(false)
@@ -378,6 +384,7 @@ impl AlbumDetailPage {
                                 .label(dialog_album.awards.join("\n"))
                                 .xalign(0.0)
                                 .wrap(true)
+                                .wrap_mode(gtk::pango::WrapMode::WordChar)
                                 .focusable(false)
                                 .selectable(false)
                                 .build();
@@ -460,7 +467,7 @@ impl AlbumDetailPage {
                     stack.set_visible_child_name("content");
                 }
                 Err(err) => {
-                    tracing::error!("Failed to load album {album_id}: {err}");
+                    tracing::error!("Failed to load album: {err}");
 
                     clear_listbox(&tracks_list);
 

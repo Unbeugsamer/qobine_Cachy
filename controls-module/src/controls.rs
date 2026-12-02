@@ -3,7 +3,7 @@ use std::{path::PathBuf, time::Duration};
 use qobuz_client::client::AudioQuality;
 use tokio::sync::broadcast;
 
-use crate::models::Track;
+use crate::{models::Track, tracklist::RepeatMode};
 
 #[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
 pub enum ControlCommand {
@@ -45,6 +45,14 @@ pub enum ControlCommand {
     },
     SetVolume {
         volume: f32,
+    },
+    SetShuffle {
+        enabled: bool,
+    },
+    #[serde(skip)]
+    ReshuffleEntireQueue,
+    SetRepeat {
+        mode: RepeatMode,
     },
     SetAutoPlay {
         enable: bool,
@@ -180,6 +188,18 @@ impl Controls {
         self.send(ControlCommand::SetVolume { volume });
     }
 
+    pub fn set_shuffle(&self, enabled: bool) {
+        self.send(ControlCommand::SetShuffle { enabled });
+    }
+
+    pub fn reshuffle_entire_queue(&self) {
+        self.send(ControlCommand::ReshuffleEntireQueue);
+    }
+
+    pub fn set_repeat(&self, mode: RepeatMode) {
+        self.send(ControlCommand::SetRepeat { mode });
+    }
+
     pub fn set_auto_play(&self, enable: bool) {
         self.send(ControlCommand::SetAutoPlay { enable });
     }
@@ -252,4 +272,15 @@ impl Controls {
 pub struct NewQueueItem {
     pub track_id: u32,
     pub connect_id: i32,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn full_reshuffle_is_local_only() {
+        assert!(serde_json::to_string(&ControlCommand::ReshuffleEntireQueue).is_err());
+        assert!(serde_json::from_str::<ControlCommand>("\"ReshuffleEntireQueue\"").is_err());
+    }
 }

@@ -1,0 +1,234 @@
+# Changelog
+
+## Unveröffentlicht · Phase 4A.5
+
+- Die Nachbesserung zeigt ein durchgehend nutzbares Suchfeld, sichtbare
+  Suchbereiche und Kategorien sowie lokale Filterfelder und Sortierung.
+- Browse und My Music sind gerenderte Navigationsgruppen. Queue steht
+  zuletzt. Kompakt verwendet Symbole und Trennlinien.
+- Die engeren Bibliotheks- und Detailansichten sowie der Suchumbruch
+  wurden mit gerenderten GTK-Aufnahmen geprüft.
+  [Nachbesserung und Referenzen](docs/PHASE-4A5.md#nachbesserung-der-sichtbaren-benutzeroberfläche)
+
+- Die feste Navigation gruppiert Katalog und Bibliothek. Der Kopfbereich
+  bietet eine gemeinsame Suche, Zugang zu Konto und Preferences sowie
+  sichtbare Filter- und Sortierzustände. Die Tastenkürzelübersicht umfasst
+  Suche, Filter und Now Playing.
+- Albumkacheln, Titelzeilen und Titelcover erhalten getrennte, direkt
+  wirksame Größenoptionen für Original und Classic.
+- Playerpositionen und Zeitleiste bleiben bei wechselnden Metadaten stabil.
+  Standard und Now Playing zeigen direkt erreichbare App-Lautstärkeregler.
+  Compact behält den Lautstärkeknopf.
+- **Reshuffle entire queue** beginnt einen neuen Durchlauf mit dem laufenden
+  Eintrag und berücksichtigt bereits gespielte Titel und Duplikate.
+- Der grundlegende Plasma-Praxistest von **Search My Music** ist dokumentiert.
+  [Implementierung und Prüfungen](docs/PHASE-4A5.md).
+
+## Unveröffentlicht · Phase 4A.4
+
+- **Search My Music** durchsucht die persönliche Sammlung mit
+  Ctrl+Shift+F. Qobuz-Katalogsuche und Ansichtsfilter behalten ihre
+  eigenen Einstiege.
+- Treffer führen identische Titel-IDs zusammen und zeigen verknüpfte
+  Alben, Künstler und Playlists. Bibliotheksstatus und manuelle
+  Aktualisierung sind sichtbar.
+- Die funktionale Abnahme von 4A.3 mit 15 von 15 Prüfpunkten ist
+  dokumentiert. Die ergänzenden Player-Anforderungen stehen in 4A.5.
+- [Implementierung und Prüfungen](docs/PHASE-4A4.md).
+
+## Unveröffentlicht · Phase 4A.3
+
+- Playlist Shuffle Play lädt und prüft alle Qobuz-Seiten. Doppelte
+  Playlist-Einträge behalten ihre jeweilige Position und Identität.
+- Lokale Wiedergabe bietet Shuffle sowie Repeat Off, All und One.
+  Standard, Compact, Now Playing und MPRIS verwenden die gespeicherten
+  Wiedergabemodi der gemeinsamen Warteschlange.
+- Die funktionale Abnahme von 4A.2c.2 unter Plasma/Wayland ist
+  dokumentiert. Die reguläre CI ist auf Linux x86_64, aarch64 und Flatpak
+  ausgerichtet.
+- [Implementierung und Prüfungen](docs/PHASE-4A3.md).
+
+## Unveröffentlicht · Phase 4A.2c.2
+
+- Original und Classic öffnen Now Playing mit größerem Cover,
+  Titel-, Interpreten- und Albumdaten, Warteschlange und Favoriten.
+  F11 und Esc bleiben verfügbar. Die Rückkehr stellt die vorherige
+  Bibliotheks- oder Suchansicht wieder her.
+- Compact bringt Transport und Zeitleiste bei genügend Breite auf
+  eine Zeile. Die Playergröße bleibt unabhängig von der Bibliotheksdichte.
+- Der Praxistest zu 4A.2c.1 bestand funktional mit geringerem Platzgewinn
+  als erwartet. Die Roadmap konsolidiert die folgenden Phasen.
+- [Implementierung und Prüfungen](docs/PHASE-4A2C2.md).
+
+## Unveröffentlicht · Phase 4A.2c.1
+
+- **Preferences → Appearance → Player size** speichert Standard oder
+  Kompakt unabhängig von Profil und Bibliotheksdichte. Beide Profile
+  verwenden dieselbe Playerleiste.
+- Transportsteuerung und Ausgabeoptionen sind gruppiert. Tooltips zeigen
+  vollständige Titelinformationen und den aktuellen Play/Pause-Zustand.
+  Classic kennzeichnet Bittiefe und Abtastrate als Katalogwerte.
+- Alle elf Plasma-Praxistests zu 4A.2b bestanden.
+- [Implementierung und Prüfungen](docs/PHASE-4A2C1.md).
+
+## Unveröffentlicht · Phase 4A.2b
+
+- Die feste Seitenleiste bietet eine speicherbare Standard- und
+  Kompaktdarstellung mit einer gemeinsamen scrollbaren Navigation.
+- Eine Lupenschaltfläche in der sichtbaren Kopfzeile öffnet die
+  Qobuz-Katalogsuche. Beim Schließen kehrt die App zur vorherigen Ansicht
+  zurück. Ctrl+F filtert die aktuelle Bibliotheksansicht oder Playlist.
+- Der Plasma-Praxistest für 4A.2a ist vollständig abgenommen.
+- [Implementierung und Prüfungen](docs/PHASE-4A2B.md).
+
+## Unveröffentlicht · Phase 4A.2a
+
+- Die Darstellungseinstellungen bieten einen sofortigen Profilwechsel
+  zwischen Original und Classic und zeigen die Beschreibung des aktiven
+  Profils.
+- Die Eingabefelder richten sich nach den Profilfähigkeiten. Individuelle
+  Darstellungswerte und ältere `appearance.ini`-Dateien bleiben verwendbar.
+- [Implementierung und Prüfungen](docs/PHASE-4A2A.md).
+
+## Unveröffentlicht · Phase 4A.1
+
+- Die Navigation bleibt in der Hauptansicht beim Verkleinern sichtbar.
+  Die vorherige Umschaltung hängte Teile des GTK-Aktionsbaums beim
+  Größenwechsel neu ein. Die Seitenleiste und der sichtbare Inhalt
+  bestimmen gemeinsam die minimale Fensterbreite.
+- Playerleiste und Bibliothekswerkzeuge können umbrechen.
+  Bibliotheksraster passen ihre Spaltenzahl an die verfügbare Breite an.
+- Die gemeinsame Now-Playing-Ansicht für Vollbild ist für 4A.2 vorgesehen.
+- Die GTK-Designregistrierung v1 definiert stabile Profil-IDs, Fähigkeiten,
+  Standardwerte, Ressourcen und das Layout der gemeinsamen Playerleiste.
+- Bisherige Designwerte werden im geschützten Profil übernommen. Der
+  vorhandene Schalter für das ursprüngliche Erscheinungsbild bleibt
+  verfügbar.
+- Basis-CSS, Profil-CSS und Akzent-CSS werden getrennt geladen. Ein
+  Akzentwechsel ordnet die Playerwidgets nicht neu an.
+- [Designvertrag](docs/DESIGN-INTERFACE.md) und
+  [Prüfbericht](docs/PHASE-4A1.md).
+
+## Unveröffentlicht · Phase 3F.2
+
+- Die GTK-Abmeldung stoppt die Wiedergabe, setzt Playerleiste,
+  Vollbildansicht, Warteschlange, Position und MPRIS zurück und beendet
+  die alte Oberfläche. Eine gespeicherte Warteschlange wird erst nach
+  Wiederherstellung einer gespeicherten Qobuz-Sitzung angezeigt.
+- Phase 4A ist in Designschnittstelle, integrierte Profile, Playlist
+  Shuffle Play und validierte Community-Designpakete unterteilt.
+- Qobuz-API und OAuth-Codeaustausch verlangen HTTPS und lehnen
+  Weiterleitungen ab. Für Medien gibt es getrennte Clients ohne
+  Kontotoken oder Referrer. WebKit fängt den vorgesehenen lokalen
+  OAuth-Rücksprung vor dem Laden ab und blockiert weitere HTTP-Navigation.
+- Diagnosen lassen Titel, Gerätekennungen, Cachepfade und
+  Protokolldaten externer Bibliotheken aus. Die Qobuz-Meldungen zur
+  Künstlervergütung werden weiterhin gesendet.
+- Audiodownloads verwenden private, zufällige temporäre Dateien im
+  Cacheverzeichnis. Der Flatpak-Schlüsselspeicher lehnt mehrfach
+  verlinkte Umschläge ab.
+- [Sicherheitsprüfung und verbleibende Befunde](docs/PHASE-3F2.md).
+  Phase 4A und 4B sind separat geplant.
+
+## Unveröffentlicht · Phase 3F.1
+
+- SQLx 0.9.1 und gebündeltes SQLite 3.54.0 beheben
+  RUSTSEC-2026-0459 im gemeinsam genutzten SQLite-Pfad.
+  Der entfallene optionale MySQL-RSA-Pfad entfernt auch RSA aus der
+  Workspace-Lockdatei.
+- SQLite-Schema, geschützte Profildaten und Sitzungen sind mit dem Upgrade
+  kompatibel. Die Prüfungen decken außerdem beschädigte Datenbanken und
+  fehlgeschlagene Migrationen ab.
+- GitHub Actions installiert das x86_64-Test-Flatpak und prüft die
+  eingebundene SQLite-Version vor dem Upload. Details und verbleibende
+  Wartungshinweise stehen im [Phasenbericht](docs/PHASE-3F1.md).
+
+## Unveröffentlicht · Phase 3E
+
+- Disconnect v2 authentifiziert REST und SSE anhand separater Gruppen-
+  und Bearer-Header. Der Server prüft einen gespeicherten SHA-256-Prüfwert
+  für den zufälligen 256-Bit-Gruppenschlüssel.
+- Geprüftes HTTPS, Loopback als Standard, begrenzte TLS-Handshakes und
+  keine Weiterleitungen oder Legacy-Authentifizierung. Eine veraltete
+  Konfiguration lässt sich im laufenden Programm korrigieren.
+- [Betrieb, Schlüsselwechsel, Upstream-Kompatibilität und Teststand](docs/PHASE-3E.md)
+  sind dokumentiert. Der Praxistest der regulären Phase 3D unter
+  CachyOS mit KDE Plasma wurde bestätigt.
+
+## Unveröffentlicht · Phase 3D
+
+- Reguläres Qobine Plasma verwendet geschützte Zugangsdaten als Standard.
+  Eigene dauerhafte Profilpfade und SQLite-Sperren trennen es von alten
+  Alpha-Builds. Für den Wechsel ist eine einmalige neue Anmeldung vorgesehen.
+- Reguläres x86_64-Test-Flatpak und manuelle Bereinigungsanleitung für die
+  früheren Entwicklungsprofile. Der SQLite-Befund ist für Phase 3F
+  dokumentiert. [Umstellung und Prüfungen](docs/PHASE-3D.md)
+
+## Unveröffentlicht · Phase 3C.2
+
+- Separates Secure-Test-Profil mit XDG Secret Portal und authentifizierter
+  Verschlüsselung für Flatpak sowie direkten Secret-Service-Einträgen unter
+  nativem Linux. Qobuz- und Disconnect-Geheimnisse bleiben aus SQLite heraus.
+- Kontodialog mit Speicherstatus, Wiederholung nach Entsperrung,
+  optionaler Sitzungsanmeldung und geschützter lokaler Abmeldung.
+- Die RustSec-Prüfung führte zu kompatiblen Sicherheitsupdates für `url`
+  und `cookie`. Verbleibende Befunde sind dokumentiert.
+  [Testprofil und Abnahme](docs/PHASE-3C2.md)
+
+## Unveröffentlicht · Phase 3C.1
+
+- Separater Wallet-Prototyp mit ausschließlich synthetischen Schlüsseln.
+  Native Prüfung über Secret Service und isoliertes Flatpak über das
+  XDG Secret Portal. [Testanleitung und Grenzen](docs/PHASE-3C.md)
+
+## Unveröffentlicht · Phase 3A
+
+- **Qobuz Account** zeigt den Anmeldestatus und erlaubt erneute Anmeldeversuche
+  nach Abbruch oder Fehler. Der Kontobereich ist auch über **Ctrl+Shift+A**
+  erreichbar. Eine erfolgreiche Anmeldung lädt Bibliothek und Entdecken neu.
+- Qobuz-Anmeldung mit temporärer WebKit-Sitzung und abgefangenem OAuth-Rücksprung.
+  Der bestehende Abmeldeablauf ist als **Sign out and quit** beschriftet.
+
+[Funktionsprüfung und offene Praxistests](docs/PHASE-3A.md) · [Sicherheitskonzept](docs/SECURITY-CONCEPT.md)
+
+## Unveröffentlicht · Phase 2
+
+- Cover werden zentral über HTTPS geladen. Größenbegrenzte Speicher- und
+  Dateicaches, Deduplizierung und Abbruch verhindern unnötige Arbeit. Das
+  Testpaket benötigt keine GVfs-Freigabe.
+- Die globale GTK-Suche ist über eine beschriftete Schaltfläche und **Ctrl+K**
+  erreichbar. Titeltreffer können direkt abgespielt oder über ihr Menü zu
+  Favoriten, Playlists und Warteschlange hinzugefügt werden. Der lokale
+  Bibliotheksfilter ist mit **Ctrl+F** erreichbar und hält seinen Suchbegriff
+  beim Wechsel der Bibliotheksseite.
+- Plasmas Mediensteuerung kann das Hauptfenster über MPRIS anzeigen. Flatpak
+  fordert die Standby-Sperre bei laufender Wiedergabe über das Desktop-Portal
+  an. Besondere GNOME-Symbole sind für Suche und Optionen entbehrlich.
+
+[Prüfungen und offene Plasma-Abnahme](docs/PHASE-2.md)
+
+## 0.1.0-alpha.1 · Phase 1 · 2026-11-28
+
+Entwicklungsstand für Test-Flatpaks.
+
+- Qobine Plasma erhält den Programmdateinamen `qobine-plasma`, die
+  Flatpak-ID `io.github.unbeugsamer.QobinePlasma`, ein eigenes vorläufiges
+  SVG-Symbol und einen eigenen Desktop- und MPRIS-Eintrag.
+- Datenbank, Konfiguration und Standardcache verwenden das neue Profil.
+  Darstellungseinstellungen aus Qobine Cachy können optional und ohne
+  Überschreiben eines bestehenden Plasma-Profils übernommen werden.
+- CI erzeugt Artefakte mit Plasma-Namen. Das Veröffentlichen eines stabilen
+  Releases erfordert eine manuell bestätigte Ausführung auf einem Versionstag.
+- Projektbeschreibung, Roadmap, Entwicklungsregeln und Upstream-Vergleich
+  dokumentieren den Fork als Linux-Anwendung für KDE Plasma.
+
+## Vorläufer · Qobine Cachy
+
+- Adaptives GTK-Layout, Wiedergabeleiste, Vollbild und Erscheinungsbild.
+- Getrennte Qobine-Cachy-App-ID und Profilpfade, erste x86_64-Test-Flatpaks.
+- QA-Korrekturen für Coverabruf, Authentifizierungsdiagnosen und Disconnect.
+
+Die frühere Phasenübersicht und die Build-Historie liegen in
+[PR #1](https://github.com/Unbeugsamer/qobine_Cachy/pull/1).
+Die Versionsgeschichte des Ausgangsprojekts liegt in den
+[Upstream-Releases](https://github.com/SofusA/qobine/releases).

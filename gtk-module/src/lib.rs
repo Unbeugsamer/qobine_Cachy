@@ -9,101 +9,110 @@ use controls_module::{
 use libadwaita::{self as adw, ApplicationWindow};
 use player_module::{
     AppResult,
-    client::{StreamClient, exchange_oauth_code},
-    database::{Credentials, Database},
+    client::StreamClient,
+    database::Database,
     error::PlayerError,
     notification::{Notification, NotificationBroadcast},
+    player::PlayerBindings,
 };
 use tokio::sync::{
     mpsc::{self, UnboundedSender},
     watch,
 };
-use webkit6::{WebView, prelude::*};
 
 use crate::{
     callbacks::{CallbackHandles, build_callbacks},
-    ui::{DetailPage, app_shell::AppShell, now_playing_bar::NowPlayingBar},
+    ui::{DetailPage, app_shell::AppShell, appearance::Appearance, now_playing_bar::NowPlayingBar},
 };
 
+pub const APP_NAME: &str = "Qobine Plasma";
+pub const PROFILE_NAME: &str = "qobine-plasma-protected";
+pub const APP_ID: &str = "io.github.unbeugsamer.QobinePlasma";
+
+mod account;
 mod callbacks;
+pub mod credential_store;
+#[cfg(target_os = "linux")]
+mod playback_inhibit;
 mod ui;
 
 pub fn init(
     client: Arc<StreamClient>,
-    app_id: String,
-    tracklist_receiver: TracklistReceiver,
-    status_receiver: StatusReceiver,
-    position_receiver: PositionReceiver,
-    volume_receiver: VolumeReceiver,
-    controls: Controls,
+    player: PlayerBindings,
     database: Arc<Database>,
     exit_sender: &ExitSender,
+    logout_sender: mpsc::Sender<()>,
     audio_cache_ttl_sender: mpsc::UnboundedSender<u32>,
     broadcast: Arc<NotificationBroadcast>,
     shared_devices_rx: watch::Receiver<Vec<SharedPlaybackDevice>>,
     set_active_device_tx: mpsc::UnboundedSender<SharedPlaybackDeviceId>,
     shared_playback_config_sender: watch::Sender<SharedPlaybackConfig>,
+    mut raise_requests: mpsc::Receiver<()>,
 ) -> AppResult<()> {
+    let PlayerBindings {
+        tracklist_sender,
+        status_receiver,
+        position_receiver,
+        volume_receiver,
+        controls,
+        ..
+    } = player;
     libadwaita::init().map_err(|err| PlayerError::Gtk {
         message: err.to_string(),
     })?;
 
     let application = libadwaita::Application::builder()
-        .application_id("io.github.sofusa.qobine")
+        .application_id(APP_ID)
         .build();
 
-    let is_logged_in = client.credentials_is_set()?;
-
-    let (login_sender, mut login_receiver) = mpsc::unbounded_channel::<String>();
     let (ui_sender, ui_receiver) = mpsc::unbounded_channel::<UiEvent>();
     let ui_receiver = RefCell::new(Some(ui_receiver));
 
-    let app_id_for_window = app_id.clone();
+    #[cfg(target_os = "linux")]
+    if std::path::Path::new("/.flatpak-info").is_file() {
+        let status_receiver = status_receiver.clone();
+        application.connect_startup(move |app| {
+            if let Some(connection) = app.dbus_connection() {
+                glib::MainContext::default()
+                    .spawn_local(playback_inhibit::watch(connection, status_receiver.clone()));
+            }
+        });
+    }
 
     application.connect_activate({
-        let client = client.clone();
-        let database = database.clone();
-        let tracklist_receiver = tracklist_receiver;
         let status_receiver = status_receiver;
         let position_receiver = position_receiver;
         let controls = controls;
         let exit_sender = exit_sender.clone();
-        let login_sender = login_sender;
         let ui_sender = ui_sender.clone();
 
         move |app| {
-            if let Some(window) = app.active_window() {
+            if let Some(window) = app
+                .active_window()
+                .or_else(|| app.windows().into_iter().next())
+            {
                 window.present();
                 return;
             }
 
-            if !is_logged_in {
-                let oauth_url = format!(
-                    "https://www.qobuz.com/signin/oauth?ext_app_id={app_id_for_window}&redirect_url=http://localhost"
-                );
-
-                oauth_login_window(app, &oauth_url, login_sender.clone());
-            }
-
-            let Some(ui_receiver) = ui_receiver
-                .borrow_mut()
-                .take() else {
-                    tracing::error!("activate called more than once");
-                    return ;
-                };
+            let Some(ui_receiver) = ui_receiver.borrow_mut().take() else {
+                tracing::error!("activate called more than once");
+                return;
+            };
 
             build_ui(
                 app,
-                tracklist_receiver.clone(),
+                tracklist_sender.clone(),
                 status_receiver.clone(),
                 position_receiver.clone(),
                 volume_receiver.clone(),
-                controls.clone(),
+                &controls,
                 client.clone(),
                 database.clone(),
                 &exit_sender,
+                &logout_sender,
                 &audio_cache_ttl_sender,
-                ui_sender.clone(),
+                &ui_sender,
                 ui_receiver,
                 &broadcast,
                 shared_devices_rx.clone(),
@@ -113,42 +122,17 @@ pub fn init(
         }
     });
 
-    let client_clone = client;
-    let database_clone = database;
-    let app_id_for_exchange = app_id;
-    let ui_sender = ui_sender;
-
-    glib::MainContext::default().spawn_local(async move {
-        if is_logged_in {
-            if let Err(err) = ui_sender.send(UiEvent::FavoritesChanged) {
-                tracing::error!("{err}");
+    glib::MainContext::default().spawn_local({
+        let application = application.downgrade();
+        async move {
+            while raise_requests.recv().await.is_some() {
+                let Some(application) = application.upgrade() else {
+                    break;
+                };
+                if application.is_registered() {
+                    application.activate();
+                }
             }
-
-            return;
-        }
-
-        let result: AppResult<()> = async {
-            let Some(code) = login_receiver.recv().await else {
-                return Err(PlayerError::Login {
-                    message: "Error receiving login token".to_string(),
-                });
-            };
-
-            let oauth = exchange_oauth_code(&code, &app_id_for_exchange).await?;
-            let credentials: Credentials = oauth.into();
-            client_clone.set_credentials(credentials.clone()).await?;
-            database_clone.set_credentials(Some(credentials)).await?;
-
-            if let Err(err) = ui_sender.send(UiEvent::FavoritesChanged) {
-                tracing::error!("{err}");
-            }
-
-            Ok(())
-        }
-        .await;
-
-        if let Err(err) = result {
-            tracing::error!("login flow failed: {:?}", err);
         }
     });
 
@@ -160,16 +144,17 @@ pub fn init(
 
 fn build_ui(
     app: &Application,
-    tracklist_receiver: TracklistReceiver,
+    tracklist_sender: watch::Sender<Tracklist>,
     status_receiver: StatusReceiver,
     position_receiver: PositionReceiver,
     volume_receiver: VolumeReceiver,
-    controls: Controls,
+    controls: &Controls,
     client: Arc<StreamClient>,
     database: Arc<Database>,
     exit_sender: &ExitSender,
+    logout_sender: &mpsc::Sender<()>,
     audio_cache_ttl_sender: &mpsc::UnboundedSender<u32>,
-    ui_sender: mpsc::UnboundedSender<UiEvent>,
+    ui_sender: &UiEventSender,
     ui_receiver: mpsc::UnboundedReceiver<UiEvent>,
     broadcast: &NotificationBroadcast,
     shared_devices_rx: watch::Receiver<Vec<SharedPlaybackDevice>>,
@@ -178,12 +163,16 @@ fn build_ui(
 ) {
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("Qobine")
-        .default_width(800)
-        .default_height(1000)
+        .title(APP_NAME)
+        .default_width(1060)
+        .default_height(760)
         .hide_on_close(true)
         .build();
 
+    let tracklist_receiver = tracklist_sender.subscribe();
+    let account =
+        account::Account::install(app, &window, client.clone(), database.clone(), ui_sender);
+    let appearance = Appearance::install(&window);
     let app_nav = adw::NavigationView::new();
 
     let detail_pages: Rc<RefCell<Vec<Rc<dyn DetailPage>>>> = Rc::new(RefCell::new(Vec::new()));
@@ -198,11 +187,11 @@ fn build_ui(
 
     let callback_handles = Rc::new(build_callbacks(
         &app_nav,
-        &controls,
+        controls,
         client.clone(),
         detail_pages.clone(),
         &tracklist_receiver,
-        &ui_sender,
+        ui_sender,
     ));
 
     let on_open_album = callback_handles.album.clone();
@@ -211,41 +200,41 @@ fn build_ui(
 
     let shell = AppShell::new(
         app,
-        client,
-        &controls,
+        &appearance,
+        client.clone(),
+        controls,
         database,
-        exit_sender,
         audio_cache_ttl_sender,
         &on_open_album,
         &on_open_artist,
         &on_open_playlist,
-        &ui_sender,
+        ui_sender,
     );
 
-    let root_page = adw::NavigationPage::builder()
-        .title("Qobine")
-        .child(shell.widget())
-        .build();
-    app_nav.add(&root_page);
+    shell.attach_navigation(app, &window, &app_nav);
 
     let now_playing = NowPlayingBar::new(
+        &window,
+        shell.widget(),
+        &appearance,
         controls,
         set_active_device_tx.clone(),
         on_open_album,
         on_open_artist,
         on_open_playlist,
         *volume_receiver.borrow(),
+        {
+            let ui_sender = ui_sender.clone();
+            move |id, favorite| {
+                let client = client.clone();
+                let ui_sender = ui_sender.clone();
+                async move { ui::set_track_favorite(&client, &ui_sender, id, favorite).await }
+            }
+        },
     );
 
     let toast_overlay = adw::ToastOverlay::new();
-
-    let vbox = gtk4::Box::builder()
-        .orientation(gtk4::Orientation::Vertical)
-        .build();
-    vbox.append(&app_nav);
-    vbox.append(&now_playing.revealer);
-
-    toast_overlay.set_child(Some(&vbox));
+    toast_overlay.set_child(Some(now_playing.widget()));
 
     window.set_content(Some(&toast_overlay));
 
@@ -256,9 +245,10 @@ fn build_ui(
     shell.tracklist_updated(&tracklist_value);
 
     setup_listener(
-        ui_sender,
+        ui_sender.clone(),
         ui_receiver,
         tracklist_receiver,
+        tracklist_sender,
         status_receiver,
         position_receiver,
         volume_receiver,
@@ -271,14 +261,17 @@ fn build_ui(
         toast_overlay,
         callback_handles,
         exit_sender,
+        logout_sender.clone(),
         window,
     );
+    account.restore();
 }
 
 fn setup_listener(
     sender: mpsc::UnboundedSender<UiEvent>,
     mut receiver: mpsc::UnboundedReceiver<UiEvent>,
     mut tracklist_receiver: TracklistReceiver,
+    tracklist_sender: watch::Sender<Tracklist>,
     mut status_receiver: StatusReceiver,
     mut position_receiver: PositionReceiver,
     mut volume_receiver: VolumeReceiver,
@@ -291,6 +284,7 @@ fn setup_listener(
     toast_overlay: adw::ToastOverlay,
     callback_handles: Rc<CallbackHandles>,
     exit_sender: &ExitSender,
+    logout_sender: mpsc::Sender<()>,
     window: ApplicationWindow,
 ) {
     let mut exit_receiver = exit_sender.subscribe();
@@ -387,14 +381,33 @@ fn setup_listener(
                 UiEvent::Volume(volume) => {
                     now_playing_bar.set_volume(volume);
                 }
-                UiEvent::FavoritesChanged => {
-                    shell.reload();
+                UiEvent::SignedIn(saved_queue) => {
+                    if let Some(saved_queue) = saved_queue {
+                        restore_queue(&tracklist_sender, saved_queue);
+                    }
+                    let player = now_playing_bar.clone();
+                    shell.signed_in(move |tracks| player.update_favorites(tracks));
                 }
+                UiEvent::FavoritesChanged => {
+                    shell.library_changed(None);
+                    let player = now_playing_bar.clone();
+                    shell.reload(move |tracks| player.update_favorites(tracks));
+                }
+                UiEvent::PlaylistContentsChanged(id) => shell.library_changed(Some(id)),
                 UiEvent::Toast(message) => {
                     let toast = adw::Toast::builder().title(&message).timeout(3).build();
                     toast_overlay.add_toast(toast);
                 }
-                UiEvent::Exit => {
+                UiEvent::SignedOut | UiEvent::Exit => {
+                    shell.reset_library_search();
+                    if matches!(update, UiEvent::SignedOut) {
+                        let _ = logout_sender.try_send(());
+                        now_playing_bar.update(&Tracklist::default());
+                        window.unfullscreen();
+                        // Discard the view tree before ending the GLib loop. Outstanding
+                        // page requests can no longer update any visible account content.
+                        window.set_content(None::<&gtk4::Widget>);
+                    }
                     if let Some(app) = window.application() {
                         app.quit();
                     }
@@ -413,59 +426,56 @@ fn setup_listener(
     });
 }
 
+fn restore_queue(sender: &watch::Sender<Tracklist>, saved: Tracklist) {
+    sender.send_if_modified(|current| {
+        if current.total() == 0 {
+            *current = saved;
+            true
+        } else {
+            false
+        }
+    });
+}
+
 type UiEventSender = UnboundedSender<UiEvent>;
 enum UiEvent {
     Tracklist(Tracklist),
     Status(Status),
     Position(Duration),
     Volume(f32),
+    SignedIn(Option<Tracklist>),
+    SignedOut,
     FavoritesChanged,
+    PlaylistContentsChanged(u32),
     Exit,
     Toast(String),
     SharedPlaybackConfig(SharedPlaybackConfig),
     Connect(Vec<SharedPlaybackDevice>),
 }
 
-fn oauth_login_window(
-    app: &Application,
-    oauth_url: &str,
-    sender: tokio::sync::mpsc::UnboundedSender<String>,
-) {
-    let window = ApplicationWindow::builder()
-        .application(app)
-        .title("Sign in to Qobuz")
-        .default_width(480)
-        .default_height(720)
-        .build();
+#[cfg(test)]
+mod test {
+    use super::*;
+    use controls_module::models::Track;
 
-    let webview = WebView::new();
-    webview.load_uri(oauth_url);
+    #[test]
+    fn restored_session_queue_does_not_replace_current_playback() {
+        let (sender, receiver) = watch::channel(Tracklist::default());
+        let mut saved = Tracklist::default();
+        saved.push_track(Track {
+            id: 42,
+            ..Track::default()
+        });
+        restore_queue(&sender, saved.clone());
+        assert!(receiver.borrow().total() == 1);
 
-    let window_weak = window.downgrade();
-
-    webview.connect_load_changed(move |webview, event| {
-        if event == webkit6::LoadEvent::Committed
-            && let Some(uri) = webview.uri()
-            && uri.starts_with("http://localhost/")
-            && let Some(code) = extract_code_from_uri(&uri)
-        {
-            if let Err(err) = sender.send(code) {
-                tracing::error!("{err}");
-            }
-
-            if let Some(window) = window_weak.upgrade() {
-                window.close();
-            }
-        }
-    });
-
-    window.set_content(Some(&webview));
-    window.present();
-}
-
-fn extract_code_from_uri(uri: &str) -> Option<String> {
-    let url = url::Url::parse(uri).ok()?;
-    url.query_pairs()
-        .find(|(k, _)| k == "code_autorisation")
-        .map(|(_, v)| v.to_string())
+        let mut active = Tracklist::default();
+        active.push_track(Track {
+            id: 43,
+            ..Track::default()
+        });
+        sender.send_replace(active.clone());
+        restore_queue(&sender, saved);
+        assert_eq!(*receiver.borrow(), active);
+    }
 }

@@ -1,0 +1,712 @@
+use std::{
+    cell::{Cell, OnceCell, RefCell},
+    path::PathBuf,
+    rc::Rc,
+};
+
+use gtk4::{self as gtk, gdk, glib};
+use libadwaita::{self as adw, prelude::*};
+
+use super::design::{
+    self, AMOLED_CLASS, AccentMode, COMPACT_CLASS, ColorMode, DEFAULT_PROFILE, Density,
+    DesignProfile, DesignRegistry, EffectStrength, NavigationMode, PlayerLayout, SizePreset,
+};
+
+mod preferences;
+mod settings;
+use settings::Settings;
+
+const ACCENT_CLASS: &str = "design-custom-accent";
+const SUBTLE_EFFECTS_CLASS: &str = "design-effects-subtle";
+const STRONG_EFFECTS_CLASS: &str = "design-effects-strong";
+
+struct ActiveStyle {
+    id: String,
+    css_class: String,
+    provider: Option<gtk::CssProvider>,
+}
+
+pub struct Appearance {
+    window: glib::WeakRef<adw::ApplicationWindow>,
+    display: gdk::Display,
+    base_provider: gtk::CssProvider,
+    registry: DesignRegistry,
+    active_style: RefCell<Option<ActiveStyle>>,
+    accent_provider: gtk::CssProvider,
+    active_accent: Cell<Option<gdk::RGBA>>,
+    accent_mode: Cell<AccentMode>,
+    player_layout: RefCell<PlayerLayout>,
+    player_layout_listeners: RefCell<Vec<Box<dyn Fn(PlayerLayout)>>>,
+    navigation: Cell<NavigationMode>,
+    navigation_listeners: RefCell<Vec<Box<dyn Fn(NavigationMode)>>>,
+    path: PathBuf,
+    settings: RefCell<Settings>,
+    cover: glib::WeakRef<gtk::Picture>,
+    cover_color: RefCell<OnceCell<Option<gdk::RGBA>>>,
+}
+
+impl Appearance {
+    pub fn install(window: &adw::ApplicationWindow) -> Rc<Self> {
+        let path = glib::user_config_dir()
+            .join(crate::PROFILE_NAME)
+            .join("appearance.ini");
+        Self::install_at(window, path)
+    }
+
+    pub(super) fn install_at(window: &adw::ApplicationWindow, path: PathBuf) -> Rc<Self> {
+        let settings = Settings::load(&path);
+        let base_provider = gtk::CssProvider::new();
+        base_provider.load_from_string(include_str!("appearance.css"));
+        let appearance = Rc::new(Self {
+            window: window.downgrade(),
+            display: gtk::prelude::WidgetExt::display(window),
+            base_provider,
+            registry: DesignRegistry::default(),
+            active_style: RefCell::default(),
+            accent_provider: gtk::CssProvider::new(),
+            active_accent: Cell::default(),
+            accent_mode: Cell::new(AccentMode::System),
+            player_layout: RefCell::new(DEFAULT_PROFILE.player_layout(None)),
+            player_layout_listeners: RefCell::default(),
+            navigation: Cell::default(),
+            navigation_listeners: RefCell::default(),
+            path,
+            settings: RefCell::new(settings.clone()),
+            cover: glib::WeakRef::new(),
+            cover_color: RefCell::default(),
+        });
+        gtk::style_context_add_provider_for_display(
+            &appearance.display,
+            &appearance.base_provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+        gtk::style_context_add_provider_for_display(
+            &appearance.display,
+            &appearance.accent_provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
+        );
+        appearance.apply(settings);
+        appearance
+    }
+
+    pub(super) fn player_layout(&self) -> PlayerLayout {
+        self.player_layout.borrow().clone()
+    }
+
+    pub(super) fn connect_player_layout_changed(&self, callback: impl Fn(PlayerLayout) + 'static) {
+        self.player_layout_listeners
+            .borrow_mut()
+            .push(Box::new(callback));
+    }
+
+    pub fn watch_cover(self: &Rc<Self>, picture: &gtk::Picture) {
+        self.cover.set(Some(picture));
+        let appearance = Rc::downgrade(self);
+        picture.connect_paintable_notify(move |_| {
+            let Some(appearance) = appearance.upgrade() else {
+                return;
+            };
+            appearance.cover_color.borrow_mut().take();
+            let settings = appearance.settings.borrow();
+            if appearance.accent_mode.get() == AccentMode::Cover
+                && let Some(window) = appearance.window.upgrade()
+            {
+                appearance.apply_accent(&window, AccentMode::Cover, settings.color);
+            }
+        });
+    }
+
+    fn activate_profile<'a>(
+        &self,
+        window: &adw::ApplicationWindow,
+        requested: &'a DesignProfile,
+    ) -> &'a DesignProfile {
+        if self
+            .active_style
+            .borrow()
+            .as_ref()
+            .is_some_and(|style| style.id == requested.id)
+        {
+            return requested;
+        }
+
+        let (profile, provider) = if let Ok(provider) = profile_stylesheet(requested) {
+            (requested, provider)
+        } else {
+            tracing::warn!("Could not load appearance stylesheet; using an integrated fallback");
+            let fallback = &DEFAULT_PROFILE;
+            if self
+                .active_style
+                .borrow()
+                .as_ref()
+                .is_some_and(|style| style.id == fallback.id)
+            {
+                return fallback;
+            }
+            if let Ok(provider) = profile_stylesheet(fallback) {
+                (fallback, provider)
+            } else {
+                (&design::ORIGINAL, None)
+            }
+        };
+        let style = ActiveStyle {
+            id: profile.id.to_string(),
+            css_class: profile.css_class.to_string(),
+            provider,
+        };
+        if let Some(previous) = self.active_style.replace(Some(style)) {
+            window.remove_css_class(&previous.css_class);
+            if let Some(provider) = previous.provider {
+                gtk::style_context_remove_provider_for_display(&self.display, &provider);
+            }
+        }
+        if let Some(provider) = self
+            .active_style
+            .borrow()
+            .as_ref()
+            .and_then(|style| style.provider.as_ref())
+        {
+            gtk::style_context_add_provider_for_display(
+                &self.display,
+                provider,
+                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+            );
+        }
+        window.add_css_class(&profile.css_class);
+        profile
+    }
+
+    pub(super) fn bind_navigation(&self, listener: impl Fn(NavigationMode) + 'static) {
+        listener(self.navigation.get());
+        self.navigation_listeners
+            .borrow_mut()
+            .push(Box::new(listener));
+    }
+
+    fn apply(&self, mut settings: Settings) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let profile = self.activate_profile(&window, self.registry.resolve(&settings.profile_id));
+        let mode = profile.color_mode.resolve(settings.color_mode);
+        let density = profile.density.resolve(settings.density);
+        let effects = profile.effects.resolve(settings.effects);
+        let scheme = match mode {
+            ColorMode::System => adw::ColorScheme::Default,
+            ColorMode::Light => adw::ColorScheme::ForceLight,
+            ColorMode::Dark | ColorMode::Amoled => adw::ColorScheme::ForceDark,
+        };
+        adw::StyleManager::for_display(&self.display).set_color_scheme(scheme);
+        set_class(&window, COMPACT_CLASS, density == Density::Compact);
+        set_class(&window, AMOLED_CLASS, mode == ColorMode::Amoled);
+        set_class(
+            &window,
+            SUBTLE_EFFECTS_CLASS,
+            effects == EffectStrength::Subtle,
+        );
+        set_class(
+            &window,
+            STRONG_EFFECTS_CLASS,
+            effects == EffectStrength::Strong,
+        );
+
+        let accent_mode = profile.accent_mode.resolve(settings.accent_mode);
+        self.accent_mode.set(accent_mode);
+        self.apply_accent(&window, accent_mode, settings.color);
+        if settings.profile_id != profile.id {
+            profile.id.as_ref().clone_into(&mut settings.profile_id);
+        }
+        let navigation = settings.navigation.unwrap_or(profile.navigation_default);
+        if self.navigation.replace(navigation) != navigation {
+            for listener in self.navigation_listeners.borrow().iter() {
+                listener(navigation);
+            }
+        }
+        let layout = profile.player_layout(settings.player_size);
+        for (key, preset) in settings.library_sizes.entries() {
+            for (known, id, _) in SizePreset::VALUES.into_iter().skip(1) {
+                set_class(&window, &format!("{key}-{id}"), preset == known);
+            }
+        }
+        self.settings.replace(settings);
+        if *self.player_layout.borrow() != layout {
+            self.player_layout.replace(layout.clone());
+            for callback in self.player_layout_listeners.borrow().iter() {
+                callback(layout.clone());
+            }
+        }
+    }
+
+    fn apply_accent(
+        &self,
+        window: &adw::ApplicationWindow,
+        mode: AccentMode,
+        manual_color: Option<gdk::RGBA>,
+    ) {
+        let color = match mode {
+            AccentMode::System => None,
+            AccentMode::Manual => manual_color,
+            AccentMode::Cover => {
+                let sample = *self.cover_color.borrow().get_or_init(|| {
+                    self.cover
+                        .upgrade()
+                        .and_then(|picture| sample_cover(&picture))
+                });
+                sample.or(manual_color)
+            }
+        }
+        .map(|mut color| {
+            color.set_alpha(1.0);
+            color
+        });
+        if self.active_accent.replace(color) == color {
+            return;
+        }
+        if let Some(color) = color {
+            let linear = |channel: f32| {
+                if channel <= 0.04045 {
+                    channel / 12.92
+                } else {
+                    ((channel + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            let luminance = 0.2126 * linear(color.red())
+                + 0.7152 * linear(color.green())
+                + 0.0722 * linear(color.blue());
+            let foreground = if luminance > 0.179 { "black" } else { "white" };
+            self.accent_provider.load_from_string(&format!(
+                ".{ACCENT_CLASS} {{ --accent-bg-color: {color}; --accent-fg-color: {foreground}; }}"
+            ));
+        }
+        set_class(window, ACCENT_CLASS, color.is_some());
+    }
+}
+
+impl Drop for Appearance {
+    fn drop(&mut self) {
+        for provider in [&self.base_provider, &self.accent_provider]
+            .into_iter()
+            .chain(
+                self.active_style
+                    .get_mut()
+                    .as_ref()
+                    .and_then(|style| style.provider.as_ref()),
+            )
+        {
+            gtk::style_context_remove_provider_for_display(&self.display, provider);
+        }
+    }
+}
+
+fn profile_stylesheet(profile: &DesignProfile) -> Result<Option<gtk::CssProvider>, ()> {
+    profile
+        .stylesheet
+        .as_deref()
+        .map(checked_stylesheet)
+        .transpose()
+}
+
+fn checked_stylesheet(css: &str) -> Result<gtk::CssProvider, ()> {
+    let provider = gtk::CssProvider::new();
+    let failed = Rc::new(Cell::new(false));
+    let signal = provider.connect_parsing_error({
+        let failed = failed.clone();
+        move |_, _, _| failed.set(true)
+    });
+    provider.load_from_string(css);
+    provider.disconnect(signal);
+    if failed.get() { Err(()) } else { Ok(provider) }
+}
+
+fn set_class(window: &adw::ApplicationWindow, class: &str, enabled: bool) {
+    if enabled {
+        window.add_css_class(class);
+    } else {
+        window.remove_css_class(class);
+    }
+}
+
+#[cfg(test)]
+pub(super) fn set_fixture_layout(
+    appearance: &Appearance,
+    profile: &str,
+    navigation: NavigationMode,
+    large: bool,
+) {
+    let mut settings = appearance.settings.borrow().clone();
+    profile.clone_into(&mut settings.profile_id);
+    settings.navigation = Some(navigation);
+    settings.player_size = Some(super::design::PlayerSize::Compact);
+    settings.density = Some(Density::Normal);
+    settings.color_mode = Some(ColorMode::System);
+    settings.accent_mode = Some(AccentMode::System);
+    settings.library_sizes.album = if large {
+        SizePreset::Large
+    } else {
+        SizePreset::Small
+    };
+    appearance.apply(settings);
+}
+
+fn sample_cover(picture: &gtk::Picture) -> Option<gdk::RGBA> {
+    let texture = picture.paintable()?.downcast::<gdk::Texture>().ok()?;
+    let width = usize::try_from(texture.width()).ok()?;
+    let height = usize::try_from(texture.height()).ok()?;
+    if width == 0 || height == 0 || width > 1024 || height > 1024 {
+        return None;
+    }
+
+    let mut download = gdk::TextureDownloader::new(&texture);
+    download.set_format(gdk::MemoryFormat::R8g8b8a8);
+    let (pixels, stride) = download.download_bytes();
+    if stride == 0 {
+        return None;
+    }
+    let (red, green, blue, _) = pixels
+        .as_ref()
+        .chunks(stride)
+        .take(height)
+        .step_by(height.div_ceil(8))
+        .flat_map(|row| {
+            row.as_chunks::<4>()
+                .0
+                .iter()
+                .take(width)
+                .step_by(width.div_ceil(8))
+        })
+        .filter_map(|&[r, g, b, alpha]| {
+            let brightest = r.max(g).max(b);
+            let contrast = brightest.saturating_sub(r.min(g).min(b));
+            (alpha >= 128 && brightest >= 40 && contrast >= 24).then_some((r, g, b, contrast))
+        })
+        .max_by_key(|(_, _, _, contrast)| *contrast)?;
+    let channel = |value| f32::from(value) / 255.0;
+    Some(gdk::RGBA::new(
+        channel(red),
+        channel(green),
+        channel(blue),
+        1.0,
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::design::PlayerSize;
+    use super::*;
+    use crate::ui::design::{CLASSIC_ID, ORIGINAL_ID};
+
+    fn combo(widget: &gtk::Widget, title: &str) -> Option<adw::ComboRow> {
+        if let Some(row) = widget.downcast_ref::<adw::ComboRow>()
+            && row.title() == title
+        {
+            return Some(row.clone());
+        }
+        let mut child = widget.first_child();
+        while let Some(widget) = child {
+            if let Some(row) = combo(&widget, title) {
+                return Some(row);
+            }
+            child = widget.next_sibling();
+        }
+        None
+    }
+
+    #[test]
+    #[ignore = "requires a graphical display"]
+    fn theme_and_original_profile_resolve_without_css_errors() {
+        use crate::ui::now_playing_bar::NowPlayingBar;
+        use controls_module::{controls::Controls, models::Track, tracklist::Tracklist};
+        use gtk4::{self as gtk, gdk};
+        use libadwaita::{self as adw, prelude::*};
+        use std::{cell::RefCell, rc::Rc};
+
+        assert!(adw::init().is_ok());
+        let window = adw::ApplicationWindow::builder().build();
+        let isolated = tempfile::tempdir().unwrap();
+        let appearance = Appearance::install_at(&window, isolated.path().join("appearance.ini"));
+        let errors = Rc::new(RefCell::new(Vec::new()));
+        appearance.accent_provider.connect_parsing_error({
+            let errors = errors.clone();
+            move |_, _, error| errors.borrow_mut().push(error.to_string())
+        });
+        let cover = gtk::Picture::builder()
+            .css_classes(["library-cover"])
+            .build();
+        let track_cover = gtk::Box::builder()
+            .css_classes(["track-list-cover"])
+            .build();
+        let track_row = gtk::Box::builder()
+            .css_classes(["track-row-content"])
+            .build();
+        track_row.append(&track_cover);
+        let samples = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        samples.append(&cover);
+        samples.append(&track_row);
+        window.set_content(Some(&samples));
+        window.present();
+        let check_cover_size = |expected| {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+            let context = glib::MainContext::default();
+            loop {
+                while context.pending() {
+                    context.iteration(false);
+                }
+                let actual = cover.measure(gtk::Orientation::Horizontal, -1).0;
+                if actual == expected {
+                    break;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "Expected cover size {expected}, got {actual}"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        };
+        check_cover_size(156);
+        let layout_changes = Rc::new(Cell::new(0_u32));
+        appearance.connect_player_layout_changed({
+            let layout_changes = layout_changes.clone();
+            move |_| layout_changes.set(layout_changes.get().saturating_add(1))
+        });
+        let mut settings = Settings {
+            color_mode: Some(ColorMode::Amoled),
+            density: Some(Density::Compact),
+            accent_mode: Some(AccentMode::Manual),
+            color: Some(gdk::RGBA::new(0.2, 0.5, 0.8, 1.0)),
+            ..Settings::load(&appearance.path)
+        };
+        appearance.apply(settings.clone());
+        check_cover_size(128);
+        assert_eq!(layout_changes.get(), 0);
+        settings.color = Some(gdk::RGBA::parse("rgb(128,64,32)").unwrap());
+        appearance.apply(settings.clone());
+        assert_eq!(layout_changes.get(), 0);
+        let navigation = adw::NavigationView::new();
+        let (device_tx, _device_rx) = tokio::sync::mpsc::unbounded_channel();
+        let controls = Controls::new();
+        let mut commands = controls.subscribe();
+        let player = NowPlayingBar::new(
+            &window,
+            &navigation,
+            &appearance,
+            &controls,
+            device_tx,
+            Rc::new(|_| {}),
+            Rc::new(|_| {}),
+            Rc::new(|_| {}),
+            0.5,
+            |_, _| async { false },
+        );
+        let mut tracks = Tracklist::default();
+        tracks.push_track(Track {
+            title: "Layout test".to_string(),
+            duration_seconds: 135,
+            bit_depth: Some(24),
+            sampling_rate: Some(96.0),
+            ..Track::default()
+        });
+        assert!(tracks.skip_to_track(0).is_some());
+        player.update(&tracks);
+        player.update_now_playing_button_icon(controls_module::Status::Playing);
+        assert!(player.revealer.reveals_child());
+        player.set_volume(0.25);
+        player.update_progress(&std::time::Duration::from_secs(5));
+        assert!(matches!(
+            commands.try_recv(),
+            Err(tokio::sync::broadcast::error::TryRecvError::Empty)
+        ));
+        assert!(window.has_css_class("plasma-style"));
+        assert!(window.has_css_class("amoled"));
+        assert!(window.has_css_class("compact"));
+
+        assert!(window.has_css_class(ACCENT_CLASS));
+        assert_eq!(appearance.player_layout().size, PlayerSize::Standard);
+        super::super::now_playing_bar::check_player_layout(&player, true);
+
+        settings.effects = Some(EffectStrength::Strong);
+        appearance.apply(settings.clone());
+        let preferences = appearance.preferences();
+        let profile = combo(preferences.upcast_ref(), "Design profile").unwrap();
+        let theme = combo(preferences.upcast_ref(), "Theme").unwrap();
+        let density = combo(preferences.upcast_ref(), "Library spacing").unwrap();
+        let accent = combo(preferences.upcast_ref(), "Accent source").unwrap();
+        let effects = combo(preferences.upcast_ref(), "Effect strength").unwrap();
+        let album_size = combo(preferences.upcast_ref(), "Album tile size").unwrap();
+        let row_size = combo(preferences.upcast_ref(), "Track row height").unwrap();
+        let track_cover_size = combo(preferences.upcast_ref(), "Track cover size").unwrap();
+        let player_size = combo(preferences.upcast_ref(), "Player size").unwrap_or_default();
+        assert_eq!(player_size.title(), "Player size");
+        assert_eq!(player_size.selected(), 0);
+        player_size.set_selected(1);
+        settings.player_size = Some(PlayerSize::Compact);
+        assert_eq!(layout_changes.get(), 1);
+        assert_eq!(Settings::load(&appearance.path), settings);
+        let profiles = profile.model().and_downcast::<gtk::StringList>().unwrap();
+        assert_eq!(profiles.n_items(), 2);
+        assert_eq!(profiles.string(0).as_deref(), Some("Classic"));
+        assert_eq!(profiles.string(1).as_deref(), Some("Original"));
+        assert_eq!(profile.selected(), 0);
+
+        for _ in 0..3 {
+            profile.set_selected(1);
+            assert!(window.has_css_class("original-style"));
+            assert!(!window.has_css_class("plasma-style"));
+            assert!(!window.has_css_class(AMOLED_CLASS));
+            assert!(!window.has_css_class(ACCENT_CLASS));
+            assert!(!window.has_css_class(COMPACT_CLASS));
+            assert!(player_size.is_visible());
+            assert_eq!(player_size.selected(), 1);
+            assert_eq!(appearance.player_layout().size, PlayerSize::Compact);
+            assert!(
+                [&theme, &density, &accent, &effects]
+                    .iter()
+                    .all(|row| !row.is_visible())
+            );
+            let mut original = settings.clone();
+            original.profile_id = ORIGINAL_ID.to_owned();
+            assert_eq!(Settings::load(&appearance.path), original);
+            check_cover_size(200);
+            super::super::now_playing_bar::check_player_layout(&player, false);
+
+            profile.set_selected(0);
+            assert!(
+                [&theme, &density, &accent]
+                    .iter()
+                    .all(|row| row.is_visible())
+            );
+            assert!(!effects.is_visible());
+            assert_eq!(theme.selected(), 3);
+            assert_eq!(density.selected(), 1);
+            assert_eq!(accent.selected(), 1);
+            assert_eq!(Settings::load(&appearance.path), settings);
+            check_cover_size(128);
+            super::super::now_playing_bar::check_player_layout(&player, true);
+        }
+        for selected_profile in [0, 1] {
+            profile.set_selected(selected_profile);
+            let mut last_height = 0;
+            for (index, album_px, track_px) in [(1, 112, 24), (2, 156, 40), (3, 224, 64)] {
+                album_size.set_selected(index);
+                row_size.set_selected(index);
+                track_cover_size.set_selected(index);
+                check_cover_size(album_px);
+                assert_eq!(
+                    track_cover.measure(gtk::Orientation::Horizontal, -1).0,
+                    track_px
+                );
+                let height = track_row.measure(gtk::Orientation::Vertical, -1).0;
+                assert!(height > last_height);
+                last_height = height;
+            }
+        }
+        let saved = Settings::load(&appearance.path);
+        assert_eq!(
+            saved.library_sizes.entries().map(|(_, size)| size),
+            [SizePreset::Large; 3]
+        );
+        profile.set_selected(0);
+        row_size.set_selected(1);
+        check_cover_size(224);
+        assert_eq!(track_cover.measure(gtk::Orientation::Horizontal, -1).0, 64);
+        assert!(track_row.measure(gtk::Orientation::Vertical, -1).0 >= 64);
+        for row in [&album_size, &row_size, &track_cover_size] {
+            row.set_selected(0);
+        }
+        check_cover_size(128);
+        accent.set_selected(2);
+        assert_eq!(
+            Settings::load(&appearance.path).accent_mode,
+            Some(AccentMode::Cover)
+        );
+        profile.set_selected(1);
+        profile.set_selected(0);
+        assert_eq!(accent.selected(), 2);
+        assert_eq!(Settings::load(&appearance.path).color, settings.color);
+        accent.set_selected(1);
+        super::super::now_playing_bar::check_profile_switch_playback(&player);
+        assert!(matches!(
+            commands.try_recv(),
+            Err(tokio::sync::broadcast::error::TryRecvError::Empty)
+        ));
+        profile.set_selected(1);
+        let reopened = adw::ApplicationWindow::builder().build();
+        let restored = Appearance::install_at(&reopened, appearance.path.clone());
+        assert!(reopened.has_css_class("original-style"));
+        assert_eq!(
+            combo(restored.preferences().upcast_ref(), "Design profile")
+                .unwrap()
+                .selected(),
+            1,
+        );
+        drop(restored);
+        reopened.close();
+        profile.set_selected(0);
+
+        settings.profile_id = "invalid-profile".to_owned();
+        appearance.apply(settings);
+        assert!(window.has_css_class("plasma-style"));
+        assert!(window.has_css_class(AMOLED_CLASS));
+        assert!(!window.has_css_class("original-style"));
+        check_cover_size(128);
+        super::super::now_playing_bar::check_player_layout(&player, true);
+        let invalid_stylesheet = DesignProfile {
+            id: "test-broken-css".into(),
+            stylesheet: Some("button { color: definitely-invalid; }".into()),
+            ..design::ORIGINAL.clone()
+        };
+        assert!(checked_stylesheet(include_str!("appearance.css")).is_ok());
+        assert_eq!(
+            appearance.activate_profile(&window, &invalid_stylesheet).id,
+            CLASSIC_ID
+        );
+        assert!(window.has_css_class("plasma-style"));
+        super::super::now_playing_bar::check_playback_reset(&player);
+
+        let cover = gtk::Picture::new();
+        let texture = gdk::MemoryTexture::new(
+            1,
+            1,
+            gdk::MemoryFormat::R8g8b8a8,
+            &glib::Bytes::from_static(&[255, 40, 10, 255]),
+            4,
+        );
+        cover.set_paintable(Some(&texture));
+        assert!(sample_cover(&cover).is_some_and(|color| color.red() > 0.99));
+        assert!(errors.borrow().is_empty(), "{:?}", errors.borrow());
+        let search = super::super::search_page::check_gtk_results();
+        assert!(search.is_ok(), "Search fixture failed: {search:?}");
+        let nav = combo(preferences.upcast_ref(), "Navigation").unwrap();
+        nav.set_selected(1);
+        assert_eq!(
+            Settings::load(&appearance.path).navigation,
+            Some(NavigationMode::Compact)
+        );
+        profile.set_selected(1);
+        assert_eq!(nav.selected(), 1);
+        profile.set_selected(0);
+        assert_eq!(nav.selected(), 1);
+        let restarted_window = adw::ApplicationWindow::builder().build();
+        let restarted = Appearance::install_at(&restarted_window, appearance.path.clone());
+        assert_eq!(restarted.navigation.get(), NavigationMode::Compact);
+        assert_eq!(restarted.player_layout().size, PlayerSize::Compact);
+        drop(restarted);
+        restarted_window.close();
+
+        super::super::app_shell::resize_test::exercise(
+            |appearance, id, density, color, accent, navigation, player_size| {
+                appearance.apply(Settings {
+                    profile_id: id.to_owned(),
+                    density: Some(density),
+                    color_mode: Some(color),
+                    accent_mode: Some(accent),
+                    navigation: Some(navigation),
+                    player_size: Some(player_size),
+                    ..Settings::load(&appearance.path)
+                });
+            },
+        );
+        super::super::playlist_detail_page::check_playlist_filter();
+        let account = crate::account::check_account_widgets();
+        assert!(account.is_ok(), "Account fixture failed: {account:?}");
+    }
+}

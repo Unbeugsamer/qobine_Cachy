@@ -37,7 +37,7 @@ pub fn build_detail_header(
     let header_text = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .valign(gtk::Align::End)
-        .spacing(12)
+        .spacing(8)
         .hexpand(true)
         .build();
 
@@ -45,10 +45,9 @@ pub fn build_detail_header(
         header_text.append(&row);
     }
 
-    let button_box = gtk4::Box::builder()
-        .orientation(gtk4::Orientation::Horizontal)
-        .halign(gtk4::Align::Center)
-        .spacing(12)
+    let button_box = adw::WrapBox::builder()
+        .child_spacing(8)
+        .line_spacing(6)
         .build();
 
     for button in buttons {
@@ -57,15 +56,17 @@ pub fn build_detail_header(
     let favorite_button = new_favorite_button(
         client.clone(),
         favorite_button_type.clone(),
-        ui_event_sender,
+        ui_event_sender.clone(),
     );
 
     let menu = gio::Menu::new();
-    menu.append(Some("Add to queue"), Some("tracks.add-to-queue"));
     menu.append(Some("Play next"), Some("tracks.play-next"));
+    menu.append(Some("Add to queue"), Some("tracks.add-to-queue"));
 
     let playlist_section = gio::Menu::new();
-    menu.append_submenu(Some("Add to playlist"), &playlist_section);
+    let collection = gio::Menu::new();
+    collection.append_submenu(Some("Add to playlist"), &playlist_section);
+    menu.append_section(None, &collection);
 
     let action_group = gio::SimpleActionGroup::new();
 
@@ -142,19 +143,25 @@ pub fn build_detail_header(
 
             glib::MainContext::default().spawn_local({
                 let client = client.clone();
+                let ui_event_sender = ui_event_sender.clone();
                 let detail_type = detail_type.clone();
 
                 async move {
                     match fetch_tracks(&client, detail_type).await {
                         Ok(track_ids) => {
-                            if let Err(err) = client
+                            if client
                                 .playlist_add_track(
                                     playlist_id,
                                     &track_ids.iter().map(|x| x.id).collect::<Vec<_>>(),
                                 )
                                 .await
+                                .is_ok()
                             {
-                                tracing::error!("Failed to add tracks to playlist: {err}");
+                                let _ = ui_event_sender
+                                    .send(UiEvent::PlaylistContentsChanged(playlist_id));
+                            } else {
+                                let _ = ui_event_sender
+                                    .send(UiEvent::Toast("Could not update playlist.".into()));
                             }
                         }
                         Err(err) => {
@@ -171,9 +178,11 @@ pub fn build_detail_header(
     let popover_menu = gtk::PopoverMenu::from_model(Some(&menu));
     let actions_button = gtk::MenuButton::builder()
         .icon_name("view-more-symbolic")
+        .tooltip_text("More actions for these tracks")
         .css_classes(vec!["flat", "circular"])
         .popover(&popover_menu)
         .build();
+    actions_button.update_property(&[gtk::accessible::Property::Label("More track actions")]);
     actions_button.insert_action_group("tracks", Some(&action_group));
 
     button_box.append(&favorite_button);
@@ -182,11 +191,11 @@ pub fn build_detail_header(
 
     let header_section = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
-        .spacing(18)
-        .margin_top(18)
-        .margin_bottom(18)
-        .margin_start(18)
-        .margin_end(18)
+        .spacing(12)
+        .margin_top(12)
+        .margin_bottom(12)
+        .margin_start(12)
+        .margin_end(12)
         .build();
 
     header_section.append(&cover_frame);
@@ -259,9 +268,9 @@ pub fn build_detail_scaffold(
         .selection_mode(gtk::SelectionMode::Single)
         .activate_on_single_click(true)
         .css_classes(vec!["boxed-list"])
-        .margin_start(18)
-        .margin_end(18)
-        .margin_bottom(18)
+        .margin_start(12)
+        .margin_end(12)
+        .margin_bottom(12)
         .build();
 
     tracks_list.connect_row_activated(move |_, row| {
@@ -276,7 +285,7 @@ pub fn build_detail_scaffold(
 
     let content = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(18)
+        .spacing(12)
         .hexpand(true)
         .vexpand(false)
         .valign(gtk::Align::Start)

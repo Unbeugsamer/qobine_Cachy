@@ -23,7 +23,7 @@ pub fn new_artists_page(on_open: Rc<dyn Fn(ArtistHeaderInfo)>) -> ArtistsPage {
     };
 
     GridPage::new(
-        2,
+        1,
         10,
         gtk::Align::End,
         matches_query,

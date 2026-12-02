@@ -1,0 +1,44 @@
+.library-tile {
+  margin: var(--qobine-tile-margin, 4px);
+}
+
+.library-cover {
+  min-width: var(--qobine-user-album-size, var(--qobine-cover-size, 200px));
+  min-height: var(--qobine-user-album-size, var(--qobine-cover-size, 200px));
+}
+
+.album-tile-size-small { --qobine-user-album-size: 112px; }
+.album-tile-size-medium { --qobine-user-album-size: 156px; }
+.album-tile-size-large { --qobine-user-album-size: 224px; }
+
+.track-row-size-small { --qobine-track-row-height: 36px; --qobine-track-inset: 3px; }
+.track-row-size-medium { --qobine-track-row-height: 56px; --qobine-track-inset: 6px; }
+.track-row-size-large { --qobine-track-row-height: 84px; --qobine-track-inset: 10px; }
+
+.track-cover-size-small { --qobine-track-cover-size: 24px; }
+.track-cover-size-medium { --qobine-track-cover-size: 40px; }
+.track-cover-size-large { --qobine-track-cover-size: 64px; }
+
+.track-row-content {
+  min-height: var(--qobine-track-row-height, 52px);
+  padding: var(--qobine-track-inset, 6px) 12px;
+}
+
+.track-list-cover {
+  min-width: var(--qobine-track-cover-size, 40px);
+  min-height: var(--qobine-track-cover-size, 40px);
+}
+
+
+.library-grid > child {
+  padding: 3px;
+}
+
+.navigation-heading {
+  color: var(--sidebar-fg-color, currentColor);
+}
+
+.search-choice {
+  padding-left: 12px;
+  padding-right: 12px;
+}

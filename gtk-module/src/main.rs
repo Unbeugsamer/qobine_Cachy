@@ -1,8 +1,9 @@
-use cli_module::{ParsedDisconnect, SharedPlaybackConfig, create_player, spawn_clean_up_mut};
+use cli_module::{SharedPlaybackConfig, create_player, spawn_clean_up_mut};
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use controls_module::StatusReceiver;
+use controls_module::tracklist::Tracklist;
 #[cfg(target_os = "linux")]
-use mpris_module::spawn_mpris;
+use mpris_module::spawn_mpris_with_identity;
 use std::sync::Arc;
 use tokio::sync::{broadcast, mpsc, watch};
 
@@ -11,32 +12,63 @@ use player_module::{
 };
 
 #[tokio::main]
-async fn main() {
+async fn main() -> std::process::ExitCode {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--sqlite-version")
+    {
+        return match Database::sqlite_version().await {
+            Ok(version) => {
+                println!("{version}");
+                std::process::ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("{error}");
+                std::process::ExitCode::FAILURE
+            }
+        };
+    }
+
     match run().await {
-        Ok(()) => {}
+        Ok(()) => std::process::ExitCode::SUCCESS,
         Err(err) => {
             eprintln!("{err}");
+            std::process::ExitCode::FAILURE
         }
     }
 }
 
 pub async fn run() -> AppResult<()> {
-    tracing_subscriber::fmt().compact().init();
+    use tracing_subscriber::{Layer, filter, layer::SubscriberExt, util::SubscriberInitExt};
+    tracing_subscriber::registry()
+        .with(filter::LevelFilter::INFO)
+        .with(
+            tracing_subscriber::fmt::layer()
+                .compact()
+                .with_filter(filter::filter_fn(|metadata| {
+                    cli_module::application_log_target(metadata.target())
+                })),
+        )
+        .init();
 
-    let database = Arc::new(Database::new().await?);
+    let database = Arc::new(
+        Database::new_for_protected_app(
+            gtk_module::PROFILE_NAME,
+            gtk_module::credential_store::system_store(),
+        )
+        .await?,
+    );
 
     let (exit_sender, exit_receiver) = broadcast::channel(5);
 
-    let credentials = database.get_credentials().await?;
     let configuration = database.get_configuration().await?;
 
     let client = Arc::new(StreamClient::new(
-        credentials,
+        None,
         configuration.max_audio_quality,
         configuration.use_file_based_streaming,
         database.clone(),
     ));
-    let app_id = client.app_id().await?;
 
     let broadcast = Arc::new(NotificationBroadcast::new());
 
@@ -51,13 +83,25 @@ pub async fn run() -> AppResult<()> {
     )
     .await?;
 
+    let (raise_sender, raise_receiver) = mpsc::channel(1);
+    #[cfg(not(target_os = "linux"))]
+    drop(raise_sender);
+
+    // A saved queue is shown only once the GTK account restores its session.
+    player.tracklist_sender().send_replace(Tracklist::default());
+
     #[cfg(target_os = "linux")]
-    spawn_mpris(&player, &exit_sender, "io.github.sofusa.qobine".to_string());
+    let mpris = spawn_mpris_with_identity(
+        &player,
+        &exit_sender,
+        gtk_module::APP_ID.to_string(),
+        gtk_module::APP_NAME.to_string(),
+        Some(raise_sender),
+    );
 
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-    {
-        let status_receiver = player.status();
-        sleep_inhibitor(status_receiver);
+    if !cfg!(target_os = "linux") || !std::path::Path::new("/.flatpak-info").is_file() {
+        sleep_inhibitor(player.status());
     }
 
     let (ttl_tx, ttl_rx) = mpsc::unbounded_channel::<u32>();
@@ -67,32 +111,9 @@ pub async fn run() -> AppResult<()> {
         ttl_rx,
     );
 
-    let shared_playback_config = if configuration.enable_connect {
-        match configuration.device_name.clone() {
-            Some(device_name) => SharedPlaybackConfig::Connect(device_name),
-            None => SharedPlaybackConfig::None,
-        }
-    } else if configuration.enable_disconnect {
-        match (
-            configuration.disconnect_server_url.clone(),
-            configuration.disconnect_password.clone(),
-            configuration.device_name.clone(),
-        ) {
-            (Some(server_url), Some(password), Some(device_name)) => {
-                SharedPlaybackConfig::Disconnect(ParsedDisconnect {
-                    server_url,
-                    password,
-                    device_name,
-                })
-            }
-            _ => SharedPlaybackConfig::None,
-        }
-    } else {
-        SharedPlaybackConfig::None
-    };
-
+    // Apply saved shared playback settings once the Qobuz session is active.
     let (shared_playback_config_tx, shared_playback_config_rx) =
-        watch::channel(shared_playback_config);
+        watch::channel(SharedPlaybackConfig::None);
 
     let (shared_devices_tx, shared_devices_rx) = watch::channel(Vec::new());
     let (activate_shared_device_tx, activate_shared_device_rx) = mpsc::unbounded_channel();
@@ -100,7 +121,7 @@ pub async fn run() -> AppResult<()> {
     let shared_playback_client = client.clone();
     let shared_playback_exit_sender = exit_sender.clone();
 
-    tokio::spawn(async move {
+    let shared_playback = tokio::spawn(async move {
         if let Err(err) = shared_playback_module::init(
             shared_playback_player,
             shared_playback_client,
@@ -118,37 +139,48 @@ pub async fn run() -> AppResult<()> {
     });
 
     let client = client.clone();
-    let controls = player.controls();
-    let tracklist_receiver = player.tracklist();
-    let status_receiver = player.status();
-    let position_receiver = player.position();
-    let volume_receiver = player.volume();
+    let bindings = player.bindings();
+    let (logout_sender, mut logout_receiver) = mpsc::channel(1);
+    let gtk_exit_sender = exit_sender.clone();
     let database_clone = database.clone();
     tokio::task::spawn_blocking(move || {
         if let Err(err) = gtk_module::init(
             client,
-            app_id,
-            tracklist_receiver,
-            status_receiver,
-            position_receiver,
-            volume_receiver,
-            controls,
+            bindings,
             database_clone,
-            &exit_sender,
+            &gtk_exit_sender,
+            logout_sender,
             ttl_tx,
             broadcast,
             shared_devices_rx,
             activate_shared_device_tx,
             shared_playback_config_tx,
+            raise_receiver,
         ) {
-            _ = exit_sender.send(true);
+            _ = gtk_exit_sender.send(true);
             eprintln!("{err}");
         }
     });
 
-    player.player_loop(exit_receiver).await?;
+    let (signing_out, result) = tokio::select! {
+        biased;
+        Some(()) = logout_receiver.recv() => (true, Ok(())),
+        result = player.player_loop(exit_receiver) => (false, result),
+    };
 
-    Ok(())
+    let result = if signing_out {
+        // Stop remote updates before clearing the shared playback state.
+        shared_playback.abort();
+        let _ = shared_playback.await;
+        player.reset_after_sign_out().await
+    } else {
+        result
+    };
+    let _ = exit_sender.send(true);
+    #[cfg(target_os = "linux")]
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(2), mpris).await;
+
+    result
 }
 
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
@@ -193,7 +225,7 @@ impl SleepInhibitor {
                 .idle(true)
                 .sleep(true)
                 .reason("Audio playback")
-                .app_name("qobine");
+                .app_name(gtk_module::APP_NAME);
 
             if let Ok(awake) = builder.create() {
                 self.awake = Some(awake);

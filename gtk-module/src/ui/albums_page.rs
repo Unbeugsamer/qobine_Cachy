@@ -33,7 +33,7 @@ pub fn new_albums_page(on_open: Rc<dyn Fn(AlbumHeaderInfo)>) -> AlbumsPage {
     };
 
     GridPage::new(
-        2,
+        1,
         8,
         gtk::Align::Start,
         matches_query,

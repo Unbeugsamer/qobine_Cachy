@@ -1,0 +1,169 @@
+# Qobine Plasma · Designschnittstelle v1
+
+Die GTK-Oberfläche besitzt eine gemeinsame Widget-Hierarchie. Die
+Designregistrierung liefert Metadaten, Fähigkeiten, Standardwerte und
+Layoutoptionen. `Appearance` setzt daraus GTK-Stile und Layoutzustand um.
+Navigation, Bibliothek, Suche, Wiedergabeleiste, Vollbildplayer, Warteschlange
+und Einstellungen verwenden weiterhin ihre eigenen vorhandenen Aktionen und
+Modelle.
+
+## Profildeskriptor
+
+`gtk-module/src/ui/design.rs` definiert den internen Vertrag und die
+Registrierung. Metadaten, CSS, Ressourcennamen und Fähigkeitslisten
+können eingebettet sein oder in einem Deskriptor gehalten werden. Ein integriertes Profil enthält folgende Angaben.
+
+| Angabe | Bedeutung |
+| --- | --- |
+| `id` | Dauerhafte technische ID, 1 bis 64 Zeichen aus `a-z`, `0-9` und Bindestrich. Sie beginnt mit einem Buchstaben und endet alphanumerisch. Anzeigenamen können sich ändern. |
+| `name`, `description`, `author` | Lesbare Metadaten, jeweils mit Inhalt. |
+| `revision` | Positive Versionsnummer des Profils. Eine Profilrevision kann sich ändern, ohne die ID oder Schnittstellenversion zu ändern. |
+| `interface_version` | Exakte Kompatibilität mit der aktuellen Version 1. Jede inkompatible Änderung benötigt eine eigene Version. |
+| `color_mode`, `accent_mode`, `density`, `effects` | Jeweils unterstützte Werte und ein unterstützter Standardwert. |
+| `navigation_default` | Standardwert für die gemeinsame Navigationsliste. Beide bisherigen Profile verwenden Standard. |
+| `player` | Typisierte Anordnung der Playerleiste, Sichtbarkeit der Qualitätsanzeige in der Standard-Playerleiste und Hervorhebung der Wiedergabetaste. `player.size` definiert die Playergröße ohne explizite Benutzerwahl. Im Vollbild setzt die gemeinsame Umsetzung die Zeitleiste unter die Steuerelemente. F11 und Esc bleiben gemeinsame Aktionen. |
+| `css_class`, `stylesheet` | GTK-Klasse am Fenster und optionales mit dem Programm gebündeltes CSS. Die Registrierung verwendet direkte Verweise auf die eingebetteten Ressourcen. |
+| `fullscreen_icon` | Symbol für den permanent erreichbaren Zugang zu Now Playing in der aktiven Playerleiste. Die Rückkehraktion sitzt im Kopf der eigenen Ansicht. |
+
+Die Registrierung wird über die ID abgefragt. Eine unbekannte, doppelte,
+ungültige oder inkompatible ID führt zum integrierten Standard `classic`.
+Ein syntaktisch fehlerhaftes Profil-CSS wird vor der Aktivierung verworfen.
+Wenn das Standard-CSS ebenfalls fehlschlägt, bleibt die bisherige
+Originaldarstellung mit GTK-Basisstilen verwendbar.
+
+Die Profilauswahl unter **Preferences → Appearance → Design profile**
+bezieht ihre Einträge aus der Registrierung. Sie zeigt den Namen und
+eine Kurzbeschreibung der aktiven Darstellung. **Original** verwendet
+GTK- und Libadwaita-Standardstile. **Classic** verwendet die bisherige
+Qobine-Plasma-Gestaltung. Beide greifen auf dieselben Widgets,
+Aktionen und Datenmodelle zu.
+
+## Einstellungen und Auflösung
+
+Die aktive Konfigurationsdatei bleibt
+`$XDG_CONFIG_HOME/qobine-plasma-protected/appearance.ini`, unter dem
+regulären Flatpak innerhalb seiner App-ID. Beim Start wird die Datei nur
+gelesen. Fehlende und ungültige Einzelwerte verwenden den gewählten
+Profilstandard. Unterstützt das Profil eine gespeicherte Option nicht,
+bleibt die Option als Benutzerwunsch erhalten und wird bei einem späteren
+kompatiblen Profil wieder wirksam.
+
+| Einstellung | Schlüssel in `[Appearance]` | Bedeutung |
+| --- | --- | --- |
+| Profil | `profile-id` | Technische ID. Fehlt der Schlüssel, entscheidet der bisherige Schalter `original`. |
+| Farbschema | `theme` | 0 System, 1 Hell, 2 Dunkel, 3 AMOLED. AMOLED erzwingt Dunkel und ergänzt das schwarze Farbschema. |
+| Akzentquelle | `accent-mode` | 0 System, 1 manuelle Farbe, 2 Cover. |
+| Manuelle Farbe | `accent` | GTK-Farbwert. Dient auch als Ersatz, wenn das Cover keine geeignete Farbe liefert. |
+| Dichte | `compact` | `false` normal, `true` kompakt. |
+| Navigation | `navigation` | `standard` oder `compact`. Der Profilwert gilt bei fehlendem Schlüssel. Unbekannte Werte verwenden Standard. |
+| Playergröße | `player-size` | `standard` oder `compact`. Bei älteren Dateien ohne Wert gilt der Profilstandard, derzeit Standard. Unbekannte Werte verwenden Standard. Die Bibliotheksdichte bleibt unabhängig. |
+| Albumkacheln | `album-tile-size` | `small`, `medium`, `large` oder automatisch. |
+| Titelzeilen | `track-row-size` | Dieselben getrennt gespeicherten Werte für die Zeilenhöhe. |
+| Titelcover | `track-cover-size` | Dieselben getrennt gespeicherten Werte für Titelcover. Die Zeile erhält bei Bedarf mehr Höhe. |
+| Effektstärke | `effects` | `off`, `subtle`, `strong`. Beide aktuellen Darstellungen unterstützen `off`. Die Effektstärke wird als eigener Wert geführt. |
+
+Beim nächsten Speichern wird `profile-id` gesetzt und `original` als
+Kompatibilitätswert geschrieben. Frühere Builds lesen weiterhin dieselben
+Zahlen und booleschen Werte. Ein früherer Build kann beim eigenen Speichern
+zusätzliche Schlüssel verwerfen. Daraus folgt keine Empfehlung zum
+Paketrollback. Die Grenzen dafür stehen im [Sicherheitskonzept](SECURITY-CONCEPT.md#migration-und-rückkehr).
+
+Die moderne Ansicht verwendet ohne individuelle Werte Systemfarben,
+Systemakzent, Normaldichte und keine zusätzlichen Effekte. Die bisherige
+Originalansicht akzeptiert Systemfarben, Systemakzent und Normaldichte.
+Die individuellen Einstellungen werden beim Wechsel zwischen den beiden
+Ansichten beibehalten. Die Auswahllisten zeigen unterstützte Werte.
+Eine Einstellung mit nur einem wirksamen Wert bleibt ausgeblendet.
+Die manuelle Farbauswahl erscheint bei manueller Akzentquelle.
+Ein Profilwechsel speichert die ID und erhält die gespeicherten
+individuellen Wünsche einschließlich derzeit unwirksamer Werte.
+
+Eine gewählte Navigationsdarstellung bleibt beim Profilwechsel erhalten.
+Beide Modi verwenden dieselbe GTK-Auswahl, Aktionen und Seiten.
+Der Modus ändert die Sichtbarkeit der Beschriftungen, Ausrichtung und
+Seitenleistenbreite. Die ListBox-Header-Funktion ordnet den
+bestehenden Zeilen die Gruppen zu. Standard zeigt Browse und My Music,
+Kompakt zeigt Trennlinien. Profil- und Fenstergrößenwechsel lassen die
+Navigation eingehängt. Adaptiv bleibt für eine spätere Abnahme vorgemerkt.
+
+**Preferences → Appearance → Player size** gilt in beiden Profilen und bleibt
+bei Profilwechseln erhalten. Die Einstellung wirkt auf Cover und Abstände der
+Playerleiste und verwendet dieselben Widgets und Aktionen. Compact
+kann auf einer Zeile stehen und bei beengtem Platz umbrechen.
+Now Playing verwendet eine eigene Fläche mit adaptivem Cover,
+Favoritenzugang und Warteschlangen-Popover.
+Die Wiedergabemodi verwenden einen gemeinsamen Menüknopf in Standard,
+Compact und Now Playing. Anzeige und Aktionen beziehen sich auf den
+bestätigten Zustand des Players. Die Modi gehören zur Warteschlange
+des aktiven Kontos, unabhängig von Darstellung und Profil.
+[Wiedergabeverhalten](PHASE-4A3.md)
+
+Search Qobuz und Search My Music teilen Sucheingabe, Ergebnisbereiche
+und Aktionen, verwenden aber getrennte Suchdaten. Die Bereichsauswahl übernimmt den aktuellen Suchbegriff, während
+Ergebnisse und Aktualisierung pro Bereich getrennt bleiben. Der Filter der
+aktuellen Ansicht bleibt ein eigenes Eingabefeld in Bibliotheksansichten
+und Playlistdetails. Die Hauptkopfzeile startet die gemeinsame Suche mit
+dem eingegebenen Begriff. Sichtbare Schaltflächengruppen für Suchbereich
+und Kategorien brechen bei kleinem Fenster innerhalb ihrer Hierarchie
+um. Die drei Suchmöglichkeiten sind in allen Designs verfügbar. [Bibliothekssuche](PHASE-4A4.md)
+
+## CSS und Layout-Erweiterungen
+
+Der gemeinsame CSS-Provider lädt `ui/appearance.css` einmal. Der
+Profilprovider lädt beim Profilwechsel eingebettetes CSS, derzeit
+`ui/appearance/plasma.css` unter `.plasma-style`. Ein separater Akzentprovider
+aktualisiert nur `--accent-bg-color` und `--accent-fg-color`, wenn sich die
+wirksame Akzentfarbe ändert. Der kontrastierende Vordergrund und die
+vorhandene Cover-Farbprobe bleiben erhalten.
+
+| Anknüpfungspunkt | Verwendung in v1 |
+| --- | --- |
+| `--qobine-tile-margin`, `--qobine-tile-padding`, `--qobine-cover-size` | Gemeinsame Gestaltung der Bibliothekskacheln. Normal und Kompakt überschreiben Werte innerhalb des Profilbereichs. |
+| `--qobine-user-album-size`, `--qobine-track-row-height`, `--qobine-track-inset`, `--qobine-track-cover-size` | Persönliche Größen überschreiben die Automatik. Die typisierten Presets ändern nur CSS-Klassen am Fenster. |
+| `.track-row-content`, `.track-list-cover` | Gemeinsame Zeile und quadratische Coverfläche. Mehrzeiliger Text und größere Covers tragen zum Platzbedarf bei. |
+| `.library-tile`, `.library-cover`, `.now-playing-view`, `.player-bar`, `.player-cover`, `.player-primary`, `.player-quality`, `.player-timeline` | Definierte Gestaltungsbereiche vorhandener Widgets. |
+| `.compact`, `.amoled`, `.design-effects-subtle`, `.design-effects-strong` | Wirksame, vom Profil unterstützte Optionen am Fenster. Fehlende Effektklasse entspricht `off`. |
+| `PlayerLayout` | Die Zeitleiste sitzt je nach Profil und Playergröße in einer Leiste oder darunter. Umschalten zwischen Bibliothek und Now Playing setzt Cover, Metadaten, Steuerung und Zeitleiste in die jeweilige Fläche. GTK bricht beim Fenster-Resize innerhalb der aktuellen Fläche um, die Widgets bleiben eingehängt. Metadaten und Zeiten bleiben bei der horizontalen Größenverteilung begrenzt. |
+
+Weitere Profile können andere geprüfte Layoutwerte und CSS-Token verwenden.
+Neue Layoutplätze werden in den gemeinsamen Widgets umgesetzt und in der
+Schnittstelle dokumentiert. Die adaptiven Größenregeln, Fokusreihenfolge
+und Aktionen bleiben Aufgabe der Anwendung.
+
+Gemeinsame Aktionen, Modelle und Komponenten können künftig in
+unterschiedlichen Profilanordnungen erscheinen. Als Erweiterung kommen
+typisierte Layoutplätze für Hintergrund, Bedienung und Vordergrund infrage.
+Zulässige Überlagerungen, Maskierungen und Größenvarianten müssen
+Eingabedurchlässigkeit der Dekoration, sichtbaren Fokus, Lesbarkeit und
+vorhersehbare Mindestgrößen erhalten. Die technische Machbarkeit und die
+Auswirkungen auf die Versionierung werden vor einem zusätzlichen
+Schnittstellenvertrag geprüft. [Manga-Konzept](DESIGN-MANGA-CONCEPT.md)
+
+## Grenzen für zukünftige Community-Designs
+
+Der Import und das Paketformat folgen in Phase 7 nach Frosted und Manga. Die obigen Angaben beschreiben
+den internen Vertrag, den dann ein eigener Validator aus einem
+deklarativen Paket erzeugen kann. Die Laufzeit erhält nur geprüfte Profile,
+CSS und gezielt gebundene Ressourcen. Für den späteren Import gelten
+folgende Grenzen.
+
+- Zulässig sind deklarative Metadaten, freigegebene Farb- und Größenwerte,
+  geprüfte Layoutoptionen und gebundene Grafikplätze. Ausführbare Dateien,
+  Skripte, Bibliotheken, Widgets und Registrierung von App-Aktionen sind ausgeschlossen.
+- Externes CSS braucht eine Beschränkung auf dokumentierte Selektoren und
+  Eigenschaften. Erlaubte Regeln werden geprüft oder aus typisierten
+  Werten erzeugt. Ein erfolgreicher GTK-Parse reicht als Validierung nicht
+  aus. Externe URLs, `@import`, beliebige `url()`-Ausdrücke und Zugriffe
+  auf lokale Dateien sind ausgeschlossen.
+- Grafiken stammen aus einer begrenzten Paketliste und werden unter einem
+  eigenen Ressourcennamensraum registriert. Zulässige Grafikformate und
+  deren Grenzen werden vor der Freigabe festgelegt. Aktive SVG-Inhalte,
+  externe Referenzen und eingebettete Skripte sind ausgeschlossen.
+- Paketgröße, entpackte Gesamtgröße, Dateianzahl, Einzeldateigröße,
+  Bildmaße, CSS-Regeln und zulässige Designparameter erhalten feste
+  Obergrenzen. Pfade müssen relativ sein. Pfadtraversalen, absolute Pfade,
+  Links, mehrdeutige Namen und Sonderdateien werden abgewiesen.
+- Das Paket hat keinen Zugang zu Netzwerk, Schlüsselspeicher, Profil,
+  Datenbank oder Benutzerdateien. Fehler, inkompatible Versionen und
+  Ressourcenüberschreitungen lassen die sichere integrierte Ansicht
+  verfügbar. Aktivierung erfolgt erst nach vollständiger Prüfung.

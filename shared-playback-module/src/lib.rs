@@ -4,6 +4,8 @@ use cli_module::{SharedPlaybackConfig, SharedPlaybackDevice, SharedPlaybackDevic
 use player_module::{AppResult, AudioQuality, client::StreamClient, player::PlayerBindings};
 use tokio::sync::{mpsc, watch};
 
+pub use disconnect_module::{valid_access_key, valid_server_url};
+
 pub async fn init(
     player_bindings: PlayerBindings,
     client: Arc<StreamClient>,
@@ -94,8 +96,7 @@ pub async fn init(
                 devices.send_replace(Vec::new());
 
                 tracing::info!(
-                    "Starting Qobuz Connect as {connect_name} with max audio \
-                     quality {current_max_audio_quality}"
+                    "Starting Qobuz Connect with max audio quality {current_max_audio_quality}"
                 );
 
                 let (activation_sender, activation_receiver) = mpsc::unbounded_channel();
@@ -213,10 +214,10 @@ pub async fn init(
                                     }
                                 }
 
-                                Some(other) => {
+                                Some(_) => {
                                     tracing::debug!(
                                         "Ignoring activation for inactive \
-                                         backend: {other:?}"
+                                         backend"
                                     );
                                 }
 
@@ -234,10 +235,7 @@ pub async fn init(
             SharedPlaybackConfig::Disconnect(disconnect_config) => {
                 devices.send_replace(Vec::new());
 
-                tracing::info!(
-                    "Starting Disconnect client for {}",
-                    disconnect_config.server_url
-                );
+                tracing::info!("Starting Disconnect client");
 
                 let (activation_sender, activation_receiver) = mpsc::unbounded_channel();
 
@@ -249,12 +247,16 @@ pub async fn init(
                 );
 
                 tokio::pin!(backend);
+                let mut backend_running = true;
 
                 loop {
                     tokio::select! {
-                        result = &mut backend => {
+                        result = &mut backend, if backend_running => {
                             devices.send_replace(Vec::new());
-                            return result;
+                            backend_running = false;
+                            if let Err(error) = result {
+                                tracing::warn!("Disconnect configuration failed: {error}");
+                            }
                         }
 
                         changed = client_config.changed() => {
@@ -345,10 +347,10 @@ pub async fn init(
                                     }
                                 }
 
-                                Some(other) => {
+                                Some(_) => {
                                     tracing::debug!(
                                         "Ignoring activation for inactive \
-                                         backend: {other:?}"
+                                         backend"
                                     );
                                 }
 
