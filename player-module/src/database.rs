@@ -998,7 +998,15 @@ mod tests {
             title: "Synthetic playback".into(),
             ..controls_module::models::Track::default()
         });
-        queue.skip_to_track(0);
+        queue.push_track(controls_module::models::Track {
+            id: 42,
+            ..Default::default()
+        });
+        queue.push_track(controls_module::models::Track {
+            id: 43,
+            ..Default::default()
+        });
+        queue.skip_to_track(1);
         queue.set_shuffle(true, |_| {});
         queue.set_repeat(controls_module::tracklist::RepeatMode::One);
         database.set_tracklist(&queue).await.unwrap();
@@ -1033,10 +1041,25 @@ mod tests {
             .position_sender()
             .send_replace(std::time::Duration::from_secs(7));
 
+        let current = player.tracklist();
+        let playing = current.borrow().current_queue_id();
+        player.reshuffle_entire_queue().await.unwrap();
+        assert_eq!(current.borrow().current_queue_id(), playing);
+        assert_eq!(current.borrow().current_position(), 0);
+        assert_eq!(current.borrow().total(), 3);
+        assert_eq!(*player.status().borrow(), controls_module::Status::Playing);
+        assert_eq!(
+            *player.position().borrow(),
+            std::time::Duration::from_secs(7)
+        );
+        assert_eq!(
+            database.get_tracklist().await.as_ref(),
+            Some(&*current.borrow()),
+        );
+
         database.set_credentials(None).await.unwrap();
         player.reset_after_sign_out().await.unwrap();
 
-        let current = player.tracklist();
         assert!(current.borrow().queue().is_empty());
         assert!(!current.borrow().shuffle());
         assert_eq!(

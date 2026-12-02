@@ -547,7 +547,7 @@ impl Player {
         self.persist_tracklist(tracklist).await
     }
 
-    async fn reshuffle_entire_queue(&mut self) -> AppResult<()> {
+    pub(crate) async fn reshuffle_entire_queue(&mut self) -> AppResult<()> {
         if !self.tracklist_rx.borrow().can_reshuffle_entire_queue() {
             return Ok(());
         }

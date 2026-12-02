@@ -580,12 +580,18 @@ mod tests {
             }
         ));
         queue.send_modify(|tracklist| {
-            tracklist.push_track(Track::default());
-            tracklist.skip_to_track(0);
-            tracklist.set_shuffle(true, |_| {});
+            for id in [42, 43, 42] {
+                tracklist.push_track(Track {
+                    id,
+                    ..Default::default()
+                });
+            }
+            tracklist.skip_to_track(1);
+            tracklist.reshuffle_entire_queue(<[_]>::reverse);
             tracklist.set_repeat(RepeatMode::All);
         });
         assert!(player.shuffle().await? && player.can_go_next().await?);
+        assert_eq!(queue.borrow().currently_playing(), Some(43));
         assert_eq!(player.loop_status().await?, LoopStatus::Playlist);
         active.send_replace(false);
         assert!(player.set_shuffle(false).await.is_err());

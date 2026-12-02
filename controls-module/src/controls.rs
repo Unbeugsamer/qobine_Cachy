@@ -273,3 +273,14 @@ pub struct NewQueueItem {
     pub track_id: u32,
     pub connect_id: i32,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn full_reshuffle_is_local_only() {
+        assert!(serde_json::to_string(&ControlCommand::ReshuffleEntireQueue).is_err());
+        assert!(serde_json::from_str::<ControlCommand>("\"ReshuffleEntireQueue\"").is_err());
+    }
+}

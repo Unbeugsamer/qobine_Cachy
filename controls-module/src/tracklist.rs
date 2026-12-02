@@ -643,6 +643,18 @@ mod tests {
     }
 
     #[test]
+    fn full_reshuffle_keeps_every_entry_of_a_large_queue() {
+        let original: Vec<_> = (0..10_000).collect();
+        let mut queue = queue_with_ids(&original);
+        queue.skip_to_track(7_500);
+        queue.reshuffle_entire_queue(<[QueueItem]>::reverse);
+        let mut seen = ids(&queue);
+        assert_eq!(seen.first(), Some(&7_500));
+        seen.sort_unstable();
+        assert_eq!(seen, original);
+    }
+
+    #[test]
     fn shuffle_preserves_current_identity_and_canonical_order_through_mutations_and_reopen()
     -> serde_json::Result<()> {
         let mut queue = queue_with_ids(&[10, 11, 12, 13, 14]);
