@@ -547,6 +547,16 @@ impl Player {
         self.persist_tracklist(tracklist).await
     }
 
+    async fn reshuffle_entire_queue(&mut self) -> AppResult<()> {
+        if !self.tracklist_rx.borrow().can_reshuffle_entire_queue() {
+            return Ok(());
+        }
+        self.settle_queue_edit().await?;
+        let mut tracklist = self.tracklist_rx.borrow().clone();
+        tracklist.reshuffle_entire_queue(|items| items.shuffle(&mut rand::rng()));
+        self.persist_tracklist(tracklist).await
+    }
+
     async fn start_local_queue(
         &mut self,
         mut tracklist: Tracklist,
@@ -997,6 +1007,7 @@ impl Player {
             }
             ControlCommand::Playlist { .. } => {} // handled without blocking the player loop
             ControlCommand::SetShuffle { enabled } => self.set_modes(Some(enabled), None).await?,
+            ControlCommand::ReshuffleEntireQueue => self.reshuffle_entire_queue().await?,
             ControlCommand::SetRepeat { mode } => self.set_modes(None, Some(mode)).await?,
             ControlCommand::ArtistTopTracks { artist_id, index } => {
                 self.play_top_tracks(artist_id, index).await?;
@@ -1260,6 +1271,7 @@ fn cancels_playlist_request(command: &ControlCommand) -> bool {
             | ControlCommand::PlayTracksNext { .. }
             | ControlCommand::RemoveIndexFromQueue { .. }
             | ControlCommand::ReorderQueue { .. }
+            | ControlCommand::ReshuffleEntireQueue
             | ControlCommand::ClearQueue
     )
 }

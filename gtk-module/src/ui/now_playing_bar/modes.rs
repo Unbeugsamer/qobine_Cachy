@@ -11,8 +11,10 @@ use std::rc::Rc;
 pub(super) struct PlaybackModes {
     pub(super) button: gtk::MenuButton,
     shuffle: gio::SimpleAction,
+    reshuffle: gio::SimpleAction,
     repeat: gio::SimpleAction,
     available: Rc<Cell<bool>>,
+    can_reshuffle: Rc<Cell<bool>>,
     remote: Rc<Cell<bool>>,
 }
 
@@ -26,6 +28,11 @@ impl PlaybackModes {
                     controls.set_shuffle(enabled);
                 }
             }
+        });
+        let reshuffle = gio::SimpleAction::new("reshuffle", None);
+        reshuffle.connect_activate({
+            let controls = controls.clone();
+            move |_, _| controls.reshuffle_entire_queue()
         });
         let repeat = gio::SimpleAction::new_stateful(
             "repeat",
@@ -46,7 +53,16 @@ impl PlaybackModes {
         });
 
         let menu = gio::Menu::new();
-        menu.append(Some("Shuffle"), Some("playback-modes.shuffle"));
+        let shuffle_section = gio::Menu::new();
+        shuffle_section.append(
+            Some("Shuffle remaining tracks"),
+            Some("playback-modes.shuffle"),
+        );
+        shuffle_section.append(
+            Some("Reshuffle entire queue"),
+            Some("playback-modes.reshuffle"),
+        );
+        menu.append_section(Some("Queue order"), &shuffle_section);
         let section = gio::Menu::new();
         section.append(Some("Repeat off"), Some("playback-modes.repeat::off"));
         section.append(Some("Repeat all"), Some("playback-modes.repeat::all"));
@@ -60,14 +76,17 @@ impl PlaybackModes {
             .build();
         let group = gio::SimpleActionGroup::new();
         group.add_action(&shuffle);
+        group.add_action(&reshuffle);
         group.add_action(&repeat);
         button.insert_action_group("playback-modes", Some(&group));
 
         let modes = Self {
             button,
             shuffle,
+            reshuffle,
             repeat,
             available: Rc::new(Cell::new(true)),
+            can_reshuffle: Rc::new(Cell::new(false)),
             remote: Rc::new(Cell::new(false)),
         };
         modes.update(&Tracklist::default());
@@ -85,6 +104,8 @@ impl PlaybackModes {
             .to_variant(),
         );
         self.available.set(tracklist.modes_available());
+        self.can_reshuffle
+            .set(tracklist.can_reshuffle_entire_queue());
         self.render();
     }
 
@@ -96,6 +117,8 @@ impl PlaybackModes {
     fn render(&self) {
         let enabled = self.available.get() && !self.remote.get();
         self.shuffle.set_enabled(enabled);
+        self.reshuffle
+            .set_enabled(enabled && self.can_reshuffle.get());
         self.repeat.set_enabled(enabled);
         let shuffle = self
             .shuffle

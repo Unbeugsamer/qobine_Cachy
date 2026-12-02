@@ -209,7 +209,9 @@ impl DisconnectClient {
     pub async fn control(&self, command: &ControlCommand) -> AppResult<()> {
         if matches!(
             command,
-            ControlCommand::SetShuffle { .. } | ControlCommand::SetRepeat { .. }
+            ControlCommand::SetShuffle { .. }
+                | ControlCommand::SetRepeat { .. }
+                | ControlCommand::ReshuffleEntireQueue
         ) {
             return Ok(());
         }

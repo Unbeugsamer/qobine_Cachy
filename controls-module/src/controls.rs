@@ -49,6 +49,8 @@ pub enum ControlCommand {
     SetShuffle {
         enabled: bool,
     },
+    #[serde(skip)]
+    ReshuffleEntireQueue,
     SetRepeat {
         mode: RepeatMode,
     },
@@ -188,6 +190,10 @@ impl Controls {
 
     pub fn set_shuffle(&self, enabled: bool) {
         self.send(ControlCommand::SetShuffle { enabled });
+    }
+
+    pub fn reshuffle_entire_queue(&self) {
+        self.send(ControlCommand::ReshuffleEntireQueue);
     }
 
     pub fn set_repeat(&self, mode: RepeatMode) {

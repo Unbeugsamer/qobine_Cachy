@@ -169,6 +169,34 @@ impl Tracklist {
         }
     }
 
+    #[must_use]
+    pub fn can_reshuffle_entire_queue(&self) -> bool {
+        self.total() > 1 && self.modes_available()
+    }
+
+    /// Begin a new pass with the active queue entry still playing.
+    pub fn reshuffle_entire_queue(&mut self, shuffle: impl FnOnce(&mut [QueueItem])) {
+        if !self.can_reshuffle_entire_queue() {
+            return;
+        }
+        if self.normal_order.is_none() {
+            self.normal_order = Some(self.queue.iter().map(|item| item.queue_id).collect());
+        }
+        if let Some(position) = self.playing_position() {
+            // Move just the active entry before randomizing all other entries.
+            if position != 0 {
+                let active = self.queue.remove(position);
+                self.queue.insert(0, active);
+            }
+            if let Some(tail) = self.queue.get_mut(1..) {
+                shuffle(tail);
+            }
+            self.skip_to_track(0);
+        } else {
+            shuffle(&mut self.queue);
+        }
+    }
+
     /// Start a new shuffled queue at the selected entry when playback was
     /// requested from a specific row. Duplicate Qobuz IDs remain distinct.
     pub fn start_shuffled(
@@ -563,6 +591,55 @@ mod tests {
         queue.set_shuffle(false, |_| unreachable!());
         assert_eq!(ids(&queue), input);
         assert_eq!(queue.current_queue_id(), last);
+    }
+
+    #[test]
+    fn full_reshuffle_reuses_history_and_active_entry_and_keeps_canonical_order()
+    -> serde_json::Result<()> {
+        // All entries share the same track ID, but have distinct queue IDs.
+        let original = [10, 11, 12, 13, 14];
+        let mut queue = queue_with_ids(&original);
+        queue.skip_to_track(2);
+        queue.set_shuffle(true, <[QueueItem]>::reverse);
+        assert_eq!(ids(&queue), [10, 11, 12, 14, 13]);
+        queue.set_repeat(RepeatMode::One);
+        queue.reshuffle_entire_queue(<[QueueItem]>::reverse);
+        assert_eq!(ids(&queue), [12, 13, 14, 11, 10]);
+        assert_eq!(queue.current_queue_id(), Some(12));
+        assert_eq!(queue.next_position(true), Some(0));
+        assert_eq!(queue.next_position(false), Some(1));
+        assert_eq!(queue.previous_position(), None);
+        queue.set_repeat(RepeatMode::All);
+        assert_eq!(queue.previous_position(), Some(4));
+        queue.skip_to_track(4);
+        assert_eq!(queue.next_position(true), Some(0));
+        queue.set_repeat(RepeatMode::Off);
+        assert_eq!(queue.next_position(true), None);
+        let mut reopened: Tracklist = serde_json::from_str(&serde_json::to_string(&queue)?)?;
+        assert_eq!(reopened, queue);
+        reopened.set_shuffle(false, |_| unreachable!());
+        assert_eq!(ids(&reopened), original);
+        assert_eq!(reopened.current_queue_id(), Some(10));
+        Ok(())
+    }
+
+    #[test]
+    fn full_reshuffle_leaves_small_or_connect_queues_untouched() {
+        for mut queue in [queue_with_ids(&[]), queue_with_ids(&[1]), {
+            let mut queue = queue_with_ids(&[1, 2]);
+            if let Some(item) = queue.queue.first_mut() {
+                item.connect_id = Some(3);
+            }
+            queue
+        }] {
+            let before = queue.clone();
+            queue.reshuffle_entire_queue(|_| unreachable!());
+            assert_eq!(queue, before);
+        }
+        let mut unstarted = queue_with_ids(&[1, 2]);
+        unstarted.reshuffle_entire_queue(<[QueueItem]>::reverse);
+        assert_eq!(ids(&unstarted), [2, 1]);
+        assert_eq!(unstarted.current_queue_id(), None);
     }
 
     #[test]
