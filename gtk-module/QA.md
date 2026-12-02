@@ -193,7 +193,7 @@ Bibliotheken CPU und Speicher auf der Zielplattform beobachten.
 
 ### Bedienung, persönliche Maße und Reshuffle
 
-Die Abnahme von 4A.5 umfasst den gemeinsamen Suchknopf, die Bereichsauswahl
+Die Abnahme von 4A.5 umfasst das Suchfeld im Hauptfenster, die Bereichsauswahl
 mit einer beibehaltenen Anfrage, den lokalen Filter, Sortierzustände,
 Tastenkürzel, Profile und Größenvarianten. Die Resize-Suite misst
 x-Koordinaten und Breiten der Player-Steuerung bei stark wechselnden
