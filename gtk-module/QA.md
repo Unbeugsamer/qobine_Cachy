@@ -202,3 +202,19 @@ verwenden dieselbe Einstellung und senden keine Rückkopplung bei
 Backend-Updates. Testfälle prüfen vollständiges Reshuffle mit Duplikaten,
 SQLite-Wiederherstellung, Repeat und Abmeldung.
 [Praktischer Testplan und Ergebnisse](../docs/PHASE-4A5.md#prüfung)
+
+
+### Gerenderte GTK-Oberfläche von 4A.5
+
+Die Display-Suite prüft zusätzlich gemappte und allokierte
+Navigationsüberschriften, das direkt nutzbare Kopf-Suchfeld, sichtbare
+Suchoptionen und lokale Filter. Sie misst quadratische Cover sowie
+sichtbare Spalten in Small und Large. Das schmale Suchfenster muss den
+ersten Treffer oberhalb der Playerleiste zeigen. Mit aktivem AT-SPI
+bleiben die vorhandenen X11- und Wayland-Resize-Prüfungen erhalten.
+
+Für reproduzierbare PNG-Aufnahmen `QOBINE_UI_SCREENSHOTS` auf ein
+existierendes Ausgabeverzeichnis im GTK-Testprozess setzen und
+`cargo test -p gtk-module --lib -- --include-ignored` unter einem
+Display ausführen. Bilder verwenden ausschließlich synthetische Daten.
+[Ergebnisse und offene praktische Abnahme](../docs/PHASE-4A5.md#nachbesserung-der-sichtbaren-benutzeroberfläche)

@@ -2,6 +2,14 @@
 
 ## Unveröffentlicht · Phase 4A.5
 
+- Die Nachbesserung zeigt ein durchgehend nutzbares Suchfeld, sichtbare
+  Suchbereiche und Kategorien sowie lokale Filterfelder und Sortierung.
+- Browse und My Music sind gerenderte Navigationsgruppen. Queue steht
+  zuletzt. Kompakt verwendet Symbole und Trennlinien.
+- Die engeren Bibliotheks- und Detailansichten sowie der Suchumbruch
+  wurden mit gerenderten GTK-Aufnahmen geprüft.
+  [Nachbesserung und Referenzen](docs/PHASE-4A5.md#nachbesserung-der-sichtbaren-benutzeroberfläche)
+
 - Die feste Navigation gruppiert Katalog und Bibliothek. Der Kopfbereich
   bietet eine gemeinsame Suche, Zugang zu Konto und Preferences sowie
   sichtbare Filter- und Sortierzustände. Die Tastenkürzelübersicht umfasst

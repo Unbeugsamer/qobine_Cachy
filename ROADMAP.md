@@ -183,7 +183,10 @@ benötigt eine separate Freigabe.
    KDE Plasma und Wayland wurde die grundlegende Funktion bestätigt.
    Die vollständige Einzeltestmatrix bleibt offen.
 5. **4A.5 · Benutzerfreundlichkeit und individuelle Darstellungsgrößen.**
-   [Umgesetzt, praktische Abnahme offen](docs/PHASE-4A5.md).
+   [Nachbesserung umgesetzt, praktische Abnahme offen](docs/PHASE-4A5.md#nachbesserung-der-sichtbaren-benutzeroberfläche).
+   Die Nachbesserung liefert ein direktes Suchfeld, sichtbare Suchoptionen,
+   lokale Filterfelder und gerenderte Gruppenüberschriften. Die kompakte
+   Navigation und der Player bleiben gemeinsame Komponenten.
    Alle Ansichten aus Sicht neuer Nutzer prüfen. Bestehende Bedienelemente
    verständlicher gruppieren und Einstellungen, Konto, Suche, Filter und
    Sortierung leichter auffindbar machen. Aktive Filter und Sortierung

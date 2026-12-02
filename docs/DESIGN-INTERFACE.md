@@ -81,7 +81,9 @@ individuellen Wünsche einschließlich derzeit unwirksamer Werte.
 Eine gewählte Navigationsdarstellung bleibt beim Profilwechsel erhalten.
 Beide Modi verwenden dieselbe GTK-Auswahl, Aktionen und Seiten.
 Der Modus ändert die Sichtbarkeit der Beschriftungen, Ausrichtung und
-Seitenleistenbreite. Profil- und Fenstergrößenwechsel lassen die
+Seitenleistenbreite. Die ListBox-Header-Funktion ordnet den
+bestehenden Zeilen die Gruppen zu. Standard zeigt Browse und My Music,
+Kompakt zeigt Trennlinien. Profil- und Fenstergrößenwechsel lassen die
 Navigation eingehängt. Adaptiv bleibt für eine spätere Abnahme vorgemerkt.
 
 **Preferences → Appearance → Player size** gilt in beiden Profilen und bleibt
@@ -99,8 +101,11 @@ des aktiven Kontos, unabhängig von Darstellung und Profil.
 Search Qobuz und Search My Music teilen Sucheingabe, Ergebnisbereiche
 und Aktionen, verwenden aber getrennte Suchdaten. Die Bereichsauswahl übernimmt den aktuellen Suchbegriff, während
 Ergebnisse und Aktualisierung pro Bereich getrennt bleiben. Der Filter der
-aktuellen Ansicht bleibt eine eigene Aktion. Die drei Suchbereiche
-sind in allen Designs verfügbar. [Bibliothekssuche](PHASE-4A4.md)
+aktuellen Ansicht bleibt ein eigenes Eingabefeld in Bibliotheksansichten
+und Playlistdetails. Die Hauptkopfzeile startet die gemeinsame Suche mit
+dem eingegebenen Begriff. Sichtbare Schaltflächengruppen für Suchbereich
+und Kategorien brechen bei kleinem Fenster innerhalb ihrer Hierarchie
+um. Die drei Suchmöglichkeiten sind in allen Designs verfügbar. [Bibliothekssuche](PHASE-4A4.md)
 
 ## CSS und Layout-Erweiterungen
 
