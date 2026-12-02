@@ -23,14 +23,7 @@ pub(super) fn sidebar(
         .build();
     list.update_property(&[accessible::Property::Label("Music navigation")]);
 
-    let heading = gtk::Label::builder()
-        .label("Library")
-        .xalign(0.0)
-        .margin_start(12)
-        .margin_top(6)
-        .css_classes(["dim-label"])
-        .build();
-    let mut labels = vec![heading.downgrade()];
+    let mut labels = Vec::new();
     for (name, title, icon) in DESTINATIONS {
         let row = gtk::ListBoxRow::builder().tooltip_text(title).build();
         row.update_property(&[accessible::Property::Label(title)]);
@@ -44,8 +37,20 @@ pub(super) fn sidebar(
         content.append(&label);
         row.set_child(Some(&content));
         list.append(&row);
-        if name == "albums" {
+        if let Some(group) = match name {
+            "discover" => Some("Browse"),
+            "albums" => Some("My Music"),
+            _ => None,
+        } {
+            let heading = gtk::Label::builder()
+                .label(group)
+                .xalign(0.0)
+                .margin_start(12)
+                .margin_top(6)
+                .css_classes(["dim-label", "caption-heading"])
+                .build();
             row.set_header(Some(&heading));
+            labels.push(heading.downgrade());
         }
         labels.push(label.downgrade());
     }

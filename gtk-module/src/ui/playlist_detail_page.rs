@@ -67,8 +67,7 @@ impl PlaylistDetailPage {
     ) -> Self {
         let empty_title = gtk::Box::builder().hexpand(true).build();
         let nav_bar = adw::HeaderBar::builder().title_widget(&empty_title).build();
-        nav_bar.pack_end(&super::search_page::catalog_search_button());
-        nav_bar.pack_end(&super::search_page::library_search_button());
+        nav_bar.pack_end(&super::search_page::search_button());
 
         let title = gtk::Label::builder()
             .wrap(true)
@@ -378,9 +377,10 @@ fn playlist_filter(
     tracks: &Rc<RefCell<Vec<Track>>>,
 ) -> (gtk::SearchEntry, gio::SimpleActionGroup) {
     let entry = gtk::SearchEntry::builder()
-        .placeholder_text("Filter this playlist…")
+        .placeholder_text("Filter playlist…")
         .hexpand(true)
         .build();
+    entry.update_property(&[gtk::accessible::Property::Label("Filter playlist")]);
     let close = gtk::Button::builder()
         .icon_name("window-close-symbolic")
         .tooltip_text("Close playlist filter (Esc)")
@@ -409,10 +409,12 @@ fn playlist_filter(
     });
     let actions = gio::SimpleActionGroup::new();
     actions.add_action(&filter);
-    let button = gtk::Button::builder()
-        .label("Filter")
-        .tooltip_text("Filter this playlist (Ctrl+F)")
-        .action_name("view.filter")
+    let button = gtk::ToggleButton::builder()
+        .label("Filter playlist")
+        .tooltip_text("Filter playlist (Ctrl+F)")
+        .build();
+    row.bind_property("visible", &button, "active")
+        .sync_create()
         .build();
     header.pack_end(&button);
     entry.connect_changed({
@@ -434,6 +436,16 @@ fn playlist_filter(
             }
         }
     };
+    button.connect_clicked({
+        let dismiss = dismiss.clone();
+        move |button| {
+            if button.is_active() {
+                let _ = button.activate_action("view.filter", None);
+            } else {
+                dismiss();
+            }
+        }
+    });
     entry.connect_stop_search({
         let dismiss = dismiss.clone();
         move |_| dismiss()

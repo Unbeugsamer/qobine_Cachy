@@ -1,6 +1,9 @@
 use super::settings::{ACCENTS, THEMES};
 use super::{Appearance, DesignProfile, Settings};
-use crate::ui::design::{AccentMode, Density, EffectStrength, NavigationMode, Options, PlayerSize};
+use crate::ui::design::{
+    AccentMode, Density, EffectStrength, LibrarySizes, NavigationMode, Options, PlayerSize,
+    SizePreset,
+};
 
 use gtk4::{self as gtk, glib};
 use libadwaita::{self as adw, prelude::*};
@@ -13,6 +16,7 @@ const EFFECTS: [(EffectStrength, &str); 3] = [
     (EffectStrength::Subtle, "Subtle"),
     (EffectStrength::Strong, "Strong"),
 ];
+type SizeField = fn(&mut LibrarySizes) -> &mut SizePreset;
 
 #[derive(Clone, Copy)]
 enum Edit {
@@ -69,7 +73,7 @@ impl Appearance {
         let nav = adw::ComboRow::builder().title("Navigation").build();
         let theme = adw::ComboRow::builder().title("Theme").build();
         let accent = adw::ComboRow::builder().title("Accent source").build();
-        let density = adw::ComboRow::builder().title("Spacing").build();
+        let density = adw::ComboRow::builder().title("Library spacing").build();
         let player_size = adw::ComboRow::builder()
             .title("Player size")
             .subtitle("Cover size and spacing in the player bar")
@@ -117,7 +121,6 @@ impl Appearance {
             group.add(row);
         }
         group.add(&color_row);
-        group.add(&failure);
 
         let refresh =
             move |active: &DesignProfile, settings: &Settings, rows: &[adw::ComboRow; 7]| {
@@ -254,6 +257,40 @@ impl Appearance {
             row.connect_selected_notify(move |_| edit(field));
         }
         color.connect_rgba_notify(move |_| edit(Edit::Color));
+        let presets = SizePreset::VALUES.map(|(preset, _, _)| preset);
+        let model = gtk::StringList::new(&SizePreset::VALUES.map(|(_, _, label)| label));
+        let sizes = self.settings.borrow().library_sizes;
+        let size_rows: [(&str, SizePreset, SizeField); 3] = [
+            ("Album tile size", sizes.album, |sizes| &mut sizes.album),
+            ("Track row height", sizes.row, |sizes| &mut sizes.row),
+            ("Track cover size", sizes.track_cover, |sizes| {
+                &mut sizes.track_cover
+            }),
+        ];
+        for (title, current, field) in size_rows {
+            let row = adw::ComboRow::builder()
+                .title(title)
+                .model(&model)
+                .selected(index_of(&presets, &current))
+                .build();
+            row.connect_selected_notify({
+                let appearance = self.clone();
+                let failure = failure.downgrade();
+                move |row| {
+                    if let Some(&size) = selected(&presets, row) {
+                        let mut settings = appearance.settings.borrow().clone();
+                        *field(&mut settings.library_sizes) = size;
+                        appearance.apply(settings);
+                        if let Some(failure) = failure.upgrade() {
+                            failure
+                                .set_visible(!appearance.settings.borrow().save(&appearance.path));
+                        }
+                    }
+                }
+            });
+            group.add(&row);
+        }
+        group.add(&failure);
         group
     }
 }

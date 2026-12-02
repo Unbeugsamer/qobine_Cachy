@@ -3,8 +3,8 @@ use std::path::Path;
 use gtk4::{gdk, glib};
 
 use crate::ui::design::{
-    AccentMode, CLASSIC_ID, ColorMode, Density, EffectStrength, NavigationMode, ORIGINAL_ID,
-    PlayerSize,
+    AccentMode, CLASSIC_ID, ColorMode, Density, EffectStrength, LibrarySizes, NavigationMode,
+    ORIGINAL_ID, PlayerSize, SizePreset,
 };
 
 const GROUP: &str = "Appearance";
@@ -31,6 +31,7 @@ pub(super) struct Settings {
     pub(super) navigation: Option<NavigationMode>,
     pub(super) effects: Option<EffectStrength>,
     pub(super) player_size: Option<PlayerSize>,
+    pub(super) library_sizes: LibrarySizes,
 }
 
 impl Settings {
@@ -47,6 +48,13 @@ impl Settings {
             },
             |id| id.to_string(),
         );
+        let size = |key| {
+            let saved = file.string(GROUP, key).unwrap_or_default();
+            SizePreset::VALUES
+                .into_iter()
+                .find_map(|(preset, id, _)| (saved.as_str() == id).then_some(preset))
+                .unwrap_or_default()
+        };
         Self {
             profile_id,
             color_mode: read_choice(&file, "theme", &THEMES),
@@ -79,6 +87,11 @@ impl Settings {
                     .into_iter()
                     .find_map(|(effect, id)| (saved.as_str() == id).then_some(effect))
             }),
+            library_sizes: LibrarySizes {
+                album: size("album-tile-size"),
+                row: size("track-row-size"),
+                track_cover: size("track-cover-size"),
+            },
         }
     }
 
@@ -122,6 +135,11 @@ impl Settings {
                 .find(|(known, _)| *known == effect)
         {
             file.set_string(GROUP, "effects", id);
+        }
+        for (key, preset) in self.library_sizes.entries() {
+            if preset != SizePreset::Automatic {
+                file.set_string(GROUP, key, preset.id());
+            }
         }
         if path
             .parent()
@@ -220,6 +238,7 @@ mod tests {
         assert_eq!(settings.effects, None);
         assert_eq!(settings.navigation, None);
         assert_eq!(settings.player_size, None);
+        assert_eq!(settings.library_sizes, LibrarySizes::default());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
 
         settings.profile_id = CLASSIC_ID.to_owned();
@@ -242,7 +261,7 @@ mod tests {
         let path = root.path().join("appearance.ini");
         std::fs::write(
             &path,
-            "[Appearance]\nprofile-id=unregistered\noriginal=true\ntheme=-1\ncompact=maybe\naccent-mode=2147483647\naccent=invalid\neffects=unknown\nnavigation=unsupported\nplayer-size=outsize\n",
+            "[Appearance]\nprofile-id=unregistered\noriginal=true\ntheme=-1\ncompact=maybe\naccent-mode=2147483647\naccent=invalid\neffects=unknown\nnavigation=unsupported\nplayer-size=outsize\nalbum-tile-size=9000\ntrack-row-size=large\ntrack-cover-size=bad\n",
         )
         .unwrap();
         let settings = Settings::load(&path);
@@ -260,5 +279,8 @@ mod tests {
         assert_eq!(settings.effects, None);
         assert_eq!(settings.navigation, Some(NavigationMode::Standard));
         assert_eq!(settings.player_size, Some(PlayerSize::Standard));
+        assert_eq!(settings.library_sizes.album, SizePreset::Automatic);
+        assert_eq!(settings.library_sizes.row, SizePreset::Large);
+        assert_eq!(settings.library_sizes.track_cover, SizePreset::Automatic);
     }
 }

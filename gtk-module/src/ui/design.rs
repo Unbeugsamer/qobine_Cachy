@@ -7,6 +7,48 @@ pub(super) const COMPACT_CLASS: &str = "compact";
 pub(super) const AMOLED_CLASS: &str = "amoled";
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum SizePreset {
+    #[default]
+    Automatic,
+    Small,
+    Medium,
+    Large,
+}
+
+impl SizePreset {
+    pub(super) const VALUES: [(Self, &str, &str); 4] = [
+        (Self::Automatic, "automatic", "Automatic"),
+        (Self::Small, "small", "Small"),
+        (Self::Medium, "medium", "Medium"),
+        (Self::Large, "large", "Large"),
+    ];
+
+    pub(super) fn id(self) -> &'static str {
+        Self::VALUES
+            .into_iter()
+            .find_map(|(preset, id, _)| (preset == self).then_some(id))
+            .unwrap_or("automatic")
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct LibrarySizes {
+    pub(super) album: SizePreset,
+    pub(super) row: SizePreset,
+    pub(super) track_cover: SizePreset,
+}
+
+impl LibrarySizes {
+    pub(super) const fn entries(self) -> [(&'static str, SizePreset); 3] {
+        [
+            ("album-tile-size", self.album),
+            ("track-row-size", self.row),
+            ("track-cover-size", self.track_cover),
+        ]
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) enum NavigationMode {
     #[default]
     Standard,

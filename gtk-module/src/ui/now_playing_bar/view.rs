@@ -77,6 +77,9 @@ impl NowPlayingView {
             .tooltip_text("Back to the previous view (Esc)")
             .action_name("win.leave-player-fullscreen")
             .build();
+        back.update_property(&[gtk::accessible::Property::Label(
+            "Back to the previous view",
+        )]);
 
         let favorite = Rc::new(Favorite {
             button: gtk::Button::new(),
@@ -293,10 +296,12 @@ fn queue_button(queue: &gtk::StringList, controls: &Controls) -> gtk::MenuButton
     content.append(&queue_title);
     content.append(&scrolled);
     let popover = gtk::Popover::builder().child(&content).build();
-    gtk::MenuButton::builder()
+    let button = gtk::MenuButton::builder()
         .icon_name("view-list-symbolic")
         .tooltip_text("Playback queue")
         .popover(&popover)
         .sensitive(false)
-        .build()
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label("Playback queue")]);
+    button
 }

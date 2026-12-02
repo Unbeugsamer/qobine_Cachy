@@ -312,8 +312,8 @@ fn build_queue_row(
             .tooltip_text("Remove from queue")
             .valign(gtk::Align::Center)
             .css_classes(vec!["flat"])
-            .focusable(false)
             .build();
+        remove_btn.update_property(&[gtk::accessible::Property::Label("Remove from queue")]);
 
         hbox.append(&remove_btn);
         remove_btn.set_widget_name("queue-remove-button");

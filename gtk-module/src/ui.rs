@@ -276,19 +276,25 @@ pub fn build_track_row(
     let track_row_box = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
         .spacing(12)
-        .margin_top(10)
-        .margin_bottom(10)
-        .margin_start(12)
-        .margin_end(12)
+        .css_classes(["track-row-content"])
         .build();
 
     if show_cover {
-        let cover = gtk::Picture::builder().build();
-        let clamp = adw::Clamp::builder().child(&cover).maximum_size(75).build();
+        let cover = gtk::Picture::builder()
+            .can_shrink(true)
+            .content_fit(gtk::ContentFit::Cover)
+            .build();
+        let placeholder = gtk::Image::from_icon_name("audio-x-generic-symbolic");
+        placeholder.add_css_class("dim-label");
+        let artwork = gtk::Overlay::builder()
+            .child(&placeholder)
+            .css_classes(["track-list-cover"])
+            .overflow(gtk::Overflow::Hidden)
+            .valign(gtk::Align::Center)
+            .build();
+        artwork.add_overlay(&cover);
         set_picture_from_url(track.image.as_deref(), &cover);
-
-        let cover_frame = gtk::Frame::builder().child(&clamp).build();
-        track_row_box.append(&cover_frame);
+        track_row_box.append(&artwork);
     } else {
         let number_label = gtk::Label::builder()
             .label(format!("{:>2}", track.number))
@@ -302,6 +308,7 @@ pub fn build_track_row(
 
     let title_label = gtk::Label::builder()
         .label(track.title.clone())
+        .tooltip_text(&track.title)
         .xalign(0.0)
         .hexpand(true)
         .ellipsize(gtk::pango::EllipsizeMode::End)
@@ -319,6 +326,7 @@ pub fn build_track_row(
         if show_artist && let Some(artist_name) = &track.artist_name {
             let artist_label = gtk::Label::builder()
                 .label(artist_name.clone())
+                .tooltip_text(artist_name)
                 .css_classes(vec!["dim-label"])
                 .xalign(0.0)
                 .hexpand(true)
@@ -331,6 +339,7 @@ pub fn build_track_row(
         if show_album && let Some(album_title) = &track.album_title {
             let album_label = gtk::Label::builder()
                 .label(album_title.clone())
+                .tooltip_text(album_title)
                 .css_classes(vec!["dim-label"])
                 .xalign(0.0)
                 .hexpand(true)
@@ -361,9 +370,10 @@ pub fn build_track_row(
     };
 
     let menu = gio::Menu::new();
-    menu.append(Some("Add to queue"), Some("track.add-to-queue"));
     menu.append(Some("Play next"), Some("track.play-next"));
-    menu.append(Some(favorite_label), Some("track.toggle-favorite"));
+    menu.append(Some("Add to queue"), Some("track.add-to-queue"));
+    let collection = gio::Menu::new();
+    collection.append(Some(favorite_label), Some("track.toggle-favorite"));
 
     let playlist_section = gio::Menu::new();
 
@@ -382,7 +392,8 @@ pub fn build_track_row(
         }
     }
 
-    menu.append_submenu(Some("Add to playlist"), &playlist_section);
+    collection.append_submenu(Some("Add to playlist"), &playlist_section);
+    menu.append_section(None, &collection);
 
     let action_group = gio::SimpleActionGroup::new();
 

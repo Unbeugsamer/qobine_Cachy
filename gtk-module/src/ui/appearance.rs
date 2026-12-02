@@ -9,7 +9,7 @@ use libadwaita::{self as adw, prelude::*};
 
 use super::design::{
     self, AMOLED_CLASS, AccentMode, COMPACT_CLASS, ColorMode, DEFAULT_PROFILE, Density,
-    DesignProfile, DesignRegistry, EffectStrength, NavigationMode, PlayerLayout,
+    DesignProfile, DesignRegistry, EffectStrength, NavigationMode, PlayerLayout, SizePreset,
 };
 
 mod preferences;
@@ -223,6 +223,11 @@ impl Appearance {
             }
         }
         let layout = profile.player_layout(settings.player_size);
+        for (key, preset) in settings.library_sizes.entries() {
+            for (known, id, _) in SizePreset::VALUES.into_iter().skip(1) {
+                set_class(&window, &format!("{key}-{id}"), preset == known);
+            }
+        }
         self.settings.replace(settings);
         if *self.player_layout.borrow() != layout {
             self.player_layout.replace(layout.clone());
@@ -405,7 +410,17 @@ mod tests {
         let cover = gtk::Picture::builder()
             .css_classes(["library-cover"])
             .build();
-        window.set_content(Some(&cover));
+        let track_cover = gtk::Box::builder()
+            .css_classes(["track-list-cover"])
+            .build();
+        let track_row = gtk::Box::builder()
+            .css_classes(["track-row-content"])
+            .build();
+        track_row.append(&track_cover);
+        let samples = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        samples.append(&cover);
+        samples.append(&track_row);
+        window.set_content(Some(&samples));
         window.present();
         let check_cover_size = |expected| {
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
@@ -491,9 +506,12 @@ mod tests {
         let preferences = appearance.preferences();
         let profile = combo(preferences.upcast_ref(), "Design profile").unwrap();
         let theme = combo(preferences.upcast_ref(), "Theme").unwrap();
-        let density = combo(preferences.upcast_ref(), "Spacing").unwrap();
+        let density = combo(preferences.upcast_ref(), "Library spacing").unwrap();
         let accent = combo(preferences.upcast_ref(), "Accent source").unwrap();
         let effects = combo(preferences.upcast_ref(), "Effect strength").unwrap();
+        let album_size = combo(preferences.upcast_ref(), "Album tile size").unwrap();
+        let row_size = combo(preferences.upcast_ref(), "Track row height").unwrap();
+        let track_cover_size = combo(preferences.upcast_ref(), "Track cover size").unwrap();
         let player_size = combo(preferences.upcast_ref(), "Player size").unwrap_or_default();
         assert_eq!(player_size.title(), "Player size");
         assert_eq!(player_size.selected(), 0);
@@ -542,6 +560,37 @@ mod tests {
             check_cover_size(128);
             super::super::now_playing_bar::check_player_layout(&player, true);
         }
+        for selected_profile in [0, 1] {
+            profile.set_selected(selected_profile);
+            let mut last_height = 0;
+            for (index, album_px, track_px) in [(1, 112, 24), (2, 156, 40), (3, 224, 64)] {
+                album_size.set_selected(index);
+                row_size.set_selected(index);
+                track_cover_size.set_selected(index);
+                check_cover_size(album_px);
+                assert_eq!(
+                    track_cover.measure(gtk::Orientation::Horizontal, -1).0,
+                    track_px
+                );
+                let height = track_row.measure(gtk::Orientation::Vertical, -1).0;
+                assert!(height > last_height);
+                last_height = height;
+            }
+        }
+        let saved = Settings::load(&appearance.path);
+        assert_eq!(
+            saved.library_sizes.entries().map(|(_, size)| size),
+            [SizePreset::Large; 3]
+        );
+        profile.set_selected(0);
+        row_size.set_selected(1);
+        check_cover_size(224);
+        assert_eq!(track_cover.measure(gtk::Orientation::Horizontal, -1).0, 64);
+        assert!(track_row.measure(gtk::Orientation::Vertical, -1).0 >= 64);
+        for row in [&album_size, &row_size, &track_cover_size] {
+            row.set_selected(0);
+        }
+        check_cover_size(128);
         accent.set_selected(2);
         assert_eq!(
             Settings::load(&appearance.path).accent_mode,

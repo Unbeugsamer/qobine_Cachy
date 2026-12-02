@@ -149,6 +149,19 @@ pub(in crate::ui) fn exercise(
 
     window.present();
     wait_for("initial window allocation", || window.width() >= 900);
+    assert_eq!(app.accels_for_action("app.preferences"), ["<Control>comma"]);
+    assert!(app.lookup_action("preferences").is_some());
+    assert!(app.lookup_action("shortcuts").is_some());
+    app.activate_action("shortcuts", None);
+    wait_for("keyboard shortcuts dialog", || {
+        window.visible_dialog().is_some()
+    });
+    let shortcuts = window.visible_dialog().unwrap();
+    assert!(shortcuts.is::<adw::ShortcutsDialog>());
+    assert!(shortcuts.close());
+    wait_for("keyboard shortcuts dialog closed", || {
+        window.visible_dialog().is_none()
+    });
     shell.stack.set_visible_child_name("tracks");
     shell.tracklist_updated(&tracks);
     assert_eq!(shell.queue_page.rendered_rows(), 0);
@@ -294,6 +307,7 @@ pub(in crate::ui) fn exercise(
             apply(&appearance, id, density, color, accent, mode, size);
             pump_for(Duration::from_millis(75));
             check_compact_player(&player, size == PlayerSize::Compact);
+            check_steady_transport(&player, &tracks, &window, id, size);
             player.revealer.height()
         });
         eprintln!(
@@ -314,6 +328,10 @@ pub(in crate::ui) fn exercise(
             gtk4::prelude::WidgetExt::activate_action(&window, "win.library-filter", None).is_ok()
         );
         assert!(shell.filter_entry.is_visible());
+        assert_eq!(
+            shell.filter_entry.placeholder_text().as_deref(),
+            Some(format!("Filter {page}…").as_str()),
+        );
         wait_for("sort button maps", || sort.is_mapped());
         let popover = sort.popover().unwrap();
         // The headless test has no input event to authorize a Wayland grab.
@@ -365,6 +383,7 @@ pub(in crate::ui) fn exercise(
         let narrow_player_heights = [PlayerSize::Standard, PlayerSize::Compact].map(|size| {
             apply(&appearance, id, density, color, accent, mode, size);
             pump_for(Duration::from_millis(75));
+            check_steady_transport(&player, &tracks, &window, id, size);
             player.revealer.height()
         });
         eprintln!(
@@ -376,6 +395,7 @@ pub(in crate::ui) fn exercise(
             sort.activate_action("library.sort", Some(&"alphabetical".to_variant()))
                 .is_ok()
         );
+        assert_eq!(sort.label().as_deref(), Some("Alphabetical"));
         assert!(
             heartbeat.get().saturating_sub(before) >= 4,
             "GTK event loop stalled"
@@ -445,7 +465,7 @@ pub(in crate::ui) fn exercise(
             .visible_page()
             .and_then(|page| page.tag())
             .as_deref(),
-        Some("catalog-search")
+        Some("search")
     );
     assert!(gtk4::prelude::WidgetExt::activate_action(&window, "win.library-filter", None).is_ok());
     assert_eq!(navigation.visible_page().as_ref(), Some(&page));
@@ -456,18 +476,18 @@ pub(in crate::ui) fn exercise(
         ["<Shift><Control>f"]
     );
     assert!(gtk4::prelude::WidgetExt::activate_action(&window, "win.library-search", None).is_ok());
-    let library_page = navigation.visible_page().unwrap();
-    assert_eq!(library_page.tag().as_deref(), Some("library-search"));
+    let search = navigation.visible_page().unwrap();
+    let scopes = search.child().and_downcast::<gtk4::Stack>().unwrap();
+    assert_eq!(search.tag().as_deref(), Some("search"));
+    assert_eq!(scopes.visible_child_name().as_deref(), Some("library"));
+    shell.library_search.set_query("synthetic query");
     assert!(gtk4::prelude::WidgetExt::activate_action(&window, "win.catalog-search", None).is_ok());
-    assert_eq!(
-        navigation
-            .visible_page()
-            .and_then(|page| page.tag())
-            .as_deref(),
-        Some("catalog-search")
-    );
+    assert_eq!(navigation.visible_page().as_ref(), Some(&search));
+    assert_eq!(scopes.visible_child_name().as_deref(), Some("catalog"));
+    assert_eq!(shell.search_page.query(), "synthetic query");
     assert!(gtk4::prelude::WidgetExt::activate_action(&window, "win.library-search", None).is_ok());
-    assert_eq!(navigation.visible_page().as_ref(), Some(&library_page));
+    assert_eq!(navigation.visible_page().as_ref(), Some(&search));
+    assert_eq!(scopes.visible_child_name().as_deref(), Some("library"));
     assert!(gtk4::prelude::WidgetExt::activate_action(&window, "win.library-filter", None).is_ok());
     assert_eq!(navigation.visible_page().as_ref(), Some(&page));
     assert!(shell.filter_entry.is_visible());
@@ -482,7 +502,7 @@ pub(in crate::ui) fn exercise(
     assert!(gtk4::prelude::WidgetExt::activate_action(&window, "win.catalog-search", None).is_ok());
     let catalog = navigation.visible_page().unwrap();
     assert!(sidebar.is_mapped());
-    assert_eq!(catalog.tag().as_deref(), Some("catalog-search"));
+    assert_eq!(catalog.tag().as_deref(), Some("search"));
     let result_detail = adw::NavigationPage::builder()
         .title("Synthetic result")
         .child(&gtk4::Label::new(Some("Synthetic result")))
@@ -621,6 +641,39 @@ pub(in crate::ui) fn exercise(
             .map(|(end, start)| end.saturating_sub(start)),
     );
     window.close();
+}
+
+fn check_steady_transport(
+    player: &NowPlayingBar,
+    tracks: &Tracklist,
+    window: &adw::ApplicationWindow,
+    profile: &str,
+    size: PlayerSize,
+) {
+    use super::super::now_playing_bar::transport_geometry;
+
+    let geometry = transport_geometry(player);
+    let width = window.width();
+    let mut short = Tracklist::default();
+    short.push_track(Track {
+        id: 5,
+        title: "Short".into(),
+        duration_seconds: 97_200,
+        ..Track::default()
+    });
+    short.skip_to_track(0);
+    player.update(&short);
+    player.update_now_playing_button_icon(Status::Buffering);
+    player.update_progress(&Duration::from_secs(96_000));
+    pump_for(Duration::from_millis(75));
+    assert_eq!(window.width(), width);
+    assert_eq!(transport_geometry(player), geometry);
+    player.update(tracks);
+    player.update_now_playing_button_icon(Status::Playing);
+    pump_for(Duration::from_millis(75));
+    assert_eq!(window.width(), width);
+    assert_eq!(transport_geometry(player), geometry);
+    eprintln!("{profile} {size:?} at {width}px transport and timeline (x, width): {geometry:?}");
 }
 
 fn pump_for(duration: Duration) {

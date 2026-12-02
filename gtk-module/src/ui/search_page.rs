@@ -23,23 +23,13 @@ use crate::ui::{
 
 mod library;
 
-pub(super) fn library_search_button() -> gtk::Button {
-    let button = gtk::Button::builder()
-        .icon_name("folder-music-symbolic")
-        .tooltip_text("Search My Music (Ctrl+Shift+F)")
-        .action_name("win.library-search")
-        .build();
-    button.update_property(&[gtk::accessible::Property::Label("Search My Music")]);
-    button
-}
-
-pub(super) fn catalog_search_button() -> gtk::Button {
+pub(super) fn search_button() -> gtk::Button {
     let button = gtk::Button::builder()
         .icon_name("edit-find-symbolic")
-        .tooltip_text("Search Qobuz catalog (Ctrl+K)")
+        .tooltip_text("Search the Qobuz catalog or My Music (Ctrl+K)")
         .action_name("win.catalog-search")
         .build();
-    button.update_property(&[gtk::accessible::Property::Label("Search Qobuz catalog")]);
+    button.update_property(&[gtk::accessible::Property::Label("Search")]);
     button
 }
 
@@ -218,11 +208,23 @@ impl SearchPage {
             .child_spacing(8)
             .line_spacing(6)
             .build();
-        search_controls.append(&gtk::Label::new(Some(if personal {
-            "My Music library"
-        } else {
-            "Qobuz catalog"
-        })));
+        let scope = gtk::DropDown::from_strings(&["Qobuz catalog", "My Music"]);
+        let selected_scope = u32::from(personal);
+        scope.set_selected(selected_scope);
+        scope.update_property(&[gtk::accessible::Property::Label("Search scope")]);
+        scope.connect_selected_notify(move |scope| {
+            let selected = scope.selected();
+            if selected != selected_scope {
+                scope.set_selected(selected_scope);
+                let action = if selected == 0 {
+                    "win.catalog-search"
+                } else {
+                    "win.library-search"
+                };
+                let _ = scope.activate_action(action, None);
+            }
+        });
+        search_controls.append(&scope);
         search_controls.append(&category);
         let previous_view_filter = gtk::Button::builder()
             .label("Filter current view")
@@ -230,19 +232,6 @@ impl SearchPage {
             .action_name("win.library-filter")
             .build();
         search_controls.append(&previous_view_filter);
-        let other_scope = gtk::Button::builder()
-            .label(if personal {
-                "Search Qobuz"
-            } else {
-                "Search My Music"
-            })
-            .action_name(if personal {
-                "win.catalog-search"
-            } else {
-                "win.library-search"
-            })
-            .build();
-        search_controls.append(&other_scope);
         if let Some(state) = &library {
             state.refresh.set_sensitive(false);
             state.previous.set_visible(false);
@@ -377,7 +366,7 @@ impl SearchPage {
         &self.root
     }
 
-    pub(super) fn navigation_page(self: &Rc<Self>) -> adw::NavigationPage {
+    pub(super) fn toolbar(&self) -> adw::ToolbarView {
         let close = gtk::Button::builder()
             .icon_name("window-close-symbolic")
             .tooltip_text("Close search (Esc)")
@@ -392,19 +381,6 @@ impl SearchPage {
         let toolbar = adw::ToolbarView::new();
         toolbar.add_top_bar(&header);
         toolbar.set_content(Some(self.widget()));
-        let page = adw::NavigationPage::builder()
-            .title(if self.library.is_some() {
-                "My Music"
-            } else {
-                "Qobuz catalog"
-            })
-            .tag(if self.library.is_some() {
-                "library-search"
-            } else {
-                "catalog-search"
-            })
-            .child(&toolbar)
-            .build();
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed(|controller, key, _, _| {
             if key == gtk::gdk::Key::Escape
@@ -417,15 +393,25 @@ impl SearchPage {
             }
             glib::Propagation::Proceed
         });
-        page.add_controller(keys);
+        toolbar.add_controller(keys);
         self.entry.connect_stop_search(|entry| {
             let _ = entry.activate_action("win.close-catalog-search", None);
         });
-        page
+        toolbar
     }
 
     pub(super) fn show_view_filter(&self, available: bool) {
         self.previous_view_filter.set_visible(available);
+    }
+
+    pub(super) fn query(&self) -> glib::GString {
+        self.entry.text()
+    }
+
+    pub(super) fn set_query(&self, query: &str) {
+        if self.entry.text() != query {
+            self.entry.set_text(query);
+        }
     }
 
     pub(super) fn clear_query(&self) {
@@ -713,22 +699,27 @@ impl SearchPage {
             ));
         }
         let empty = self.content.first_child().is_none();
-        self.status.set_label(
-            if self.library.as_ref().is_some_and(|state| {
-                state
-                    .snapshot
-                    .borrow()
-                    .as_ref()
-                    .is_some_and(|snapshot| !snapshot.complete)
-                    || state.refresh_task.borrow().is_some()
-                    || state.full_refresh.get()
-            }) {
-                "No matches in the data available so far."
+        let label = if !empty {
+            if self.library.is_some() {
+                "My Music results"
             } else {
-                "No results in this category."
-            },
-        );
-        self.status.set_visible(empty);
+                "Qobuz catalog results"
+            }
+        } else if self.library.as_ref().is_some_and(|state| {
+            state
+                .snapshot
+                .borrow()
+                .as_ref()
+                .is_some_and(|snapshot| !snapshot.complete)
+                || state.refresh_task.borrow().is_some()
+                || state.full_refresh.get()
+        }) {
+            "No matches in the data available so far."
+        } else {
+            "No results in this category."
+        };
+        self.status.set_label(label);
+        self.status.set_visible(true);
     }
 
     fn track_rows(&self, results: &SearchResults) -> gtk::ListBox {
@@ -929,7 +920,8 @@ pub(super) fn check_gtk_results() -> Result<(), Box<dyn std::error::Error>> {
     page.category.set_selected(2);
     assert!(page.content.first_child().is_none() && page.status.is_visible());
     page.category.set_selected(1);
-    assert!(page.content.first_child().is_some() && !page.status.is_visible());
+    assert!(page.content.first_child().is_some() && page.status.is_visible());
+    assert_eq!(page.status.label(), "Qobuz catalog results");
     let _runtime = runtime.enter();
     let personal = SearchPage::new_scope(
         client,
@@ -963,6 +955,7 @@ pub(super) fn check_gtk_results() -> Result<(), Box<dyn std::error::Error>> {
         }
         std::thread::sleep(Duration::from_millis(5));
     }
+    assert_eq!(personal.status.label(), "My Music results");
     assert!(matches!(
         commands.try_recv(),
         Err(tokio::sync::broadcast::error::TryRecvError::Empty)

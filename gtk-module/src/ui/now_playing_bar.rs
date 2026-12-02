@@ -48,6 +48,10 @@ pub struct NowPlayingBar {
     quality: gtk::Label,
     play_button: gtk::Button,
     volume_scale: gtk::Scale,
+    #[cfg(test)]
+    inline_volume: gtk::Scale,
+    #[cfg(test)]
+    full_volume: gtk::Scale,
 
     progress_scale: gtk::Scale,
     progress_current_label: gtk::Label,
@@ -118,6 +122,7 @@ impl NowPlayingBar {
             .visible(false)
             .valign(gtk::Align::Center)
             .build();
+        connect_button.update_property(&[gtk::accessible::Property::Label("Select output device")]);
 
         let connect_list = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::None)
@@ -193,59 +198,71 @@ impl NowPlayingBar {
             .valign(gtk::Align::Center)
             .build();
 
-        let volume_scale = gtk::Scale::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .draw_value(false)
-            .inverted(true)
-            .height_request(120)
-            .vexpand(true)
-            .build();
+        let volume_adjustment = gtk::Adjustment::new(f64::from(volume), 0.0, 1.0, 0.05, 0.10, 0.0);
+        let volume_slider = |width| {
+            let slider = gtk::Scale::builder()
+                .adjustment(&volume_adjustment)
+                .orientation(gtk::Orientation::Horizontal)
+                .draw_value(false)
+                .width_request(width)
+                .valign(gtk::Align::Center)
+                .build();
+            slider.update_property(&[gtk::accessible::Property::Label("App volume")]);
+            slider
+        };
+        let volume_scale = volume_slider(120);
+        let inline_volume = volume_slider(84);
+        let full_volume = volume_slider(180);
+        full_volume.set_halign(gtk::Align::Center);
 
-        volume_scale.set_range(0.0, 1.0);
-        volume_scale.set_increments(0.05, 0.10);
-        volume_scale.set_value(f64::from(volume));
-
-        volume_scale.connect_value_changed({
-            let volume_button = volume_button.clone();
+        let describe_volume = {
+            let volume_button = volume_button.downgrade();
+            let scales = [
+                volume_scale.downgrade(),
+                inline_volume.downgrade(),
+                full_volume.downgrade(),
+            ];
+            move |value: f64| {
+                let label = format!("App volume · {:.0}%", value * 100.0);
+                if let Some(button) = volume_button.upgrade() {
+                    let icon = if value <= 0.0 {
+                        "audio-volume-muted-symbolic"
+                    } else if value < 0.33 {
+                        "audio-volume-low-symbolic"
+                    } else if value < 0.66 {
+                        "audio-volume-medium-symbolic"
+                    } else {
+                        "audio-volume-high-symbolic"
+                    };
+                    button.set_icon_name(icon);
+                    button.set_tooltip_text(Some(&label));
+                    button.update_property(&[gtk::accessible::Property::Label(&label)]);
+                }
+                for scale in scales.iter().filter_map(glib::WeakRef::upgrade) {
+                    scale.set_tooltip_text(Some(&label));
+                }
+            }
+        };
+        describe_volume(volume_adjustment.value());
+        volume_adjustment.connect_value_changed({
             let controls = controls.clone();
             let updating = setting_volume_from_backend.clone();
-
-            move |scale| {
-                let value = scale.value().to_f32().unwrap_or(1.0);
-
+            move |adjustment| {
+                let value = adjustment.value();
                 if !updating.get() {
-                    controls.set_volume(value);
+                    controls.set_volume(value.to_f32().unwrap_or(1.0));
                 }
-
-                let icon = if value <= 0.0 {
-                    "audio-volume-muted-symbolic"
-                } else if value < 0.33 {
-                    "audio-volume-low-symbolic"
-                } else if value < 0.66 {
-                    "audio-volume-medium-symbolic"
-                } else {
-                    "audio-volume-high-symbolic"
-                };
-
-                volume_button.set_icon_name(icon);
+                describe_volume(value);
             }
         });
-
         let volume_box = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
             .margin_top(12)
             .margin_bottom(12)
             .margin_start(12)
             .margin_end(12)
             .build();
-
         volume_box.append(&volume_scale);
-
-        let volume_popover = gtk::Popover::builder()
-            .child(&volume_box)
-            .has_arrow(true)
-            .build();
-
+        let volume_popover = gtk::Popover::builder().child(&volume_box).build();
         volume_button.set_popover(Some(&volume_popover));
 
         let controls_box = gtk::Box::builder()
@@ -261,6 +278,7 @@ impl NowPlayingBar {
             .tooltip_text("Previous track")
             .css_classes(vec!["flat"])
             .build();
+        prev_button.update_property(&[gtk::accessible::Property::Label("Previous track")]);
         prev_button.connect_clicked(move |_| controls_prev.previous());
 
         let controls_play_pause = controls.clone();
@@ -277,6 +295,7 @@ impl NowPlayingBar {
             .tooltip_text("Next track")
             .css_classes(vec!["flat"])
             .build();
+        next_button.update_property(&[gtk::accessible::Property::Label("Next track")]);
         next_button.connect_clicked(move |_| controls_next.next());
 
         let transport = gtk::Box::new(gtk::Orientation::Horizontal, 2);
@@ -285,12 +304,22 @@ impl NowPlayingBar {
         transport.append(&next_button);
 
         let output = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+        output.set_halign(gtk::Align::End);
+        output.set_valign(gtk::Align::Center);
+        output.append(&inline_volume);
         output.append(&volume_button);
         output.append(&connect_button);
         let modes = PlaybackModes::new(controls);
         output.append(&modes.button);
+        let queue_button = gtk::Button::builder()
+            .icon_name("view-list-ordered-symbolic")
+            .tooltip_text("Open playback queue")
+            .action_name("win.show-queue")
+            .css_classes(["flat"])
+            .build();
+        queue_button.update_property(&[gtk::accessible::Property::Label("Open playback queue")]);
+        output.append(&queue_button);
         controls_box.append(&transport);
-        controls_box.append(&output);
 
         let fullscreen_button = gtk::Button::builder()
             .icon_name("view-fullscreen-symbolic")
@@ -298,12 +327,18 @@ impl NowPlayingBar {
             .action_name("win.player-fullscreen")
             .css_classes(["flat"])
             .build();
+        fullscreen_button.update_property(&[gtk::accessible::Property::Label("Now Playing")]);
         output.append(&fullscreen_button);
 
+        let time_attributes = gtk::pango::AttrList::new();
+        time_attributes.insert(gtk::pango::AttrFontFeatures::new("tnum=1"));
         let progress_current_label = gtk::Label::builder()
             .label("0:00")
             .css_classes(vec!["dim-label"])
-            .width_chars(6)
+            .width_chars(7)
+            .max_width_chars(7)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .attributes(&time_attributes)
             .xalign(1.0)
             .valign(gtk::Align::Center)
             .build();
@@ -311,7 +346,10 @@ impl NowPlayingBar {
         let progress_total_label = gtk::Label::builder()
             .label("0:00")
             .css_classes(vec!["dim-label"])
-            .width_chars(6)
+            .width_chars(7)
+            .max_width_chars(7)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .attributes(&time_attributes)
             .xalign(0.0)
             .valign(gtk::Align::Center)
             .build();
@@ -319,10 +357,12 @@ impl NowPlayingBar {
         let progress_scale = gtk::Scale::builder()
             .orientation(gtk::Orientation::Horizontal)
             .hexpand(true)
+            .width_request(80)
             .draw_value(false)
             .tooltip_text("Playback position")
             .valign(gtk::Align::Center)
             .build();
+        progress_scale.update_property(&[gtk::accessible::Property::Label("Playback position")]);
 
         progress_scale.adjustment().set_step_increment(5_000.0);
         progress_scale.adjustment().set_page_increment(15_000.0);
@@ -412,11 +452,20 @@ impl NowPlayingBar {
             .hexpand(true)
             .build();
 
+        let metadata = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::External)
+            .vscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_width(false)
+            .min_content_width(92)
+            .hexpand(true)
+            .child(&track_info_box)
+            .build();
         left_box.append(&cover_frame);
-        left_box.append(&track_info_box);
+        left_box.append(&metadata);
 
         content.append(&left_box);
         content.append(&playback_box);
+        content.append(&output);
 
         let separator = gtk::Separator::builder()
             .orientation(gtk::Orientation::Horizontal)
@@ -463,14 +512,16 @@ impl NowPlayingBar {
             let subtitle = subtitle_box.clone();
             let connect_button = connect_button.clone();
             let modes_button = modes.button.clone();
+            let inline_volume = inline_volume.clone();
+            let full_volume = full_volume.clone();
             move |fullscreen: bool, layout: &PlayerLayout| {
                 let compact = layout.size == PlayerSize::Compact && !fullscreen;
                 let (cover_min, cover_max, inset, gap) = if fullscreen {
                     (120, 450, 16, 12)
                 } else if compact {
-                    (32, 36, 3, 6)
+                    (32, 32, 3, 6)
                 } else {
-                    (56, 64, 8, 12)
+                    (56, 56, 8, 12)
                 };
 
                 // Sharing these three groups preserves controls, focusability and
@@ -486,12 +537,16 @@ impl NowPlayingBar {
                 if into_full {
                     content.remove(&left_box);
                     playback_box.remove(&controls_box);
+                    content.remove(&output);
                     full.append(&left_box);
                     full.append(&controls_box);
                 } else if into_bar {
                     full.remove(&left_box);
                     full.remove(&controls_box);
+                    full.remove(&output);
+                    full.remove(&full_volume);
                     content.prepend(&left_box);
+                    content.append(&output);
                     playback_box.prepend(&controls_box);
                 }
                 let destination: &gtk::Widget = if fullscreen {
@@ -512,18 +567,37 @@ impl NowPlayingBar {
                         }
                     }
                     if let Some(destination) = destination.downcast_ref::<adw::WrapBox>() {
-                        destination.append(&progress_box);
+                        destination.insert_child_after(&progress_box, Some(&playback_box));
                     } else if let Some(destination) = destination.downcast_ref::<gtk::Box>() {
                         destination.append(&progress_box);
                     }
                 }
 
+                if into_full {
+                    full.append(&full_volume);
+                    full.append(&output);
+                }
+                metadata.set_propagate_natural_width(fullscreen);
+                output.set_halign(if fullscreen {
+                    gtk::Align::Center
+                } else {
+                    gtk::Align::End
+                });
+                inline_volume.set_visible(!compact && !fullscreen);
+                volume_button.set_visible(compact);
                 left_box.set_orientation(if fullscreen {
                     gtk::Orientation::Vertical
                 } else {
                     gtk::Orientation::Horizontal
                 });
                 cover_frame.set_hexpand(fullscreen);
+                // Keep artwork loads and changes of texture aspect ratio out of
+                // the horizontal size request in the normal and compact bars.
+                cover.set_content_fit(if fullscreen {
+                    gtk::ContentFit::Contain
+                } else {
+                    gtk::ContentFit::Cover
+                });
                 clamp.set_maximum_size(cover_max);
                 cover.set_size_request(cover_min, cover_min);
                 placeholder.set_pixel_size(if fullscreen { 64 } else { 20 });
@@ -555,6 +629,7 @@ impl NowPlayingBar {
 
                 fullscreen_button.set_icon_name(&layout.fullscreen_icon);
                 fullscreen_button.set_visible(!fullscreen);
+                queue_button.set_visible(!fullscreen);
                 content.set_margin_top(inset);
                 content.set_margin_bottom(inset);
                 if layout.emphasize_play {
@@ -564,6 +639,7 @@ impl NowPlayingBar {
                 }
                 let below = !fullscreen && !compact && layout.timeline == TimelinePlacement::Below;
                 progress_box.set_hexpand(true);
+                playback_box.set_hexpand(!fullscreen && !compact);
                 progress_box.set_margin_start(if below { 16 } else { 0 });
                 progress_box.set_margin_end(if below { 16 } else { 0 });
                 progress_box.set_margin_bottom(if below { 6 } else { 0 });
@@ -717,6 +793,10 @@ impl NowPlayingBar {
             on_open_artist,
             on_open_playlist,
             volume_scale,
+            #[cfg(test)]
+            inline_volume,
+            #[cfg(test)]
+            full_volume,
             setting_volume_from_backend,
         }
     }
@@ -991,6 +1071,8 @@ pub(super) fn check_profile_switch_playback(bar: &NowPlayingBar) {
     assert_eq!(bar.quality.label(), "Catalog · 24 bit / 96 kHz");
     assert_eq!(bar.progress_scale.value().to_bits(), 5000_f64.to_bits());
     assert_eq!(bar.volume_scale.value().to_bits(), 0.25_f64.to_bits());
+    assert_eq!(bar.inline_volume.value().to_bits(), 0.25_f64.to_bits());
+    assert_eq!(bar.full_volume.value().to_bits(), 0.25_f64.to_bits());
     assert!(bar.revealer.reveals_child());
 }
 
@@ -1017,6 +1099,24 @@ pub(super) fn player_resize_widgets(bar: &NowPlayingBar) -> [&gtk::Widget; 3] {
         bar.progress_scale.upcast_ref(),
         bar.play_button.upcast_ref(),
     ]
+}
+
+#[cfg(test)]
+pub(super) fn transport_geometry(bar: &NowPlayingBar) -> [(i32, i32); 4] {
+    let previous = bar.play_button.prev_sibling().unwrap();
+    let next = bar.play_button.next_sibling().unwrap();
+    [
+        &previous,
+        bar.play_button.upcast_ref(),
+        &next,
+        bar.progress_scale.upcast_ref(),
+    ]
+    .map(|widget| {
+        let bounds = widget.compute_bounds(&bar.revealer).unwrap();
+        let position = bounds.x().to_i32().unwrap();
+        assert!(widget.width() > 0);
+        (position, widget.width())
+    })
 }
 
 #[cfg(test)]
@@ -1092,6 +1192,11 @@ pub(super) fn check_now_playing(bar: &NowPlayingBar) {
     assert_eq!(bar.quality.label(), "Catalog · 24 bit / 96 kHz");
     assert_eq!(bar.play_button.tooltip_text().as_deref(), Some("Pause"));
     assert_eq!(bar.volume_scale.value().to_bits(), 0.25_f64.to_bits());
+    assert!(bar.full_volume.is_mapped());
+    assert_eq!(
+        bar.full_volume.tooltip_text().as_deref(),
+        Some("App volume · 25%")
+    );
     assert_eq!(bar.progress_scale.value().to_bits(), 31_000_f64.to_bits());
     let actual = bar.cover.width();
     assert!(actual > 200, "cover width {actual}");
@@ -1129,6 +1234,26 @@ pub(super) fn exercise_now_playing_controls(
             mode: controls_module::tracklist::RepeatMode::All,
         })
     ));
+    assert!(
+        bar.modes
+            .button
+            .activate_action("playback-modes.reshuffle", None)
+            .is_ok()
+    );
+    assert!(matches!(
+        commands.try_recv(),
+        Ok(controls_module::controls::ControlCommand::ReshuffleEntireQueue)
+    ));
+    bar.full_volume.set_value(0.75);
+    assert!(matches!(
+        commands.try_recv(),
+        Ok(controls_module::controls::ControlCommand::SetVolume { volume }) if volume.to_bits() == 0.75_f32.to_bits()
+    ));
+    assert_eq!(bar.inline_volume.value().to_bits(), 0.75_f64.to_bits());
+    assert_eq!(bar.volume_scale.value().to_bits(), 0.75_f64.to_bits());
+    bar.set_volume(0.25);
+    assert_eq!(bar.full_volume.value().to_bits(), 0.25_f64.to_bits());
+    assert!(commands.try_recv().is_err(), "volume updates must not echo");
     let queue = bar.now_playing.queue_button();
     assert!(queue.grab_focus());
     let popover = queue.popover().unwrap();

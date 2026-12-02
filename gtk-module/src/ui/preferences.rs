@@ -81,19 +81,39 @@ pub fn build_preferences_menu(
                 return;
             };
 
-            let section = adw::ShortcutsSection::new(Some("General"));
-            section.add(adw::ShortcutsItem::from_action(
-                "Qobuz Account",
-                "app.account",
-            ));
-            section.add(adw::ShortcutsItem::from_action(
-                "Show Keyboard Shortcuts",
-                "app.shortcuts",
-            ));
-            section.add(adw::ShortcutsItem::from_action("Quit", "app.exit"));
-
             let dialog = adw::ShortcutsDialog::new();
-            dialog.add(section);
+            for (heading, actions) in [
+                (
+                    "General",
+                    &[
+                        ("Qobuz Account", "app.account"),
+                        ("Preferences", "app.preferences"),
+                        ("Keyboard Shortcuts", "app.shortcuts"),
+                        ("Quit", "app.exit"),
+                    ][..],
+                ),
+                (
+                    "Search and library",
+                    &[
+                        ("Search the Qobuz catalog", "win.catalog-search"),
+                        ("Search My Music", "win.library-search"),
+                        ("Filter current view", "win.library-filter"),
+                    ][..],
+                ),
+                (
+                    "Playback",
+                    &[
+                        ("Toggle Now Playing", "win.player-fullscreen"),
+                        ("Leave Now Playing", "win.leave-player-fullscreen"),
+                    ][..],
+                ),
+            ] {
+                let section = adw::ShortcutsSection::new(Some(heading));
+                for (title, action) in actions {
+                    section.add(adw::ShortcutsItem::from_action(title, action));
+                }
+                dialog.add(section);
+            }
             dialog.present(Some(&window));
         }
     });
@@ -126,6 +146,7 @@ pub fn build_preferences_menu(
     app.add_action(&about_action);
 
     app.set_accels_for_action("app.shortcuts", &["<Control>question"]);
+    app.set_accels_for_action("app.preferences", &["<Control>comma"]);
     app.set_accels_for_action("app.exit", &["<Control>q"]);
 
     app.add_action(&preferences_action);
@@ -146,9 +167,13 @@ fn show_preferences_dialog(
     let appearance = appearance.clone();
     let ui_event_sender = ui_event_sender.clone();
     glib::MainContext::default().spawn_local(async move {
-        let page = adw::PreferencesPage::new();
-        page.set_title("Preferences");
-        page.add(&appearance.preferences());
+        let dialog = adw::PreferencesDialog::new();
+        let appearance_page = adw::PreferencesPage::builder()
+            .title("Appearance")
+            .icon_name("preferences-desktop-appearance-symbolic")
+            .build();
+        appearance_page.add(&appearance.preferences());
+        dialog.add(&appearance_page);
         if let Ok(mut configuration) = database.get_configuration().await {
             let storage_error = match database.protected_disconnect().await {
                 Ok(Some((server_url, password))) => {
@@ -159,25 +184,33 @@ fn show_preferences_dialog(
                 Ok(None) => None,
                 Err(error) => Some(error.to_string()),
             };
-            page.add(&cache_group(
+            let playback = adw::PreferencesPage::builder()
+                .title("Playback")
+                .icon_name("media-playback-start-symbolic")
+                .build();
+            let storage = adw::PreferencesPage::builder()
+                .title("Storage")
+                .icon_name("drive-harddisk-symbolic")
+                .build();
+            storage.add(&cache_group(
                 &app,
                 &controls,
                 audio_cache_ttl_sender,
                 &configuration,
             ));
-            page.add(&audio_group(controls.clone(), &configuration));
-            page.add(&queue_group(controls, &configuration));
-            page.add(&shared_playback_group(
+            playback.add(&audio_group(controls.clone(), &configuration));
+            playback.add(&queue_group(controls, &configuration));
+            playback.add(&shared_playback_group(
                 &configuration,
                 &ui_event_sender,
                 database,
                 storage_error.as_deref(),
             ));
+            dialog.add(&playback);
+            dialog.add(&storage);
         }
 
         if let Some(window) = app.active_window() {
-            let dialog = adw::PreferencesDialog::new();
-            dialog.add(&page);
             dialog.present(Some(&window));
         }
     });
