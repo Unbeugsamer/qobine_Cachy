@@ -129,11 +129,8 @@ pub(super) fn exercise_rendered_ui(
         ..Default::default()
     };
     shell.search_page.fixture_results(results.clone());
-    wait_for("catalog search entry maps", || {
-        shell.search_page.search_entry().is_mapped()
-    });
+    wait_for_search_transition(&search, window);
     assert_mapped_in(shell.search_page.search_entry(), window);
-    pump_for(Duration::from_millis(350));
     for label in ["All", "Tracks", "Albums", "Artists", "Playlists"] {
         let category = descendants(search.upcast_ref())
             .into_iter()
@@ -159,10 +156,7 @@ pub(super) fn exercise_rendered_ui(
     library.emit_clicked();
     assert_eq!(shell.library_search.query(), "Harbor");
     shell.library_search.fixture_results(results);
-    wait_for("My Music search entry maps", || {
-        shell.library_search.search_entry().is_mapped()
-    });
-    pump_for(Duration::from_millis(200));
+    wait_for_search_transition(&search, window);
     assert_mapped_in(shell.library_search.search_entry(), window);
     save("classic-my-music");
     let before = Rc::new(Cell::new(0));
@@ -252,6 +246,17 @@ fn check_collection_views(
         }
         save(&format!("classic-{view}"));
     }
+}
+
+fn wait_for_search_transition(page: &adw::NavigationPage, window: &adw::ApplicationWindow) {
+    // GTK maps an incoming page before it finishes sliding into the window.
+    wait_for("search page finishes sliding into the window", || {
+        page.is_mapped()
+            && page.compute_bounds(window).is_some_and(|bounds| {
+                let width = num_traits::cast::<_, f32>(window.width()).unwrap();
+                bounds.x() >= 0.0 && bounds.x() + bounds.width() <= width
+            })
+    });
 }
 
 fn resize_fixture(window: &adw::ApplicationWindow, width: i32, height: i32) {

@@ -226,10 +226,22 @@ Formatprüfung, Linux-Workspace-Tests, 12 Qobuz-Unit-Tests und reguläres
 Clippy für den Workspace und GTK bestanden. Je 24 GTK-Tests unter
 X11/Xvfb und headless Weston mit aktivem AT-SPI bestanden. Beim Resize
 wurden null Root-Wechsel an Navigation und Player beobachtet.
+Ein erster Weston-Lauf erfasste das Suchfeld während der Seitenanimation
+außerhalb des sichtbaren Fensters. Der Test wartet jetzt auf die sichtbare
+Allokation der Suchseite und prüft das Suchfeld anschließend vollständig.
+Der zusätzliche GTK-Clippy-Lauf mit `--all-targets -D warnings` scheiterte
+an Warnungen in Testcode, unter anderem zu `unwrap` und Testarithmetik in
+bestehenden und neuen Fixtures. Die reguläre Clippy-Prüfung bestand.
 Die neue Sucheingabe, der Wechsel über die sichtbare Bereichswahl,
 Suchtextübernahme, Fokus des lokalen Filters, aktiver Filter, Sortierung
 und Rückkehr über Esc wurden im GTK-Fenster geprüft. Die bestehende
 Queue-, Player- und Sicherheits-Testabdeckung bleibt erhalten.
+
+Das lokal gebaute x86_64-Test-Flatpak startete offline sowohl mit einem
+frischen Profil als auch nach Aktualisierung von `219d27f`. Geprüft wurden
+SQLite 3.54.0, Datenbankintegrität sowie die bytegenau erhaltene
+`appearance.ini` und die verschlüsselten Qobuz- und Disconnect-Datensätze
+in einem isolierten synthetischen Testprofil.
 
 Offen bleiben der Praxistest unter KWin mit einem echten Qobuz-Konto,
 die vollständige Interaktion mit einem Screenreader und der
