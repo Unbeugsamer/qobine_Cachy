@@ -1,5 +1,21 @@
 # Changelog
 
+## Unveröffentlicht · Phase 4A.5
+
+- Die feste Navigation gruppiert Katalog und Bibliothek. Der Kopfbereich
+  bietet eine gemeinsame Suche, Zugang zu Konto und Preferences sowie
+  sichtbare Filter- und Sortierzustände. Die Tastenkürzelübersicht umfasst
+  Suche, Filter und Now Playing.
+- Albumkacheln, Titelzeilen und Titelcover erhalten getrennte, direkt
+  wirksame Größenoptionen für Original und Classic.
+- Playerpositionen und Zeitleiste bleiben bei wechselnden Metadaten stabil.
+  Standard und Now Playing zeigen direkt erreichbare App-Lautstärkeregler.
+  Compact behält den Lautstärkeknopf.
+- **Reshuffle entire queue** beginnt einen neuen Durchlauf mit dem laufenden
+  Eintrag und berücksichtigt bereits gespielte Titel und Duplikate.
+- Der grundlegende Plasma-Praxistest von **Search My Music** ist dokumentiert.
+  [Implementierung und Prüfungen](docs/PHASE-4A5.md).
+
 ## Unveröffentlicht · Phase 4A.4
 
 - **Search My Music** durchsucht die persönliche Sammlung mit

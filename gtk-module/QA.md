@@ -189,3 +189,16 @@ bzw. älterer Daten prüfen. Lokale Playliständerungen und manuelle
 Aktualisierung nach einer externen Qobuz-Änderung testen. Bei großen
 Bibliotheken CPU und Speicher auf der Zielplattform beobachten.
 [Phase 4A.4](../docs/PHASE-4A4.md)
+
+
+### Bedienung, persönliche Maße und Reshuffle
+
+Die Abnahme von 4A.5 umfasst den gemeinsamen Suchknopf, die Bereichsauswahl
+mit einer beibehaltenen Anfrage, den lokalen Filter, Sortierzustände,
+Tastenkürzel, Profile und Größenvarianten. Die Resize-Suite misst
+x-Koordinaten und Breiten der Player-Steuerung bei stark wechselnden
+Metadaten und prüft Fokus, AT-SPI und Root-Signale. Lautstärkeregler
+verwenden dieselbe Einstellung und senden keine Rückkopplung bei
+Backend-Updates. Testfälle prüfen vollständiges Reshuffle mit Duplikaten,
+SQLite-Wiederherstellung, Repeat und Abmeldung.
+[Praktischer Testplan und Ergebnisse](../docs/PHASE-4A5.md#prüfung)

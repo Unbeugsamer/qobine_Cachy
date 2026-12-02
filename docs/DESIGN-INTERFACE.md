@@ -57,6 +57,9 @@ kompatiblen Profil wieder wirksam.
 | Dichte | `compact` | `false` normal, `true` kompakt. |
 | Navigation | `navigation` | `standard` oder `compact`. Der Profilwert gilt bei fehlendem Schlüssel. Unbekannte Werte verwenden Standard. |
 | Playergröße | `player-size` | `standard` oder `compact`. Bei älteren Dateien ohne Wert gilt der Profilstandard, derzeit Standard. Unbekannte Werte verwenden Standard. Die Bibliotheksdichte bleibt unabhängig. |
+| Albumkacheln | `album-tile-size` | `small`, `medium`, `large` oder automatisch. |
+| Titelzeilen | `track-row-size` | Dieselben getrennt gespeicherten Werte für die Zeilenhöhe. |
+| Titelcover | `track-cover-size` | Dieselben getrennt gespeicherten Werte für Titelcover. Die Zeile erhält bei Bedarf mehr Höhe. |
 | Effektstärke | `effects` | `off`, `subtle`, `strong`. Beide aktuellen Darstellungen unterstützen `off`. Die Effektstärke wird als eigener Wert geführt. |
 
 Beim nächsten Speichern wird `profile-id` gesetzt und `original` als
@@ -94,7 +97,8 @@ des aktiven Kontos, unabhängig von Darstellung und Profil.
 [Wiedergabeverhalten](PHASE-4A3.md)
 
 Search Qobuz und Search My Music teilen Sucheingabe, Ergebnisbereiche
-und Aktionen, verwenden aber getrennte Suchdaten. Der Filter der
+und Aktionen, verwenden aber getrennte Suchdaten. Die Bereichsauswahl übernimmt den aktuellen Suchbegriff, während
+Ergebnisse und Aktualisierung pro Bereich getrennt bleiben. Der Filter der
 aktuellen Ansicht bleibt eine eigene Aktion. Die drei Suchbereiche
 sind in allen Designs verfügbar. [Bibliothekssuche](PHASE-4A4.md)
 
@@ -110,9 +114,11 @@ vorhandene Cover-Farbprobe bleiben erhalten.
 | Anknüpfungspunkt | Verwendung in v1 |
 | --- | --- |
 | `--qobine-tile-margin`, `--qobine-tile-padding`, `--qobine-cover-size` | Gemeinsame Gestaltung der Bibliothekskacheln. Normal und Kompakt überschreiben Werte innerhalb des Profilbereichs. |
+| `--qobine-user-album-size`, `--qobine-track-row-height`, `--qobine-track-inset`, `--qobine-track-cover-size` | Persönliche Größen überschreiben die Automatik. Die typisierten Presets ändern nur CSS-Klassen am Fenster. |
+| `.track-row-content`, `.track-list-cover` | Gemeinsame Zeile und quadratische Coverfläche. Mehrzeiliger Text und größere Covers tragen zum Platzbedarf bei. |
 | `.library-tile`, `.library-cover`, `.now-playing-view`, `.player-bar`, `.player-cover`, `.player-primary`, `.player-quality`, `.player-timeline` | Definierte Gestaltungsbereiche vorhandener Widgets. |
 | `.compact`, `.amoled`, `.design-effects-subtle`, `.design-effects-strong` | Wirksame, vom Profil unterstützte Optionen am Fenster. Fehlende Effektklasse entspricht `off`. |
-| `PlayerLayout` | Die Zeitleiste sitzt je nach Profil und Playergröße in einer Leiste oder darunter. Umschalten zwischen Bibliothek und Now Playing setzt Cover, Metadaten, Steuerung und Zeitleiste in die jeweilige Fläche. GTK bricht beim Fenster-Resize innerhalb der aktuellen Fläche um, die Widgets bleiben eingehängt. |
+| `PlayerLayout` | Die Zeitleiste sitzt je nach Profil und Playergröße in einer Leiste oder darunter. Umschalten zwischen Bibliothek und Now Playing setzt Cover, Metadaten, Steuerung und Zeitleiste in die jeweilige Fläche. GTK bricht beim Fenster-Resize innerhalb der aktuellen Fläche um, die Widgets bleiben eingehängt. Metadaten und Zeiten bleiben bei der horizontalen Größenverteilung begrenzt. |
 
 Weitere Profile können andere geprüfte Layoutwerte und CSS-Token verwenden.
 Neue Layoutplätze werden in den gemeinsamen Widgets umgesetzt und in der

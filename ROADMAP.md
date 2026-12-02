@@ -179,8 +179,11 @@ benötigt eine separate Freigabe.
    einschließlich bestätigter Playlist- und Albumtitel durchsuchen.
    Fundstellen nach Titel-ID zusammenfassen. Die Suchansicht zeigt
    Ladezustand, Fehler und belegte Vollständigkeitsgrenzen und arbeitet
-   mit einem aktualisierbaren Index im Arbeitsspeicher.
+   mit einem aktualisierbaren Index im Arbeitsspeicher. Unter CachyOS mit
+   KDE Plasma und Wayland wurde die grundlegende Funktion bestätigt.
+   Die vollständige Einzeltestmatrix bleibt offen.
 5. **4A.5 · Benutzerfreundlichkeit und individuelle Darstellungsgrößen.**
+   [Umgesetzt, praktische Abnahme offen](docs/PHASE-4A5.md).
    Alle Ansichten aus Sicht neuer Nutzer prüfen. Bestehende Bedienelemente
    verständlicher gruppieren und Einstellungen, Konto, Suche, Filter und
    Sortierung leichter auffindbar machen. Aktive Filter und Sortierung

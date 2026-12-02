@@ -82,3 +82,11 @@ Verbindung unter KDE Plasma bleibt offen. Gleichzeitige Serveränderungen
 können erkannt werden, sofern sie Gesamtzahlen, Seitenpositionen oder
 beobachtete Identitäten ändern. Qobuz stellt für diese Abrufe keinen
 geprüften gemeinsamen Snapshot bereit. [Draft-PR #1](https://github.com/Unbeugsamer/qobine_Cachy/pull/1/checks)
+
+
+## Rückmeldung vom Plasma-Praxistest
+
+Die Bibliothekssuche funktionierte beim praktischen Ausprobieren unter
+CachyOS mit KDE Plasma und Wayland grundsätzlich. Für die vollständige
+Einzeltestmatrix liegt keine Bestätigung vor. Die geänderte Bedienung
+und die nächste Abnahme stehen in [Phase 4A.5](PHASE-4A5.md).
