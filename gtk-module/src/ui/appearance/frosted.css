@@ -2,6 +2,7 @@
   --frost-base: #edf2f8;
   --frost-surface: #f9fbfe;
   --frost-ink: #1d2737;
+  --frost-muted: #536174;
   --frost-line: color-mix(in srgb, var(--frost-ink) 15%, transparent);
   --frost-material: var(--frost-surface);
   --frost-wash: var(--frost-cover-tone, #839bc4);
@@ -15,6 +16,7 @@
   --frost-base: #141d2a;
   --frost-surface: #273448;
   --frost-ink: #f2f5fc;
+  --frost-muted: #b7c1d2;
   --frost-wash: var(--frost-cover-tone, #7d89bc);
 }
 
@@ -22,6 +24,7 @@
   --frost-base: #000;
   --frost-surface: #141720;
   --frost-ink: #fafaff;
+  --frost-muted: #bec5d3;
   --window-bg-color: #000;
   --view-bg-color: #000;
   --card-bg-color: #141720;
@@ -108,6 +111,12 @@
   background-color: color-mix(in srgb, var(--frost-ink) 9%, transparent);
 }
 
+.frosted-style .dim-label,
+.frosted-style searchentry text placeholder {
+  color: var(--frost-muted);
+  opacity: 1;
+}
+
 .frosted-style .library-tools {
   margin-top: 5px;
   margin-bottom: 8px;
@@ -164,6 +173,12 @@
 .frosted-style .design-detail-hero .title-1 {
   font-weight: 800;
   font-size: 1.7em;
+}
+
+.frosted-style .design-detail-hero button.pill {
+  min-width: 0;
+  min-height: 34px;
+  padding: 3px 14px;
 }
 
 .frosted-style .player-bar {

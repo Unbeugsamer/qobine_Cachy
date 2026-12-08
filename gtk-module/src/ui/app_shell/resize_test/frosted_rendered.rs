@@ -383,6 +383,14 @@ fn benchmark(
             pump_for(Duration::from_secs(1));
         }
         let resting = cpu_ticks("/proc/self/stat");
+        let frame = window.frame_clock().map(|clock| clock.frame_counter());
+        pump_for(Duration::from_secs(2));
+        let idle = cpu_ticks("/proc/self/stat");
+        let frames = window
+            .frame_clock()
+            .map(|clock| clock.frame_counter())
+            .zip(frame)
+            .map(|(end, start)| end.saturating_sub(start));
         let rss = std::fs::read_to_string("/proc/self/status")
             .ok()
             .and_then(|status| {
@@ -392,12 +400,14 @@ fn benchmark(
                     .map(str::to_owned)
             });
         eprintln!(
-            "5A benchmark {id} {effect:?}: apply {applied:?}, workload {elapsed:?}, CPU ticks {:?}, 8s playback CPU ticks {:?}, {rss:?}",
+            "5A benchmark {id} {effect:?}: apply {applied:?}, workload {elapsed:?}, CPU ticks {:?}, 8s playback CPU ticks {:?}, 2s static CPU ticks {:?}, frames {frames:?}, {rss:?}",
             worked
                 .zip(cpu)
                 .map(|(end, start)| end.saturating_sub(start)),
             resting
                 .zip(worked)
+                .map(|(end, start)| end.saturating_sub(start)),
+            idle.zip(resting)
                 .map(|(end, start)| end.saturating_sub(start))
         );
     }
