@@ -72,15 +72,13 @@ pub fn build_album_tile(album: &AlbumSimple) -> adw::Bin {
         .css_classes(["library-cover"])
         .build();
 
+    // Let the cover determine the tile width and keep metadata at the same baselines.
     let title = gtk::Label::builder()
         .label(&album.title)
         .tooltip_text(&album.title)
         .xalign(0.0)
-        .wrap(true)
-        .wrap_mode(gtk::pango::WrapMode::WordChar)
-        .lines(2)
         .ellipsize(gtk::pango::EllipsizeMode::End)
-        .max_width_chars(16)
+        .max_width_chars(1)
         .build();
 
     let artist = gtk::Label::builder()
@@ -88,11 +86,8 @@ pub fn build_album_tile(album: &AlbumSimple) -> adw::Bin {
         .tooltip_text(&album.artist.name)
         .xalign(0.0)
         .css_classes(vec!["dim-label"])
-        .wrap(true)
-        .wrap_mode(gtk::pango::WrapMode::WordChar)
-        .lines(2)
         .ellipsize(gtk::pango::EllipsizeMode::End)
-        .max_width_chars(16)
+        .max_width_chars(1)
         .build();
 
     vbox.append(&artwork);
@@ -106,11 +101,6 @@ pub fn build_album_tile(album: &AlbumSimple) -> adw::Bin {
 }
 
 pub fn build_playlist_tile(playlist: &PlaylistSimple) -> adw::Bin {
-    let vbox = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(6)
-        .build();
-
     let cover = gtk::Picture::builder()
         .content_fit(gtk::ContentFit::Contain)
         .build();
@@ -125,9 +115,48 @@ pub fn build_playlist_tile(playlist: &PlaylistSimple) -> adw::Bin {
 
     set_picture_from_url(playlist.image.as_deref(), &cover);
     let cover_frame = gtk::Frame::builder().child(&aspect).build();
+    playlist_tile(playlist, &cover_frame)
+}
 
+fn build_editorial_playlist_tile(playlist: &PlaylistSimple) -> adw::Bin {
+    let placeholder = gtk::Image::builder()
+        .icon_name("view-list-symbolic")
+        .pixel_size(32)
+        .css_classes(["card", "dim-label"])
+        .build();
+    let cover = gtk::Picture::builder()
+        .content_fit(gtk::ContentFit::Contain)
+        .can_shrink(true)
+        .visible(false)
+        .build();
+    let artwork = gtk::Overlay::builder()
+        .width_request(232)
+        .height_request(132)
+        .halign(gtk::Align::Start)
+        .css_classes(["discover-playlist-artwork"])
+        .child(&placeholder)
+        .build();
+    artwork.add_overlay(&cover);
+    cover.connect_paintable_notify(move |cover| {
+        let show_cover = cover
+            .paintable()
+            .is_some_and(|image| (0.5..=4.0).contains(&image.intrinsic_aspect_ratio()));
+        placeholder.set_visible(!show_cover);
+        cover.set_visible(show_cover);
+    });
+    set_picture_from_url(playlist.image.as_deref(), &cover);
+    playlist_tile(playlist, &artwork)
+}
+
+fn playlist_tile(playlist: &PlaylistSimple, artwork: &impl IsA<gtk::Widget>) -> adw::Bin {
+    let vbox = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .valign(gtk::Align::Start)
+        .build();
     let title = gtk::Label::builder()
         .label(&playlist.title)
+        .tooltip_text(&playlist.title)
         .xalign(0.0)
         .wrap(true)
         .wrap_mode(gtk::pango::WrapMode::WordChar)
@@ -136,7 +165,7 @@ pub fn build_playlist_tile(playlist: &PlaylistSimple) -> adw::Bin {
         .max_width_chars(20)
         .build();
 
-    vbox.append(&cover_frame);
+    vbox.append(artwork);
     vbox.append(&title);
 
     adw::Bin::builder()
@@ -596,6 +625,7 @@ fn artist_scroller(
 fn playlist_scroller(
     playlists: &[PlaylistSimple],
     on_open_playlist: &Rc<dyn Fn(PlaylistHeaderInfo)>,
+    build_tile: fn(&PlaylistSimple) -> adw::Bin,
 ) -> gtk::Widget {
     let row = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
@@ -605,7 +635,7 @@ fn playlist_scroller(
         .build();
 
     for playlist in playlists {
-        let tile = build_playlist_tile(playlist).upcast();
+        let tile = build_tile(playlist).upcast();
         let id = playlist.id;
 
         let on_open = on_open_playlist.clone();

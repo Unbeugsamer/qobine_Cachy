@@ -31,7 +31,13 @@ pub(super) fn exercise_rendered_ui(
     navigation.pop();
     pump_for(Duration::from_millis(300));
     resize_fixture(window, 1120, 670);
-    set_fixture_layout(appearance, CLASSIC_ID, NavigationMode::Standard, false);
+    set_fixture_layout(
+        appearance,
+        CLASSIC_ID,
+        NavigationMode::Standard,
+        PlayerSize::Compact,
+        false,
+    );
     shell.stack.set_visible_child_name("albums");
     let albums = fixture_albums();
     shell.albums_page.borrow_mut().load(albums.clone());
@@ -64,7 +70,13 @@ pub(super) fn exercise_rendered_ui(
     save("classic-standard-albums-small");
     assert!(small >= 4, "only {small} small tiles at this width");
 
-    set_fixture_layout(appearance, CLASSIC_ID, NavigationMode::Standard, true);
+    set_fixture_layout(
+        appearance,
+        CLASSIC_ID,
+        NavigationMode::Standard,
+        PlayerSize::Compact,
+        true,
+    );
     pump_for(Duration::from_millis(150));
     let large = visible_album_columns(window);
     assert!(large < small, "{large} large and {small} small tiles");
@@ -72,7 +84,13 @@ pub(super) fn exercise_rendered_ui(
         "Visual grid at {} px: {small} small versus {large} large tiles per row",
         window.width()
     );
-    set_fixture_layout(appearance, ORIGINAL_ID, NavigationMode::Standard, true);
+    set_fixture_layout(
+        appearance,
+        ORIGINAL_ID,
+        NavigationMode::Standard,
+        PlayerSize::Compact,
+        true,
+    );
     pump_for(Duration::from_millis(110));
     assert!(visible_album_columns(window) < small);
     save("original-standard-albums-large");
@@ -101,7 +119,13 @@ pub(super) fn exercise_rendered_ui(
     assert_mapped_in(&shell.filter_entry, window);
     save("original-favorite-tracks");
 
-    set_fixture_layout(appearance, CLASSIC_ID, NavigationMode::Compact, false);
+    set_fixture_layout(
+        appearance,
+        CLASSIC_ID,
+        NavigationMode::Compact,
+        PlayerSize::Compact,
+        false,
+    );
     pump_for(Duration::from_millis(100));
     assert!(!browse.is_mapped() && !my_music.is_mapped());
     assert_mapped_in(&discover, window);
@@ -179,7 +203,7 @@ pub(super) fn exercise_rendered_ui(
         let before = before.clone();
         widget.connect_root_notify(move |_| before.set(before.get() + 1));
     }
-    resize_fixture(window, 430, 480);
+    settle_narrow_resize(window, player.widget(), 360);
     assert_eq!(before.get(), 0);
     assert_mapped_in(&discover, window);
     assert_mapped_in(shell.library_search.search_entry(), window);
@@ -202,6 +226,24 @@ pub(super) fn exercise_rendered_ui(
     wait_for("return to favorites", || shell.filter_entry.is_mapped());
     assert_eq!(shell.stack.visible_child_name().as_deref(), Some("tracks"));
     assert!(shell.header_search.text().is_empty());
+    for (profile, navigation) in [
+        (CLASSIC_ID, NavigationMode::Standard),
+        (ORIGINAL_ID, NavigationMode::Compact),
+    ] {
+        set_fixture_layout(appearance, profile, navigation, PlayerSize::Standard, true);
+        settle_narrow_resize(window, player.widget(), 370);
+        for view in ["albums", "artists", "playlists", "queue", "tracks"] {
+            shell.stack.set_visible_child_name(view);
+            wait_for("main window content fits", || {
+                is_mapped_in(&shell.header_search, window)
+                    && is_mapped_in(&player.revealer, window)
+                    && (view == "queue" || is_mapped_in(&shell.filter_entry, window))
+            });
+            assert!(shell.header_search.width() >= 180);
+            assert!(shell.stack.height() >= 200);
+        }
+        save(&format!("{profile}-minimum-standard-player"));
+    }
 }
 
 fn check_collection_views(
@@ -210,9 +252,23 @@ fn check_collection_views(
     albums: &[AlbumSimple],
     save: &impl Fn(&str),
 ) {
+    let editorial = [
+        "Sea Glass Sessions",
+        "Record Shop Picks",
+        "Late Night Radio",
+        "Morning Notes",
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(index, title)| PlaylistSimple {
+        id: u32::try_from(index + 30).unwrap(),
+        title: title.into(),
+        ..Default::default()
+    })
+    .collect::<Vec<_>>();
     shell
         .discover_page
-        .fixture_releases(albums.get(..6).unwrap());
+        .fixture_sections(albums.get(..6).unwrap(), &editorial);
     shell.artists_page.borrow_mut().load(vec![
         Artist {
             id: 21,
@@ -255,8 +311,35 @@ fn check_collection_views(
         assert_eq!(shell.filter_entry.is_mapped(), view != "discover");
         if view == "discover" {
             visible_album_columns(window);
+            check_editorial_artwork(window);
         }
         save(&format!("classic-{view}"));
+    }
+}
+
+fn check_editorial_artwork(window: &adw::ApplicationWindow) {
+    let artwork: Vec<_> = descendants(window.upcast_ref())
+        .into_iter()
+        .filter(|widget| widget.has_css_class("discover-playlist-artwork"))
+        .collect();
+    assert_eq!(artwork.len(), 4);
+    for (index, ((width, height), artwork)) in [(112, 64), (64, 64), (0, 0), (12, 64)]
+        .into_iter()
+        .zip(artwork)
+        .enumerate()
+    {
+        let picture = artwork
+            .last_child()
+            .and_downcast::<gtk4::Picture>()
+            .unwrap();
+        assert_eq!(picture.content_fit(), gtk4::ContentFit::Contain);
+        let expected = matches!(index, 0 | 1);
+        if width > 0 {
+            picture.set_paintable(Some(&fixture_art_sized(index, width, height)));
+        }
+        assert_eq!(picture.is_visible(), expected);
+        assert_eq!(artwork.first_child().unwrap().is_visible(), !expected);
+        assert_eq!((artwork.width(), artwork.height()), (232, 132));
     }
 }
 
@@ -314,7 +397,7 @@ fn descendants(widget: &gtk4::Widget) -> Vec<gtk4::Widget> {
 }
 
 fn visible_album_columns(window: &adw::ApplicationWindow) -> usize {
-    let mut first_y = None;
+    let mut first = None;
     let mut columns = 0;
     for (index, cover) in descendants(window.upcast_ref())
         .into_iter()
@@ -327,7 +410,28 @@ fn visible_album_columns(window: &adw::ApplicationWindow) -> usize {
             (bounds.width() - bounds.height()).abs() <= 1.0,
             "cover is not square: {bounds:?}"
         );
-        if (bounds.y() - *first_y.get_or_insert(bounds.y())).abs() <= 1.0 {
+        let title = cover
+            .next_sibling()
+            .unwrap()
+            .compute_bounds(window)
+            .unwrap();
+        let artist = cover
+            .next_sibling()
+            .unwrap()
+            .next_sibling()
+            .unwrap()
+            .compute_bounds(window)
+            .unwrap();
+        let (y, width, title_offset, artist_offset) = *first.get_or_insert((
+            bounds.y(),
+            bounds.width(),
+            title.y() - bounds.y(),
+            artist.y() - bounds.y(),
+        ));
+        assert!((bounds.width() - width).abs() <= 1.0);
+        assert!((title.y() - bounds.y() - title_offset).abs() <= 1.0);
+        assert!((artist.y() - bounds.y() - artist_offset).abs() <= 1.0);
+        if (bounds.y() - y).abs() <= 1.0 {
             columns += 1;
         }
         if let Some(picture) = content.last_child().and_downcast::<gtk4::Picture>() {
@@ -338,6 +442,10 @@ fn visible_album_columns(window: &adw::ApplicationWindow) -> usize {
 }
 
 fn fixture_art(index: usize) -> gdk::MemoryTexture {
+    fixture_art_sized(index, 64, 64)
+}
+
+fn fixture_art_sized(index: usize, width: u8, height: u8) -> gdk::MemoryTexture {
     let colors: [(u8, u8, u8); 6] = [
         (14, 105, 117),
         (172, 82, 47),
@@ -347,9 +455,9 @@ fn fixture_art(index: usize) -> gdk::MemoryTexture {
         (125, 59, 90),
     ];
     let (red, green, blue) = colors[index % colors.len()];
-    let pixels = (0_u8..64)
+    let pixels = (0..height)
         .flat_map(|y| {
-            (0_u8..64).flat_map(move |x| {
+            (0..width).flat_map(move |x| {
                 let light = if x.abs_diff(y) < 14 { 45 } else { 0 };
                 [
                     red.saturating_add(light).saturating_add(y / 2),
@@ -361,11 +469,11 @@ fn fixture_art(index: usize) -> gdk::MemoryTexture {
         })
         .collect::<Vec<_>>();
     gdk::MemoryTexture::new(
-        64,
-        64,
+        i32::from(width),
+        i32::from(height),
         gdk::MemoryFormat::R8g8b8a8,
         &glib::Bytes::from_owned(pixels),
-        256,
+        usize::from(width) * 4,
     )
 }
 
@@ -374,7 +482,7 @@ fn fixture_albums() -> Vec<AlbumSimple> {
         "Harbor Lights",
         "After the Tide",
         "Quiet Current",
-        "Blue Meridian",
+        "Blue Meridian Across the Uninterrupted Horizon",
         "Glass Coast",
         "Taxi at Dawn",
         "Field Notes",
@@ -400,7 +508,7 @@ fn fixture_albums() -> Vec<AlbumSimple> {
             name: if index % 2 == 0 {
                 "Northline"
             } else {
-                "The Quiet Hours"
+                "The Quiet Hours and the Uninterrupted Horizon Orchestra"
             }
             .into(),
             ..Default::default()

@@ -17,8 +17,8 @@ use player_module::client::StreamClient;
 use crate::UiEventSender;
 use crate::ui::{
     album_detail_page::AlbumHeaderInfo, album_scroller, artist_detail_page::ArtistHeaderInfo,
-    artist_scroller, build_track_row, playlist_detail_page::PlaylistHeaderInfo, playlist_scroller,
-    section,
+    artist_scroller, build_playlist_tile, build_track_row,
+    playlist_detail_page::PlaylistHeaderInfo, playlist_scroller, section,
 };
 
 mod library;
@@ -756,7 +756,7 @@ impl SearchPage {
                 .collect::<Vec<_>>();
             self.content.append(&section(
                 "Playlists",
-                &playlist_scroller(&playlists, &self.on_open_playlist),
+                &playlist_scroller(&playlists, &self.on_open_playlist, build_playlist_tile),
             ));
         }
         let empty = self.content.first_child().is_none();

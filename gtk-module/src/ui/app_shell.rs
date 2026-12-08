@@ -170,7 +170,6 @@ impl AppShell {
 
         let content_title = gtk4::Label::builder()
             .label("Albums")
-            .ellipsize(gtk4::pango::EllipsizeMode::End)
             .css_classes(["title-3"])
             .accessible_role(gtk4::AccessibleRole::Heading)
             .build();

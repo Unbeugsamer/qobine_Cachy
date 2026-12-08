@@ -331,12 +331,13 @@ pub(super) fn set_fixture_layout(
     appearance: &Appearance,
     profile: &str,
     navigation: NavigationMode,
+    player_size: super::design::PlayerSize,
     large: bool,
 ) {
     let mut settings = appearance.settings.borrow().clone();
     profile.clone_into(&mut settings.profile_id);
     settings.navigation = Some(navigation);
-    settings.player_size = Some(super::design::PlayerSize::Compact);
+    settings.player_size = Some(player_size);
     settings.density = Some(Density::Normal);
     settings.color_mode = Some(ColorMode::System);
     settings.accent_mode = Some(AccentMode::System);

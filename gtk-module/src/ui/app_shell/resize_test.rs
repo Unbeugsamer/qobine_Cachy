@@ -11,8 +11,8 @@ mod rendered;
 use crate::ui::{
     design::{AccentMode, CLASSIC_ID, ColorMode, Density, NavigationMode, ORIGINAL_ID, PlayerSize},
     now_playing_bar::{
-        NowPlayingBar, check_compact_player, fixture_cover_width, player_resize_widgets,
-        set_fixture_cover,
+        MAIN_WINDOW_MIN_HEIGHT, MAIN_WINDOW_MIN_WIDTH, NowPlayingBar, check_compact_player,
+        fixture_cover_width, player_resize_widgets, set_fixture_cover,
     },
 };
 
@@ -42,8 +42,8 @@ pub(in crate::ui) fn exercise(
     app.register(None::<&gio::Cancellable>).unwrap();
     let window = adw::ApplicationWindow::builder()
         .application(&app)
-        .default_width(980)
-        .default_height(640)
+        .default_width(360)
+        .default_height(280)
         .build();
     let appearance = Appearance::install_at(&window, directory.path().join("appearance.ini"));
     let controls = Controls::new();
@@ -150,6 +150,14 @@ pub(in crate::ui) fn exercise(
     }]);
 
     window.present();
+    wait_for(
+        "small startup size is raised to the main window minimum",
+        || {
+            let main = content.visible_child().unwrap();
+            main.width() >= MAIN_WINDOW_MIN_WIDTH && main.height() >= MAIN_WINDOW_MIN_HEIGHT
+        },
+    );
+    window.set_default_size(980, 640);
     wait_for("initial window allocation", || window.width() >= 900);
     assert_eq!(app.accels_for_action("app.preferences"), ["<Control>comma"]);
     assert!(app.lookup_action("preferences").is_some());
@@ -691,18 +699,18 @@ fn pump_for(duration: Duration) {
 
 fn settle_narrow_resize(window: &adw::ApplicationWindow, content: &gtk4::Stack, width: i32) {
     // The test compositors can coalesce the final request in the rapid sweep.
+    let main = content.visible_child().unwrap();
     for offset in 0..4 {
         window.set_default_size(width + offset, 300 + offset);
         pump_for(Duration::from_millis(100));
-        if window.width() <= 600 {
+        if main.width() == MAIN_WINDOW_MIN_WIDTH && main.height() == MAIN_WINDOW_MIN_HEIGHT {
             return;
         }
     }
-    let minimum = content.measure(gtk4::Orientation::Horizontal, -1).0;
-    assert!(
-        window.width() <= 600,
-        "Expected narrow resize after large window, actual {} px, GTK minimum {minimum}px",
-        window.width()
+    assert_eq!(
+        (main.width(), main.height()),
+        (MAIN_WINDOW_MIN_WIDTH, MAIN_WINDOW_MIN_HEIGHT),
+        "Expected both axes to settle at the content minimum",
     );
 }
 

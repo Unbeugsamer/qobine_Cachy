@@ -35,6 +35,9 @@ mod view;
 use modes::PlaybackModes;
 use view::NowPlayingView;
 
+pub(super) const MAIN_WINDOW_MIN_WIDTH: i32 = 640;
+pub(super) const MAIN_WINDOW_MIN_HEIGHT: i32 = 500;
+
 #[derive(Clone)]
 pub struct NowPlayingBar {
     stack: gtk::Stack,
@@ -491,6 +494,8 @@ impl NowPlayingBar {
         let now_playing = NowPlayingView::new(controls, request_favorite);
         track_info_box.insert_child_after(&now_playing.details, Some(&subtitle_box));
         let normal = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        // Keep usable space above the player, including after a small size is requested at startup.
+        normal.set_size_request(MAIN_WINDOW_MIN_WIDTH, MAIN_WINDOW_MIN_HEIGHT);
         normal.append(workspace);
         normal.append(&revealer);
         let stack = gtk::Stack::builder()

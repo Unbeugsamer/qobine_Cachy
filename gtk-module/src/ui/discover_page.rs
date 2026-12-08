@@ -11,8 +11,8 @@ use controls_module::models::{AlbumSimple, Genre, PlaylistSimple, PlaylistTag};
 use player_module::client::{GenrePlaylistSlug, StreamClient};
 
 use crate::ui::{
-    album_detail_page::AlbumHeaderInfo, album_scroller, playlist_detail_page::PlaylistHeaderInfo,
-    playlist_scroller,
+    album_detail_page::AlbumHeaderInfo, album_scroller, build_editorial_playlist_tile,
+    playlist_detail_page::PlaylistHeaderInfo, playlist_scroller,
 };
 
 const LOAD_TIMEOUT_SECONDS: u32 = 10;
@@ -188,9 +188,10 @@ impl DiscoverPage {
     }
 
     #[cfg(test)]
-    pub(super) fn fixture_releases(&self, albums: &[AlbumSimple]) {
+    pub(super) fn fixture_sections(&self, albums: &[AlbumSimple], playlists: &[PlaylistSimple]) {
         self.clear();
         self.show_new_releases(&[], albums);
+        self.add_playlist_section(&[], playlists);
     }
 
     fn show_new_releases(&self, genres: &[Genre], albums: &[AlbumSimple]) {
@@ -447,7 +448,11 @@ impl DiscoverPage {
 
         section.append(&header);
 
-        let playlist_row = playlist_scroller(playlists, &self.on_open_playlist);
+        let playlist_row = playlist_scroller(
+            playlists,
+            &self.on_open_playlist,
+            build_editorial_playlist_tile,
+        );
         section.append(&playlist_row);
     }
 
