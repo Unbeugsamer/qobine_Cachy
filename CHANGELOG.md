@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht · Phase 4A.5
 
+- Nach 11 von 12 bestandenen Plasma-Praxistests erhält das Hauptfenster
+  ein gemeinsames Bedienminimum. Banner redaktioneller Discover-
+  Playlists behalten ihr Bildformat. Albumcover und Metadaten stehen
+  innerhalb einer Zeile einheitlich.
+  [Abschlussbericht](docs/PHASE-4A5.md#abschluss-nach-der-plasma-abnahme)
 - Die Nachbesserung zeigt ein durchgehend nutzbares Suchfeld, sichtbare
   Suchbereiche und Kategorien sowie lokale Filterfelder und Sortierung.
 - Browse und My Music sind gerenderte Navigationsgruppen. Queue steht

@@ -248,3 +248,75 @@ die vollständige Interaktion mit einem Screenreader und der
 End-to-End-Test der angemeldeten Album-, Künstler- und Playlistdetailseiten.
 Die Arbeitsumgebung unter Xvfb und Weston ersetzt diese Abnahme nicht.
 [Draft-PR und CI](https://github.com/Unbeugsamer/qobine_Cachy/pull/1/checks)
+
+## Abschluss nach der Plasma-Abnahme
+
+Der Nutzer bestätigte unter CachyOS mit KDE Plasma und Wayland **11 von
+12 Prüfpunkten** für `3a714b5`. Suche, Navigation, lokale Filter,
+persönliche Größen und die bestehenden Wiedergabefunktionen bestanden.
+Bei der Fensterprüfung ließ der GTK-Inhaltsmindestwert eine so kleine
+Ansicht zu, dass der Player zu viel Höhe beanspruchte und Suche und
+Bibliothek nur eingeschränkt bedienbar waren. Zusätzlich meldete der
+Nutzer quadratische Rahmen um breite Discover-Playlistbilder und
+kleine Ausrichtungsunterschiede benachbarter Albumkacheln.
+
+### Mindestgröße und Layout
+
+Die gemeinsame Hauptansicht fordert **640 × 500 logische Pixel** an.
+Das ist eine Untergrenze zusätzlich zu den natürlichen GTK-Mindestmaßen.
+Der Wert sitzt an der normalen Fläche mit Seitenleiste, Inhalt und
+Player und gilt für beide Profile und Größenvarianten. Now Playing
+verwendet seine eigene Größenberechnung. Auch eine kleinere Vorgabe
+vor dem Anzeigen des Fensters wird beim ersten Layout angehoben.
+Qobine Plasma speichert in diesem Stand keine Fenstermaße im Profil.
+[GTK-Mindestmaß](https://docs.gtk.org/gtk4/method.Widget.set_size_request.html)
+
+Bei 640 × 500 sind in der gerenderten Standardansicht die Bibliotheks-
+navigation, der Sucheinstieg, der lokale Filter und mehrere Titelzeilen
+oberhalb des Players gleichzeitig erreichbar. Die Classic-Playerleiste
+belegte bei 640 Pixeln Breite in der Testmatrix 127 Pixel, die Original-
+Standardleiste 85 Pixel. Bei der Variante mit Kompaktnavigation passt
+zusätzlich mehr Inhalt in die Zeile. Die statischen Ansichtsüberschriften
+bleiben lesbar, indem die Werkzeugleiste ihre Aktionen umbrechen kann.
+Längere Inhaltslisten bleiben scrollbar. Die Profile wechseln beim
+Verkleinern weder Navigationsmodus noch Playergröße.
+Am Mindestmaß hat der Original-Standardplayer eine kurze Zeitleiste.
+Im Displaytest blieben Zeitangaben und Regler erreichbar.
+
+### Discover und Albumkacheln
+
+Discover verwendet für redaktionelle Playlists eine einheitliche
+232 × 132 Pixel große Bildfläche. GTK zeigt Banner und quadratische
+Bilder proportional mit `Contain`. Bei fehlenden Bildern und bei
+Seitenverhältnissen außerhalb von 1:2 bis 4:1 erscheint ein Playlist-Symbol
+in derselben Fläche. Fehlt im Qobuz-Datensatz eine Banner-URL, kann das
+erste verfügbare Bild aus dem bereits gelieferten Coverfeld verwendet werden.
+Bibliotheksplaylists behalten ihre quadratischen Kacheln.
+[GTK-Bildskalierung](https://docs.gtk.org/gtk4/enum.ContentFit.html)
+
+Albumcover bestimmen die Maße ihrer Kachel. Titel und Interpret stehen
+jeweils einzeilig an derselben vertikalen Position. Überlange Zeilen
+erhalten Auslassungspunkte und vollständige Tooltips. Die Cover bleiben
+quadratisch, und die vorhandenen Größenprofile bleiben wählbar.
+
+### Abschlussprüfung
+
+Die gerenderten GTK-Aufnahmen zeigen das Mindestformat mit Original und
+Classic, den sichtbaren Suchbereich und Discover mit breitem, quadratischem,
+fehlendem und ungewöhnlich proportioniertem Motiv. Die Darstellung verwendet
+synthetische Inhalte. Der Displaytest vermisst die tatsächlich allokierten
+Widgets, die Cover und die Positionen von Titeln und Interpreten. Unter
+X11/Xvfb und headless Weston bestanden bei 100 und 200 Prozent Skalierung
+je 24 GTK-Tests mit aktivem AT-SPI. Das kleinste gerenderte Hauptfenster
+maß jeweils 640 × 500 logische Pixel. Bei der Größenänderung mit simulierter
+Wiedergabe wurden null Root-Wechsel beobachtet. Die Linux-Workspace-Tests
+einschließlich der Coverauswahl, alle 12 Qobuz-Unit-Tests, Formatprüfung
+und reguläres Clippy für GTK und den Workspace bestanden.
+Ein lokales x86_64-Flatpak mit Testportal startete offline mit frischem
+Profil und nach dem Update eines synthetischen geschützten Profils vom
+vorigen 4A.5-Stand. Geprüft wurden SQLite 3.54.0, Datenbankintegrität,
+beide verschlüsselten Zugangsdaten-Dateien und die Darstellungseinstellungen.
+Die Dateien des vorhandenen Testprofils blieben bytegenau erhalten.
+Die vollständige KWin-Abnahme dieser Korrekturen einschließlich
+fraktionaler Skalierung steht aus.
+[GitHub-Actions-Prüfungen](https://github.com/Unbeugsamer/qobine_Cachy/pull/1/checks)

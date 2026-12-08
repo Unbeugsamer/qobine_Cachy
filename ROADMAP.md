@@ -132,7 +132,7 @@ benötigt eine separate Freigabe.
    sind dokumentiert.
    Die Playerleiste kann umbrechen. Die zweite Nachbesserung hält
    die Navigation nach dem KWin-Praxistest in der Hauptansicht
-   dauerhaft sichtbar. GTK berechnet das Fensterminimum aus dem Inhalt.
+   dauerhaft sichtbar. GTK berücksichtigt weiterhin die Eigenmaße des Inhalts.
 2. **4A.2 · Integrierte Profile, Navigation, Player und Suche.**
    Die Teilphasen werden getrennt freigegeben.
 
@@ -183,10 +183,14 @@ benötigt eine separate Freigabe.
    KDE Plasma und Wayland wurde die grundlegende Funktion bestätigt.
    Die vollständige Einzeltestmatrix bleibt offen.
 5. **4A.5 · Benutzerfreundlichkeit und individuelle Darstellungsgrößen.**
-   [Nachbesserung umgesetzt, praktische Abnahme offen](docs/PHASE-4A5.md#nachbesserung-der-sichtbaren-benutzeroberfläche).
+   [11 von 12 Praxistests bestanden, abschließende Korrekturen umgesetzt](docs/PHASE-4A5.md#abschluss-nach-der-plasma-abnahme).
    Die Nachbesserung liefert ein direktes Suchfeld, sichtbare Suchoptionen,
    lokale Filterfelder und gerenderte Gruppenüberschriften. Die kompakte
    Navigation und der Player bleiben gemeinsame Komponenten.
+   Für das Hauptfenster gilt ein gemeinsames Bedienminimum. Discover
+   zeigt redaktionelle Playlistbilder in einem Breitformatbereich.
+   Albumkacheln richten Bilder und Beschriftungen zeilenweise aus.
+   Die abschließende Prüfung der Korrekturen unter KWin bleibt offen.
    Alle Ansichten aus Sicht neuer Nutzer prüfen. Bestehende Bedienelemente
    verständlicher gruppieren und Einstellungen, Konto, Suche, Filter und
    Sortierung leichter auffindbar machen. Aktive Filter und Sortierung
@@ -229,8 +233,27 @@ als schlichte, ressourcenschonende Alternativen verfügbar.
   Hintergrundarbeit bei Coverwechseln cachen. Eine voll funktionsfähige
   Darstellung ohne Blur bereitstellen, ohne permanente Animationen oder
   aufwendige Lichtbrechung.
+- **Visueller Layout-Editor.** Eine anklickbare Vorschau des aktiven Designs
+  öffnet kontextbezogene Einstellungen. Vorschau und laufende Anwendung
+  reagieren unmittelbar und verwenden dasselbe Einstellungsmodell wie
+  Preferences. Übernehmen, Abbrechen und Wiederherstellen der Standardwerte
+  sind verfügbar. Gemeinsame produktive GTK-Komponenten mit synthetischen
+  Vorschauinhalten einsetzen. Die Vorschau benötigt keine zusätzliche
+  Audioinstanz. Jedes Design legt seine unterstützten Anpassungen fest.
+- Einstellbarkeit von Künstlerbildern, Playlistcovern, Abständen,
+  Informationsdichte, Playercover und Metadatenfläche, Schriftgrößen im
+  Player, unterstützten Anordnungen, Sichtbarkeit optionaler Angaben,
+  Zeitleiste und Wiedergabesteuerung prüfen. Transportknöpfe und Zeitleiste
+  müssen bei wechselnden Metadaten ihre Positionsstabilität behalten.
+- **Mini-Player.** Ausdrücklich aktivierbarer Wiedergabemodus mit Cover,
+  Titel, Interpret, Transportsteuerung, Zeitleiste und optionaler Lautstärke.
+  Er verwendet dieselbe Wiedergabeinstanz und denselben Zustand, unterstützt
+  das aktive Design, lässt sich im Layout-Editor anpassen und bietet die
+  Rückkehr zur Hauptansicht. Immer im Vordergrund nur anbieten, wenn KDE
+  und Wayland das für diesen Modus zuverlässig unterstützen.
 - **Komplexität:** hoch. Aufgaben für Layout, GSK-Effekte und Profilabnahme.
-  Risiken sind Kontrast, Rendererunterschiede und GPU-/RAM-Kosten.
+  Editor und Mini-Player separat prüfen. Risiken sind Kontrast,
+  Rendererunterschiede, GPU-/RAM-Kosten und konsistente Vorschauzustände.
 
 ## Phase 6 · Manga
 
@@ -251,6 +274,9 @@ als schlichte, ressourcenschonende Alternativen verfügbar.
   für Fenstergröße und persönliche Maße prüfen. Dekoration bleibt
   durchlässig für Eingaben. Die spätere Designschnittstelle wahrt die
   Sicherheitsgrenzen für Community-Pakete.
+- Designspezifische Anpassungen der eigenständigen Manga-Panels im visuellen
+  Layout-Editor prüfen. Auswahl, Vorschau und zulässige Parameter verwenden
+  dessen gemeinsames Einstellungsmodell.
 - Lokale Graustufen-, Halftone- und Palettenfilter für Cover nur nach
   Prüfung von Technik, Urheberrecht und Qobuz-Nutzungsbedingungen
   freigeben. Originalcover bleiben erhalten. Export, dauerhafte Änderung
@@ -273,6 +299,9 @@ abrufen oder auf Zugangsdaten zugreifen. Größen begrenzen, Pfade und
 Archivbestandteile validieren und bei Fehlern auf ein integriertes Design
 zurückfallen. Format, Ressourcenregeln und Erstellung eigener Designs
 für Autorinnen und Autoren dokumentieren.
+Der visuelle Layout-Editor bietet die nach diesen Regeln validierten,
+deklarativen Anpassungsparameter eines externen Designs an und verwendet
+dieselben Größen-, Ressourcen- und Zugriffsgrenzen wie die Hauptansicht.
 
 ## Phase 8 · Optionale Discord Rich Presence
 
@@ -357,6 +386,16 @@ Praxiserprobung und ausdrücklicher Freigabe.
   nachvollziehbare Strategie für Upstream-Updates festlegen.
 - **Komplexität:** mittel bis hoch. Aufgaben für Release-Dokumentation,
   reproduzierbaren Build und Ende-zu-Ende-Abnahme.
+
+## Langfristige Optionen nach dem ersten Release
+
+Eine erweiterbare Layoutengine kann freie Anordnung per Drag-and-drop,
+individuell skalierbare Bereiche, eigene Layoutprofile mit Import und Export
+und Anpassung an unterschiedliche Fenstergrößen ermöglichen. Ein separates
+KDE-Plasma-Widget ist eine mögliche Ergänzung. Der visuelle Layout-Editor
+soll eine spätere Erweiterung mit gemeinsamen Einstellungen und GTK-
+Komponenten erleichtern. Die vollständige Layoutengine bleibt eine Option
+für die Zeit nach dem ersten Release.
 
 ## Zuordnung zur früheren Roadmap
 

@@ -218,3 +218,14 @@ existierendes Ausgabeverzeichnis im GTK-Testprozess setzen und
 `cargo test -p gtk-module --lib -- --include-ignored` unter einem
 Display ausführen. Bilder verwenden ausschließlich synthetische Daten.
 [Ergebnisse und offene praktische Abnahme](../docs/PHASE-4A5.md#nachbesserung-der-sichtbaren-benutzeroberfläche)
+
+### Mindestfenster und Artwork nach der Plasma-Abnahme
+
+Der Displaytest startet mit einer Größenvorgabe unter 640 × 500 logischen
+Pixeln, prüft die tatsächliche Hauptfläche und fordert während simulierter
+Wiedergabe erneut kleinere Maße an. Er vermisst Suche, Filter und Player
+in den Bibliotheksansichten und kontrolliert die Erreichbarkeit von Queue.
+Der Discover-Test verwendet ein Banner, ein quadratisches Bild und zwei
+Ersatzfälle. Der Albumtest vergleicht quadratische Cover sowie die
+Ausrichtung der Beschriftungen bei kurzen und langen Metadaten.
+[Ergebnisse der Abschlussprüfung](../docs/PHASE-4A5.md#abschluss-nach-der-plasma-abnahme)

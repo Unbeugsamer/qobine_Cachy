@@ -86,6 +86,12 @@ bestehenden Zeilen die Gruppen zu. Standard zeigt Browse und My Music,
 Kompakt zeigt Trennlinien. Profil- und Fenstergrößenwechsel lassen die
 Navigation eingehängt. Adaptiv bleibt für eine spätere Abnahme vorgemerkt.
 
+Für die normale Hauptansicht gilt ein gemeinsames Bedienminimum von
+640 × 500 logischen Pixeln. GTK berücksichtigt weiterhin größere natürliche
+Mindestmaße der sichtbaren Inhalte. Der Grenzwert gilt unabhängig von
+Profil, Navigation und Playergröße. Now Playing hat seine eigene
+Größenberechnung. Seitenleiste und Inhaltslisten behalten ihre Scrollflächen.
+
 **Preferences → Appearance → Player size** gilt in beiden Profilen und bleibt
 bei Profilwechseln erhalten. Die Einstellung wirkt auf Cover und Abstände der
 Playerleiste und verwendet dieselben Widgets und Aktionen. Compact
@@ -122,6 +128,7 @@ vorhandene Cover-Farbprobe bleiben erhalten.
 | `--qobine-user-album-size`, `--qobine-track-row-height`, `--qobine-track-inset`, `--qobine-track-cover-size` | Persönliche Größen überschreiben die Automatik. Die typisierten Presets ändern nur CSS-Klassen am Fenster. |
 | `.track-row-content`, `.track-list-cover` | Gemeinsame Zeile und quadratische Coverfläche. Mehrzeiliger Text und größere Covers tragen zum Platzbedarf bei. |
 | `.library-tile`, `.library-cover`, `.now-playing-view`, `.player-bar`, `.player-cover`, `.player-primary`, `.player-quality`, `.player-timeline` | Definierte Gestaltungsbereiche vorhandener Widgets. |
+| `.discover-playlist-artwork` | Gleich große Fläche für redaktionelle Playlistbilder in Discover. Die Bilddarstellung erhält das Seitenverhältnis. |
 | `.compact`, `.amoled`, `.design-effects-subtle`, `.design-effects-strong` | Wirksame, vom Profil unterstützte Optionen am Fenster. Fehlende Effektklasse entspricht `off`. |
 | `PlayerLayout` | Die Zeitleiste sitzt je nach Profil und Playergröße in einer Leiste oder darunter. Umschalten zwischen Bibliothek und Now Playing setzt Cover, Metadaten, Steuerung und Zeitleiste in die jeweilige Fläche. GTK bricht beim Fenster-Resize innerhalb der aktuellen Fläche um, die Widgets bleiben eingehängt. Metadaten und Zeiten bleiben bei der horizontalen Größenverteilung begrenzt. |
 
