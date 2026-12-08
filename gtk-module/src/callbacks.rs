@@ -95,6 +95,7 @@ pub fn build_callbacks(
                         open_album,
                     );
 
+                    detail.load_album();
                     app_nav.push(detail.page());
                     detail_pages.borrow_mut().push(Rc::new(detail));
                 });
@@ -150,6 +151,7 @@ pub fn build_callbacks(
                         sender,
                     );
 
+                    detail.load_artist();
                     app_nav.push(detail.page());
                     detail_pages.borrow_mut().push(Rc::new(detail));
                 });
@@ -192,6 +194,7 @@ pub fn build_callbacks(
                         sender,
                     );
 
+                    detail.load_playlist();
                     app_nav.push(detail.page());
                     detail_pages.borrow_mut().push(Rc::new(detail));
                 });

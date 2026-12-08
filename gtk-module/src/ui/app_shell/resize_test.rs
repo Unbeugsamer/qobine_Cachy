@@ -7,6 +7,7 @@ use gtk4::gdk;
 
 use super::*;
 
+mod frosted_rendered;
 mod rendered;
 use crate::ui::{
     design::{AccentMode, CLASSIC_ID, ColorMode, Density, NavigationMode, ORIGINAL_ID, PlayerSize},
@@ -625,6 +626,7 @@ pub(in crate::ui) fn exercise(
         }
     }
     rendered::exercise_rendered_ui(&window, &navigation, &appearance, &shell, &player);
+    frosted_rendered::exercise(&window, &navigation, &appearance, &shell, &player);
     assert!(
         commands.try_recv().is_err(),
         "search or layout changed playback"

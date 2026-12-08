@@ -11,8 +11,11 @@ use libadwaita::{self as adw, prelude::*};
 
 #[derive(Clone)]
 pub(super) struct NowPlayingView {
-    pub(super) root: gtk::Box,
+    pub(super) root: gtk::Overlay,
     pub(super) body: gtk::Box,
+    pub(super) transport: gtk::Box,
+    pub(super) actions: gtk::Box,
+    pub(super) clamp: adw::Clamp,
     pub(super) details: gtk::Label,
     pub(super) back: gtk::Button,
     queue: gtk::StringList,
@@ -67,6 +70,7 @@ impl Favorite {
 impl NowPlayingView {
     pub(super) fn new<F>(
         controls: &Controls,
+        cover: &gtk::Picture,
         request_favorite: impl Fn(u32, bool) -> F + 'static,
     ) -> Self
     where
@@ -134,6 +138,7 @@ impl NowPlayingView {
             .show_start_title_buttons(false)
             .show_end_title_buttons(false)
             .title_widget(&adw::WindowTitle::new("Now Playing", ""))
+            .css_classes(["design-toolbar"])
             .build();
         header.pack_start(&back);
         header.pack_end(&queue_button);
@@ -157,6 +162,19 @@ impl NowPlayingView {
             .margin_bottom(24)
             .valign(gtk::Align::Center)
             .build();
+        let transport = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(16)
+            .css_classes(["design-now-playing-transport"])
+            .build();
+        let actions = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(16)
+            .halign(gtk::Align::Center)
+            .css_classes(["design-now-playing-actions"])
+            .build();
+        body.append(&transport);
+        body.append(&actions);
         let content = adw::Clamp::builder()
             .maximum_size(680)
             .tightening_threshold(500)
@@ -167,16 +185,25 @@ impl NowPlayingView {
             .vexpand(true)
             .child(&content)
             .build();
-        let root = gtk::Box::builder()
+        let view = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
+            .build();
+        view.append(&header);
+        view.append(&scroll);
+        let background = super::super::frosted::blurred_layer(cover);
+        let root = gtk::Overlay::builder()
             .css_classes(["now-playing-view"])
             .build();
-        root.append(&header);
-        root.append(&scroll);
+        root.add_overlay(&background);
+        root.add_overlay(&view);
+        root.set_measure_overlay(&view, true);
 
         Self {
             root,
             body,
+            transport,
+            actions,
+            clamp: content,
             details,
             back,
             queue,

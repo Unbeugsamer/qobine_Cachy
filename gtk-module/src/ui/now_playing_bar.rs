@@ -402,8 +402,13 @@ impl NowPlayingBar {
         });
         let artwork = gtk::Overlay::builder().child(&cover).build();
         artwork.add_overlay(&placeholder);
-        let clamp = adw::Clamp::builder()
+        let artwork_aspect = gtk::AspectFrame::builder()
+            .ratio(1.0)
+            .obey_child(false)
             .child(&artwork)
+            .build();
+        let clamp = adw::Clamp::builder()
+            .child(&artwork_aspect)
             .maximum_size(70)
             .build();
 
@@ -464,7 +469,14 @@ impl NowPlayingBar {
             .child(&track_info_box)
             .build();
         left_box.append(&cover_frame);
-        left_box.append(&metadata);
+        let text_column = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(16)
+            .hexpand(true)
+            .valign(gtk::Align::Center)
+            .build();
+        text_column.append(&metadata);
+        left_box.append(&text_column);
 
         content.append(&left_box);
         content.append(&playback_box);
@@ -491,7 +503,7 @@ impl NowPlayingBar {
             .vexpand(false)
             .build();
 
-        let now_playing = NowPlayingView::new(controls, request_favorite);
+        let now_playing = NowPlayingView::new(controls, &cover, request_favorite);
         track_info_box.insert_child_after(&now_playing.details, Some(&subtitle_box));
         let normal = gtk::Box::new(gtk::Orientation::Vertical, 0);
         // Keep usable space above the player, including after a small size is requested at startup.
@@ -509,6 +521,9 @@ impl NowPlayingBar {
         let layout = Rc::new(RefCell::new(appearance.player_layout()));
         let apply_layout = {
             let full = now_playing.body.clone();
+            let full_transport = now_playing.transport.clone();
+            let full_actions = now_playing.actions.clone();
+            let full_clamp = now_playing.clamp.clone();
             let details = now_playing.details.clone();
             let cover = cover.clone();
             let quality = quality.clone();
@@ -521,8 +536,15 @@ impl NowPlayingBar {
             let full_volume = full_volume.clone();
             move |fullscreen: bool, layout: &PlayerLayout| {
                 let compact = layout.size == PlayerSize::Compact && !fullscreen;
-                let (cover_min, cover_max, inset, gap) = if fullscreen {
+                let floating_full = fullscreen && layout.floating;
+                let (cover_min, cover_max, inset, gap) = if floating_full {
+                    (256, 340, 12, 24)
+                } else if fullscreen {
                     (120, 450, 16, 12)
+                } else if layout.floating && compact {
+                    (36, 36, 4, 6)
+                } else if layout.floating {
+                    (48, 48, 6, 8)
                 } else if compact {
                     (32, 32, 3, 6)
                 } else {
@@ -543,19 +565,19 @@ impl NowPlayingBar {
                     content.remove(&left_box);
                     playback_box.remove(&controls_box);
                     content.remove(&output);
-                    full.append(&left_box);
-                    full.append(&controls_box);
+                    full.prepend(&left_box);
+                    full_transport.prepend(&controls_box);
                 } else if into_bar {
                     full.remove(&left_box);
-                    full.remove(&controls_box);
-                    full.remove(&output);
-                    full.remove(&full_volume);
+                    full_transport.remove(&controls_box);
+                    full_actions.remove(&output);
+                    full_actions.remove(&full_volume);
                     content.prepend(&left_box);
                     content.append(&output);
                     playback_box.prepend(&controls_box);
                 }
                 let destination: &gtk::Widget = if fullscreen {
-                    full.upcast_ref()
+                    full_transport.upcast_ref()
                 } else if compact {
                     content.upcast_ref()
                 } else if layout.timeline == TimelinePlacement::Below {
@@ -579,10 +601,32 @@ impl NowPlayingBar {
                 }
 
                 if into_full {
-                    full.append(&full_volume);
-                    full.append(&output);
+                    full_actions.append(&full_volume);
+                    full_actions.append(&output);
                 }
-                metadata.set_propagate_natural_width(fullscreen);
+                let transport_parent = if floating_full { &text_column } else { &full };
+                if full_transport.parent().as_ref() != Some(transport_parent.upcast_ref()) {
+                    if let Some(parent) = full_transport.parent().and_downcast::<gtk::Box>() {
+                        parent.remove(&full_transport);
+                    }
+                    if floating_full {
+                        text_column.append(&full_transport);
+                    } else {
+                        full.insert_child_after(
+                            &full_transport,
+                            if fullscreen { Some(&left_box) } else { None },
+                        );
+                    }
+                }
+                full_clamp.set_maximum_size(if floating_full { 1060 } else { 680 });
+                full_clamp.set_tightening_threshold(if floating_full { 900 } else { 500 });
+                full_actions.set_orientation(if floating_full {
+                    gtk::Orientation::Horizontal
+                } else {
+                    gtk::Orientation::Vertical
+                });
+                full_transport.set_spacing(if floating_full { 8 } else { 16 });
+                metadata.set_propagate_natural_width(fullscreen && !floating_full);
                 output.set_halign(if fullscreen {
                     gtk::Align::Center
                 } else {
@@ -590,15 +634,15 @@ impl NowPlayingBar {
                 });
                 inline_volume.set_visible(!compact && !fullscreen);
                 volume_button.set_visible(compact);
-                left_box.set_orientation(if fullscreen {
+                left_box.set_orientation(if fullscreen && !floating_full {
                     gtk::Orientation::Vertical
                 } else {
                     gtk::Orientation::Horizontal
                 });
-                cover_frame.set_hexpand(fullscreen);
+                cover_frame.set_hexpand(fullscreen && !floating_full);
                 // Keep artwork loads and changes of texture aspect ratio out of
                 // the horizontal size request in the normal and compact bars.
-                cover.set_content_fit(if fullscreen {
+                cover.set_content_fit(if fullscreen && !floating_full {
                     gtk::ContentFit::Contain
                 } else {
                     gtk::ContentFit::Cover
@@ -614,7 +658,11 @@ impl NowPlayingBar {
                 title.set_wrap_mode(gtk::pango::WrapMode::WordChar);
                 title.set_lines(if fullscreen { 2 } else { 1 });
                 title.set_max_width_chars(if fullscreen { 48 } else { 30 });
-                title.set_xalign(if fullscreen { 0.5 } else { 0.0 });
+                title.set_xalign(if fullscreen && !floating_full {
+                    0.5
+                } else {
+                    0.0
+                });
                 if fullscreen {
                     title.remove_css_class("title-3");
                     title.add_css_class("title-1");
@@ -622,15 +670,25 @@ impl NowPlayingBar {
                     title.remove_css_class("title-1");
                     title.add_css_class("title-3");
                 }
-                title.set_justify(if fullscreen {
+                title.set_justify(if fullscreen && !floating_full {
                     gtk::Justification::Center
                 } else {
                     gtk::Justification::Left
                 });
                 subtitle.set_visible(!fullscreen);
                 details.set_visible(fullscreen && !details.text().is_empty());
+                details.set_xalign(if floating_full { 0.0 } else { 0.5 });
+                details.set_justify(if floating_full {
+                    gtk::Justification::Left
+                } else {
+                    gtk::Justification::Center
+                });
                 quality.set_visible(fullscreen || (!compact && layout.show_quality));
-                quality.set_xalign(if fullscreen { 0.5 } else { 0.0 });
+                quality.set_xalign(if fullscreen && !floating_full {
+                    0.5
+                } else {
+                    0.0
+                });
 
                 fullscreen_button.set_icon_name(&layout.fullscreen_icon);
                 fullscreen_button.set_visible(!fullscreen);

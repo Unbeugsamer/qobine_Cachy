@@ -152,20 +152,10 @@ impl AppShell {
             .build();
 
         let content_header = adw::HeaderBar::new();
+        content_header.add_css_class("design-toolbar");
+        content_header.add_css_class("main-toolbar");
 
-        let header_search = gtk4::SearchEntry::builder()
-            .placeholder_text("Search music…")
-            .width_chars(6)
-            .max_width_chars(40)
-            .hexpand(true)
-            .build();
-        header_search.update_property(&[gtk4::accessible::Property::Label("Search music")]);
-        let search_clamp = adw::Clamp::builder()
-            .maximum_size(480)
-            .tightening_threshold(360)
-            .hexpand(true)
-            .child(&header_search)
-            .build();
+        let (search_clamp, header_search) = super::search_page::launcher();
         content_header.set_title_widget(Some(&search_clamp));
 
         let content_title = gtk4::Label::builder()
@@ -173,6 +163,24 @@ impl AppShell {
             .css_classes(["title-3"])
             .accessible_role(gtk4::AccessibleRole::Heading)
             .build();
+        let floating_title = gtk4::Label::builder()
+            .label("Albums")
+            .xalign(0.0)
+            .css_classes(["title-1", "floating-library-title"])
+            .accessible_role(gtk4::AccessibleRole::Heading)
+            .build();
+        let show_floating_title = {
+            let content = content_title.downgrade();
+            let floating = floating_title.downgrade();
+            move |layout: super::design::PlayerLayout| {
+                if let (Some(content), Some(floating)) = (content.upgrade(), floating.upgrade()) {
+                    content.set_visible(!layout.floating);
+                    floating.set_visible(layout.floating);
+                }
+            }
+        };
+        show_floating_title(appearance.player_layout());
+        appearance.connect_player_layout_changed(show_floating_title);
 
         let create_playlist_button = gtk4::Button::builder()
             .icon_name("list-add-symbolic")
@@ -265,6 +273,7 @@ impl AppShell {
             .build();
         let favorite_actions = favorite_tracks_page.actions();
         let library_tools = adw::WrapBox::builder()
+            .css_classes(["library-tools"])
             .child_spacing(8)
             .line_spacing(4)
             .wrap_policy(adw::WrapPolicy::Minimum)
@@ -336,12 +345,14 @@ impl AppShell {
             .min_sidebar_width(0.0)
             .vexpand(true)
             .hexpand(true)
-            .css_classes(vec!["view"])
+            .css_classes(["view", "design-workspace"])
             .valign(gtk4::Align::Fill)
             .halign(gtk4::Align::Fill)
             .build();
 
         let sidebar_toolbar = adw::ToolbarView::new();
+        sidebar_toolbar.add_css_class("design-navigation");
+        sidebar_header.add_css_class("navigation-menu");
         sidebar_header.pack_start(&preferences_button);
         sidebar_toolbar.add_top_bar(&sidebar_header);
         let (sidebar_scroll, sidebar) = navigation::sidebar(&stack, &split_view, appearance);
@@ -349,9 +360,13 @@ impl AppShell {
 
         let content_toolbar = adw::ToolbarView::new();
         content_toolbar.add_top_bar(&content_header);
-        content_toolbar.add_top_bar(&library_tools);
+        let library_header = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        library_header.append(&floating_title);
+        library_header.append(&library_tools);
+        content_toolbar.add_top_bar(&library_header);
 
         let content_overlay = gtk4::Overlay::builder().vexpand(true).hexpand(true).build();
+        content_overlay.add_css_class("design-library");
 
         content_overlay.set_child(Some(&stack));
         content_overlay.add_overlay(&spinner_box);
@@ -370,14 +385,14 @@ impl AppShell {
 
         stack.connect_visible_child_notify({
             let sidebar = sidebar.downgrade();
-            let library_tools = library_tools.downgrade();
+            let library_header = library_header.downgrade();
             let sort_button = sort_button.downgrade();
             let filter_entry = filter_entry.clone();
 
             move |stack| {
                 let (Some(name), Some(tools), Some(sidebar), Some(sort)) = (
                     stack.visible_child_name(),
-                    library_tools.upgrade(),
+                    library_header.upgrade(),
                     sidebar.upgrade(),
                     sort_button.upgrade(),
                 ) else {
@@ -395,6 +410,7 @@ impl AppShell {
                 favorite_actions.set_visible(name == "tracks");
                 create_playlist_button.set_visible(name == "playlists");
                 content_title.set_label(title);
+                floating_title.set_label(title);
 
                 if library {
                     let query = queries
@@ -597,21 +613,23 @@ impl AppShell {
             app.set_accels_for_action(&format!("win.{action}"), &[shortcut]);
         }
 
-        self.header_search.connect_changed({
+        let query_search =
+            gio::SimpleAction::new("query-catalog-search", Some(&String::static_variant_type()));
+        query_search.connect_activate({
             let page = Rc::downgrade(&self.search_page);
-            move |entry| {
-                let query = entry.text();
-                if !query.trim().is_empty()
-                    && let Some(page) = page.upgrade()
-                {
+            let window = window.downgrade();
+            move |_, value| {
+                if let (Some(query), Some(page), Some(window)) = (
+                    value.and_then(glib::Variant::get::<String>),
+                    page.upgrade(),
+                    window.upgrade(),
+                ) {
+                    let _ = WidgetExt::activate_action(&window, "win.catalog-search", None);
                     page.set_query(&query);
-                    let _ = entry.activate_action("win.catalog-search", None);
                 }
             }
         });
-        self.header_search.connect_activate(|entry| {
-            let _ = entry.activate_action("win.catalog-search", None);
-        });
+        window.add_action(&query_search);
 
         let close = gio::SimpleAction::new("close-catalog-search", None);
         close.connect_activate({

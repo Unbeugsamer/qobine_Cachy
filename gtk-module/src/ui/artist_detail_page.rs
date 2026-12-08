@@ -64,9 +64,7 @@ impl ArtistDetailPage {
         on_open_artist: Rc<dyn Fn(ArtistHeaderInfo)>,
         ui_event_sender: UiEventSender,
     ) -> Self {
-        let empty_title = gtk::Box::builder().hexpand(true).build();
-        let nav_bar = adw::HeaderBar::builder().title_widget(&empty_title).build();
-        nav_bar.pack_end(&super::search_page::search_button());
+        let nav_bar = super::search_page::detail_headerbar();
 
         let name = gtk::Label::builder()
             .css_classes(["title-1"])
@@ -117,7 +115,7 @@ impl ArtistDetailPage {
             .child(&toolbar)
             .build();
 
-        let s = Self {
+        Self {
             page,
             client,
             controls,
@@ -135,14 +133,17 @@ impl ArtistDetailPage {
             track_rows: Rc::new(RefCell::new(HashMap::new())),
             current_selected_id: Rc::new(RefCell::new(None)),
             ui_event_sender,
-        };
-
-        s.load_artist();
-
-        s
+        }
     }
 
-    fn load_artist(&self) {
+    #[cfg(test)]
+    pub(crate) fn fixture_render(&self, artwork: &gtk::gdk::Texture) {
+        self.name.set_label("Northern Lights");
+        self.cover.set_paintable(Some(artwork));
+        self.stack.set_visible_child_name("content");
+    }
+
+    pub(crate) fn load_artist(&self) {
         if *self.loaded.borrow() {
             return;
         }

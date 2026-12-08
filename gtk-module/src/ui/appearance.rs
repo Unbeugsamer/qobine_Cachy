@@ -1,5 +1,6 @@
 use std::{
     cell::{Cell, OnceCell, RefCell},
+    fmt::Write,
     path::PathBuf,
     rc::Rc,
 };
@@ -33,7 +34,7 @@ pub struct Appearance {
     registry: DesignRegistry,
     active_style: RefCell<Option<ActiveStyle>>,
     accent_provider: gtk::CssProvider,
-    active_accent: Cell<Option<gdk::RGBA>>,
+    active_colors: Cell<(Option<gdk::RGBA>, Option<gdk::RGBA>)>,
     accent_mode: Cell<AccentMode>,
     player_layout: RefCell<PlayerLayout>,
     player_layout_listeners: RefCell<Vec<Box<dyn Fn(PlayerLayout)>>>,
@@ -43,6 +44,7 @@ pub struct Appearance {
     settings: RefCell<Settings>,
     cover: glib::WeakRef<gtk::Picture>,
     cover_color: RefCell<OnceCell<Option<gdk::RGBA>>>,
+    dark_handler: Option<glib::SignalHandlerId>,
 }
 
 impl Appearance {
@@ -57,14 +59,25 @@ impl Appearance {
         let settings = Settings::load(&path);
         let base_provider = gtk::CssProvider::new();
         base_provider.load_from_string(include_str!("appearance.css"));
+        let display = gtk::prelude::WidgetExt::display(window);
+        let manager = adw::StyleManager::for_display(&display);
+        set_class(window, "dark-scheme", manager.is_dark());
+        let dark_handler = manager.connect_dark_notify({
+            let window = window.downgrade();
+            move |manager| {
+                if let Some(window) = window.upgrade() {
+                    set_class(&window, "dark-scheme", manager.is_dark());
+                }
+            }
+        });
         let appearance = Rc::new(Self {
             window: window.downgrade(),
-            display: gtk::prelude::WidgetExt::display(window),
+            display,
             base_provider,
             registry: DesignRegistry::default(),
             active_style: RefCell::default(),
             accent_provider: gtk::CssProvider::new(),
-            active_accent: Cell::default(),
+            active_colors: Cell::default(),
             accent_mode: Cell::new(AccentMode::System),
             player_layout: RefCell::new(DEFAULT_PROFILE.player_layout(None)),
             player_layout_listeners: RefCell::default(),
@@ -74,6 +87,7 @@ impl Appearance {
             settings: RefCell::new(settings.clone()),
             cover: glib::WeakRef::new(),
             cover_color: RefCell::default(),
+            dark_handler: Some(dark_handler),
         });
         gtk::style_context_add_provider_for_display(
             &appearance.display,
@@ -108,10 +122,8 @@ impl Appearance {
             };
             appearance.cover_color.borrow_mut().take();
             let settings = appearance.settings.borrow();
-            if appearance.accent_mode.get() == AccentMode::Cover
-                && let Some(window) = appearance.window.upgrade()
-            {
-                appearance.apply_accent(&window, AccentMode::Cover, settings.color);
+            if let Some(window) = appearance.window.upgrade() {
+                appearance.apply_accent(&window, appearance.accent_mode.get(), settings.color);
             }
         });
     }
@@ -243,25 +255,34 @@ impl Appearance {
         mode: AccentMode,
         manual_color: Option<gdk::RGBA>,
     ) {
+        let frosted_color = window.has_css_class("frosted-style")
+            && (window.has_css_class(SUBTLE_EFFECTS_CLASS)
+                || window.has_css_class(STRONG_EFFECTS_CLASS));
+        let sample = if frosted_color || mode == AccentMode::Cover {
+            *self.cover_color.borrow().get_or_init(|| {
+                self.cover
+                    .upgrade()
+                    .and_then(|picture| sample_cover(&picture))
+            })
+        } else {
+            None
+        };
+        let tone = if frosted_color { sample } else { None };
         let color = match mode {
             AccentMode::System => None,
             AccentMode::Manual => manual_color,
-            AccentMode::Cover => {
-                let sample = *self.cover_color.borrow().get_or_init(|| {
-                    self.cover
-                        .upgrade()
-                        .and_then(|picture| sample_cover(&picture))
-                });
-                sample.or(manual_color)
-            }
+            AccentMode::Cover => sample.or(manual_color),
         }
         .map(|mut color| {
             color.set_alpha(1.0);
             color
         });
-        if self.active_accent.replace(color) == color {
+        if self.active_colors.replace((color, tone)) == (color, tone) {
             return;
         }
+        let mut css = tone.map_or_else(String::new, |tone| {
+            format!(".frosted-style {{ --frost-cover-tone: {tone}; }}")
+        });
         if let Some(color) = color {
             let linear = |channel: f32| {
                 if channel <= 0.04045 {
@@ -274,16 +295,21 @@ impl Appearance {
                 + 0.7152 * linear(color.green())
                 + 0.0722 * linear(color.blue());
             let foreground = if luminance > 0.179 { "black" } else { "white" };
-            self.accent_provider.load_from_string(&format!(
+            let _ = write!(
+                css,
                 ".{ACCENT_CLASS} {{ --accent-bg-color: {color}; --accent-fg-color: {foreground}; }}"
-            ));
+            );
         }
+        self.accent_provider.load_from_string(&css);
         set_class(window, ACCENT_CLASS, color.is_some());
     }
 }
 
 impl Drop for Appearance {
     fn drop(&mut self) {
+        if let Some(handler) = self.dark_handler.take() {
+            adw::StyleManager::for_display(&self.display).disconnect(handler);
+        }
         for provider in [&self.base_provider, &self.accent_provider]
             .into_iter()
             .chain(
@@ -349,7 +375,19 @@ pub(super) fn set_fixture_layout(
     appearance.apply(settings);
 }
 
-fn sample_cover(picture: &gtk::Picture) -> Option<gdk::RGBA> {
+#[cfg(test)]
+pub(super) fn set_fixture_colors(
+    appearance: &Appearance,
+    color: ColorMode,
+    effects: EffectStrength,
+) {
+    let mut settings = appearance.settings.borrow().clone();
+    settings.color_mode = Some(color);
+    settings.effects = Some(effects);
+    appearance.apply(settings);
+}
+
+pub(super) fn sample_cover(picture: &gtk::Picture) -> Option<gdk::RGBA> {
     let texture = picture.paintable()?.downcast::<gdk::Texture>().ok()?;
     let width = usize::try_from(texture.width()).ok()?;
     let height = usize::try_from(texture.height()).ok()?;
@@ -543,10 +581,29 @@ mod tests {
         assert_eq!(layout_changes.get(), 1);
         assert_eq!(Settings::load(&appearance.path), settings);
         let profiles = profile.model().and_downcast::<gtk::StringList>().unwrap();
-        assert_eq!(profiles.n_items(), 2);
+        assert_eq!(profiles.n_items(), 3);
         assert_eq!(profiles.string(0).as_deref(), Some("Classic"));
         assert_eq!(profiles.string(1).as_deref(), Some("Original"));
+        assert_eq!(profiles.string(2).as_deref(), Some("Frosted"));
         assert_eq!(profile.selected(), 0);
+
+        profile.set_selected(2);
+        assert!(window.has_css_class("frosted-style"));
+        assert!(effects.is_visible());
+        assert_eq!(effects.selected(), 2);
+        effects.set_selected(0);
+        assert_eq!(
+            Settings::load(&appearance.path).effects,
+            Some(EffectStrength::Off)
+        );
+        profile.set_selected(0);
+        assert!(!effects.is_visible());
+        profile.set_selected(2);
+        assert_eq!(effects.selected(), 0);
+        profile.set_selected(0);
+        // Continue testing the earlier protected-profile fixture independently.
+        assert!(settings.save(&appearance.path));
+        appearance.apply(settings.clone());
 
         for _ in 0..3 {
             profile.set_selected(1);

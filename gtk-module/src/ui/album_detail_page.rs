@@ -68,9 +68,7 @@ impl AlbumDetailPage {
         on_open_artist: Rc<dyn Fn(ArtistHeaderInfo)>,
         on_open_album: Rc<dyn Fn(AlbumHeaderInfo)>,
     ) -> Self {
-        let empty_title = gtk::Box::builder().hexpand(true).build();
-        let nav_bar = adw::HeaderBar::builder().title_widget(&empty_title).build();
-        nav_bar.pack_end(&super::search_page::search_button());
+        let nav_bar = super::search_page::detail_headerbar();
 
         let title = gtk::Label::builder()
             .wrap(true)
@@ -143,7 +141,7 @@ impl AlbumDetailPage {
             .child(&toolbar)
             .build();
 
-        let s = Self {
+        Self {
             page,
             client,
             controls,
@@ -164,14 +162,20 @@ impl AlbumDetailPage {
             on_open_album,
             ui_event_sender,
             playlist_menu: menu,
-        };
-
-        s.load_album();
-
-        s
+        }
     }
 
-    fn load_album(&self) {
+    #[cfg(test)]
+    pub(crate) fn fixture_render(&self, artwork: &gtk::gdk::Texture) {
+        self.title.set_label("Blue Horizon");
+        self.artist_box
+            .append(&gtk::Label::new(Some("Northern Lights")));
+        self.meta.set_label("2026 · 48 min · Hi-res");
+        self.cover.set_paintable(Some(artwork));
+        self.stack.set_visible_child_name("content");
+    }
+
+    pub(crate) fn load_album(&self) {
         if *self.loaded.borrow() {
             return;
         }

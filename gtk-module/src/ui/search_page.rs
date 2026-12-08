@@ -33,6 +33,53 @@ pub(super) fn search_button() -> gtk::Button {
     button
 }
 
+pub(super) fn launcher() -> (adw::Clamp, gtk::SearchEntry) {
+    let entry = gtk::SearchEntry::builder()
+        .placeholder_text("Search music…")
+        .width_chars(6)
+        .max_width_chars(40)
+        .hexpand(true)
+        .build();
+    entry.update_property(&[gtk::accessible::Property::Label("Search music")]);
+    entry.connect_changed(|entry| {
+        let query = entry.text();
+        if !query.trim().is_empty()
+            && entry
+                .activate_action("win.query-catalog-search", Some(&query.to_variant()))
+                .is_ok()
+        {
+            entry.set_text("");
+        }
+    });
+    entry.connect_activate(|entry| {
+        let _ = entry.activate_action("win.catalog-search", None);
+    });
+    let clamp = adw::Clamp::builder()
+        .maximum_size(480)
+        .tightening_threshold(360)
+        .hexpand(true)
+        .child(&entry)
+        .build();
+    (clamp, entry)
+}
+
+pub(super) fn detail_headerbar() -> adw::HeaderBar {
+    let (search, _) = launcher();
+    search.set_visible(false);
+    let button = search_button();
+    let header = adw::HeaderBar::builder()
+        .title_widget(&search)
+        .css_classes(["design-toolbar"])
+        .build();
+    header.pack_end(&button);
+    super::frosted::observe_window(&header, move |window| {
+        let floating = window.has_css_class("frosted-style");
+        search.set_visible(floating);
+        button.set_visible(!floating);
+    });
+    header
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Category {
     All,
@@ -420,6 +467,7 @@ impl SearchPage {
         let header = adw::HeaderBar::builder()
             .show_back_button(false)
             .title_widget(&self.entry)
+            .css_classes(["design-toolbar"])
             .build();
         header.pack_start(&close);
         let toolbar = adw::ToolbarView::new();

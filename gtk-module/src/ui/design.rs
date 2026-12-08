@@ -3,6 +3,7 @@ use std::borrow::Cow;
 pub(super) const INTERFACE_VERSION: u16 = 1;
 pub(super) const CLASSIC_ID: &str = "classic";
 pub(super) const ORIGINAL_ID: &str = "original";
+pub(super) const FROSTED_ID: &str = "frosted";
 pub(super) const COMPACT_CLASS: &str = "compact";
 pub(super) const AMOLED_CLASS: &str = "amoled";
 
@@ -141,6 +142,7 @@ pub(super) struct PlayerLayout {
     pub(super) timeline: TimelinePlacement,
     pub(super) show_quality: bool,
     pub(super) emphasize_play: bool,
+    pub(super) floating: bool,
     pub(super) size: PlayerSize,
     pub(super) fullscreen_icon: Cow<'static, str>,
 }
@@ -206,10 +208,28 @@ const ORIGINAL_PLAYER: PlayerLayout = PlayerLayout {
     timeline: TimelinePlacement::Inline,
     show_quality: false,
     emphasize_play: false,
+    floating: false,
     size: PlayerSize::Standard,
     fullscreen_icon: Cow::Borrowed("view-fullscreen-symbolic"),
 };
 
+const CUSTOM_COLOR: Options<ColorMode> = Options {
+    supported: Cow::Borrowed(&[
+        ColorMode::System,
+        ColorMode::Light,
+        ColorMode::Dark,
+        ColorMode::Amoled,
+    ]),
+    ..SYSTEM_COLOR
+};
+const CUSTOM_ACCENT: Options<AccentMode> = Options {
+    supported: Cow::Borrowed(&[AccentMode::System, AccentMode::Manual, AccentMode::Cover]),
+    ..SYSTEM_ACCENT
+};
+const CUSTOM_DENSITY: Options<Density> = Options {
+    supported: Cow::Borrowed(&[Density::Normal, Density::Compact]),
+    ..NORMAL_DENSITY
+};
 pub(super) static ORIGINAL: DesignProfile = DesignProfile {
     id: Cow::Borrowed(ORIGINAL_ID),
     name: Cow::Borrowed("Original"),
@@ -234,23 +254,9 @@ pub(super) static DEFAULT_PROFILE: DesignProfile = DesignProfile {
     author: Cow::Borrowed("Qobine Plasma contributors"),
     revision: 1,
     interface_version: INTERFACE_VERSION,
-    color_mode: Options {
-        supported: Cow::Borrowed(&[
-            ColorMode::System,
-            ColorMode::Light,
-            ColorMode::Dark,
-            ColorMode::Amoled,
-        ]),
-        ..SYSTEM_COLOR
-    },
-    accent_mode: Options {
-        supported: Cow::Borrowed(&[AccentMode::System, AccentMode::Manual, AccentMode::Cover]),
-        ..SYSTEM_ACCENT
-    },
-    density: Options {
-        supported: Cow::Borrowed(&[Density::Normal, Density::Compact]),
-        ..NORMAL_DENSITY
-    },
+    color_mode: CUSTOM_COLOR,
+    accent_mode: CUSTOM_ACCENT,
+    density: CUSTOM_DENSITY,
     navigation_default: NavigationMode::Standard,
     effects: NO_EFFECTS,
     player: PlayerLayout {
@@ -263,6 +269,37 @@ pub(super) static DEFAULT_PROFILE: DesignProfile = DesignProfile {
     stylesheet: Some(Cow::Borrowed(include_str!("appearance/plasma.css"))),
 };
 
+static FROSTED: DesignProfile = DesignProfile {
+    id: Cow::Borrowed(FROSTED_ID),
+    name: Cow::Borrowed("Frosted"),
+    description: Cow::Borrowed("Floating panels, open library and cover colours"),
+    effects: Options {
+        supported: Cow::Borrowed(&[
+            EffectStrength::Off,
+            EffectStrength::Subtle,
+            EffectStrength::Strong,
+        ]),
+        default: EffectStrength::Subtle,
+    },
+    player: PlayerLayout {
+        timeline: TimelinePlacement::Below,
+        show_quality: true,
+        emphasize_play: true,
+        floating: true,
+        ..ORIGINAL_PLAYER
+    },
+    css_class: Cow::Borrowed("frosted-style"),
+    stylesheet: Some(Cow::Borrowed(include_str!("appearance/frosted.css"))),
+    // The rest of the options use the same preferences as Classic.
+    author: Cow::Borrowed("Qobine Plasma contributors"),
+    revision: 1,
+    interface_version: INTERFACE_VERSION,
+    color_mode: CUSTOM_COLOR,
+    accent_mode: CUSTOM_ACCENT,
+    density: CUSTOM_DENSITY,
+    navigation_default: NavigationMode::Standard,
+};
+
 pub(super) struct DesignRegistry {
     profiles: Vec<DesignProfile>,
 }
@@ -270,7 +307,7 @@ pub(super) struct DesignRegistry {
 impl Default for DesignRegistry {
     fn default() -> Self {
         Self {
-            profiles: vec![DEFAULT_PROFILE.clone(), ORIGINAL.clone()],
+            profiles: vec![DEFAULT_PROFILE.clone(), ORIGINAL.clone(), FROSTED.clone()],
         }
     }
 }
@@ -313,6 +350,12 @@ mod tests {
         }
         assert_eq!(registry.resolve("unknown").id, CLASSIC_ID);
         assert_eq!(registry.resolve("").id, CLASSIC_ID);
+        let frosted = registry.resolve(FROSTED_ID);
+        assert_eq!(frosted.effects.resolve(None), EffectStrength::Subtle);
+        assert_eq!(
+            frosted.effects.resolve(Some(EffectStrength::Off)),
+            EffectStrength::Off
+        );
     }
 
     #[test]

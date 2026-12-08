@@ -28,21 +28,35 @@ pub fn build_detail_header(
     let cover = gtk::Picture::builder()
         .content_fit(gtk::ContentFit::Cover)
         .build();
+    let square = gtk::AspectFrame::builder()
+        .ratio(1.0)
+        .obey_child(false)
+        .child(&cover)
+        .build();
 
     let cover_frame = gtk::Frame::builder()
-        .valign(gtk::Align::End)
-        .child(&cover)
+        .valign(gtk::Align::Center)
+        .css_classes(["design-detail-cover"])
+        .child(&square)
+        .build();
+    let cover_column = adw::Clamp::builder()
+        .maximum_size(200)
+        .tightening_threshold(200)
+        .halign(gtk::Align::Start)
+        .valign(gtk::Align::Center)
+        .child(&cover_frame)
         .build();
 
     let header_text = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .valign(gtk::Align::End)
+        .valign(gtk::Align::Center)
         .spacing(8)
         .hexpand(true)
+        .css_classes(["design-detail-metadata"])
         .build();
 
-    for row in text_rows {
-        header_text.append(&row);
+    for row in &text_rows {
+        header_text.append(row);
     }
 
     let button_box = adw::WrapBox::builder()
@@ -196,10 +210,25 @@ pub fn build_detail_header(
         .margin_bottom(12)
         .margin_start(12)
         .margin_end(12)
+        .css_classes(["design-detail-hero"])
         .build();
-
-    header_section.append(&cover_frame);
+    header_section.append(&cover_column);
     header_section.append(&header_text);
+    super::frosted::tint_detail(&header_section, &cover);
+    super::frosted::observe_window(&header_section, move |window| {
+        let floating = window.has_css_class("frosted-style");
+        for row in &text_rows {
+            if let Some(label) = row.downcast_ref::<gtk::Label>() {
+                label.set_xalign(if floating { 0.0 } else { 0.5 });
+            } else if row.is::<gtk::Box>() {
+                row.set_halign(if floating {
+                    gtk::Align::Start
+                } else {
+                    gtk::Align::Center
+                });
+            }
+        }
+    });
 
     DetailHeaderParts {
         header_section,

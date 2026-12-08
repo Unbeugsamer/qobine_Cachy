@@ -65,9 +65,7 @@ impl PlaylistDetailPage {
         tracklist_receiver: TracklistReceiver,
         ui_event_sender: UiEventSender,
     ) -> Self {
-        let empty_title = gtk::Box::builder().hexpand(true).build();
-        let nav_bar = adw::HeaderBar::builder().title_widget(&empty_title).build();
-        nav_bar.pack_end(&super::search_page::search_button());
+        let nav_bar = super::search_page::detail_headerbar();
 
         let title = gtk::Label::builder()
             .wrap(true)
@@ -208,7 +206,7 @@ impl PlaylistDetailPage {
             .build();
         page.insert_action_group("view", Some(&filter_actions));
 
-        let s = Self {
+        Self {
             page,
             client,
             controls,
@@ -228,14 +226,19 @@ impl PlaylistDetailPage {
             tracks,
             favorite_button,
             owner,
-        };
-
-        s.load_playlist();
-
-        s
+        }
     }
 
-    fn load_playlist(&self) {
+    #[cfg(test)]
+    pub(crate) fn fixture_render(&self, artwork: &gtk::gdk::Texture) {
+        self.title.set_label("Sea Glass Sessions");
+        self.owner.set_label("Editorial collection");
+        self.meta.set_label("12 tracks · 48 min");
+        self.cover.set_paintable(Some(artwork));
+        self.stack.set_visible_child_name("content");
+    }
+
+    pub(crate) fn load_playlist(&self) {
         if *self.loaded.borrow() {
             return;
         }

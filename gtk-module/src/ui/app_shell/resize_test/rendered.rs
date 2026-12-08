@@ -246,7 +246,7 @@ pub(super) fn exercise_rendered_ui(
     }
 }
 
-fn check_collection_views(
+pub(super) fn check_collection_views(
     window: &adw::ApplicationWindow,
     shell: &AppShell,
     albums: &[AlbumSimple],
@@ -343,7 +343,7 @@ fn check_editorial_artwork(window: &adw::ApplicationWindow) {
     }
 }
 
-fn resize_fixture(window: &adw::ApplicationWindow, width: i32, height: i32) {
+pub(super) fn resize_fixture(window: &adw::ApplicationWindow, width: i32, height: i32) {
     for offset in 0..4 {
         window.set_default_size(width + offset, height + offset);
         pump_for(Duration::from_millis(160));
@@ -358,7 +358,10 @@ fn resize_fixture(window: &adw::ApplicationWindow, width: i32, height: i32) {
     );
 }
 
-fn is_mapped_in(widget: &impl IsA<gtk4::Widget>, window: &adw::ApplicationWindow) -> bool {
+pub(super) fn is_mapped_in(
+    widget: &impl IsA<gtk4::Widget>,
+    window: &adw::ApplicationWindow,
+) -> bool {
     let max_x = num_traits::cast::<_, f32>(window.width()).unwrap();
     let max_y = num_traits::cast::<_, f32>(window.height()).unwrap();
     widget.is_mapped()
@@ -373,7 +376,7 @@ fn is_mapped_in(widget: &impl IsA<gtk4::Widget>, window: &adw::ApplicationWindow
 }
 
 #[track_caller]
-fn assert_mapped_in(widget: &impl IsA<gtk4::Widget>, window: &adw::ApplicationWindow) {
+pub(super) fn assert_mapped_in(widget: &impl IsA<gtk4::Widget>, window: &adw::ApplicationWindow) {
     assert!(
         is_mapped_in(widget, window),
         "{} expected inside the window, mapped={}, bounds={:?}",
@@ -383,7 +386,7 @@ fn assert_mapped_in(widget: &impl IsA<gtk4::Widget>, window: &adw::ApplicationWi
     );
 }
 
-fn descendants(widget: &gtk4::Widget) -> Vec<gtk4::Widget> {
+pub(super) fn descendants(widget: &gtk4::Widget) -> Vec<gtk4::Widget> {
     let mut result = Vec::new();
     let mut next = widget.first_child();
     while let Some(child) = next {
@@ -396,7 +399,7 @@ fn descendants(widget: &gtk4::Widget) -> Vec<gtk4::Widget> {
     result
 }
 
-fn visible_album_columns(window: &adw::ApplicationWindow) -> usize {
+pub(super) fn visible_album_columns(window: &adw::ApplicationWindow) -> usize {
     let mut first = None;
     let mut columns = 0;
     for (index, cover) in descendants(window.upcast_ref())
@@ -441,11 +444,11 @@ fn visible_album_columns(window: &adw::ApplicationWindow) -> usize {
     columns
 }
 
-fn fixture_art(index: usize) -> gdk::MemoryTexture {
+pub(super) fn fixture_art(index: usize) -> gdk::MemoryTexture {
     fixture_art_sized(index, 64, 64)
 }
 
-fn fixture_art_sized(index: usize, width: u8, height: u8) -> gdk::MemoryTexture {
+pub(super) fn fixture_art_sized(index: usize, width: u8, height: u8) -> gdk::MemoryTexture {
     let colors: [(u8, u8, u8); 6] = [
         (14, 105, 117),
         (172, 82, 47),
@@ -477,7 +480,7 @@ fn fixture_art_sized(index: usize, width: u8, height: u8) -> gdk::MemoryTexture 
     )
 }
 
-fn fixture_albums() -> Vec<AlbumSimple> {
+pub(super) fn fixture_albums() -> Vec<AlbumSimple> {
     [
         "Harbor Lights",
         "After the Tide",
@@ -518,7 +521,7 @@ fn fixture_albums() -> Vec<AlbumSimple> {
     .collect()
 }
 
-fn fixture_tracks() -> Vec<Track> {
+pub(super) fn fixture_tracks() -> Vec<Track> {
     [
         "Harbor Lights",
         "Along the Harbor",
@@ -543,7 +546,7 @@ fn fixture_tracks() -> Vec<Track> {
     .collect()
 }
 
-fn save_window_capture(window: &adw::ApplicationWindow, path: &std::path::Path) {
+pub(super) fn save_window_capture(window: &adw::ApplicationWindow, path: &std::path::Path) {
     let paintable = gtk4::WidgetPaintable::new(Some(window));
     let snapshot = gtk4::Snapshot::new();
     let width = window.width();
