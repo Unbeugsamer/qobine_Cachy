@@ -241,3 +241,11 @@ Daten. `QOBINE_FROSTED_BENCH=1` ergänzt den Vergleich mit Classic anhand
 von Profilanwendung, Resize, Scrollen, Coverwechseln und simuliertem
 Wiedergabefortschritt. Hardware- und KWin-Prüfungen stehen im Phasenbericht.
 [Phase 5A](../docs/PHASE-5A.md)
+
+Die erweiterten Frosted-Anzeigeprüfungen vermessen Dock, Porträts,
+Playlistkarten und die begrenzte Playerbreite. Sie prüfen die tatsächliche
+Playlistaktion, die Filterung der Galerie, die Markierung der Wiedergabe,
+die Alpha-Ränder der Strong-Textur und deren Wiederverwendung. Die
+Screenshot-Serie enthält eine Fensteransicht und Vollbildansichten von
+Now Playing mit synthetischen hellen, dunklen und kontrastreichen Covern.
+[Gestalterische Nachbesserung](../docs/PHASE-5A.md#gestalterische-nachbesserung)

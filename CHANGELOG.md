@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht · Phase 5A
 
+- Frosted erhält ein inhaltsbegrenztes Dock, eine eigenständige Suchleiste,
+  runde Künstlerporträts, horizontale Playlistkarten und reduzierte
+  Titelzeilen mit Hervorhebung der Wiedergabe.
+- Die zentrierte Playerleiste gruppiert Transport, Zeitleiste und Ausgabe.
+  Now Playing zeigt mit Strong ein weich auslaufendes Cover hinter dem
+  adaptiven Vordergrund. [Gestalterische Nachbesserung](docs/PHASE-5A.md#gestalterische-nachbesserung)
 - Frosted ergänzt Original und Classic als wählbares Floating-Glass-Profil.
   Navigation, Kopfzeile und Player bilden abgesetzte Flächen. Bibliothek,
   Detailseiten und Now Playing verwenden die bisherigen GTK-Funktionen.

@@ -190,3 +190,158 @@ realen Wiedergabe.
   die Datenbankintegrität wurden geprüft. Darstellungseinstellungen und
   beide verschlüsselten Zugangsdaten-Dateien blieben bytegenau erhalten.
   Ein weiterer Start mit gespeichertem Frosted und Strong war erfolgreich.
+
+## Gestalterische Nachbesserung
+
+Bei der Sichtprüfung von `10c910a` unter KDE Plasma mit Wayland bestätigte
+der Nutzer die Floating-Richtung und die Coverfarben. Die Seitenleiste
+füllte dennoch fast die ganze Höhe. Vieles an Player, Künstlern, Playlists
+und Titellisten erinnerte an Classic. Die Leiste kürzte Metadaten früh,
+Glasflächen wirkten deckend und ähnlich. Im Vollbild blieb das Motiv des
+Covers im Hintergrund kaum erkennbar. Diese Rückmeldung war der Auftrag,
+die Geometrie vor der gestalterischen Abnahme zu überarbeiten.
+
+### Layout und Material
+
+- Das Dock nutzt die natürliche Höhe der Navigation, sitzt vertikal
+  zentriert und scrollt bei Platzmangel. Beide Navigationsgrößen behalten
+  ihre gemeinsame Auswahl, Aktionen und zugänglichen Namen im statischen
+  SplitView. Die Suche steht für sich. Konto und Preferences bilden eine
+  separate Gruppe neben der nativen Fenstersteuerung.
+- Alben verwenden quadratische Cover und ein engeres Raster. Die Galerie
+  bietet runde Künstlerporträts mit mittig gesetzten Namen und breite
+  Playlistkarten. Die Karten zeigen die vom Modell gelieferte Titelanzahl
+  und öffnen über die Pfeilschaltfläche die vorhandene Detailansicht. Discover-
+  Banner behalten ihr Format. Titellisten und Queue verwenden einzelne
+  Zeilenflächen mit einer Akzentkante am aktiven Titel.
+- Im Standardplayer sitzt die Zeitleiste unter dem Transport innerhalb
+  der Mittelgruppe. Cover und Metadaten erhalten einen festen Mindestanteil,
+  die Ausgabeaktionen stehen rechts. Compact hält nach Möglichkeit eine
+  Zeile. Die Playerfläche ist auf großen Fenstern horizontal begrenzt und
+  mittig. Ein höherer Platzbedarf der Regler kann bei schmalen Fenstern
+  durch normalen GTK-Umbruch aufgenommen werden.
+- Off verwendet deckende Flächen. Subtle ergänzt zurückhaltende Lichtkanten,
+  milde Transparenz und einen Coververlauf. Strong lässt mehr Hintergrund
+  durch Materialflächen erkennen. Steuerungsgruppen erhalten dichtere
+  Kontrastflächen. Die Geometrie und Komponentenwahl folgen unabhängig
+  davon der typisierten Designschnittstelle.
+  [Designschnittstelle](DESIGN-INTERFACE.md#css-und-layout-erweiterungen)
+
+Apple beschreibt Liquid Glass als visuelle Ebene für Navigation und
+Bedienung. Microsoft beschreibt Acrylic als Kombination aus Kontrastlage,
+Tint und Hintergrund. Daraus folgen getrennte Materialstufen für Dock,
+Bedienung und Hintergrund. Die durchscheinenden GTK-Flächen simulieren
+Glas über Deckkraft, Farbverlauf, Kante und Schatten. Die tatsächliche
+Weichzeichnung liegt in der Now-Playing-Covertextur und wird innerhalb
+des Anwendungsfensters gerendert.
+[Apple Liquid Glass](https://developer.apple.com/documentation/technologyoverviews/liquid-glass) ·
+[WWDC 2025](https://developer.apple.com/videos/play/wwdc2025/219/) ·
+[Microsoft Acrylic](https://learn.microsoft.com/en-us/windows/apps/design/style/acrylic)
+
+### Auslaufendes Cover in Now Playing
+
+Strong leitet aus der vorhandenen Textur ein 320 × 320 Pixel großes Bild
+ab. Der mittige Ausschnitt erhält die Proportionen. Ein kleinerer
+Blur von 7,5 Pixeln lässt grobe Motivformen sichtbar. Eine GSK-Alpha-Maske
+führt das Bild zur Umgebung hin stufenlos auf transparent zurück.
+Die Abmessungen begrenzen die Ableitung und den Arbeitsbereich der
+Weichzeichnung. Dunkle, helle und AMOLED-Oberflächen verwenden getrennte
+Deckkraftwerte für das Hintergrundmotiv. Über der Dekoration bleiben
+Cover, Text und Aktionen scharf und bedienbar. In einem breiten Fenster
+kann das Vordergrundcover mitwachsen. Bei Platzmangel übernimmt GTK
+den Umbruch innerhalb derselben Widget-Hierarchie.
+
+Die aktuelle Textur bleibt für Fortschrittsänderungen im Speicher.
+Bei Coverwechsel, Deaktivierung und Verlassen der Ansicht wird sie
+ersetzt oder freigegeben. Bei fehlendem Bild oder Renderer bleibt die
+Grundfläche nutzbar. `GtkSnapshot.push_mask` und `GskMaskNode` gibt
+es seit GTK 4.10. Das GNOME-50-SDK meldete GTK 4.22.4 und Libadwaita
+1.9.3. Das Coverbild bleibt innerhalb der Anwendung und die dekorativen
+Ebenen nehmen keinen Fokus und keine Eingaben an.
+[GTK Snapshot](https://docs.gtk.org/gtk4/class.Snapshot.html) ·
+[GTK Alpha-Maske](https://docs.gtk.org/gtk4/method.Snapshot.push_mask.html) ·
+[GSK MaskNode](https://docs.gtk.org/gsk4/class.MaskNode.html)
+
+### Vergleich mit den Konzepten
+
+Die ZIP-Aufnahmen enthalten Classic, `10c910a` und die Nachbesserung
+aus laufenden GTK-Testfenstern. Die Albumübersichten lassen sich bei
+gleicher Fenstergröße und mit denselben Titeln vergleichen. **Frosted
+besitzt auch mit Off eine eigenständige visuelle Identität.** Das
+mittig platzierte Dock endet oberhalb des Players, Suche und App-Aktionen
+stehen als getrennte Gruppen, und unter den offenen Kachelreihen
+bleibt die Playerleiste seitlich sichtbar vom Fenster abgesetzt.
+In einem 1110 Pixel breiten Fenster maß das Compact-Dock 66 × 349
+und das Standard-Dock 184 × 394 logische Pixel. Bei 640 × 500 lässt sich
+Queue durch Scrollen erreichen. Beide Playergrößen setzen bei diesem Maß
+die Ausgabegruppe auf die nächste Zeile. Der Kompaktplayer bleibt durch
+die Inline-Zeitleiste niedriger. Im breiten Fenster stehen beim
+Kompaktplayer alle Gruppen auf einer Zeile.
+
+Die Bibliotheksskizzen finden sich in den runden Porträts, horizontalen
+Playlistkarten und separat hervorgehobenen Titelzeilen wieder. Im
+gerenderten Künstlerfenster passten sieben Porträts in die erste Reihe.
+Die aktive Titelzeile hat eine Akzentkante. Im direkten Vergleich mit
+der Now-Playing-Skizze sind Rückkehr und Queue seitlich angeordnet,
+die Metadaten stehen neben dem Vordergrundcover und die Ausgabegruppe
+liegt unter dem Transport. Auf dunklen und kontrastreichen Testmotiven
+bleiben die großen Bildformen im Hintergrund sichtbar. Sehr helle
+Motive bleiben in Light zurückhaltender. AMOLED begrenzt die Helligkeit.
+
+### Leistung und Regressionstests
+
+Der Vergleich verwendet Xvfb und Software-Rendering, 1.200 Alben, 24
+gekoppelte Resize-, Scroll- und Coverwechsel, acht Sekunden simulierte
+Wiedergabe und zwei Sekunden Stillstand. Classic läuft als Referenz
+in beiden Durchgängen. Die Zahlen sind Prozess-Ticks aus `/proc/self/stat`.
+
+| Profil und Effekte | CPU-Ticks bei Resize, Scrollen und Coverwechsel | CPU-Ticks bei 8 s Wiedergabe | Frames bei 2 s Stillstand |
+| --- | ---: | ---: | ---: |
+| `10c910a`, Classic Off | 216 | 42 | 0 |
+| `10c910a`, Frosted Off | 228 | 48 | 0 |
+| `10c910a`, Frosted Subtle | 392 | 61 | 0 |
+| `10c910a`, Frosted Strong | 331 | 62 | 0 |
+| Nachbesserung, Classic Off | 206 | 63 | 0 |
+| Nachbesserung, Frosted Off | 209 | 46 | 0 |
+| Nachbesserung, Frosted Subtle | 296 | 63 | 0 |
+| Nachbesserung, Frosted Strong | 314 | 65 | 0 |
+
+Der schnelle Wechseltest mit Effekten benötigt weiterhin mehr CPU-Arbeit
+als Off. Die neue Materialfarbe liegt auf den dekorativen GTK-Blättern.
+Bei System- oder manueller Akzentwahl erfordert ein Coverwechsel daher
+keinen Austausch des globalen CSS-Providers. Coverakzente müssen die
+globale Akzentfarbe weiterhin aktualisieren. Die Einzelmessung erfasst
+Coverwechsel, Scrollen und Resize zusammen. Sie zeigt weniger CPU-Ticks
+für die neue Subtle- und Strong-Darstellung, erlaubt aber keine Zuordnung
+der Einsparung zu einer einzelnen Funktion.
+
+Der Prozess-RSS lag nach den neuen Renderaufnahmen bei 654.380 bis
+655.064 KiB, klassischer Referenzlauf eingeschlossen. Der frühere
+Durchgang lag bei 572.852 bis 573.800 KiB.
+Die neue Sichtprüfung erfasst mehr Ansichten und Maskentexturen vor
+der Messung. Die Gesamtdifferenz enthält den kumulierten Test- und
+Renderer-Speicher. Innerhalb des neuen Durchgangs lagen alle Profile
+weniger als 1 MiB auseinander. Die tatsächliche GPU-Last, der absolute
+Speicherbedarf einer realen Sitzung und Langzeitwiedergabe bleiben
+offene Praxismessungen.
+
+- Je 24 GTK-Tests unter X11/Xvfb und headless Weston mit aktivem AT-SPI.
+  Der Vulkan-Renderer renderte die Maske in beiden Sitzungen. Zusätzlich
+  bestanden 24 Tests unter X11 mit dem Cairo-Renderer. Der Maskentest
+  prüft die Alpha-Ränder, die Wiederverwendung beim Fortschrittsupdate
+  und die Freigabe beim Schließen. Resize verursachte in den beobachteten
+  Bereichen null Root-Wechsel.
+- Workspace-Tests, 12 Qobuz-Unit-Tests, Format und reguläres Clippy
+  für Workspace und GTK bestanden. Der Displaytest übt Suche, Filter,
+  Sortierung, Galerieaktion, F11, Esc und Fortschrittsupdates.
+- Ein lokales x86_64-Testpaket mit simuliertem Secret Portal startete
+  offline mit frischem Profil und nach der Installation über dem
+  synthetischen Testpaket von `10c910a`. SQLite meldete 3.54.0.
+  Datenbankintegrität, beide verschlüsselten Zugangsdaten-Dateien und
+  `appearance.ini` bestanden die Integritätsprüfung. Ein erneuter
+  Start mit gespeicherten Frosted-Größen und Strong war erfolgreich.
+- Die praktische KWin-Abnahme umfasst fraktionale Skalierung, echte
+  Wiedergabe, Kontrast mit persönlichen Covern und Screenreader-Bedienung.
+  Die automatisierten Displayprüfungen decken diese Hardware- und
+  Desktop-Konfigurationen nur teilweise ab.
+[CI und Testpakete im Draft-PR](https://github.com/Unbeugsamer/qobine_Cachy/pull/1/checks)

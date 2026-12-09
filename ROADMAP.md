@@ -218,8 +218,10 @@ bilden die Grundlage für die späteren Teilaufgaben.
 
 ### 5A · Frosted / Floating Glass
 
-**Status:** integriertes Profil für den Teststand. Die Plasma-Praxisabnahme
-steht aus. Classic bleibt der Standard. Eine spätere Änderung für
+**Status:** integriertes Profil mit gestalterischer Nachbesserung.
+Der erste Plasma-Test bestätigte die Floating-Richtung und die Coverfarben.
+Die gestalterische Abnahme des neuen Stands steht aus. Classic bleibt
+der Standard. Eine spätere Änderung für
 Neuinstallationen setzt Praxistest und ausdrückliche Freigabe voraus.
 [Phasenbericht](docs/PHASE-5A.md)
 
@@ -236,9 +238,11 @@ Neuinstallationen setzt Praxistest und ausdrückliche Freigabe voraus.
   Darstellung ohne Blur bereitstellen, ohne permanente Animationen oder
   aufwendige Lichtbrechung.
 
-Frosted verwendet die bestehende feste Navigation sowie ein eigenes
-Floating-Layout und abgestufte anwendungsinterne Effekte. Studio bleibt
-als Konzept vorgemerkt und kann später Ideen für Manga liefern.
+Frosted verwendet ein inhaltsbegrenztes, bei Bedarf scrollbares Dock,
+eine getrennte Such- und Aktionsgruppe, Galerievarianten, eine zentrierte
+Playerleiste und eine maskierte Covertextur in Now Playing. Die Effekte
+bleiben anwendungsintern. Studio bleibt als Konzept vorgemerkt und kann
+später Ideen für Manga liefern.
 
 ### 5B · Visueller Layout-Editor
 

@@ -1,8 +1,9 @@
 # Qobine Plasma · Designschnittstelle v1
 
-Die GTK-Oberfläche besitzt eine gemeinsame Widget-Hierarchie. Die
+Die GTK-Oberfläche teilt Ansichten, Modelle und Aktionen. Die
 Designregistrierung liefert Metadaten, Fähigkeiten, Standardwerte und
-Layoutoptionen. `Appearance` setzt daraus GTK-Stile und Layoutzustand um.
+typisierte Varianten für die Anordnung. `Appearance` setzt daraus
+GTK-Stile und Layoutzustand um.
 Navigation, Bibliothek, Suche, Wiedergabeleiste, Vollbildplayer, Warteschlange
 und Einstellungen verwenden weiterhin ihre eigenen vorhandenen Aktionen und
 Modelle.
@@ -21,6 +22,7 @@ können eingebettet sein oder in einem Deskriptor gehalten werden. Ein integrier
 | `interface_version` | Exakte Kompatibilität mit der aktuellen Version 1. Jede inkompatible Änderung benötigt eine eigene Version. |
 | `color_mode`, `accent_mode`, `density`, `effects` | Jeweils unterstützte Werte und ein unterstützter Standardwert. |
 | `navigation_default` | Standardwert für die gemeinsame Navigationsliste. Beide bisherigen Profile verwenden Standard. |
+| `workspace` | `NavigationLayout` und `CollectionLayout` wählen unabhängig die Anordnung der Navigation und die Darstellung der Bibliothek. |
 | `player` | Typisierte Anordnung der Playerleiste, Sichtbarkeit der Qualitätsanzeige in der Standard-Playerleiste und Hervorhebung der Wiedergabetaste. `player.size` definiert die Playergröße ohne explizite Benutzerwahl. Im Vollbild setzt die gemeinsame Umsetzung die Zeitleiste unter die Steuerelemente. F11 und Esc bleiben gemeinsame Aktionen. |
 | `css_class`, `stylesheet` | GTK-Klasse am Fenster und optionales mit dem Programm gebündeltes CSS. Die Registrierung verwendet direkte Verweise auf die eingebetteten Ressourcen. |
 | `fullscreen_icon` | Symbol für den permanent erreichbaren Zugang zu Now Playing in der aktiven Playerleiste. Die Rückkehraktion sitzt im Kopf der eigenen Ansicht. |
@@ -36,8 +38,8 @@ bezieht ihre Einträge aus der Registrierung. Sie zeigt den Namen und
 eine Kurzbeschreibung der aktiven Darstellung. **Original** verwendet
 GTK- und Libadwaita-Standardstile. **Classic** verwendet die bisherige
 Qobine-Plasma-Gestaltung und bleibt Standard. **Frosted** (`frosted`)
-verwendet Floating Glass. Alle drei greifen auf dieselben Widgets,
-Aktionen und Datenmodelle zu.
+verwendet Floating Glass und die Galerieansichten. Alle drei greifen
+auf gemeinsame Aktionen und Datenmodelle zu.
 
 ## Einstellungen und Auflösung
 
@@ -131,7 +133,9 @@ vorhandene Cover-Farbprobe bleiben erhalten.
 | `.library-tile`, `.library-cover`, `.now-playing-view`, `.player-bar`, `.player-cover`, `.player-primary`, `.player-quality`, `.player-timeline` | Definierte Gestaltungsbereiche vorhandener Widgets. |
 | `.discover-playlist-artwork` | Gleich große Fläche für redaktionelle Playlistbilder in Discover. Die Bilddarstellung erhält das Seitenverhältnis. |
 | `.compact`, `.amoled`, `.design-effects-subtle`, `.design-effects-strong` | Wirksame, vom Profil unterstützte Optionen am Fenster. Fehlende Effektklasse entspricht `off`. |
-| `PlayerLayout` | Die Zeitleiste sitzt je nach Profil und Playergröße in einer Leiste oder darunter. Die Floating-Variante verwendet eine getrennte Inhaltsüberschrift, Cover und Text nebeneinander in Now Playing und eine eigene Steuerungsfläche. Ein expliziter Wechsel kann die gemeinsamen Bedienelemente einmal umhängen. Beim Resize bleiben die Widgets eingehängt. Metadaten und Zeiten bleiben bei der horizontalen Größenverteilung begrenzt. |
+| `NavigationLayout` | `Sidebar` verwendet die reguläre Seitenleiste. `Dock` begrenzt die Höhe auf den natürlichen Bedarf, zentriert die Fläche und nutzt bei knappem Platz dieselbe Scrollfläche. Standard und Compact regeln davon unabhängig die Beschriftung. |
+| `CollectionLayout` | `Tiles` verwendet die gemeinsamen Kacheln. `Gallery` schaltet die sichtbaren GridView-Zellen der Künstler- und Playlistbibliothek auf Porträts bzw. horizontale Karten um. Filter-, Sortier- und Aktivierungsmodelle bleiben beim Profilwechsel eingebunden. Albumgrößen gelten in beiden Varianten, Discover-Banner haben einen eigenen Darstellungsvertrag. |
+| `PlayerLayout` | Die Zeitleiste kann inline, unter der kompletten Leiste oder innerhalb der zentralen Transportgruppe liegen. Floating begrenzt die Playerbreite und gruppiert Ausgabeaktionen. In Now Playing teilen sich Cover und Text mit GTK-Umbruch den Platz. Ein expliziter Ansichtswechsel kann gemeinsame Bedienelemente umhängen. Beim Resize bleiben sie eingebunden. |
 
 Stabile Bereichs-IDs für die spätere Vorschau sind die Klassen
 `design-workspace` für die Hauptfläche, `design-navigation` und
@@ -139,7 +143,10 @@ Stabile Bereichs-IDs für die spätere Vorschau sind die Klassen
 den Bibliotheksinhalt, `design-detail-hero` für Detailköpfe, `player-bar`
 für den normalen Player, `now-playing-view` für Now Playing sowie
 `design-now-playing-transport` und `design-now-playing-actions` für dessen
-Funktionsflächen. Die Klassen adressieren vorhandene Produktivwidgets.
+Funktionsflächen. `design-backdrop`, `design-toolbar-actions`,
+`gallery-portrait`, `gallery-playlist`, `player-control-group`,
+`player-output-group` und `media-track-row` benennen die ergänzten
+Gestaltungsbereiche. Die Klassen adressieren produktive Widgets.
 Der spätere Editor kann die Bereichs-IDs zu typisierten Einstellungen
 zuordnen. Relevante Anpassungsparameter stehen in der Roadmap zu 5B.
 
