@@ -55,7 +55,11 @@ pub(in crate::ui) fn exercise(
     let (events, _receiver) = mpsc::unbounded_channel();
     let album: Rc<dyn Fn(AlbumHeaderInfo)> = Rc::new(|_| {});
     let artist: Rc<dyn Fn(ArtistHeaderInfo)> = Rc::new(|_| {});
-    let playlist: Rc<dyn Fn(PlaylistHeaderInfo)> = Rc::new(|_| {});
+    let opened_playlist = Rc::new(Cell::new(None));
+    let playlist: Rc<dyn Fn(PlaylistHeaderInfo)> = Rc::new({
+        let opened_playlist = opened_playlist.clone();
+        move |header| opened_playlist.set(Some(header.id))
+    });
     let shell = AppShell::new(
         &app,
         &appearance,
@@ -626,7 +630,14 @@ pub(in crate::ui) fn exercise(
         }
     }
     rendered::exercise_rendered_ui(&window, &navigation, &appearance, &shell, &player);
-    frosted_rendered::exercise(&window, &navigation, &appearance, &shell, &player);
+    frosted_rendered::exercise(
+        &window,
+        &navigation,
+        &appearance,
+        &shell,
+        &player,
+        &opened_playlist,
+    );
     assert!(
         commands.try_recv().is_err(),
         "search or layout changed playback"

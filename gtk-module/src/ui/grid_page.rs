@@ -8,6 +8,8 @@ use gtk::prelude::*;
 use gtk::{gio, glib};
 use gtk4 as gtk;
 
+use super::design::CollectionLayout;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum FavoriteSort {
     #[default]
@@ -17,6 +19,8 @@ pub enum FavoriteSort {
 
 pub struct GridPage<T: 'static> {
     widget: gtk::ScrolledWindow,
+    tiles: gtk::SignalListItemFactory,
+    gallery: Option<gtk::SignalListItemFactory>,
     store: gio::ListStore,
     sorter: gtk::CustomSorter,
     sort: Rc<RefCell<FavoriteSort>>,
@@ -31,6 +35,8 @@ impl<T: 'static> Clone for GridPage<T> {
     fn clone(&self) -> Self {
         Self {
             widget: self.widget.clone(),
+            tiles: self.tiles.clone(),
+            gallery: self.gallery.clone(),
             store: self.store.clone(),
             sorter: self.sorter.clone(),
             sort: Rc::clone(&self.sort),
@@ -105,57 +111,8 @@ impl<T: 'static> GridPage<T> {
         let sort_model = gtk::SortListModel::new(Some(filter_model.clone()), Some(sorter.clone()));
 
         let selection_model = gtk::NoSelection::new(Some(sort_model.clone()));
-        let factory = gtk::SignalListItemFactory::new();
-
-        factory.connect_setup(|_, object| {
-            let Some(list_item) = object.downcast_ref::<gtk::ListItem>() else {
-                return;
-            };
-
-            list_item.set_activatable(true);
-
-            let wrapper = gtk::Box::new(gtk::Orientation::Vertical, 0);
-
-            wrapper.set_margin_top(3);
-            wrapper.set_margin_bottom(3);
-            wrapper.set_margin_start(3);
-            wrapper.set_margin_end(3);
-            wrapper.set_halign(gtk::Align::Center);
-            wrapper.set_valign(gtk::Align::Start);
-
-            list_item.set_child(Some(&wrapper));
-        });
-
-        factory.connect_bind(move |_, object| {
-            let Some(list_item) = object.downcast_ref::<gtk::ListItem>() else {
-                return;
-            };
-
-            let Some(wrapper) = list_item.child().and_downcast::<gtk::Box>() else {
-                return;
-            };
-
-            let Some(boxed) = list_item.item().and_downcast::<BoxedAnyObject>() else {
-                return;
-            };
-
-            while let Some(child) = wrapper.first_child() {
-                wrapper.remove(&child);
-            }
-
-            let item: Ref<'_, T> = boxed.borrow();
-            let tile = build_tile(&item);
-
-            wrapper.set_valign(gtk::Align::Fill);
-            wrapper.set_vexpand(true);
-
-            tile.set_valign(alignment);
-            tile.set_vexpand(true);
-
-            wrapper.append(&tile);
-        });
-
-        let grid = gtk::GridView::new(Some(selection_model), Some(factory));
+        let tiles = tile_factory(alignment, build_tile);
+        let grid = gtk::GridView::new(Some(selection_model), Some(tiles.clone()));
 
         grid.add_css_class("library-grid");
         grid.set_vexpand(true);
@@ -189,6 +146,8 @@ impl<T: 'static> GridPage<T> {
 
         Self {
             widget: scroller,
+            tiles,
+            gallery: None,
             store,
             sorter,
             sort,
@@ -202,6 +161,26 @@ impl<T: 'static> GridPage<T> {
 
     pub const fn widget(&self) -> &gtk::ScrolledWindow {
         &self.widget
+    }
+
+    pub(super) fn with_gallery(mut self, build: impl Fn(&T) -> gtk::Widget + 'static) -> Self {
+        self.gallery = Some(tile_factory(gtk::Align::Center, build));
+        self
+    }
+
+    pub(super) fn set_layout(&self, layout: CollectionLayout) {
+        let Some(gallery) = &self.gallery else {
+            return;
+        };
+        let factory = match layout {
+            CollectionLayout::Tiles => &self.tiles,
+            CollectionLayout::Gallery => gallery,
+        };
+        if let Some(grid) = self.widget.child().and_downcast::<gtk::GridView>()
+            && grid.factory().as_ref() != Some(factory.upcast_ref())
+        {
+            grid.set_factory(Some(factory));
+        }
     }
 
     pub fn load(&mut self, items: Vec<T>) {
@@ -231,4 +210,43 @@ impl<T: 'static> GridPage<T> {
         self.query.replace(normalized);
         self.filter.changed(gtk::FilterChange::Different);
     }
+}
+
+fn tile_factory<T: 'static>(
+    alignment: gtk::Align,
+    build_tile: impl Fn(&T) -> gtk::Widget + 'static,
+) -> gtk::SignalListItemFactory {
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_setup(|_, object| {
+        if let Some(item) = object.downcast_ref::<gtk::ListItem>() {
+            item.set_activatable(true);
+            let wrapper = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .halign(gtk::Align::Center)
+                .vexpand(true)
+                .css_classes(["library-grid-cell"])
+                .build();
+            item.set_child(Some(&wrapper));
+        }
+    });
+    factory.connect_bind(move |_, object| {
+        if let Some(item) = object.downcast_ref::<gtk::ListItem>()
+            && let Some(wrapper) = item.child().and_downcast::<gtk::Box>()
+            && let Some(boxed) = item.item().and_downcast::<BoxedAnyObject>()
+        {
+            let tile = build_tile(&boxed.borrow());
+            tile.set_valign(alignment);
+            tile.set_vexpand(true);
+            wrapper.append(&tile);
+        }
+    });
+    factory.connect_unbind(|_, object| {
+        if let Some(item) = object.downcast_ref::<gtk::ListItem>()
+            && let Some(wrapper) = item.child().and_downcast::<gtk::Box>()
+            && let Some(tile) = wrapper.first_child()
+        {
+            wrapper.remove(&tile);
+        }
+    });
+    factory
 }

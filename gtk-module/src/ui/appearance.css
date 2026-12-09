@@ -29,9 +29,17 @@
   min-height: var(--qobine-track-cover-size, 40px);
 }
 
+.media-track-row.played-track {
+  opacity: 0.45;
+}
+
 
 .library-grid > child {
   padding: 3px;
+}
+
+.library-grid-cell {
+  margin: 3px;
 }
 
 .navigation-heading {

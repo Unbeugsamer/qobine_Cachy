@@ -5,8 +5,8 @@ use glib::object::Cast;
 use gtk4 as gtk;
 
 use crate::ui::artist_detail_page::ArtistHeaderInfo;
-use crate::ui::build_artist_tile;
 use crate::ui::grid_page::GridPage;
+use crate::ui::{build_artist_tile, frosted::artist_portrait};
 
 pub type ArtistsPage = GridPage<Artist>;
 
@@ -31,4 +31,5 @@ pub fn new_artists_page(on_open: Rc<dyn Fn(ArtistHeaderInfo)>) -> ArtistsPage {
         build_tile,
         on_activate,
     )
+    .with_gallery(|artist| artist_portrait(artist).upcast())
 }

@@ -80,6 +80,7 @@ impl NowPlayingView {
             .icon_name("go-previous-symbolic")
             .tooltip_text("Back to the previous view (Esc)")
             .action_name("win.leave-player-fullscreen")
+            .css_classes(["now-playing-back"])
             .build();
         back.update_property(&[gtk::accessible::Property::Label(
             "Back to the previous view",
@@ -138,11 +139,17 @@ impl NowPlayingView {
             .show_start_title_buttons(false)
             .show_end_title_buttons(false)
             .title_widget(&adw::WindowTitle::new("Now Playing", ""))
-            .css_classes(["design-toolbar"])
+            .css_classes(["design-toolbar", "now-playing-header"])
             .build();
         header.pack_start(&back);
-        header.pack_end(&queue_button);
-        header.pack_end(&favorite.button);
+        let contextual_actions = gtk::Box::builder()
+            .orientation(gtk::Orientation::Horizontal)
+            .spacing(2)
+            .css_classes(["design-toolbar-actions"])
+            .build();
+        contextual_actions.append(&favorite.button);
+        contextual_actions.append(&queue_button);
+        header.pack_end(&contextual_actions);
 
         let details = gtk::Label::builder()
             .wrap(true)

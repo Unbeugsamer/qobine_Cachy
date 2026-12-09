@@ -11,6 +11,7 @@ use libadwaita::{self as adw, prelude::*};
 use super::design::{
     self, AMOLED_CLASS, AccentMode, COMPACT_CLASS, ColorMode, DEFAULT_PROFILE, Density,
     DesignProfile, DesignRegistry, EffectStrength, NavigationMode, PlayerLayout, SizePreset,
+    WorkspaceLayout,
 };
 
 mod preferences;
@@ -34,10 +35,14 @@ pub struct Appearance {
     registry: DesignRegistry,
     active_style: RefCell<Option<ActiveStyle>>,
     accent_provider: gtk::CssProvider,
-    active_colors: Cell<(Option<gdk::RGBA>, Option<gdk::RGBA>)>,
+    backdrop_provider: gtk::CssProvider,
+    active_color: Cell<Option<gdk::RGBA>>,
+    backdrop_tone: Cell<Option<gdk::RGBA>>,
     accent_mode: Cell<AccentMode>,
     player_layout: RefCell<PlayerLayout>,
     player_layout_listeners: RefCell<Vec<Box<dyn Fn(PlayerLayout)>>>,
+    workspace_layout: Cell<WorkspaceLayout>,
+    workspace_listeners: RefCell<Vec<Box<dyn Fn(WorkspaceLayout)>>>,
     navigation: Cell<NavigationMode>,
     navigation_listeners: RefCell<Vec<Box<dyn Fn(NavigationMode)>>>,
     path: PathBuf,
@@ -77,10 +82,14 @@ impl Appearance {
             registry: DesignRegistry::default(),
             active_style: RefCell::default(),
             accent_provider: gtk::CssProvider::new(),
-            active_colors: Cell::default(),
+            backdrop_provider: gtk::CssProvider::new(),
+            active_color: Cell::default(),
+            backdrop_tone: Cell::default(),
             accent_mode: Cell::new(AccentMode::System),
             player_layout: RefCell::new(DEFAULT_PROFILE.player_layout(None)),
             player_layout_listeners: RefCell::default(),
+            workspace_layout: Cell::new(DEFAULT_PROFILE.workspace),
+            workspace_listeners: RefCell::default(),
             navigation: Cell::default(),
             navigation_listeners: RefCell::default(),
             path,
@@ -111,6 +120,29 @@ impl Appearance {
         self.player_layout_listeners
             .borrow_mut()
             .push(Box::new(callback));
+    }
+
+    pub(super) fn bind_workspace(&self, listener: impl Fn(WorkspaceLayout) + 'static) {
+        listener(self.workspace_layout.get());
+        self.workspace_listeners
+            .borrow_mut()
+            .push(Box::new(listener));
+    }
+
+    pub(super) fn backdrop(&self) -> gtk::Box {
+        let surface = gtk::Box::builder()
+            .can_target(false)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .css_classes(["design-backdrop"])
+            .build();
+        // Cover changes style only these decorative leaves when using a
+        // system or manual accent, rather than recalculating the library CSS.
+        #[allow(deprecated)]
+        surface.style_context().add_provider(
+            &self.backdrop_provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 2,
+        );
+        surface
     }
 
     pub fn watch_cover(self: &Rc<Self>, picture: &gtk::Picture) {
@@ -241,6 +273,11 @@ impl Appearance {
             }
         }
         self.settings.replace(settings);
+        if self.workspace_layout.replace(profile.workspace) != profile.workspace {
+            for listener in self.workspace_listeners.borrow().iter() {
+                listener(profile.workspace);
+            }
+        }
         if *self.player_layout.borrow() != layout {
             self.player_layout.replace(layout.clone());
             for callback in self.player_layout_listeners.borrow().iter() {
@@ -268,6 +305,12 @@ impl Appearance {
             None
         };
         let tone = if frosted_color { sample } else { None };
+        if self.backdrop_tone.replace(tone) != tone {
+            let css = tone.map_or_else(String::new, |tone| {
+                format!(".design-backdrop {{ --frost-wash: {tone}; }}")
+            });
+            self.backdrop_provider.load_from_string(&css);
+        }
         let color = match mode {
             AccentMode::System => None,
             AccentMode::Manual => manual_color,
@@ -277,12 +320,10 @@ impl Appearance {
             color.set_alpha(1.0);
             color
         });
-        if self.active_colors.replace((color, tone)) == (color, tone) {
+        if self.active_color.replace(color) == color {
             return;
         }
-        let mut css = tone.map_or_else(String::new, |tone| {
-            format!(".frosted-style {{ --frost-cover-tone: {tone}; }}")
-        });
+        let mut css = String::new();
         if let Some(color) = color {
             let linear = |channel: f32| {
                 if channel <= 0.04045 {

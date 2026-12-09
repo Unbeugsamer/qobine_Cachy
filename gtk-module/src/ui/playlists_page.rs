@@ -5,6 +5,7 @@ use glib::object::Cast;
 use gtk4 as gtk;
 
 use crate::ui::build_playlist_tile;
+use crate::ui::frosted::playlist_card;
 use crate::ui::grid_page::GridPage;
 use crate::ui::playlist_detail_page::PlaylistHeaderInfo;
 
@@ -20,8 +21,9 @@ pub fn new_playlists_page(on_open: Rc<dyn Fn(PlaylistHeaderInfo)>) -> PlaylistsP
         a.title.to_lowercase().cmp(&b.title.to_lowercase())
     };
 
-    let on_activate = move |playlist: &PlaylistSimple| {
-        on_open(PlaylistHeaderInfo { id: playlist.id });
+    let on_activate = {
+        let on_open = on_open.clone();
+        move |playlist: &PlaylistSimple| on_open(PlaylistHeaderInfo { id: playlist.id })
     };
 
     GridPage::new(
@@ -33,4 +35,9 @@ pub fn new_playlists_page(on_open: Rc<dyn Fn(PlaylistHeaderInfo)>) -> PlaylistsP
         build_tile,
         on_activate,
     )
+    .with_gallery(move |playlist| {
+        let id = playlist.id;
+        let open = on_open.clone();
+        playlist_card(playlist, move || open(PlaylistHeaderInfo { id })).upcast()
+    })
 }

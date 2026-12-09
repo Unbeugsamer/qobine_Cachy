@@ -169,19 +169,6 @@ impl AppShell {
             .css_classes(["title-1", "floating-library-title"])
             .accessible_role(gtk4::AccessibleRole::Heading)
             .build();
-        let show_floating_title = {
-            let content = content_title.downgrade();
-            let floating = floating_title.downgrade();
-            move |layout: super::design::PlayerLayout| {
-                if let (Some(content), Some(floating)) = (content.upgrade(), floating.upgrade()) {
-                    content.set_visible(!layout.floating);
-                    floating.set_visible(layout.floating);
-                }
-            }
-        };
-        show_floating_title(appearance.player_layout());
-        appearance.connect_player_layout_changed(show_floating_title);
-
         let create_playlist_button = gtk4::Button::builder()
             .icon_name("list-add-symbolic")
             .tooltip_text("New playlist")
@@ -211,8 +198,14 @@ impl AppShell {
             .action_name("app.account")
             .build();
         header_account.update_property(&[gtk4::accessible::Property::Label("Qobuz Account")]);
-        content_header.pack_end(&preferences);
-        content_header.pack_end(&header_account);
+        let account_actions = gtk4::Box::builder()
+            .orientation(gtk4::Orientation::Horizontal)
+            .spacing(4)
+            .css_classes(["design-toolbar-actions"])
+            .build();
+        account_actions.append(&header_account);
+        account_actions.append(&preferences);
+        content_header.pack_end(&account_actions);
 
         let sort_order = gio::SimpleAction::new_stateful(
             "sort",
@@ -357,6 +350,38 @@ impl AppShell {
         sidebar_toolbar.add_top_bar(&sidebar_header);
         let (sidebar_scroll, sidebar) = navigation::sidebar(&stack, &split_view, appearance);
         sidebar_toolbar.set_content(Some(&sidebar_scroll));
+
+        appearance.bind_workspace({
+            let content_title = content_title.downgrade();
+            let floating_title = floating_title.downgrade();
+            let sidebar_toolbar = sidebar_toolbar.downgrade();
+            let sidebar_scroll = sidebar_scroll.downgrade();
+            let artists = Rc::downgrade(&artists_page);
+            let playlists = Rc::downgrade(&playlists_page);
+            move |layout| {
+                let dock = layout.navigation == super::design::NavigationLayout::Dock;
+                if let (Some(content), Some(floating)) =
+                    (content_title.upgrade(), floating_title.upgrade())
+                {
+                    content.set_visible(!dock);
+                    floating.set_visible(dock);
+                }
+                if let (Some(toolbar), Some(scroll)) =
+                    (sidebar_toolbar.upgrade(), sidebar_scroll.upgrade())
+                {
+                    scroll.set_propagate_natural_height(dock);
+                    toolbar.set_valign(if dock {
+                        gtk4::Align::Center
+                    } else {
+                        gtk4::Align::Fill
+                    });
+                }
+                if let (Some(artists), Some(playlists)) = (artists.upgrade(), playlists.upgrade()) {
+                    artists.borrow().set_layout(layout.collection);
+                    playlists.borrow().set_layout(layout.collection);
+                }
+            }
+        });
 
         let content_toolbar = adw::ToolbarView::new();
         content_toolbar.add_top_bar(&content_header);
@@ -684,6 +709,7 @@ impl AppShell {
 
     pub fn reset_library_search(&self) {
         self.show_account_status("Qobuz Account · signed out");
+        self.favorite_tracks_page.set_current_track(None);
         self.library_search.reset_library(false);
     }
 
@@ -720,6 +746,8 @@ impl AppShell {
     }
 
     pub fn tracklist_updated(&self, tracklist: &Tracklist) {
+        self.favorite_tracks_page
+            .set_current_track(tracklist.currently_playing());
         self.queue_page.load(tracklist);
     }
 }

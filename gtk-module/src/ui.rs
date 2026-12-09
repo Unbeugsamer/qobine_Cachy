@@ -531,6 +531,7 @@ pub fn build_track_row(
 
     gtk::ListBoxRow::builder()
         .child(&track_row_box)
+        .css_classes(["media-track-row"])
         .activatable(true)
         .selectable(true)
         .build()

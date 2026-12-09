@@ -1,4 +1,5 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -25,6 +26,8 @@ pub struct FavoriteTracksPage {
     shuffle_button: gtk::Button,
     original_tracks: Rc<RefCell<Vec<Track>>>,
     tracks: Rc<RefCell<Vec<Track>>>,
+    track_rows: Rc<RefCell<HashMap<u32, gtk::glib::WeakRef<gtk::ListBoxRow>>>>,
+    current: Rc<Cell<Option<u32>>>,
     owned_playlists: Rc<RefCell<Vec<PlaylistSimple>>>,
     query: Rc<RefCell<String>>,
     actions: gtk::Box,
@@ -156,6 +159,8 @@ impl FavoriteTracksPage {
             shuffle_button,
             original_tracks,
             tracks,
+            track_rows: Rc::default(),
+            current: Rc::default(),
             owned_playlists,
             query,
             actions,
@@ -196,6 +201,25 @@ impl FavoriteTracksPage {
         self.update_filter();
     }
 
+    pub(super) fn set_current_track(&self, current: Option<u32>) {
+        let previous = self.current.replace(current);
+        if previous != current {
+            let rows = self.track_rows.borrow();
+            if let Some(row) = previous
+                .and_then(|id| rows.get(&id))
+                .and_then(gtk::glib::WeakRef::upgrade)
+            {
+                row.remove_css_class("current-track");
+            }
+            if let Some(row) = current
+                .and_then(|id| rows.get(&id))
+                .and_then(gtk::glib::WeakRef::upgrade)
+            {
+                row.add_css_class("current-track");
+            }
+        }
+    }
+
     fn rebuild(&self) {
         self.clear();
 
@@ -226,6 +250,8 @@ impl FavoriteTracksPage {
         *self.tracks.borrow_mut() = tracks;
 
         let owned_playlists = self.owned_playlists.borrow();
+        let mut rows = self.track_rows.borrow_mut();
+        rows.clear();
 
         for track in self.tracks.borrow().iter() {
             let row = build_track_row(
@@ -240,7 +266,11 @@ impl FavoriteTracksPage {
                 &owned_playlists,
             );
 
+            if self.current.get() == Some(track.id) {
+                row.add_css_class("current-track");
+            }
             self.listbox.append(&row);
+            rows.insert(track.id, row.downgrade());
         }
         self.update_filter();
     }

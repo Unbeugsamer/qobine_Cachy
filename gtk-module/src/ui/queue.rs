@@ -324,11 +324,14 @@ fn build_queue_row(
 
 fn apply_track_status_to_row(row: &gtk::ListBoxRow, track: &Track) {
     if is_playing(track) {
-        row.set_opacity(1.0);
-    } else if is_played(track) {
-        row.set_opacity(0.45);
+        row.add_css_class("current-track");
     } else {
-        row.set_opacity(1.0);
+        row.remove_css_class("current-track");
+    }
+    if is_played(track) {
+        row.add_css_class("played-track");
+    } else {
+        row.remove_css_class("played-track");
     }
 }
 

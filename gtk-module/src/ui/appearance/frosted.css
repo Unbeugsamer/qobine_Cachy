@@ -5,19 +5,24 @@
   --frost-muted: #536174;
   --frost-line: color-mix(in srgb, var(--frost-ink) 15%, transparent);
   --frost-material: var(--frost-surface);
-  --frost-wash: var(--frost-cover-tone, #839bc4);
+  --frost-control: var(--frost-surface);
+  --frost-glint: transparent;
+  --frost-reflection: none;
+  --frost-wash: #839bc4;
+  --frost-hover: color-mix(in srgb, var(--frost-ink) 9%, transparent);
   --qobine-tile-margin: 2px;
-  --qobine-cover-size: 154px;
+  --qobine-tile-padding: 3px;
+  --qobine-cover-size: 144px;
   color: var(--frost-ink);
   background-color: var(--frost-base);
 }
 
 .frosted-style.dark-scheme {
-  --frost-base: #141d2a;
-  --frost-surface: #273448;
+  --frost-base: #141b27;
+  --frost-surface: #222c3d;
   --frost-ink: #f2f5fc;
   --frost-muted: #b7c1d2;
-  --frost-wash: var(--frost-cover-tone, #7d89bc);
+  --frost-wash: #7d89bc;
 }
 
 .frosted-style.amoled {
@@ -33,20 +38,32 @@
 }
 
 .frosted-style.design-effects-subtle {
-  --frost-material: color-mix(in srgb, var(--frost-surface) 90%, transparent);
-  background-image: radial-gradient(ellipse at 42% 2%, color-mix(in srgb, var(--frost-wash) 24%, transparent), transparent 70%), linear-gradient(130deg, color-mix(in srgb, var(--accent-bg-color) 9%, transparent), transparent 70%);
+  --frost-material: color-mix(in srgb, var(--frost-surface) 82%, transparent);
+  --frost-control: color-mix(in srgb, var(--frost-surface) 92%, transparent);
+  --frost-glint: rgb(255 255 255 / 0.075);
+  --frost-reflection: linear-gradient(156deg, var(--frost-glint), transparent 70%);
 }
 
 .frosted-style.design-effects-strong {
-  --frost-material: color-mix(in srgb, var(--frost-surface) 79%, transparent);
-  background-image: radial-gradient(ellipse at 44% 15%, color-mix(in srgb, var(--frost-wash) 40%, transparent), transparent 73%), linear-gradient(135deg, color-mix(in srgb, var(--accent-bg-color) 17%, transparent), transparent 78%);
+  --frost-material: color-mix(in srgb, var(--frost-surface) 58%, transparent);
+  --frost-control: color-mix(in srgb, var(--frost-surface) 80%, transparent);
+  --frost-glint: rgb(255 255 255 / 0.14);
+  --frost-reflection: linear-gradient(156deg, var(--frost-glint), transparent 70%);
 }
 
-.frosted-style.amoled.design-effects-subtle {
+.frosted-style.design-effects-subtle .design-backdrop {
+  background-image: radial-gradient(ellipse at 31% 9%, color-mix(in srgb, var(--frost-wash) 24%, transparent), transparent 72%);
+}
+
+.frosted-style.design-effects-strong .design-backdrop {
+  background-image: radial-gradient(ellipse at 28% 22%, color-mix(in srgb, var(--frost-wash) 43%, transparent), transparent 73%), radial-gradient(ellipse at 87% 68%, color-mix(in srgb, var(--accent-bg-color) 13%, transparent), transparent 76%);
+}
+
+.frosted-style.amoled.design-effects-subtle .design-backdrop {
   background-image: radial-gradient(ellipse at 47% 0%, color-mix(in srgb, var(--frost-wash) 8%, transparent), transparent 56%);
 }
 
-.frosted-style.amoled.design-effects-strong {
+.frosted-style.amoled.design-effects-strong .design-backdrop {
   background-image: radial-gradient(ellipse at 47% 0%, color-mix(in srgb, var(--frost-wash) 13%, transparent), transparent 60%);
 }
 
@@ -65,19 +82,26 @@
 }
 
 .frosted-style .design-navigation,
-.frosted-style .design-toolbar,
+.frosted-style .design-toolbar entry.search,
+.frosted-style .design-toolbar-actions,
+.frosted-style .design-toolbar:not(.main-toolbar):not(.now-playing-header),
+.frosted-style .now-playing-back,
 .frosted-style .design-detail-hero,
 .frosted-style .player-bar,
+.frosted-style .gallery-playlist,
 .frosted-style .design-now-playing-transport,
 .frosted-style .design-now-playing-actions {
   background-color: var(--frost-material);
+  background-image: var(--frost-reflection);
   color: var(--frost-ink);
   border: 1px solid var(--frost-line);
+  border-top-color: color-mix(in srgb, var(--frost-line), var(--frost-glint) 48%);
   border-radius: 20px;
+  box-shadow: 0 3px 8px rgb(3 8 20 / 0.14);
 }
 
 .frosted-style .design-navigation {
-  margin-right: 8px;
+  margin: 8px 8px 8px 0;
   padding: 2px;
 }
 
@@ -92,8 +116,13 @@
   border-radius: 14px;
 }
 
+.frosted-style .design-navigation row.activatable:hover {
+  background: var(--frost-hover);
+}
+
 .frosted-style .design-navigation row:selected {
-  background-color: color-mix(in srgb, var(--accent-bg-color) 25%, var(--frost-surface));
+  background-color: color-mix(in srgb, var(--accent-bg-color) 27%, var(--frost-control));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-bg-color) 32%, transparent);
   color: var(--frost-ink);
 }
 
@@ -102,17 +131,42 @@
   box-shadow: none;
 }
 
-.frosted-style .design-toolbar.main-toolbar {
-  margin: 0 0 8px 4px;
+.frosted-style .design-toolbar.main-toolbar,
+.frosted-style .design-toolbar.now-playing-header {
+  margin: 0 0 9px 4px;
+  background: transparent;
+  box-shadow: none;
+  border: none;
 }
 
-.frosted-style .design-toolbar searchentry {
+.frosted-style .design-toolbar.now-playing-header {
+  margin: 10px 16px 0;
+}
+
+.frosted-style .design-toolbar entry.search {
   border-radius: 999px;
-  background-color: color-mix(in srgb, var(--frost-ink) 9%, transparent);
+  background-color: var(--frost-control);
+}
+
+.frosted-style .design-toolbar-actions {
+  padding: 2px 4px;
+}
+
+.frosted-style .main-toolbar windowcontrols {
+  margin-left: 5px;
+}
+
+.frosted-style .main-toolbar button:not(.suggested-action) {
+  border-radius: 999px;
+}
+
+.frosted-style .design-toolbar entry.search:focus-within {
+  outline: 2px solid var(--accent-bg-color);
+  outline-offset: -2px;
 }
 
 .frosted-style .dim-label,
-.frosted-style searchentry text placeholder {
+.frosted-style entry.search text placeholder {
   color: var(--frost-muted);
   opacity: 1;
 }
@@ -128,8 +182,57 @@
 }
 
 .frosted-style .library-tile {
-  padding: 5px;
+  padding: 4px;
   border-radius: 13px;
+}
+
+.frosted-style .library-grid > child {
+  padding: 2px;
+}
+
+.frosted-style .library-grid-cell {
+  margin: 2px;
+}
+
+.frosted-style .gallery-artist {
+  padding: 6px;
+  border-radius: 16px;
+}
+
+.frosted-style .gallery-portrait {
+  min-width: 116px;
+  min-height: 116px;
+  border-radius: 999px;
+  background: var(--frost-control);
+  box-shadow: 0 2px 5px rgb(3 8 20 / 0.20);
+}
+
+.frosted-style.compact .gallery-portrait {
+  min-width: 100px;
+  min-height: 100px;
+}
+
+.frosted-style .gallery-playlist {
+  min-width: 220px;
+  padding: 8px;
+  border-radius: 15px;
+}
+
+.frosted-style .gallery-playlist-cover {
+  min-width: 62px;
+  min-height: 62px;
+  border-radius: 10px;
+  background: var(--frost-control);
+}
+
+.frosted-style gridview > child:hover .gallery-artist,
+.frosted-style gridview > child:focus-within .gallery-artist {
+  background: var(--frost-hover);
+}
+
+.frosted-style gridview > child:hover .gallery-playlist,
+.frosted-style gridview > child:focus-within .gallery-playlist {
+  border-color: color-mix(in srgb, var(--accent-bg-color) 55%, var(--frost-line));
 }
 
 .frosted-style .library-cover,
@@ -157,6 +260,32 @@
   border-radius: 10px;
 }
 
+.frosted-style list > row.media-track-row {
+  margin: 2px 0;
+  border: none;
+  border-radius: 10px;
+  background-color: color-mix(in srgb, var(--frost-ink) 3%, transparent);
+}
+
+.frosted-style list > row.media-track-row:hover {
+  background-color: var(--frost-hover);
+}
+
+.frosted-style list > row.media-track-row.played-track {
+  opacity: 0.84;
+}
+
+.frosted-style list > row.media-track-row.current-track,
+.frosted-style list > row.media-track-row:selected {
+  color: var(--frost-ink);
+  background-color: color-mix(in srgb, var(--accent-bg-color) 19%, var(--frost-control));
+  box-shadow: inset 2px 0 var(--accent-bg-color);
+}
+
+.frosted-style .track-list-cover {
+  border-radius: 6px;
+}
+
 .frosted-style .design-detail-hero {
   padding: 14px;
 }
@@ -182,7 +311,10 @@
 }
 
 .frosted-style .player-bar {
-  margin: 7px 22px 12px;
+  margin: 6px 16px 13px;
+  border-radius: 24px;
+  background-color: var(--frost-control);
+  box-shadow: 0 4px 10px rgb(3 8 20 / 0.22);
 }
 
 .frosted-style .player-bar > separator {
@@ -206,17 +338,28 @@
   font-size: 0.85em;
 }
 
+.frosted-style .player-output-group {
+  padding: 1px 3px;
+  border-radius: 999px;
+  background: var(--frost-hover);
+}
+
 .frosted-style .design-now-playing-transport,
 .frosted-style .design-now-playing-actions {
+  background-color: var(--frost-control);
   padding: 10px 16px;
 }
 
 .frosted-style .now-playing-view .player-cover {
-  border-radius: 17px;
+  border-radius: 20px;
+}
+
+.frosted-style .now-playing-view .player-cover-frame > border {
+  border: none;
 }
 
 .frosted-style .now-playing-view .title-1 {
-  font-size: 2em;
+  font-size: 2.45em;
   font-weight: 800;
 }
 
@@ -240,9 +383,13 @@
 }
 
 .frosted-style .now-playing-artwork-blur {
-  opacity: 0.23;
+  opacity: 0.36;
+}
+
+.frosted-style.dark-scheme .now-playing-artwork-blur {
+  opacity: 0.49;
 }
 
 .frosted-style.amoled .now-playing-artwork-blur {
-  opacity: 0.10;
+  opacity: 0.19;
 }

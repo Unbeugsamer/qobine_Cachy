@@ -135,7 +135,33 @@ impl<T: Copy + PartialEq> Options<T> {
 pub(super) enum TimelinePlacement {
     Inline,
     Below,
+    WithTransport,
 }
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum NavigationLayout {
+    #[default]
+    Sidebar,
+    Dock,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum CollectionLayout {
+    #[default]
+    Tiles,
+    Gallery,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct WorkspaceLayout {
+    pub(super) navigation: NavigationLayout,
+    pub(super) collection: CollectionLayout,
+}
+
+const INTEGRATED_WORKSPACE: WorkspaceLayout = WorkspaceLayout {
+    navigation: NavigationLayout::Sidebar,
+    collection: CollectionLayout::Tiles,
+};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct PlayerLayout {
@@ -160,6 +186,7 @@ pub(super) struct DesignProfile {
     pub(super) density: Options<Density>,
     pub(super) navigation_default: NavigationMode,
     pub(super) effects: Options<EffectStrength>,
+    pub(super) workspace: WorkspaceLayout,
     pub(super) player: PlayerLayout,
     pub(super) css_class: Cow<'static, str>,
     pub(super) stylesheet: Option<Cow<'static, str>>,
@@ -242,6 +269,7 @@ pub(super) static ORIGINAL: DesignProfile = DesignProfile {
     density: NORMAL_DENSITY,
     navigation_default: NavigationMode::Standard,
     effects: NO_EFFECTS,
+    workspace: INTEGRATED_WORKSPACE,
     player: ORIGINAL_PLAYER,
     css_class: Cow::Borrowed("original-style"),
     stylesheet: None,
@@ -259,6 +287,7 @@ pub(super) static DEFAULT_PROFILE: DesignProfile = DesignProfile {
     density: CUSTOM_DENSITY,
     navigation_default: NavigationMode::Standard,
     effects: NO_EFFECTS,
+    workspace: INTEGRATED_WORKSPACE,
     player: PlayerLayout {
         timeline: TimelinePlacement::Below,
         show_quality: true,
@@ -281,8 +310,12 @@ static FROSTED: DesignProfile = DesignProfile {
         ]),
         default: EffectStrength::Subtle,
     },
+    workspace: WorkspaceLayout {
+        navigation: NavigationLayout::Dock,
+        collection: CollectionLayout::Gallery,
+    },
     player: PlayerLayout {
-        timeline: TimelinePlacement::Below,
+        timeline: TimelinePlacement::WithTransport,
         show_quality: true,
         emphasize_play: true,
         floating: true,
@@ -292,7 +325,7 @@ static FROSTED: DesignProfile = DesignProfile {
     stylesheet: Some(Cow::Borrowed(include_str!("appearance/frosted.css"))),
     // The rest of the options use the same preferences as Classic.
     author: Cow::Borrowed("Qobine Plasma contributors"),
-    revision: 1,
+    revision: 2,
     interface_version: INTERFACE_VERSION,
     color_mode: CUSTOM_COLOR,
     accent_mode: CUSTOM_ACCENT,

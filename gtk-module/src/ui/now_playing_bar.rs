@@ -55,6 +55,8 @@ pub struct NowPlayingBar {
     inline_volume: gtk::Scale,
     #[cfg(test)]
     full_volume: gtk::Scale,
+    #[cfg(test)]
+    show_windowed_fixture: Rc<dyn Fn()>,
 
     progress_scale: gtk::Scale,
     progress_current_label: gtk::Label,
@@ -307,6 +309,7 @@ impl NowPlayingBar {
         transport.append(&next_button);
 
         let output = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+        output.add_css_class("player-output-group");
         output.set_halign(gtk::Align::End);
         output.set_valign(gtk::Align::Center);
         output.append(&inline_volume);
@@ -415,6 +418,7 @@ impl NowPlayingBar {
         let cover_frame = gtk::Frame::builder()
             .child(&clamp)
             .valign(gtk::Align::Center)
+            .css_classes(["player-cover-frame"])
             .build();
 
         let progress_box = gtk::Box::builder()
@@ -434,6 +438,7 @@ impl NowPlayingBar {
         let playback_box = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .valign(gtk::Align::Fill)
+            .css_classes(["player-control-group"])
             .build();
 
         playback_box.append(&controls_box);
@@ -456,6 +461,16 @@ impl NowPlayingBar {
         let left_box = gtk::Box::builder()
             .orientation(gtk::Orientation::Horizontal)
             .spacing(12)
+            .valign(gtk::Align::Fill)
+            .hexpand(true)
+            .build();
+        let artwork_layout = adw::WrapBox::builder()
+            .orientation(gtk::Orientation::Horizontal)
+            .wrap_policy(adw::WrapPolicy::Minimum)
+            .child_spacing(12)
+            .line_spacing(12)
+            .justify(adw::JustifyMode::Fill)
+            .justify_last_line(true)
             .valign(gtk::Align::Fill)
             .hexpand(true)
             .build();
@@ -494,8 +509,9 @@ impl NowPlayingBar {
         bar.append(&separator);
         bar.append(&content);
 
+        let player_clamp = adw::Clamp::builder().child(&bar).build();
         let revealer = gtk::Revealer::builder()
-            .child(&bar)
+            .child(&player_clamp)
             .reveal_child(false)
             .halign(gtk::Align::Fill)
             .valign(gtk::Align::End)
@@ -504,12 +520,19 @@ impl NowPlayingBar {
             .build();
 
         let now_playing = NowPlayingView::new(controls, &cover, request_favorite);
+        now_playing.root.set_child(Some(&appearance.backdrop()));
         track_info_box.insert_child_after(&now_playing.details, Some(&subtitle_box));
-        let normal = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let workspace_column = gtk::Box::new(gtk::Orientation::Vertical, 0);
         // Keep usable space above the player, including after a small size is requested at startup.
-        normal.set_size_request(MAIN_WINDOW_MIN_WIDTH, MAIN_WINDOW_MIN_HEIGHT);
-        normal.append(workspace);
-        normal.append(&revealer);
+        workspace_column.set_size_request(MAIN_WINDOW_MIN_WIDTH, MAIN_WINDOW_MIN_HEIGHT);
+        workspace_column.append(workspace);
+        workspace_column.append(&revealer);
+        // The layout is sized by the actual workspace, not by the decoration.
+        let normal = gtk::Overlay::builder()
+            .child(&appearance.backdrop())
+            .build();
+        normal.add_overlay(&workspace_column);
+        normal.set_measure_overlay(&workspace_column, true);
         let stack = gtk::Stack::builder()
             .hhomogeneous(false)
             .vhomogeneous(false)
@@ -538,13 +561,13 @@ impl NowPlayingBar {
                 let compact = layout.size == PlayerSize::Compact && !fullscreen;
                 let floating_full = fullscreen && layout.floating;
                 let (cover_min, cover_max, inset, gap) = if floating_full {
-                    (256, 340, 12, 24)
+                    (168, 460, 12, 26)
                 } else if fullscreen {
                     (120, 450, 16, 12)
                 } else if layout.floating && compact {
-                    (36, 36, 4, 6)
+                    (38, 38, 5, 8)
                 } else if layout.floating {
-                    (48, 48, 6, 8)
+                    (52, 52, 7, 10)
                 } else if compact {
                     (32, 32, 3, 6)
                 } else {
@@ -575,6 +598,20 @@ impl NowPlayingBar {
                     content.prepend(&left_box);
                     content.append(&output);
                     playback_box.prepend(&controls_box);
+                }
+                let artwork_wrapped = artwork_layout.parent().is_some();
+                if floating_full && !artwork_wrapped {
+                    left_box.remove(&cover_frame);
+                    left_box.remove(&text_column);
+                    artwork_layout.append(&cover_frame);
+                    artwork_layout.append(&text_column);
+                    left_box.append(&artwork_layout);
+                } else if !floating_full && artwork_wrapped {
+                    artwork_layout.remove(&cover_frame);
+                    artwork_layout.remove(&text_column);
+                    left_box.remove(&artwork_layout);
+                    left_box.append(&cover_frame);
+                    left_box.append(&text_column);
                 }
                 let destination: &gtk::Widget = if fullscreen {
                     full_transport.upcast_ref()
@@ -618,28 +655,57 @@ impl NowPlayingBar {
                         );
                     }
                 }
-                full_clamp.set_maximum_size(if floating_full { 1060 } else { 680 });
-                full_clamp.set_tightening_threshold(if floating_full { 900 } else { 500 });
+                if full_actions.parent().as_ref() != Some(transport_parent.upcast_ref()) {
+                    if let Some(parent) = full_actions.parent().and_downcast::<gtk::Box>() {
+                        parent.remove(&full_actions);
+                    }
+                    transport_parent.append(&full_actions);
+                }
+                full_clamp.set_maximum_size(if floating_full { 1210 } else { 680 });
+                full_clamp.set_tightening_threshold(if floating_full { 1080 } else { 500 });
                 full_actions.set_orientation(if floating_full {
                     gtk::Orientation::Horizontal
                 } else {
                     gtk::Orientation::Vertical
                 });
+                full_actions.set_halign(if floating_full {
+                    gtk::Align::Start
+                } else {
+                    gtk::Align::Center
+                });
                 full_transport.set_spacing(if floating_full { 8 } else { 16 });
                 metadata.set_propagate_natural_width(fullscreen && !floating_full);
+                metadata.set_min_content_width(if floating_full {
+                    228
+                } else if layout.floating && !fullscreen {
+                    if compact { 112 } else { 132 }
+                } else {
+                    92
+                });
+                player_clamp.set_maximum_size(if layout.floating {
+                    if layout.size == PlayerSize::Compact {
+                        990
+                    } else {
+                        1110
+                    }
+                } else {
+                    i32::MAX
+                });
+                player_clamp.set_tightening_threshold(if layout.floating { 900 } else { i32::MAX });
                 output.set_halign(if fullscreen {
                     gtk::Align::Center
                 } else {
                     gtk::Align::End
                 });
                 inline_volume.set_visible(!compact && !fullscreen);
+                inline_volume.set_width_request(if layout.floating { 58 } else { 84 });
                 volume_button.set_visible(compact);
                 left_box.set_orientation(if fullscreen && !floating_full {
                     gtk::Orientation::Vertical
                 } else {
                     gtk::Orientation::Horizontal
                 });
-                cover_frame.set_hexpand(fullscreen && !floating_full);
+                cover_frame.set_hexpand(fullscreen);
                 // Keep artwork loads and changes of texture aspect ratio out of
                 // the horizontal size request in the normal and compact bars.
                 cover.set_content_fit(if fullscreen && !floating_full {
@@ -651,6 +717,8 @@ impl NowPlayingBar {
                 cover.set_size_request(cover_min, cover_min);
                 placeholder.set_pixel_size(if fullscreen { 64 } else { 20 });
                 left_box.set_spacing(gap);
+                artwork_layout.set_child_spacing(gap);
+                artwork_layout.set_line_spacing(gap);
                 content.set_child_spacing(gap);
                 controls_box.set_spacing(gap / 2);
                 controls_box.set_valign(gtk::Align::Center);
@@ -695,6 +763,9 @@ impl NowPlayingBar {
                 queue_button.set_visible(!fullscreen);
                 content.set_margin_top(inset);
                 content.set_margin_bottom(inset);
+                content.set_margin_start(if layout.floating { 10 } else { 12 });
+                content.set_margin_end(if layout.floating { 10 } else { 12 });
+                separator.set_visible(!layout.floating);
                 if layout.emphasize_play {
                     play.add_css_class("player-primary");
                 } else {
@@ -706,7 +777,8 @@ impl NowPlayingBar {
                 progress_box.set_margin_start(if below { 16 } else { 0 });
                 progress_box.set_margin_end(if below { 16 } else { 0 });
                 progress_box.set_margin_bottom(if below { 6 } else { 0 });
-                playback_spacer.set_visible(!compact);
+                playback_spacer
+                    .set_visible(!compact && layout.timeline != TimelinePlacement::WithTransport);
             }
         };
         apply_layout(false, &layout.borrow());
@@ -732,7 +804,7 @@ impl NowPlayingBar {
             let back = now_playing.back.downgrade();
             let queue_button = now_playing.queue_button().downgrade();
             let leave = leave.downgrade();
-            move |window: &adw::ApplicationWindow, active: bool| {
+            move |window: &adw::ApplicationWindow, active: bool, fullscreen_window: bool| {
                 if open.replace(active) == active {
                     return;
                 }
@@ -751,7 +823,9 @@ impl NowPlayingBar {
                     if let Some(back) = back.upgrade() {
                         back.grab_focus();
                     }
-                    window.fullscreen();
+                    if fullscreen_window {
+                        window.fullscreen();
+                    }
                 } else {
                     if let Some(queue_button) = queue_button.upgrade() {
                         queue_button.popdown();
@@ -797,6 +871,7 @@ impl NowPlayingBar {
                     show(
                         &window,
                         stack.visible_child().as_ref() != Some(full.upcast_ref()),
+                        true,
                     );
                 }
             }
@@ -806,15 +881,25 @@ impl NowPlayingBar {
             let show = show.clone();
             move |_, _| {
                 if let Some(window) = window.upgrade() {
-                    show(&window, false);
+                    show(&window, false, false);
                 }
             }
         });
+        #[cfg(test)]
+        let show_windowed_fixture = {
+            let window = window.downgrade();
+            let show = show.clone();
+            Rc::new(move || {
+                if let Some(window) = window.upgrade() {
+                    show(&window, true, false);
+                }
+            })
+        };
         window.connect_fullscreened_notify({
             let show = show.clone();
             move |window| {
                 if !window.is_fullscreen() {
-                    show(window, false);
+                    show(window, false, false);
                 }
             }
         });
@@ -826,7 +911,7 @@ impl NowPlayingBar {
                 if !revealer.reveals_child()
                     && let Some(window) = window.upgrade()
                 {
-                    show(&window, false);
+                    show(&window, false, false);
                 }
             }
         });
@@ -860,6 +945,8 @@ impl NowPlayingBar {
             inline_volume,
             #[cfg(test)]
             full_volume,
+            #[cfg(test)]
+            show_windowed_fixture,
             setting_volume_from_backend,
         }
     }
@@ -1121,6 +1208,11 @@ impl NowPlayingBar {
 #[cfg(test)]
 pub(super) fn set_fixture_cover(bar: &NowPlayingBar, cover: &gdk::MemoryTexture) {
     bar.cover.set_paintable(Some(cover));
+}
+
+#[cfg(test)]
+pub(super) fn show_windowed_fixture(bar: &NowPlayingBar) {
+    (bar.show_windowed_fixture)();
 }
 
 #[cfg(test)]
