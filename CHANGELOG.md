@@ -1,5 +1,14 @@
 # Changelog
 
+## Unveröffentlicht · Phase 5A
+
+- Frosted ergänzt Original und Classic als wählbares Floating-Glass-Profil.
+  Navigation, Kopfzeile und Player bilden abgesetzte Flächen. Bibliothek,
+  Detailseiten und Now Playing verwenden die bisherigen GTK-Funktionen.
+- Off, Subtle und Strong steuern die anwendungsinternen Glaseffekte.
+  Strong verwendet in Now Playing einen begrenzten GSK-Coverhintergrund.
+  [Phase 5A](docs/PHASE-5A.md)
+
 ## Unveröffentlicht · Phase 4A.5
 
 - Nach 11 von 12 bestandenen Plasma-Praxistests erhält das Hauptfenster

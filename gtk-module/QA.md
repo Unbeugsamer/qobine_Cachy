@@ -229,3 +229,15 @@ Der Discover-Test verwendet ein Banner, ein quadratisches Bild und zwei
 Ersatzfälle. Der Albumtest vergleicht quadratische Cover sowie die
 Ausrichtung der Beschriftungen bei kurzen und langen Metadaten.
 [Ergebnisse der Abschlussprüfung](../docs/PHASE-4A5.md#abschluss-nach-der-plasma-abnahme)
+
+### Frosted und Floating Glass
+
+Die Display-Suite prüft Profilauswahl und Effektpräferenz, normale und
+kompakte Wiedergabe, die Suchfeldübergabe aus Detailseiten sowie die
+Bildtönung und den zwischengespeicherten GSK-Hintergrund. Standard und
+Kompakt bleiben bis zum Bedienminimum geprüft. Der PNG-Ausgabepfad
+`QOBINE_UI_SCREENSHOTS` erfasst die produktive Hierarchie mit synthetischen
+Daten. `QOBINE_FROSTED_BENCH=1` ergänzt den Vergleich mit Classic anhand
+von Profilanwendung, Resize, Scrollen, Coverwechseln und simuliertem
+Wiedergabefortschritt. Hardware- und KWin-Prüfungen stehen im Phasenbericht.
+[Phase 5A](../docs/PHASE-5A.md)

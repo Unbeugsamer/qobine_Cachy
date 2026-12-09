@@ -183,14 +183,14 @@ benötigt eine separate Freigabe.
    KDE Plasma und Wayland wurde die grundlegende Funktion bestätigt.
    Die vollständige Einzeltestmatrix bleibt offen.
 5. **4A.5 · Benutzerfreundlichkeit und individuelle Darstellungsgrößen.**
-   [11 von 12 Praxistests bestanden, abschließende Korrekturen umgesetzt](docs/PHASE-4A5.md#abschluss-nach-der-plasma-abnahme).
+   [Praktische Abschlussabnahme für `1dd2ec1` bestanden](docs/PHASE-4A5.md#abschluss-nach-der-plasma-abnahme).
    Die Nachbesserung liefert ein direktes Suchfeld, sichtbare Suchoptionen,
    lokale Filterfelder und gerenderte Gruppenüberschriften. Die kompakte
    Navigation und der Player bleiben gemeinsame Komponenten.
    Für das Hauptfenster gilt ein gemeinsames Bedienminimum. Discover
    zeigt redaktionelle Playlistbilder in einem Breitformatbereich.
    Albumkacheln richten Bilder und Beschriftungen zeilenweise aus.
-   Die abschließende Prüfung der Korrekturen unter KWin bleibt offen.
+   Vollständige Screenreader- und Skalierungsspezialtests bleiben offen.
    Alle Ansichten aus Sicht neuer Nutzer prüfen. Bestehende Bedienelemente
    verständlicher gruppieren und Einstellungen, Konto, Suche, Filter und
    Sortierung leichter auffindbar machen. Aktive Filter und Sortierung
@@ -214,15 +214,17 @@ benötigt eine separate Freigabe.
 Komplexität mittel bis hoch. Die Schnittstelle und ihre Sicherheitsgrenzen
 bilden die Grundlage für die späteren Teilaufgaben.
 
-## Phase 5 · Frosted
+## Phase 5 · Frosted und individuelle Gestaltung
 
-**Status:** geplant. Frosted wird nur bei nachgewiesener Stabilität,
-Performance und Lesbarkeit zum Standard für Neuinstallationen. Gespeicherte
-Profilauswahlen bleiben bei Updates erhalten. Original und Classic bleiben
-als schlichte, ressourcenschonende Alternativen verfügbar.
+### 5A · Frosted / Floating Glass
 
-- Eigenes Musikclient-Design, inspiriert von Tidal und Apple Music. Schmale
-  adaptive Navigation, kompakte Titellisten, dezente Hover-/Auswahlzustände,
+**Status:** integriertes Profil für den Teststand. Die Plasma-Praxisabnahme
+steht aus. Classic bleibt der Standard. Eine spätere Änderung für
+Neuinstallationen setzt Praxistest und ausdrückliche Freigabe voraus.
+[Phasenbericht](docs/PHASE-5A.md)
+
+- Eigenes Musikclient-Design, inspiriert von Tidal und Apple Music. Eine
+  schwebende Navigation, kompakte Titellisten, dezente Hover-/Auswahlzustände,
   weniger Trennlinien, konsistente Typografie, klare Hierarchie und effiziente
   Flächennutzung. Titel links, zentrale Wiedergabe, Lautstärke und Extras rechts.
   Suche gut erreichbar halten. Album- und Playlistköpfe dynamisch gestalten.
@@ -233,7 +235,16 @@ als schlichte, ressourcenschonende Alternativen verfügbar.
   Hintergrundarbeit bei Coverwechseln cachen. Eine voll funktionsfähige
   Darstellung ohne Blur bereitstellen, ohne permanente Animationen oder
   aufwendige Lichtbrechung.
-- **Visueller Layout-Editor.** Eine anklickbare Vorschau des aktiven Designs
+
+Frosted verwendet die bestehende feste Navigation sowie ein eigenes
+Floating-Layout und abgestufte anwendungsinterne Effekte. Studio bleibt
+als Konzept vorgemerkt und kann später Ideen für Manga liefern.
+
+### 5B · Visueller Layout-Editor
+
+**Status:** geplant, separat freizugeben.
+
+- Eine anklickbare Vorschau des aktiven Designs
   öffnet kontextbezogene Einstellungen. Vorschau und laufende Anwendung
   reagieren unmittelbar und verwenden dasselbe Einstellungsmodell wie
   Preferences. Übernehmen, Abbrechen und Wiederherstellen der Standardwerte
@@ -245,7 +256,12 @@ als schlichte, ressourcenschonende Alternativen verfügbar.
   Player, unterstützten Anordnungen, Sichtbarkeit optionaler Angaben,
   Zeitleiste und Wiedergabesteuerung prüfen. Transportknöpfe und Zeitleiste
   müssen bei wechselnden Metadaten ihre Positionsstabilität behalten.
-- **Mini-Player.** Ausdrücklich aktivierbarer Wiedergabemodus mit Cover,
+
+### 5C · Mini-Player
+
+**Status:** geplant, separat freizugeben.
+
+- Ausdrücklich aktivierbarer Wiedergabemodus mit Cover,
   Titel, Interpret, Transportsteuerung, Zeitleiste und optionaler Lautstärke.
   Er verwendet dieselbe Wiedergabeinstanz und denselben Zustand, unterstützt
   das aktive Design, lässt sich im Layout-Editor anpassen und bietet die

@@ -35,7 +35,8 @@ Die Profilauswahl unter **Preferences → Appearance → Design profile**
 bezieht ihre Einträge aus der Registrierung. Sie zeigt den Namen und
 eine Kurzbeschreibung der aktiven Darstellung. **Original** verwendet
 GTK- und Libadwaita-Standardstile. **Classic** verwendet die bisherige
-Qobine-Plasma-Gestaltung. Beide greifen auf dieselben Widgets,
+Qobine-Plasma-Gestaltung und bleibt Standard. **Frosted** (`frosted`)
+verwendet Floating Glass. Alle drei greifen auf dieselben Widgets,
 Aktionen und Datenmodelle zu.
 
 ## Einstellungen und Auflösung
@@ -60,7 +61,7 @@ kompatiblen Profil wieder wirksam.
 | Albumkacheln | `album-tile-size` | `small`, `medium`, `large` oder automatisch. |
 | Titelzeilen | `track-row-size` | Dieselben getrennt gespeicherten Werte für die Zeilenhöhe. |
 | Titelcover | `track-cover-size` | Dieselben getrennt gespeicherten Werte für Titelcover. Die Zeile erhält bei Bedarf mehr Höhe. |
-| Effektstärke | `effects` | `off`, `subtle`, `strong`. Beide aktuellen Darstellungen unterstützen `off`. Die Effektstärke wird als eigener Wert geführt. |
+| Effektstärke | `effects` | `off`, `subtle`, `strong`. Original und Classic lösen den Wert als `off` auf. Frosted unterstützt alle drei Stufen und verwendet `subtle`, wenn kein Wert gespeichert ist. |
 
 Beim nächsten Speichern wird `profile-id` gesetzt und `original` als
 Kompatibilitätswert geschrieben. Frühere Builds lesen weiterhin dieselben
@@ -71,8 +72,8 @@ Paketrollback. Die Grenzen dafür stehen im [Sicherheitskonzept](SECURITY-CONCEP
 Die moderne Ansicht verwendet ohne individuelle Werte Systemfarben,
 Systemakzent, Normaldichte und keine zusätzlichen Effekte. Die bisherige
 Originalansicht akzeptiert Systemfarben, Systemakzent und Normaldichte.
-Die individuellen Einstellungen werden beim Wechsel zwischen den beiden
-Ansichten beibehalten. Die Auswahllisten zeigen unterstützte Werte.
+Die individuellen Einstellungen werden beim Wechsel der Profile
+beibehalten. Die Auswahllisten zeigen unterstützte Werte.
 Eine Einstellung mit nur einem wirksamen Wert bleibt ausgeblendet.
 Die manuelle Farbauswahl erscheint bei manueller Akzentquelle.
 Ein Profilwechsel speichert die ID und erhält die gespeicherten
@@ -92,7 +93,7 @@ Mindestmaße der sichtbaren Inhalte. Der Grenzwert gilt unabhängig von
 Profil, Navigation und Playergröße. Now Playing hat seine eigene
 Größenberechnung. Seitenleiste und Inhaltslisten behalten ihre Scrollflächen.
 
-**Preferences → Appearance → Player size** gilt in beiden Profilen und bleibt
+**Preferences → Appearance → Player size** gilt in allen Profilen und bleibt
 bei Profilwechseln erhalten. Die Einstellung wirkt auf Cover und Abstände der
 Playerleiste und verwendet dieselben Widgets und Aktionen. Compact
 kann auf einer Zeile stehen und bei beengtem Platz umbrechen.
@@ -130,7 +131,17 @@ vorhandene Cover-Farbprobe bleiben erhalten.
 | `.library-tile`, `.library-cover`, `.now-playing-view`, `.player-bar`, `.player-cover`, `.player-primary`, `.player-quality`, `.player-timeline` | Definierte Gestaltungsbereiche vorhandener Widgets. |
 | `.discover-playlist-artwork` | Gleich große Fläche für redaktionelle Playlistbilder in Discover. Die Bilddarstellung erhält das Seitenverhältnis. |
 | `.compact`, `.amoled`, `.design-effects-subtle`, `.design-effects-strong` | Wirksame, vom Profil unterstützte Optionen am Fenster. Fehlende Effektklasse entspricht `off`. |
-| `PlayerLayout` | Die Zeitleiste sitzt je nach Profil und Playergröße in einer Leiste oder darunter. Umschalten zwischen Bibliothek und Now Playing setzt Cover, Metadaten, Steuerung und Zeitleiste in die jeweilige Fläche. GTK bricht beim Fenster-Resize innerhalb der aktuellen Fläche um, die Widgets bleiben eingehängt. Metadaten und Zeiten bleiben bei der horizontalen Größenverteilung begrenzt. |
+| `PlayerLayout` | Die Zeitleiste sitzt je nach Profil und Playergröße in einer Leiste oder darunter. Die Floating-Variante verwendet eine getrennte Inhaltsüberschrift, Cover und Text nebeneinander in Now Playing und eine eigene Steuerungsfläche. Ein expliziter Wechsel kann die gemeinsamen Bedienelemente einmal umhängen. Beim Resize bleiben die Widgets eingehängt. Metadaten und Zeiten bleiben bei der horizontalen Größenverteilung begrenzt. |
+
+Stabile Bereichs-IDs für die spätere Vorschau sind die Klassen
+`design-workspace` für die Hauptfläche, `design-navigation` und
+`design-toolbar` für Navigation und Werkzeugleisten, `design-library` für
+den Bibliotheksinhalt, `design-detail-hero` für Detailköpfe, `player-bar`
+für den normalen Player, `now-playing-view` für Now Playing sowie
+`design-now-playing-transport` und `design-now-playing-actions` für dessen
+Funktionsflächen. Die Klassen adressieren vorhandene Produktivwidgets.
+Der spätere Editor kann die Bereichs-IDs zu typisierten Einstellungen
+zuordnen. Relevante Anpassungsparameter stehen in der Roadmap zu 5B.
 
 Weitere Profile können andere geprüfte Layoutwerte und CSS-Token verwenden.
 Neue Layoutplätze werden in den gemeinsamen Widgets umgesetzt und in der

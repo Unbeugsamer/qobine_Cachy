@@ -317,6 +317,8 @@ Profil und nach dem Update eines synthetischen geschützten Profils vom
 vorigen 4A.5-Stand. Geprüft wurden SQLite 3.54.0, Datenbankintegrität,
 beide verschlüsselten Zugangsdaten-Dateien und die Darstellungseinstellungen.
 Die Dateien des vorhandenen Testprofils blieben bytegenau erhalten.
-Die vollständige KWin-Abnahme dieser Korrekturen einschließlich
-fraktionaler Skalierung steht aus.
+Der Nutzer bestätigte anschließend die Abschlusskorrekturen von `1dd2ec1`
+im praktischen KWin-Test unter CachyOS. Vollständige Screenreader- und
+Skalierungsspezialtests, insbesondere eine dokumentierte Matrix für
+fraktionale Skalierung, wurden dabei nicht einzeln bestätigt.
 [GitHub-Actions-Prüfungen](https://github.com/Unbeugsamer/qobine_Cachy/pull/1/checks)
