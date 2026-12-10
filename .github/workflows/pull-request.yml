@@ -151,7 +151,7 @@ jobs:
           Path(".qobine-plasma-ci.json").write_text(json.dumps(manifest))
           PYTHON
           if flatpak-builder --user --disable-rofiles-fuse --install-deps-from=flathub \
-              --force-clean --default-branch=test --arch=x86_64 \
+              --force-clean --keep-build-dirs --default-branch=test --arch=x86_64 \
               --repo=out/secure-repo --subject="Built from ${GITHUB_SHA}" \
               out/secure-build .qobine-plasma-ci.json >out/secure-build.log 2>&1; then
             flatpak build-bundle out/secure-repo out/qobine-plasma-x86_64.flatpak \
@@ -184,6 +184,53 @@ jobs:
         with:
           name: qobine-plasma-test-x86_64
           path: out/qobine-plasma-x86_64.flatpak
+          if-no-files-found: error
+
+      - name: Capture Frosted GTK visuals with synthetic data
+        if: steps.plasma_x86.outcome == 'success'
+        shell: bash
+        run: |
+          mapfile -t fixtures < <(find -L .flatpak-builder/build/gtk-module/target/release \
+            -type f -name 'gtk_module-*' -perm /111 | sort)
+          test "${#fixtures[@]}" = 1
+          install -m755 "${fixtures[0]}" out/gtk-fixture
+          output="$PWD/out/ui-visuals"
+          mkdir -p "$output"
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          export WAYLAND_DISPLAY=wayland-qobine-fixture
+          weston --backend=headless --socket="$WAYLAND_DISPLAY" --idle-time=0 \
+            --width=1280 --height=800 >out/ui-weston.log 2>&1 &
+          compositor=$!
+          trap 'kill "$compositor" 2>/dev/null || true' EXIT
+          for attempt in {1..10}; do
+            test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" && break
+            kill -0 "$compositor"
+            sleep 1
+          done
+          test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+          flatpak run --devel --command=sh --socket=wayland --share=ipc \
+            --unshare=network --filesystem="$PWD/out" --env=GDK_BACKEND=wayland \
+            --env=GTK_A11Y=atspi --env=QOBINE_TEST_FULLSCREEN=1 \
+            --env=QOBINE_UI_SCREENSHOTS="$output" org.gnome.Sdk//50 -ec '
+              dbus-run-session -- sh -ec '\''
+                gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus --method org.a11y.Bus.GetAddress >/dev/null
+                exec "$1" theme_and_original_profile_resolve_without_css_errors --include-ignored --nocapture
+              '\'' sh "$1"
+            ' sh "$PWD/out/gtk-fixture"
+          test -s "$output/frosted-scroll-overlapping-glass.png"
+          for first_frame in "$output"/motion/*-00.png; do
+            name=${first_frame%-00.png}
+            ffmpeg -hide_banner -loglevel error -framerate 30 -i "$name-%02d.png" \
+              -vf 'scale=960:-2' -an -c:v libvpx-vp9 -b:v 0 -crf 30 "$name.webm"
+          done
+          rm "$output"/motion/*.png
+
+      - name: Upload Frosted screenshots and animations
+        if: steps.plasma_x86.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: qobine-frosted-ui-x86_64
+          path: out/ui-visuals
           if-no-files-found: error
 
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
