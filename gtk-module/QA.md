@@ -249,3 +249,22 @@ die Alpha-Ränder der Strong-Textur und deren Wiederverwendung. Die
 Screenshot-Serie enthält eine Fensteransicht und Vollbildansichten von
 Now Playing mit synthetischen hellen, dunklen und kontrastreichen Covern.
 [Gestalterische Nachbesserung](../docs/PHASE-5A.md#gestalterische-nachbesserung)
+
+### Material und Mikroanimationen
+
+Die GTK-Suite prüft den Glas-Schalter, den Altwertimport, getrennte
+Animations- und Materialeinstellungen sowie die Profilsymbole. Die
+Anzeigetests schalten zwischen Off, Reduced, Normal und Enhanced und
+testen beide systemseitigen Varianten für reduzierte Bewegung. Sie
+prüfen den Stillstand nach einem Übergang, den Renderer-Fallback und
+die Freigabe der Covertextur beim Ausblenden. Für Now Playing werden
+lange Metadaten einschließlich der sichtbaren Elternallokation geprüft.
+
+`QOBINE_UI_SCREENSHOTS` enthält auch Sequenzen aufeinanderfolgender
+GTK-Frames zur Sichtprüfung der Übergänge. Das Archiv zeigt native
+Glasflächen, ihre Ersatzdarstellung, Light, Dark, AMOLED und die
+GTK-Backdrop-Farben im inaktiven Fensterzustand. Die Testdaten sind
+synthetisch. `QOBINE_FROSTED_BENCH=1` protokolliert Frame-Intervalle
+im kombinierten Scroll- und Coverwechseltest sowie Prozess-Ticks
+beim Wechsel des Wiedergabesymbols.
+[Material und Mikroanimationen](../docs/PHASE-5A.md#materialgestaltung-und-mikroanimationen)

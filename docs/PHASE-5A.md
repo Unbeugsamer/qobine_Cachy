@@ -1,5 +1,16 @@
 # Phase 5A · Frosted / Floating Glass
 
+## Aktueller Stand
+
+Frosted verwendet einen Schalter für Glas, Intensität 20–80 und
+eine getrennte Animationsstufe. Es nutzt Backdrop-Blur auf ausgewählten
+Flächen in GTK 4.22 und die 320-Pixel-Maske für das Cover in Now Playing.
+Die Einstellung, das Material und die eingebetteten Symbole sind unter
+[Materialgestaltung und Mikroanimationen](#materialgestaltung-und-mikroanimationen)
+beschrieben. Classic bleibt Standard.
+
+## Erster Implementierungsstand bis `10c910a`
+
 Frosted ist als integriertes Profil unter **Preferences → Appearance → Design
 profile** verfügbar. Classic bleibt Standard, die letzte Profilauswahl und
 alle persönlichen Größen behalten ihre bisherigen Einstellungen. Die
@@ -191,7 +202,10 @@ realen Wiedergabe.
   beide verschlüsselten Zugangsdaten-Dateien blieben bytegenau erhalten.
   Ein weiterer Start mit gespeichertem Frosted und Strong war erfolgreich.
 
-## Gestalterische Nachbesserung
+## Gestalterische Nachbesserung bis `31c7bef`
+
+Dieser Stand ersetzte die ursprüngliche 96-Pixel-Textur durch den
+320-Pixel-Hintergrund mit Alpha-Maske.
 
 Bei der Sichtprüfung von `10c910a` unter KDE Plasma mit Wayland bestätigte
 der Nutzer die Floating-Richtung und die Coverfarben. Die Seitenleiste
@@ -345,3 +359,126 @@ offene Praxismessungen.
   Die automatisierten Displayprüfungen decken diese Hardware- und
   Desktop-Konfigurationen nur teilweise ab.
 [CI und Testpakete im Draft-PR](https://github.com/Unbeugsamer/qobine_Cachy/pull/1/checks)
+
+## Materialgestaltung und Mikroanimationen
+
+Der Nutzer bestätigte an `31c7bef` unter Plasma und Wayland das Dock,
+die Galerieansichten und den Hintergrund von Now Playing. Die übrigen
+Flächen sollten mehr Glaswirkung erhalten. Der Vergleich mit den
+Entwürfen legte den Schwerpunkt auf eine hellere obere Materialkante,
+einen auslaufenden Reflex und erkennbare Symbole bei 16 Pixeln.
+
+Der gerenderte Streifentest verwendete GTK 4.22.4 im GNOME-50-SDK
+und in der GNOME-50-Runtime. Die Helligkeitsstreuung der feinen
+Schwarz-Weiß-Streifen sank von 127,3 außerhalb des Glases auf 1,7
+unter dem Blur in Vulkan und GL und auf 1,1 in Cairo. Die gemessenen
+Renderer verwendeten in dieser Umgebung Software. GTKs 4.21-Zweig
+führte `backdrop-filter` und die zugrundeliegenden GSK-Knoten ein.
+Qobine Plasma nutzt die Funktion ab dem getesteten Stand 4.22.
+[GTK 4.22.4 NEWS](https://github.com/GNOME/gtk/blob/4.22.4/NEWS) ·
+[GTK CSS](https://docs.gtk.org/gtk4/css-properties.html) ·
+[GTK Snapshot](https://docs.gtk.org/gtk4/class.Snapshot.html) ·
+[GSK BlurNode](https://docs.gtk.org/gsk4/class.BlurNode.html)
+
+Backdrop-Blur mit 7 Pixeln liegt auf den kleinen Flächen für Suche
+und App-Aktionen im Kopfbereich. GTK zeichnet Text und Symbole vor der
+gefilterten Ebene. Dock, Player, Detailköpfe, Galerien und Titelzeilen
+verwenden Deckkraft,
+Materialkanten und Farbüberblendung mit begrenzten Abständen. Geeignete
+Playlistkarten leiten ihren Ton aus dem bereits geladenen kleinen
+Bild ab. Die Layouts, Aktionen und Daten kommen aus dem bisherigen
+GTK-Frontend. Bei einem unbestätigten Renderer verwendet dasselbe
+Layout Tönung, Lichtkante und Schatten. Off erhält die Anordnung mit
+deckenden Flächen. In AMOLED ist die Hintergrundhelligkeit begrenzt.
+
+Now Playing behält die weich auslaufende 320-Pixel-Covertextur. Die
+quadratische Vordergrundfläche hat ihre eigene Kante; größerer
+Metadatentext wird direkt durch die äußere Scrollfläche mitgemessen.
+Die Covertextur wird bei Coverwechseln erneuert. Fortschrittsupdates
+verwenden die vorhandene Textur, ebenso ein Wechsel der Intensität.
+Beim Ausblenden wird die abgeleitete Textur freigegeben.
+
+Der bestehende Profilvertrag wurde um optionale Materialwerte und
+Animationsstufen ergänzt. Die bisherigen Werte Off, Subtle und Strong
+werden beim Lesen kompatibel auf Aus, On/35 und On/70 abgebildet.
+Das integrierte Icon-Set verwendet zehn eigens gezeichnete symbolische
+SVGs aus einer GResource. GLib kompiliert sie mit dem vorhandenen
+SDK-Werkzeug. GTK färbt die Konturen mit der wirksamen Vordergrundfarbe.
+
+Reduced bietet eine CSS-Transition von 105 ms für Materialzustände.
+Normal verwendet 150 ms für diese feinen Übergänge und ergänzt
+kurze AdwTimedAnimations beim Seiten-, Transport- und Coverwechsel.
+Enhanced setzt die CSS-Dauer auf 205 ms, hebt dekorative Bilder um
+bis zu zwei Pixel und verlängert die Fades um 65 ms. Der längste
+Cover-Fade dauert 255 ms. AdwTimedAnimation liefert kontrollierte
+Laufzeiten, so dass hier weder Federschwingung noch scrollgebundene
+Parallaxe benötigt wird. CSS-Transformationen bewegen nur Bilder
+innerhalb bestehender Klickflächen. Reduced Motion und ausgeschaltete
+GTK-Animationen unterbinden die zusätzlichen Übergänge. Laufende Fades
+enden bei Profilwechsel, Abschaltung oder Ausblenden.
+[Libadwaita Animation](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/main/class.Animation.html) ·
+[TimedAnimation](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/main/class.TimedAnimation.html) ·
+[SpringAnimation](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/main/class.SpringAnimation.html)
+
+### Messung und Sichtprüfung
+
+Der Vergleich nutzt dieselben 1.200 synthetischen Albumeinträge und 24
+gekoppelte Resize-, Scroll- und Coverwechsel. Der separate Scrolltest
+verändert 48-mal die Position bei einem Zielabstand von 18 ms, mit
+gleichbleibenden Fenstermaßen und Cover. Das 95. Perzentil misst die
+Abstände zwischen GTK-Zeichenvorgängen, also inklusive Testschleife,
+Layout und Software-Rendering. Es ist keine GPU-Zeitmessung.
+
+| Stand und Profil | CPU-Ticks beim kombinierten Wechsel | CPU-Ticks bei 8 s Fortschritt | Frame-Intervall im Scrolltest, p95 | Frames bei 2 s Stillstand |
+| --- | ---: | ---: | ---: | ---: |
+| `31c7bef`, Classic | 186 | 37 | – | 0 |
+| `31c7bef`, Frosted Off | 218 | 63 | – | 0 |
+| `31c7bef`, Frosted Subtle | 307 | 82 | – | 0 |
+| `31c7bef`, Frosted Strong | 308 | 85 | – | 0 |
+| Aktuell, Classic | 213 | 40 | 166 ms | 0 |
+| Aktuell, Frosted Off | 204 | 46 | 133 ms | 0 |
+| Aktuell, Frosted On/35 | 384 | 121 | 192 ms | 0 |
+| Aktuell, Frosted On/70 | 337 | 82 | 183 ms | 0 |
+
+Der erste Versuch mit Live-Blur auf großen Flächen benötigte im
+kombinierten Test bei On/35 und On/70 665 bzw. 558 CPU-Ticks. Beim
+Fortschritt waren es 277 bzw. 152. Deshalb sitzt der Live-Blur in der
+Endfassung nur im Kopfbereich. Aktive Materialien kosten weiterhin
+CPU-Zeit. Zehn Play/Pause-Symbolwechsel benötigten in einem separaten
+Fünf-Sekunden-Durchgang 33 CPU-Ticks in Classic. In Frosted waren es
+41 mit Off, 34 mit Normal und 47 mit Enhanced. Diese einzelne
+Software-Messung liefert Größenordnungen. Nach Abschluss der
+Übergänge meldete die statische Prüfung null zusätzliche Frames.
+
+Der direkte Vergleich mit Classic und `31c7bef` zeigt die stärkere
+Lichtkante, abgestufte Deckkraft und die feinen lokalen Navigation-
+und Transportsymbole. In Now Playing war die Interpretenzeile bei
+einer ersten Sichtprüfung trotz gewachsener Textallokation durch die
+innere GTK-Viewport-Kante abgeschnitten. Sie verwendet jetzt die
+äußere Scrollfläche mit dem vollständigen Metadatenblock. Das
+Albumcover sitzt ohne überbreite rechteckige Umrandung daneben.
+Die Aufnahmen zeigen auch die überblendete Materialvariante beim
+Renderer-Fallback und den explizit gesetzten GTK-Backdrop-Zustand.
+Die GIFs bestehen aus aufeinanderfolgenden GTK-Aufnahmen des
+Seiten-/Transportwechsels und des Coverübergangs in Now Playing.
+
+Workspace-Tests, 12 Qobuz-Unit-Tests, Formatprüfung und reguläres
+Clippy für Workspace und GTK liefen erfolgreich. Je 26 GTK-Tests
+bestanden unter X11 und headless Weston mit aktivem AT-SPI. Unter X11
+bestand die Suite zusätzlich mit GL und Cairo. Die Anzeigetests
+prüften 640 × 500 logische Pixel, lange Metadaten, den Material-Fallback,
+beide systemseitigen Varianten für reduzierte Bewegung und das Ende
+der Renderaktivität nach einem Übergang. Der Resize-Test registrierte
+null Root-Wechsel.
+
+Ein lokales
+x86_64-Testpaket startete offline mit frischem Profil und nach dem
+Update eines synthetischen Profils von `31c7bef` mit Testportal.
+SQLite 3.54.0 und Datenbankintegrität wurden geprüft. Die
+Darstellungseinstellungen und beide verschlüsselten Records blieben
+beim Update bytegenau erhalten.
+
+Die praktische Prüfung unter echtem KWin, inklusive fraktionaler
+Skalierung, Hardware-GPU, Screenreader und längerer Wiedergabe mit
+echten Covern, bleibt offen.
+[Draft-PR und CI](https://github.com/Unbeugsamer/qobine_Cachy/pull/1/checks)

@@ -218,9 +218,9 @@ bilden die Grundlage für die späteren Teilaufgaben.
 
 ### 5A · Frosted / Floating Glass
 
-**Status:** integriertes Profil mit gestalterischer Nachbesserung.
-Der erste Plasma-Test bestätigte die Floating-Richtung und die Coverfarben.
-Die gestalterische Abnahme des neuen Stands steht aus. Classic bleibt
+**Status:** integriertes Profil mit Glassteuerung und Mikroanimationen.
+Der Plasma-Test von `31c7bef` bewertete Dock, Galerien und Now Playing
+positiv. Die Abnahme des neuen Materials und der Animationen steht aus. Classic bleibt
 der Standard. Eine spätere Änderung für
 Neuinstallationen setzt Praxistest und ausdrückliche Freigabe voraus.
 [Phasenbericht](docs/PHASE-5A.md)
@@ -232,11 +232,16 @@ Neuinstallationen setzt Praxistest und ausdrückliche Freigabe voraus.
   Suche gut erreichbar halten. Album- und Playlistköpfe dynamisch gestalten.
 - Halbtransparente Playerleiste, sanfte Kanten, coverbasierte Verläufe,
   subtile Effekte in Menüs und Navigation sowie weichgezeichneter Coverhintergrund
-  im Vollbild. Effektstufen **Aus, Dezent, Intensiv**. GTK-/GSK-Unterstützung
-  nutzen, KWin-Weichzeichnung und Desktop-Transparenz nicht voraussetzen.
+  im Vollbild. **Glass effects** schaltet die Effekte ein oder aus.
+  **Glass intensity** begrenzt die Materialstärke auf 20 bis 80.
+  GTK und GSK rendern innerhalb des Fensters.
   Hintergrundarbeit bei Coverwechseln cachen. Eine voll funktionsfähige
   Darstellung ohne Blur bereitstellen, ohne permanente Animationen oder
   aufwendige Lichtbrechung.
+- **Animation strength** bietet unabhängig vom Glas Off, Reduced, Normal
+  und Enhanced. Systemseitig reduzierte oder deaktivierte Bewegung hat
+  Vorrang. Frosted bezieht seine Navigations- und Transportsymbole aus
+  lokal eingebetteten SVG-Ressourcen.
 
 Frosted verwendet ein inhaltsbegrenztes, bei Bedarf scrollbares Dock,
 eine getrennte Such- und Aktionsgruppe, Galerievarianten, eine zentrierte
@@ -260,6 +265,9 @@ später Ideen für Manga liefern.
   Player, unterstützten Anordnungen, Sichtbarkeit optionaler Angaben,
   Zeitleiste und Wiedergabesteuerung prüfen. Transportknöpfe und Zeitleiste
   müssen bei wechselnden Metadaten ihre Positionsstabilität behalten.
+- Glas, Materialintensität, Animationsstärke und profilbezogene
+  Symbolvarianten in den visuellen Layout-Editor einbinden, soweit das
+  aktive Profil diese Parameter anbietet.
 
 ### 5C · Mini-Player
 

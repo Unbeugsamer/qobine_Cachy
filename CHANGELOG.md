@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht · Phase 5A
 
+- Frosted nutzt anwendungsinternen GTK-Backdrop-Blur, abgestufte
+  Materialkanten und eine kompatible Glassteuerung mit Schalter und Regler.
+- Frosted erhält lokale Symbole und unabhängig einstellbare
+  Mikroanimationen mit Vorrang für die systemseitige Bewegungseinstellung.
+  Now Playing stellt längere Metadaten im vergrößerten Textbereich dar.
 - Frosted erhält ein inhaltsbegrenztes Dock, eine eigenständige Suchleiste,
   runde Künstlerporträts, horizontale Playlistkarten und reduzierte
   Titelzeilen mit Hervorhebung der Wiedergabe.

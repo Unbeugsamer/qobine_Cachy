@@ -15,7 +15,7 @@
 
 - Erhalte die vorhandenen Funktionen und ihre normalen Einstiegspunkte. Halte frontend-spezifische Änderungen möglichst im GTK-Modul und übernimm bestehende Komponenten, Modelle und APIs.
 - Ändere Audioengine, Streamingqualität, Authentifizierung und Qobuz-Kommunikation nur bei technischer Notwendigkeit. Die Streaming-Berichterstattung zur Künstlervergütung muss erhalten bleiben. Vermeide unnötige Abhängigkeiten und ungeprüfte Upstream-Merges.
-- Stelle gemeinsame UI-Komponenten und Anwendungslogik für alle Designprofile bereit. Verwende unterstützte GTK-/GSK-Funktionen und eigene oder entsprechend lizenzierte Grafiken. Berücksichtige Kontrast, Tastaturbedienung, Skalierung und geringe CPU-, GPU- und Speicherlast.
+- Gemeinsame Anwendungslogik, Datenmodelle, Aktionen und sinnvoll wiederverwendbare Komponenten bilden die Grundlage aller Designprofile. Designprofile dürfen eigenständige visuelle Komponenten, Layoutstrukturen, Symbolressourcen, Materialien und Animationen besitzen. Eine gemeinsame visuelle Widget-Geometrie ist nicht verpflichtend. Verwende unterstützte GTK-/GSK-Funktionen und eigene oder entsprechend lizenzierte Grafiken. Berücksichtige Kontrast, Tastaturbedienung, Skalierung und geringe CPU-, GPU- und Speicherlast.
 - Gib eine unvollständige Lösung nicht als fertige Funktion aus. Behebe festgestellte Fehler, bevor du den davon abhängigen Entwicklungsschritt beginnst.
 
 ## Datenschutz und Sicherheit

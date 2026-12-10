@@ -21,6 +21,7 @@ können eingebettet sein oder in einem Deskriptor gehalten werden. Ein integrier
 | `revision` | Positive Versionsnummer des Profils. Eine Profilrevision kann sich ändern, ohne die ID oder Schnittstellenversion zu ändern. |
 | `interface_version` | Exakte Kompatibilität mit der aktuellen Version 1. Jede inkompatible Änderung benötigt eine eigene Version. |
 | `color_mode`, `accent_mode`, `density`, `effects` | Jeweils unterstützte Werte und ein unterstützter Standardwert. |
+| `glass_controls`, `motion` | Optionale Glassteuerung und Liste der Animationsstufen mit Profilstandard. |
 | `navigation_default` | Standardwert für die gemeinsame Navigationsliste. Beide bisherigen Profile verwenden Standard. |
 | `workspace` | `NavigationLayout` und `CollectionLayout` wählen unabhängig die Anordnung der Navigation und die Darstellung der Bibliothek. |
 | `player` | Typisierte Anordnung der Playerleiste, Sichtbarkeit der Qualitätsanzeige in der Standard-Playerleiste und Hervorhebung der Wiedergabetaste. `player.size` definiert die Playergröße ohne explizite Benutzerwahl. Im Vollbild setzt die gemeinsame Umsetzung die Zeitleiste unter die Steuerelemente. F11 und Esc bleiben gemeinsame Aktionen. |
@@ -63,7 +64,18 @@ kompatiblen Profil wieder wirksam.
 | Albumkacheln | `album-tile-size` | `small`, `medium`, `large` oder automatisch. |
 | Titelzeilen | `track-row-size` | Dieselben getrennt gespeicherten Werte für die Zeilenhöhe. |
 | Titelcover | `track-cover-size` | Dieselben getrennt gespeicherten Werte für Titelcover. Die Zeile erhält bei Bedarf mehr Höhe. |
-| Effektstärke | `effects` | `off`, `subtle`, `strong`. Original und Classic lösen den Wert als `off` auf. Frosted unterstützt alle drei Stufen und verwendet `subtle`, wenn kein Wert gespeichert ist. |
+| Bisherige Effektstärke | `effects` | `off`, `subtle`, `strong`. Andere Profile können dieses Modell weiterhin verwenden. Für Frosted gilt die Zuordnung unten. |
+| Glaseffekte | `glass-enabled` | Boolescher Schalter. In Frosted bei frischem Profil aktiv. |
+| Glasintensität | `glass-intensity` | Ganzzahl von 20 bis 80, Standard 55. Sie steuert Materialien und Hintergrund, auch den Anteil der maskierten Covertextur in Now Playing. |
+| Animationsstärke | `motion` | `off`, `reduced`, `normal`, `enhanced`. Frosted verwendet Normal. Original und Classic lösen eigene Mikroanimationen als Off auf. |
+
+Frosted liest bei fehlenden neuen Einträgen die bisherigen Effektwerte.
+Off bleibt deaktiviert. Subtle wird zu On mit Intensität 35, Strong zu
+On mit Intensität 70. Ein expliziter neuer Wert hat je Einstellung
+Vorrang. Unzulässige oder fehlende Werte verwenden die kompatible
+Vorgabe. Beim Profilwechsel bleiben die individuellen Werte erhalten.
+Der neue Schalter und der Regler bleiben intern unabhängig von der Wahl
+der Animationsstärke. Die Designschnittstelle bleibt bei Version 1.
 
 Beim nächsten Speichern wird `profile-id` gesetzt und `original` als
 Kompatibilitätswert geschrieben. Frühere Builds lesen weiterhin dieselben
@@ -132,10 +144,19 @@ vorhandene Cover-Farbprobe bleiben erhalten.
 | `.track-row-content`, `.track-list-cover` | Gemeinsame Zeile und quadratische Coverfläche. Mehrzeiliger Text und größere Covers tragen zum Platzbedarf bei. |
 | `.library-tile`, `.library-cover`, `.now-playing-view`, `.player-bar`, `.player-cover`, `.player-primary`, `.player-quality`, `.player-timeline` | Definierte Gestaltungsbereiche vorhandener Widgets. |
 | `.discover-playlist-artwork` | Gleich große Fläche für redaktionelle Playlistbilder in Discover. Die Bilddarstellung erhält das Seitenverhältnis. |
-| `.compact`, `.amoled`, `.design-effects-subtle`, `.design-effects-strong` | Wirksame, vom Profil unterstützte Optionen am Fenster. Fehlende Effektklasse entspricht `off`. |
+| `.compact`, `.amoled`, `.glass-on`, `.native-glass`, `.motion-*` | Wirksame Optionen am Fenster. Glass On ohne Native Glass verwendet die Materialüberblendung als Fallback. |
 | `NavigationLayout` | `Sidebar` verwendet die reguläre Seitenleiste. `Dock` begrenzt die Höhe auf den natürlichen Bedarf, zentriert die Fläche und nutzt bei knappem Platz dieselbe Scrollfläche. Standard und Compact regeln davon unabhängig die Beschriftung. |
 | `CollectionLayout` | `Tiles` verwendet die gemeinsamen Kacheln. `Gallery` schaltet die sichtbaren GridView-Zellen der Künstler- und Playlistbibliothek auf Porträts bzw. horizontale Karten um. Filter-, Sortier- und Aktivierungsmodelle bleiben beim Profilwechsel eingebunden. Albumgrößen gelten in beiden Varianten, Discover-Banner haben einen eigenen Darstellungsvertrag. |
 | `PlayerLayout` | Die Zeitleiste kann inline, unter der kompletten Leiste oder innerhalb der zentralen Transportgruppe liegen. Floating begrenzt die Playerbreite und gruppiert Ausgabeaktionen. In Now Playing teilen sich Cover und Text mit GTK-Umbruch den Platz. Ein expliziter Ansichtswechsel kann gemeinsame Bedienelemente umhängen. Beim Resize bleiben sie eingebunden. |
+| `IconSet` | Die Workspace- und Playerdeskriptoren wählen symbolische Icons passend zur Rolle. Frosted verwendet ein in GResource eingebettetes Set und für weitere Aktionen die GTK-Icons. |
+
+Reduced animiert Materialänderungen über eine kurze CSS-Transition.
+Normal und Enhanced ergänzen dekorative Bewegungen und endliche Fades.
+`gtk-enable-animations=false` und `gtk-interface-reduced-motion=reduce`
+schalten Frosteds zusätzliche Animationen vollständig ab. Zeitgesteuerte
+Übergänge werden beim Ausblenden oder Abschalten beendet. Die getroffenen
+Einstellungen bleiben gespeichert. Material, Bewegung und Icons sind
+Anknüpfungspunkte für den späteren Layout-Editor.
 
 Stabile Bereichs-IDs für die spätere Vorschau sind die Klassen
 `design-workspace` für die Hauptfläche, `design-navigation` und
