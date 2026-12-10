@@ -544,6 +544,63 @@ Bewegung kommen Framefolgen für Scrollen, Hover, Druck, Transport und
 Ansichtswechsel hinzu. Die Hover- und Druckfolgen setzen die GTK-Zustände
 im Test gezielt. Alle darin sichtbaren Inhalte sind synthetisch.
 
+Die lokale Sichtprüfung verglich den Frosted-Stand `da89ffa` und die
+aktuelle GTK-Oberfläche mit denselben synthetischen Albumcovern. Der
+neue Stand zeigt die Cover hinter Suche und Player. Farbflächen bleiben
+durch das Material sichtbar. Die Schrift und die Symbole des Players
+stehen im Vordergrund. Die Preferences und das App-Menü wurden im
+gerenderten Zustand geprüft. Der Weston-Aufnahmelauf erzeugte 51 PNGs
+und zehn WebM-Sequenzen. Dort wird das Menü für die Aufnahme ohne
+impliziten Eingabe-Grab geöffnet, weil dem Testcompositor echte
+Zeigerereignisse fehlen.
+
+| Gerenderter Streifentest | Suche gefiltert / ungefiltert | Player gefiltert / ungefiltert |
+| --- | ---: | ---: |
+| X11, Vulkan | 2,66 / 13,51 | 0,27 / 3,12 |
+| X11, OpenGL | 2,66 / 13,51 | 0,27 / 3,12 |
+| X11, Cairo | 2,84 / 13,81 | 0,32 / 3,19 |
+| Weston, Vulkan | 3,28 / 7,17 | 7,41 / 13,55 |
+
+Die Werte messen die mittlere Rotkanaldifferenz benachbarter Pixel
+in den abgedeckten Streifenregionen. Sie messen die Weichzeichnung
+für denselben Bildausschnitt je Backend. Zwischen den Backends können
+die Stichprobenflächen und Positionen der Strukturen abweichen.
+
+Workspace-Tests, 12 Qobuz-Unit-Tests, Formatprüfung und reguläres
+Clippy für Workspace und GTK wurden lokal abgeschlossen. Unter X11
+mit Vulkan, GL und Cairo sowie headless Weston mit aktivem AT-SPI
+bestanden je 26 GTK-Tests. Der Resize-Test registrierte null Root-Wechsel.
+Der zusätzliche strenge Clippy-Aufruf für sämtliche GTK-Testtargets
+meldete Test-Lints, unter anderem zu `unwrap` und direkter Indexierung.
+
+Ein lokales x86_64-Flatpak startete offline mit frischem Profil und
+nach Update eines synthetischen geschützten Profils von `da89ffa`.
+SQLite meldete 3.54.0 und beide Datenbanken bestanden die Integritätsprüfung.
+Die Profil-INI und beide verschlüsselten Zugangsdaten blieben bytegenau erhalten.
+
+### Vergleich des Rendering-Aufwands
+
+Je ein X11/Xvfb-Lauf mit Software-Vulkan und 1.200 synthetischen Alben.
+Der kombinierte Lauf umfasst 24 Scroll-, Resize- und Coverwechsel.
+Jede Zelle zeigt `da89ffa → Abschlussnachbesserung`. Die CPU-Zeit wird
+in Prozess-Ticks aus `/proc` gemessen. Die Werte für Scrollen verwenden
+das 95. Perzentil der GTK-Frame-Intervalle.
+
+| Darstellung | Kombinierte CPU-Ticks | Scrollen p95 | 8 s Fortschritt, CPU-Ticks |
+| --- | ---: | ---: | ---: |
+| Classic | 213 → 195 | 166 → 266 ms | 40 → 59 |
+| Frosted, Glas aus | 204 → 244 | 133 → 154 ms | 46 → 71 |
+| Frosted, Intensität 35 | 384 → 444 | 192 → 266 ms | 121 → 175 |
+| Frosted, Intensität 70 | 337 → 470 | 183 → 231 ms | 82 → 144 |
+
+Der Testprozess lag zuletzt bei ungefähr 732 bis 756 MiB RSS, zuvor bei
+705 bis 723 MiB. Bei zehn Symbolwechseln benötigte die aktuelle Fassung
+28 Prozess-Ticks in Classic und in Frosted 94 mit Animation Off, 84 mit
+Normal und 104 mit Enhanced. Diese einzelnen Stichproben variieren
+bereits im Classic-Kontrolllauf. Das gerenderte Live-Glas erhöht in
+dieser Softwareumgebung den Aufwand während der Interaktion. Im
+folgenden statischen Intervall zeichnete jede Darstellung null Frames.
+
 Die visuelle Abnahme unter KWin mit realen Covern, Hardware-GPU, realer
 Skalierung, Screenreader und der Langzeittest stehen aus. Die aktuelle
 Phase 5A liefert weiterhin ein Testpaket. Phase 5B, 5C und Manga sind

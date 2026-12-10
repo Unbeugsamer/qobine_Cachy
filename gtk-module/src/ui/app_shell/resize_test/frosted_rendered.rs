@@ -594,6 +594,7 @@ fn check_live_blur(
     if native {
         let filtered = capture_window(window);
         window.remove_css_class("native-glass");
+        pump_for(Duration::from_millis(100));
         save("frosted-overlapping-material-fallback-probe");
         let fallback = capture_window(window);
         window.add_css_class("native-glass");

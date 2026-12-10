@@ -556,17 +556,27 @@ pub(super) fn capture_window(window: &adw::ApplicationWindow) -> gdk::Texture {
 
 pub(super) fn capture_widget(widget: &impl IsA<gtk4::Widget>) -> gdk::Texture {
     let paintable = gtk4::WidgetPaintable::new(Some(widget));
-    let snapshot = gtk4::Snapshot::new();
-    let width = widget.width();
-    let height = widget.height();
-    paintable.snapshot(&snapshot, f64::from(width), f64::from(height));
+    let start = Instant::now();
+    let (node, width, height) = loop {
+        let snapshot = gtk4::Snapshot::new();
+        let (width, height) = (widget.width(), widget.height());
+        paintable.snapshot(&snapshot, f64::from(width), f64::from(height));
+        if let Some(node) = snapshot.to_node() {
+            break (node, width, height);
+        }
+        // A scroll adjustment can invalidate the GTK snapshot before the next paint.
+        assert!(
+            start.elapsed() < Duration::from_secs(2),
+            "GTK capture did not paint a frame"
+        );
+        pump_for(Duration::from_millis(17));
+    };
     let viewport = gtk4::graphene::Rect::new(
         0.0,
         0.0,
         num_traits::cast::<_, f32>(width).unwrap(),
         num_traits::cast::<_, f32>(height).unwrap(),
     );
-    let node = snapshot.to_node().unwrap();
     widget
         .native()
         .unwrap()
