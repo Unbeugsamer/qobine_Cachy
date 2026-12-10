@@ -3,8 +3,8 @@ use std::path::Path;
 use gtk4::{gdk, glib};
 
 use crate::ui::design::{
-    AccentMode, CLASSIC_ID, ColorMode, Density, EffectStrength, LibrarySizes, NavigationMode,
-    ORIGINAL_ID, PlayerSize, SizePreset,
+    AccentMode, CLASSIC_ID, ColorMode, Density, EffectStrength, GLASS_HIGH, GLASS_LOW, GLASS_MAX,
+    GLASS_MIN, LibrarySizes, Motion, NavigationMode, ORIGINAL_ID, PlayerSize, SizePreset,
 };
 
 const GROUP: &str = "Appearance";
@@ -30,11 +30,26 @@ pub(super) struct Settings {
     pub(super) color: Option<gdk::RGBA>,
     pub(super) navigation: Option<NavigationMode>,
     pub(super) effects: Option<EffectStrength>,
+    pub(super) glass_enabled: Option<bool>,
+    pub(super) glass_intensity: Option<u8>,
+    pub(super) motion: Option<Motion>,
     pub(super) player_size: Option<PlayerSize>,
     pub(super) library_sizes: LibrarySizes,
 }
 
 impl Settings {
+    pub(super) fn glass(&self) -> (bool, u8) {
+        (
+            self.glass_enabled
+                .unwrap_or(self.effects != Some(EffectStrength::Off)),
+            self.glass_intensity.unwrap_or(match self.effects {
+                Some(EffectStrength::Subtle) => GLASS_LOW,
+                Some(EffectStrength::Off | EffectStrength::Strong) => GLASS_HIGH,
+                None => 55,
+            }),
+        )
+    }
+
     pub(super) fn load(path: &Path) -> Self {
         let file = glib::KeyFile::new();
         let _ = file.load_from_file(path, glib::KeyFileFlags::NONE);
@@ -87,6 +102,17 @@ impl Settings {
                     .into_iter()
                     .find_map(|(effect, id)| (saved.as_str() == id).then_some(effect))
             }),
+            glass_enabled: file.boolean(GROUP, "glass-enabled").ok(),
+            glass_intensity: file
+                .integer(GROUP, "glass-intensity")
+                .ok()
+                .and_then(|value| u8::try_from(value).ok())
+                .filter(|value| (GLASS_MIN..=GLASS_MAX).contains(value)),
+            motion: file.string(GROUP, "motion").ok().and_then(|saved| {
+                Motion::CHOICES
+                    .into_iter()
+                    .find_map(|(motion, id, _)| (saved.as_str() == id).then_some(motion))
+            }),
             library_sizes: LibrarySizes {
                 album: size("album-tile-size"),
                 row: size("track-row-size"),
@@ -136,6 +162,19 @@ impl Settings {
         {
             file.set_string(GROUP, "effects", id);
         }
+        if let Some(enabled) = self.glass_enabled {
+            file.set_boolean(GROUP, "glass-enabled", enabled);
+        }
+        if let Some(intensity) = self.glass_intensity {
+            file.set_integer(GROUP, "glass-intensity", i32::from(intensity));
+        }
+        if let Some(selected) = self.motion
+            && let Some((_, id, _)) = Motion::CHOICES
+                .iter()
+                .find(|(motion, _, _)| *motion == selected)
+        {
+            file.set_string(GROUP, "motion", id);
+        }
         for (key, preset) in self.library_sizes.entries() {
             if preset != SizePreset::Automatic {
                 file.set_string(GROUP, key, preset.id());
@@ -181,6 +220,37 @@ pub(super) fn choice_index<T: Copy + PartialEq>(choices: &[(T, &str)], value: T)
 mod tests {
     use super::*;
     use crate::{PROFILE_NAME, ui::design::DEFAULT_PROFILE};
+
+    #[test]
+    fn glass_preserves_legacy_choices_and_new_motion_is_independent() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("appearance.ini");
+        for (legacy, expected) in [
+            ("off", (false, GLASS_HIGH)),
+            ("subtle", (true, GLASS_LOW)),
+            ("strong", (true, GLASS_HIGH)),
+        ] {
+            std::fs::write(
+                &path,
+                format!("[Appearance]\nprofile-id=frosted\neffects={legacy}\n"),
+            )
+            .unwrap();
+            let mut settings = Settings::load(&path);
+            assert_eq!(settings.glass(), expected);
+            assert_eq!(settings.motion, None);
+            settings.glass_enabled = Some(false);
+            settings.glass_intensity = Some(GLASS_MIN);
+            settings.motion = Some(Motion::Enhanced);
+            assert!(settings.save(&path));
+            let stored = Settings::load(&path);
+            assert_eq!(stored.glass(), (false, GLASS_MIN));
+            assert_eq!(stored.motion, Some(Motion::Enhanced));
+        }
+        std::fs::write(&path, "[Appearance]\neffects=strong\nglass-enabled=invalid\nglass-intensity=81\nmotion=unknown\n").unwrap();
+        let stored = Settings::load(&path);
+        assert_eq!(stored.glass(), (true, GLASS_HIGH));
+        assert_eq!(stored.motion, None);
+    }
 
     #[test]
     fn fresh_protected_profile_uses_design_defaults_without_writing() {

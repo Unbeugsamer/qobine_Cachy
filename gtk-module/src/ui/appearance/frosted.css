@@ -37,34 +37,30 @@
   --dialog-bg-color: #101117;
 }
 
-.frosted-style.design-effects-subtle {
-  --frost-material: color-mix(in srgb, var(--frost-surface) 82%, transparent);
-  --frost-control: color-mix(in srgb, var(--frost-surface) 92%, transparent);
-  --frost-glint: rgb(255 255 255 / 0.075);
-  --frost-reflection: linear-gradient(156deg, var(--frost-glint), transparent 70%);
+.frosted-style.glass-on {
+  --frost-material: color-mix(in srgb, var(--frost-surface) var(--glass-tint, 62%), transparent);
+  --frost-control: color-mix(in srgb, var(--frost-surface) var(--glass-control, 75%), transparent);
+  --frost-glint: rgb(255 255 255 / var(--glass-light, 0.18));
+  --frost-line: rgb(161 203 255 / var(--glass-edge, 0.28));
+  --frost-reflection: linear-gradient(153deg, var(--frost-glint), transparent 42%, transparent 76%, rgb(167 208 255 / 0.07));
 }
 
-.frosted-style.design-effects-strong {
-  --frost-material: color-mix(in srgb, var(--frost-surface) 58%, transparent);
-  --frost-control: color-mix(in srgb, var(--frost-surface) 80%, transparent);
-  --frost-glint: rgb(255 255 255 / 0.14);
-  --frost-reflection: linear-gradient(156deg, var(--frost-glint), transparent 70%);
+.frosted-style.glass-on .design-backdrop {
+  opacity: var(--glass-wash, 0.78);
+  background-image: radial-gradient(ellipse at 18% 24%, color-mix(in srgb, var(--frost-wash) 56%, transparent), transparent 68%),
+    radial-gradient(ellipse at 73% 100%, color-mix(in srgb, var(--accent-bg-color) 25%, transparent), transparent 62%),
+    linear-gradient(124deg, transparent 12%, rgb(155 206 248 / 0.15) 31%, transparent 49%);
 }
 
-.frosted-style.design-effects-subtle .design-backdrop {
-  background-image: radial-gradient(ellipse at 31% 9%, color-mix(in srgb, var(--frost-wash) 24%, transparent), transparent 72%);
+.frosted-style.amoled.glass-on .design-backdrop {
+  background-image: radial-gradient(ellipse at 38% 4%, color-mix(in srgb, var(--frost-wash) 20%, transparent), transparent 63%);
 }
 
-.frosted-style.design-effects-strong .design-backdrop {
-  background-image: radial-gradient(ellipse at 28% 22%, color-mix(in srgb, var(--frost-wash) 43%, transparent), transparent 73%), radial-gradient(ellipse at 87% 68%, color-mix(in srgb, var(--accent-bg-color) 13%, transparent), transparent 76%);
-}
-
-.frosted-style.amoled.design-effects-subtle .design-backdrop {
-  background-image: radial-gradient(ellipse at 47% 0%, color-mix(in srgb, var(--frost-wash) 8%, transparent), transparent 56%);
-}
-
-.frosted-style.amoled.design-effects-strong .design-backdrop {
-  background-image: radial-gradient(ellipse at 47% 0%, color-mix(in srgb, var(--frost-wash) 13%, transparent), transparent 60%);
+/* Keep backdrop sampling inside the small toolbar surfaces. Floating
+ * panels use the same material tokens without sampling over live controls. */
+.frosted-style.glass-on.native-glass .main-toolbar entry.search,
+.frosted-style.glass-on.native-glass .main-toolbar .design-toolbar-actions {
+  backdrop-filter: blur(7px);
 }
 
 .frosted-style .design-workspace,
@@ -363,6 +359,12 @@
   font-weight: 800;
 }
 
+.frosted-style.dark-scheme.glass-on .now-playing-view .title-1,
+.frosted-style.dark-scheme.glass-on .now-playing-view .title-4,
+.frosted-style.dark-scheme.glass-on .now-playing-view .player-quality {
+  text-shadow: 0 1px 5px rgb(3 8 20 / 0.67);
+}
+
 .frosted-style.compact { --qobine-cover-size: 128px; }
 
 .frosted-style .floating-library-title {
@@ -370,26 +372,60 @@
   font-weight: 800;
 }
 
-.frosted-style.design-effects-subtle .design-detail-hero.has-detail-tint {
-  background-image: linear-gradient(110deg, color-mix(in srgb, var(--detail-cover-tone, transparent) 17%, transparent), transparent 82%);
+.frosted-style.glass-on .design-detail-hero.has-detail-tint,
+.frosted-style.glass-on .gallery-playlist.has-detail-tint {
+  background-image: var(--frost-reflection),
+    linear-gradient(116deg, color-mix(in srgb, var(--detail-cover-tone, transparent) 27%, transparent), transparent 79%);
 }
 
-.frosted-style.design-effects-strong .design-detail-hero.has-detail-tint {
-  background-image: linear-gradient(110deg, color-mix(in srgb, var(--detail-cover-tone, transparent) 30%, transparent), transparent 88%);
+.frosted-style.amoled.glass-on .has-detail-tint {
+  background-image: var(--frost-reflection),
+    linear-gradient(116deg, color-mix(in srgb, var(--detail-cover-tone, transparent) 12%, transparent), transparent 79%);
 }
 
-.frosted-style.amoled .design-detail-hero.has-detail-tint {
-  background-image: linear-gradient(110deg, color-mix(in srgb, var(--detail-cover-tone, transparent) 12%, transparent), transparent 84%);
+.frosted-style.glass-on .now-playing-artwork-blur {
+  opacity: var(--glass-art, 0.42);
 }
 
-.frosted-style .now-playing-artwork-blur {
-  opacity: 0.36;
+.frosted-style.amoled.glass-on .now-playing-artwork-blur { opacity: 0.19; }
+
+.frosted-style.glass-on .design-navigation,
+.frosted-style.glass-on .player-bar,
+.frosted-style.glass-on .design-detail-hero {
+  border-top-color: rgb(226 242 255 / var(--glass-edge, 0.28));
+  box-shadow: inset 0 1px rgb(240 247 255 / 0.17), 0 5px 13px rgb(3 8 20 / 0.25);
 }
 
-.frosted-style.dark-scheme .now-playing-artwork-blur {
-  opacity: 0.49;
+.frosted-style .gallery-artist > label { min-height: 34px; }
+.frosted-style .player-cover-frame { background: transparent; border: 0; box-shadow: none; }
+.frosted-style .now-playing-view .player-cover { box-shadow: 0 4px 12px rgb(3 8 20 / 0.18); }
+.frosted-style:backdrop .dim-label,
+.frosted-style:backdrop entry.search text placeholder { color: var(--frost-muted); }
+
+.frosted-style.motion-reduced { --micro-time: 105ms; }
+.frosted-style.motion-normal { --micro-time: 150ms; --micro-lift: -1px; }
+.frosted-style.motion-enhanced { --micro-time: 205ms; --micro-lift: -2px; }
+
+.frosted-style .gallery-playlist,
+.frosted-style .media-track-row,
+.frosted-style .navigation-sidebar row,
+.frosted-style .player-bar button {
+  transition: background-color var(--micro-time, 0ms) ease-out,
+              border-color var(--micro-time, 0ms) ease-out,
+              box-shadow var(--micro-time, 0ms) ease-out;
 }
 
-.frosted-style.amoled .now-playing-artwork-blur {
-  opacity: 0.19;
+.frosted-style .gallery-playlist-cover,
+.frosted-style .library-cover,
+.frosted-style .navigation-sidebar row image,
+.frosted-style .player-bar button image {
+  transition: transform var(--micro-time, 0ms) ease-out;
 }
+
+.frosted-style gridview > child:hover .library-cover,
+.frosted-style gridview > child:hover .gallery-playlist-cover,
+.frosted-style .navigation-sidebar row:hover image {
+  transform: translateY(var(--micro-lift, 0px));
+}
+
+.frosted-style .player-bar button:active image { transform: translateY(calc(0px - var(--micro-lift, 0px))); }

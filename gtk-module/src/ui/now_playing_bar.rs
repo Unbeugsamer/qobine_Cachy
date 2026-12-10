@@ -25,7 +25,7 @@ use crate::ui::{
     appearance::Appearance,
     artist_detail_page::ArtistHeaderInfo,
     clickable_tile,
-    design::{PlayerLayout, PlayerSize, TimelinePlacement},
+    design::{IconSet, PlayerLayout, PlayerSize, TimelinePlacement},
     format_time, load_picture,
     playlist_detail_page::PlaylistHeaderInfo,
 };
@@ -50,6 +50,9 @@ pub struct NowPlayingBar {
     artwork_request: Rc<RefCell<Option<(String, gio::Cancellable)>>>,
     quality: gtk::Label,
     play_button: gtk::Button,
+    playback_status: Rc<Cell<Status>>,
+    icons: Rc<Cell<IconSet>>,
+    play_fade: Rc<dyn Fn()>,
     volume_scale: gtk::Scale,
     #[cfg(test)]
     inline_volume: gtk::Scale,
@@ -304,6 +307,9 @@ impl NowPlayingBar {
         next_button.connect_clicked(move |_| controls_next.next());
 
         let transport = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+        let playback_status = Rc::new(Cell::new(Status::Paused));
+        let icons = Rc::new(Cell::new(IconSet::System));
+        let play_fade = Rc::new(super::frosted::fade(&transport, 0.68, 120));
         transport.append(&prev_button);
         transport.append(&play_button);
         transport.append(&next_button);
@@ -474,6 +480,11 @@ impl NowPlayingBar {
             .valign(gtk::Align::Fill)
             .hexpand(true)
             .build();
+        let artwork_text = adw::Clamp::builder()
+            .maximum_size(660)
+            .tightening_threshold(570)
+            .hexpand(true)
+            .build();
 
         let metadata = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::External)
@@ -547,6 +558,7 @@ impl NowPlayingBar {
             let full_transport = now_playing.transport.clone();
             let full_actions = now_playing.actions.clone();
             let full_clamp = now_playing.clamp.clone();
+            let fullscreen_queue = now_playing.queue_button().clone();
             let details = now_playing.details.clone();
             let cover = cover.clone();
             let quality = quality.clone();
@@ -557,11 +569,13 @@ impl NowPlayingBar {
             let modes_button = modes.button.clone();
             let inline_volume = inline_volume.clone();
             let full_volume = full_volume.clone();
+            let icons = icons.clone();
+            let playback_status = playback_status.clone();
             move |fullscreen: bool, layout: &PlayerLayout| {
                 let compact = layout.size == PlayerSize::Compact && !fullscreen;
                 let floating_full = fullscreen && layout.floating;
                 let (cover_min, cover_max, inset, gap) = if floating_full {
-                    (168, 460, 12, 26)
+                    (214, 430, 12, 22)
                 } else if fullscreen {
                     (120, 450, 16, 12)
                 } else if layout.floating && compact {
@@ -604,11 +618,13 @@ impl NowPlayingBar {
                     left_box.remove(&cover_frame);
                     left_box.remove(&text_column);
                     artwork_layout.append(&cover_frame);
-                    artwork_layout.append(&text_column);
+                    artwork_text.set_child(Some(&text_column));
+                    artwork_layout.append(&artwork_text);
                     left_box.append(&artwork_layout);
                 } else if !floating_full && artwork_wrapped {
                     artwork_layout.remove(&cover_frame);
-                    artwork_layout.remove(&text_column);
+                    artwork_text.set_child(None::<&gtk::Widget>);
+                    artwork_layout.remove(&artwork_text);
                     left_box.remove(&artwork_layout);
                     left_box.append(&cover_frame);
                     left_box.append(&text_column);
@@ -674,9 +690,22 @@ impl NowPlayingBar {
                     gtk::Align::Center
                 });
                 full_transport.set_spacing(if floating_full { 8 } else { 16 });
+                // Frosted's text must report its full wrapped height to the
+                // outer Now Playing scroll area. The bar's sizing viewport
+                // deliberately clips at a fixed width and height.
+                if floating_full && metadata.child().is_some() {
+                    metadata.set_child(None::<&gtk::Widget>);
+                    metadata.set_visible(false);
+                    text_column.prepend(&track_info_box);
+                } else if !floating_full && metadata.child().is_none() {
+                    text_column.remove(&track_info_box);
+                    metadata.set_child(Some(&track_info_box));
+                    metadata.set_visible(true);
+                }
+                text_column.set_width_request(if floating_full { 252 } else { -1 });
                 metadata.set_propagate_natural_width(fullscreen && !floating_full);
                 metadata.set_min_content_width(if floating_full {
-                    228
+                    92
                 } else if layout.floating && !fullscreen {
                     if compact { 112 } else { 132 }
                 } else {
@@ -706,6 +735,11 @@ impl NowPlayingBar {
                     gtk::Orientation::Horizontal
                 });
                 cover_frame.set_hexpand(fullscreen);
+                cover_frame.set_valign(if floating_full {
+                    gtk::Align::Fill
+                } else {
+                    gtk::Align::Center
+                });
                 // Keep artwork loads and changes of texture aspect ratio out of
                 // the horizontal size request in the normal and compact bars.
                 cover.set_content_fit(if fullscreen && !floating_full {
@@ -724,7 +758,13 @@ impl NowPlayingBar {
                 controls_box.set_valign(gtk::Align::Center);
                 title.set_wrap(fullscreen);
                 title.set_wrap_mode(gtk::pango::WrapMode::WordChar);
-                title.set_lines(if fullscreen { 2 } else { 1 });
+                title.set_lines(if floating_full {
+                    3
+                } else if fullscreen {
+                    2
+                } else {
+                    1
+                });
                 title.set_max_width_chars(if fullscreen { 48 } else { 30 });
                 title.set_xalign(if fullscreen && !floating_full {
                     0.5
@@ -745,6 +785,7 @@ impl NowPlayingBar {
                 });
                 subtitle.set_visible(!fullscreen);
                 details.set_visible(fullscreen && !details.text().is_empty());
+                details.set_lines(if floating_full { 5 } else { 3 });
                 details.set_xalign(if floating_full { 0.0 } else { 0.5 });
                 details.set_justify(if floating_full {
                     gtk::Justification::Left
@@ -759,6 +800,16 @@ impl NowPlayingBar {
                 });
 
                 fullscreen_button.set_icon_name(&layout.fullscreen_icon);
+                icons.set(layout.icons);
+                prev_button.set_icon_name(layout.icons.icon("media-skip-backward-symbolic"));
+                next_button.set_icon_name(layout.icons.icon("media-skip-forward-symbolic"));
+                queue_button.set_icon_name(layout.icons.icon("view-list-ordered-symbolic"));
+                fullscreen_queue.set_icon_name(layout.icons.icon("view-list-ordered-symbolic"));
+                play.set_icon_name(
+                    layout
+                        .icons
+                        .icon(play_presentation(playback_status.get()).0),
+                );
                 fullscreen_button.set_visible(!fullscreen);
                 queue_button.set_visible(!fullscreen);
                 content.set_margin_top(inset);
@@ -932,6 +983,9 @@ impl NowPlayingBar {
             subtitle_box,
             cover,
             play_button,
+            playback_status,
+            icons,
+            play_fade,
             progress_scale,
             progress_current_label,
             progress_total_label,
@@ -1193,15 +1247,24 @@ impl NowPlayingBar {
     }
 
     pub fn update_now_playing_button_icon(&self, status: Status) {
-        let (icon, label) = match status {
-            Status::Playing => ("media-playback-pause-symbolic", "Pause"),
-            Status::Buffering => ("content-loading-symbolic", "Buffering"),
-            Status::Paused => ("media-playback-start-symbolic", "Play"),
-        };
-        self.play_button.set_icon_name(icon);
+        let (icon, label) = play_presentation(status);
+        let icon = self.icons.get().icon(icon);
+        if self.play_button.icon_name().as_deref() != Some(icon) {
+            self.play_button.set_icon_name(icon);
+            (self.play_fade)();
+        }
+        self.playback_status.set(status);
         self.play_button.set_tooltip_text(Some(label));
         self.play_button
             .update_property(&[gtk::accessible::Property::Label(label)]);
+    }
+}
+
+const fn play_presentation(status: Status) -> (&'static str, &'static str) {
+    match status {
+        Status::Playing => ("media-playback-pause-symbolic", "Pause"),
+        Status::Buffering => ("content-loading-symbolic", "Buffering"),
+        Status::Paused => ("media-playback-start-symbolic", "Play"),
     }
 }
 
@@ -1220,7 +1283,7 @@ pub(super) fn check_profile_switch_playback(bar: &NowPlayingBar) {
     assert_eq!(bar.track_title_label.text(), "Layout test");
     assert_eq!(
         bar.play_button.icon_name().as_deref(),
-        Some("media-playback-pause-symbolic"),
+        Some(bar.icons.get().icon("media-playback-pause-symbolic")),
     );
     assert_eq!(bar.play_button.tooltip_text().as_deref(), Some("Pause"));
     assert_eq!(bar.quality.label(), "Catalog · 24 bit / 96 kHz");
@@ -1329,6 +1392,26 @@ pub(super) fn close_fixture_view(bar: &NowPlayingBar) {
 #[cfg(test)]
 pub(super) fn fixture_cover_width(bar: &NowPlayingBar) -> i32 {
     bar.cover.width()
+}
+
+#[cfg(test)]
+pub(super) fn check_frosted_metadata(bar: &NowPlayingBar) {
+    for label in [&bar.track_title_label, &bar.now_playing.details] {
+        assert!(label.is_mapped());
+        assert!(
+            !label.layout().is_ellipsized(),
+            "truncated metadata: {}",
+            label.label()
+        );
+        assert!(label.height() >= label.layout().pixel_size().1);
+        let scroll = label.ancestor(gtk::ScrolledWindow::static_type()).unwrap();
+        let bounds = label.compute_bounds(&scroll).unwrap();
+        let height: f32 = num_traits::cast(scroll.height()).unwrap();
+        assert!(
+            bounds.y() >= 0.0 && bounds.y() + bounds.height() <= height,
+            "{bounds:?}"
+        );
+    }
 }
 
 #[cfg(test)]

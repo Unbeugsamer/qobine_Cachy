@@ -29,6 +29,7 @@ pub(super) fn sidebar(
     list.update_property(&[accessible::Property::Label("Music navigation")]);
 
     let mut labels = Vec::new();
+    let mut icons = Vec::new();
     let headings = ["Browse", "My Music"].map(|title| {
         gtk::Label::builder()
             .label(title)
@@ -77,6 +78,7 @@ pub(super) fn sidebar(
         content.set_margin_end(8);
         content.set_height_request(40);
         let image = gtk::Image::from_icon_name(icon);
+        icons.push((image.downgrade(), icon));
         let label = gtk::Label::new(Some(title));
         content.append(&image);
         content.append(&label);
@@ -84,6 +86,14 @@ pub(super) fn sidebar(
         list.append(&row);
         labels.push(label.downgrade());
     }
+
+    appearance.bind_workspace(move |layout| {
+        for (image, name) in &icons {
+            if let Some(image) = image.upgrade() {
+                image.set_icon_name(Some(layout.icons.icon(name)));
+            }
+        }
+    });
 
     appearance.bind_navigation({
         let list = list.downgrade();

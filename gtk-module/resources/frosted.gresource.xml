@@ -1,0 +1,14 @@
+<gresources>
+  <gresource prefix="/io/github/unbeugsamer/QobinePlasma">
+    <file>frosted-icons/scalable/actions/qobine-frosted-discover-symbolic.svg</file>
+    <file>frosted-icons/scalable/actions/qobine-frosted-favorites-symbolic.svg</file>
+    <file>frosted-icons/scalable/actions/qobine-frosted-albums-symbolic.svg</file>
+    <file>frosted-icons/scalable/actions/qobine-frosted-artists-symbolic.svg</file>
+    <file>frosted-icons/scalable/actions/qobine-frosted-playlists-symbolic.svg</file>
+    <file>frosted-icons/scalable/actions/qobine-frosted-queue-symbolic.svg</file>
+    <file>frosted-icons/scalable/actions/qobine-frosted-play-symbolic.svg</file>
+    <file>frosted-icons/scalable/actions/qobine-frosted-pause-symbolic.svg</file>
+    <file>frosted-icons/scalable/actions/qobine-frosted-previous-symbolic.svg</file>
+    <file>frosted-icons/scalable/actions/qobine-frosted-next-symbolic.svg</file>
+  </gresource>
+</gresources>

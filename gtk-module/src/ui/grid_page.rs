@@ -111,7 +111,7 @@ impl<T: 'static> GridPage<T> {
         let sort_model = gtk::SortListModel::new(Some(filter_model.clone()), Some(sorter.clone()));
 
         let selection_model = gtk::NoSelection::new(Some(sort_model.clone()));
-        let tiles = tile_factory(alignment, build_tile);
+        let tiles = tile_factory(gtk::Align::Center, alignment, build_tile);
         let grid = gtk::GridView::new(Some(selection_model), Some(tiles.clone()));
 
         grid.add_css_class("library-grid");
@@ -164,7 +164,7 @@ impl<T: 'static> GridPage<T> {
     }
 
     pub(super) fn with_gallery(mut self, build: impl Fn(&T) -> gtk::Widget + 'static) -> Self {
-        self.gallery = Some(tile_factory(gtk::Align::Center, build));
+        self.gallery = Some(tile_factory(gtk::Align::Fill, gtk::Align::Start, build));
         self
     }
 
@@ -213,16 +213,17 @@ impl<T: 'static> GridPage<T> {
 }
 
 fn tile_factory<T: 'static>(
-    alignment: gtk::Align,
+    horizontal: gtk::Align,
+    vertical: gtk::Align,
     build_tile: impl Fn(&T) -> gtk::Widget + 'static,
 ) -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
-    factory.connect_setup(|_, object| {
+    factory.connect_setup(move |_, object| {
         if let Some(item) = object.downcast_ref::<gtk::ListItem>() {
             item.set_activatable(true);
             let wrapper = gtk::Box::builder()
                 .orientation(gtk::Orientation::Vertical)
-                .halign(gtk::Align::Center)
+                .halign(horizontal)
                 .vexpand(true)
                 .css_classes(["library-grid-cell"])
                 .build();
@@ -235,7 +236,7 @@ fn tile_factory<T: 'static>(
             && let Some(boxed) = item.item().and_downcast::<BoxedAnyObject>()
         {
             let tile = build_tile(&boxed.borrow());
-            tile.set_valign(alignment);
+            tile.set_valign(vertical);
             tile.set_vexpand(true);
             wrapper.append(&tile);
         }

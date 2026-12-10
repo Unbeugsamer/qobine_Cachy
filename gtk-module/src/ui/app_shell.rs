@@ -409,12 +409,14 @@ impl AppShell {
         split_view.set_content(Some(&content_page));
 
         stack.connect_visible_child_notify({
+            let transition = super::frosted::fade(&stack, 0.91, 125);
             let sidebar = sidebar.downgrade();
             let library_header = library_header.downgrade();
             let sort_button = sort_button.downgrade();
             let filter_entry = filter_entry.clone();
 
             move |stack| {
+                transition();
                 let (Some(name), Some(tools), Some(sidebar), Some(sort)) = (
                     stack.visible_child_name(),
                     library_header.upgrade(),

@@ -105,6 +105,36 @@ pub(super) enum EffectStrength {
     Strong,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Motion {
+    Off,
+    Reduced,
+    #[default]
+    Normal,
+    Enhanced,
+}
+
+impl Motion {
+    pub(super) const CHOICES: [(Self, &str, &str); 4] = [
+        (Self::Off, "off", "Off"),
+        (Self::Reduced, "reduced", "Reduced"),
+        (Self::Normal, "normal", "Normal"),
+        (Self::Enhanced, "enhanced", "Enhanced"),
+    ];
+}
+
+pub(super) const GLASS_MIN: u8 = 20;
+pub(super) const GLASS_MAX: u8 = 80;
+pub(super) const GLASS_LOW: u8 = 35;
+pub(super) const GLASS_HIGH: u8 = 70;
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum IconSet {
+    #[default]
+    System,
+    Frosted,
+}
+
 impl EffectStrength {
     pub(super) const IDS: [(Self, &'static str); 3] = [
         (Self::Off, "off"),
@@ -156,11 +186,13 @@ pub(super) enum CollectionLayout {
 pub(super) struct WorkspaceLayout {
     pub(super) navigation: NavigationLayout,
     pub(super) collection: CollectionLayout,
+    pub(super) icons: IconSet,
 }
 
 const INTEGRATED_WORKSPACE: WorkspaceLayout = WorkspaceLayout {
     navigation: NavigationLayout::Sidebar,
     collection: CollectionLayout::Tiles,
+    icons: IconSet::System,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -169,6 +201,7 @@ pub(super) struct PlayerLayout {
     pub(super) show_quality: bool,
     pub(super) emphasize_play: bool,
     pub(super) floating: bool,
+    pub(super) icons: IconSet,
     pub(super) size: PlayerSize,
     pub(super) fullscreen_icon: Cow<'static, str>,
 }
@@ -186,6 +219,8 @@ pub(super) struct DesignProfile {
     pub(super) density: Options<Density>,
     pub(super) navigation_default: NavigationMode,
     pub(super) effects: Options<EffectStrength>,
+    pub(super) glass_controls: bool,
+    pub(super) motion: Options<Motion>,
     pub(super) workspace: WorkspaceLayout,
     pub(super) player: PlayerLayout,
     pub(super) css_class: Cow<'static, str>,
@@ -205,6 +240,7 @@ impl DesignProfile {
             && self.accent_mode.valid()
             && self.density.valid()
             && self.effects.valid()
+            && self.motion.valid()
     }
 
     pub(super) fn player_layout(&self, requested: Option<PlayerSize>) -> PlayerLayout {
@@ -236,8 +272,13 @@ const ORIGINAL_PLAYER: PlayerLayout = PlayerLayout {
     show_quality: false,
     emphasize_play: false,
     floating: false,
+    icons: IconSet::System,
     size: PlayerSize::Standard,
     fullscreen_icon: Cow::Borrowed("view-fullscreen-symbolic"),
+};
+const NO_MOTION: Options<Motion> = Options {
+    supported: Cow::Borrowed(&[Motion::Off]),
+    default: Motion::Off,
 };
 
 const CUSTOM_COLOR: Options<ColorMode> = Options {
@@ -269,6 +310,8 @@ pub(super) static ORIGINAL: DesignProfile = DesignProfile {
     density: NORMAL_DENSITY,
     navigation_default: NavigationMode::Standard,
     effects: NO_EFFECTS,
+    glass_controls: false,
+    motion: NO_MOTION,
     workspace: INTEGRATED_WORKSPACE,
     player: ORIGINAL_PLAYER,
     css_class: Cow::Borrowed("original-style"),
@@ -287,6 +330,8 @@ pub(super) static DEFAULT_PROFILE: DesignProfile = DesignProfile {
     density: CUSTOM_DENSITY,
     navigation_default: NavigationMode::Standard,
     effects: NO_EFFECTS,
+    glass_controls: false,
+    motion: NO_MOTION,
     workspace: INTEGRATED_WORKSPACE,
     player: PlayerLayout {
         timeline: TimelinePlacement::Below,
@@ -310,22 +355,34 @@ static FROSTED: DesignProfile = DesignProfile {
         ]),
         default: EffectStrength::Subtle,
     },
+    glass_controls: true,
+    motion: Options {
+        supported: Cow::Borrowed(&[
+            Motion::Off,
+            Motion::Reduced,
+            Motion::Normal,
+            Motion::Enhanced,
+        ]),
+        default: Motion::Normal,
+    },
     workspace: WorkspaceLayout {
         navigation: NavigationLayout::Dock,
         collection: CollectionLayout::Gallery,
+        icons: IconSet::Frosted,
     },
     player: PlayerLayout {
         timeline: TimelinePlacement::WithTransport,
         show_quality: true,
         emphasize_play: true,
         floating: true,
+        icons: IconSet::Frosted,
         ..ORIGINAL_PLAYER
     },
     css_class: Cow::Borrowed("frosted-style"),
     stylesheet: Some(Cow::Borrowed(include_str!("appearance/frosted.css"))),
     // The rest of the options use the same preferences as Classic.
     author: Cow::Borrowed("Qobine Plasma contributors"),
-    revision: 2,
+    revision: 3,
     interface_version: INTERFACE_VERSION,
     color_mode: CUSTOM_COLOR,
     accent_mode: CUSTOM_ACCENT,

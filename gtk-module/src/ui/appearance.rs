@@ -10,8 +10,8 @@ use libadwaita::{self as adw, prelude::*};
 
 use super::design::{
     self, AMOLED_CLASS, AccentMode, COMPACT_CLASS, ColorMode, DEFAULT_PROFILE, Density,
-    DesignProfile, DesignRegistry, EffectStrength, NavigationMode, PlayerLayout, SizePreset,
-    WorkspaceLayout,
+    DesignProfile, DesignRegistry, EffectStrength, Motion, NavigationMode, PlayerLayout,
+    SizePreset, WorkspaceLayout,
 };
 
 mod preferences;
@@ -36,6 +36,9 @@ pub struct Appearance {
     active_style: RefCell<Option<ActiveStyle>>,
     accent_provider: gtk::CssProvider,
     backdrop_provider: gtk::CssProvider,
+    glass_provider: gtk::CssProvider,
+    glass_intensity: Cell<Option<u8>>,
+    motion_handlers: RefCell<Vec<glib::SignalHandlerId>>,
     active_color: Cell<Option<gdk::RGBA>>,
     backdrop_tone: Cell<Option<gdk::RGBA>>,
     accent_mode: Cell<AccentMode>,
@@ -83,6 +86,9 @@ impl Appearance {
             active_style: RefCell::default(),
             accent_provider: gtk::CssProvider::new(),
             backdrop_provider: gtk::CssProvider::new(),
+            glass_provider: gtk::CssProvider::new(),
+            glass_intensity: Cell::default(),
+            motion_handlers: RefCell::default(),
             active_color: Cell::default(),
             backdrop_tone: Cell::default(),
             accent_mode: Cell::new(AccentMode::System),
@@ -108,6 +114,42 @@ impl Appearance {
             &appearance.accent_provider,
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
         );
+        gtk::style_context_add_provider_for_display(
+            &appearance.display,
+            &appearance.glass_provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
+        );
+        super::frosted::register_icons(&appearance.display);
+        window.connect_map(|window| {
+            let supported = window.renderer().is_some_and(|renderer| {
+                super::frosted::supports_backdrop(
+                    gtk::major_version(),
+                    gtk::minor_version(),
+                    renderer.type_().name(),
+                )
+            });
+            set_class(window, "native-glass", supported);
+        });
+        for property in ["gtk-enable-animations", "gtk-interface-reduced-motion"] {
+            let weak = Rc::downgrade(&appearance);
+            let handler = gtk::Settings::for_display(&appearance.display).connect_notify_local(
+                Some(property),
+                move |_, _| {
+                    if let Some(appearance) = weak.upgrade()
+                        && let Some(window) = appearance.window.upgrade()
+                    {
+                        let settings = appearance.settings.borrow();
+                        let motion = appearance
+                            .registry
+                            .resolve(&settings.profile_id)
+                            .motion
+                            .resolve(settings.motion);
+                        apply_motion(&window, motion);
+                    }
+                },
+            );
+            appearance.motion_handlers.borrow_mut().push(handler);
+        }
         appearance.apply(settings);
         appearance
     }
@@ -235,6 +277,14 @@ impl Appearance {
         let mode = profile.color_mode.resolve(settings.color_mode);
         let density = profile.density.resolve(settings.density);
         let effects = profile.effects.resolve(settings.effects);
+        let (glass_enabled, intensity) = settings.glass();
+        let glass = (profile.glass_controls && glass_enabled).then_some(intensity);
+        if self.glass_intensity.replace(glass) != glass {
+            let css = glass.map_or_else(String::new, super::frosted::material_css);
+            self.glass_provider.load_from_string(&css);
+        }
+        set_class(&window, "glass-on", glass.is_some());
+        apply_motion(&window, profile.motion.resolve(settings.motion));
         let scheme = match mode {
             ColorMode::System => adw::ColorScheme::Default,
             ColorMode::Light => adw::ColorScheme::ForceLight,
@@ -292,9 +342,7 @@ impl Appearance {
         mode: AccentMode,
         manual_color: Option<gdk::RGBA>,
     ) {
-        let frosted_color = window.has_css_class("frosted-style")
-            && (window.has_css_class(SUBTLE_EFFECTS_CLASS)
-                || window.has_css_class(STRONG_EFFECTS_CLASS));
+        let frosted_color = window.has_css_class("glass-on");
         let sample = if frosted_color || mode == AccentMode::Cover {
             *self.cover_color.borrow().get_or_init(|| {
                 self.cover
@@ -351,15 +399,22 @@ impl Drop for Appearance {
         if let Some(handler) = self.dark_handler.take() {
             adw::StyleManager::for_display(&self.display).disconnect(handler);
         }
-        for provider in [&self.base_provider, &self.accent_provider]
-            .into_iter()
-            .chain(
-                self.active_style
-                    .get_mut()
-                    .as_ref()
-                    .and_then(|style| style.provider.as_ref()),
-            )
-        {
+        let gtk_settings = gtk::Settings::for_display(&self.display);
+        for handler in self.motion_handlers.get_mut().drain(..) {
+            gtk_settings.disconnect(handler);
+        }
+        for provider in [
+            &self.base_provider,
+            &self.accent_provider,
+            &self.glass_provider,
+        ]
+        .into_iter()
+        .chain(
+            self.active_style
+                .get_mut()
+                .as_ref()
+                .and_then(|style| style.provider.as_ref()),
+        ) {
             gtk::style_context_remove_provider_for_display(&self.display, provider);
         }
     }
@@ -390,6 +445,24 @@ fn set_class(window: &adw::ApplicationWindow, class: &str, enabled: bool) {
         window.add_css_class(class);
     } else {
         window.remove_css_class(class);
+    }
+}
+
+fn apply_motion(window: &adw::ApplicationWindow, requested: Motion) {
+    let settings = gtk::Settings::for_display(&gtk::prelude::WidgetExt::display(window));
+    let motion = if settings.is_gtk_enable_animations()
+        && settings.gtk_interface_reduced_motion() == gtk::ReducedMotion::NoPreference
+    {
+        requested
+    } else {
+        Motion::Off
+    };
+    for (mode, class) in [
+        (Motion::Reduced, "motion-reduced"),
+        (Motion::Normal, "motion-normal"),
+        (Motion::Enhanced, "motion-enhanced"),
+    ] {
+        set_class(window, class, motion == mode);
     }
 }
 
@@ -425,6 +498,17 @@ pub(super) fn set_fixture_colors(
     let mut settings = appearance.settings.borrow().clone();
     settings.color_mode = Some(color);
     settings.effects = Some(effects);
+    settings.glass_enabled = None;
+    settings.glass_intensity = None;
+    appearance.apply(settings);
+}
+
+#[cfg(test)]
+pub(super) fn set_fixture_material(appearance: &Appearance, intensity: u8, motion: Motion) {
+    let mut settings = appearance.settings.borrow().clone();
+    settings.glass_enabled = Some(true);
+    settings.glass_intensity = Some(intensity);
+    settings.motion = Some(motion);
     appearance.apply(settings);
 }
 
@@ -475,20 +559,24 @@ mod tests {
     use super::*;
     use crate::ui::design::{CLASSIC_ID, ORIGINAL_ID};
 
-    fn combo(widget: &gtk::Widget, title: &str) -> Option<adw::ComboRow> {
-        if let Some(row) = widget.downcast_ref::<adw::ComboRow>()
+    fn preference_row(widget: &gtk::Widget, title: &str) -> Option<adw::PreferencesRow> {
+        if let Some(row) = widget.downcast_ref::<adw::PreferencesRow>()
             && row.title() == title
         {
             return Some(row.clone());
         }
         let mut child = widget.first_child();
         while let Some(widget) = child {
-            if let Some(row) = combo(&widget, title) {
+            if let Some(row) = preference_row(&widget, title) {
                 return Some(row);
             }
             child = widget.next_sibling();
         }
         None
+    }
+
+    fn combo(widget: &gtk::Widget, title: &str) -> Option<adw::ComboRow> {
+        preference_row(widget, title).and_downcast()
     }
 
     #[test]
@@ -611,6 +699,11 @@ mod tests {
         let density = combo(preferences.upcast_ref(), "Library spacing").unwrap();
         let accent = combo(preferences.upcast_ref(), "Accent source").unwrap();
         let effects = combo(preferences.upcast_ref(), "Effect strength").unwrap();
+        let glass = preference_row(preferences.upcast_ref(), "Glass effects")
+            .and_downcast::<adw::SwitchRow>()
+            .unwrap();
+        let intensity = preference_row(preferences.upcast_ref(), "Glass intensity").unwrap();
+        let motion = combo(preferences.upcast_ref(), "Animation strength").unwrap();
         let album_size = combo(preferences.upcast_ref(), "Album tile size").unwrap();
         let row_size = combo(preferences.upcast_ref(), "Track row height").unwrap();
         let track_cover_size = combo(preferences.upcast_ref(), "Track cover size").unwrap();
@@ -630,17 +723,23 @@ mod tests {
 
         profile.set_selected(2);
         assert!(window.has_css_class("frosted-style"));
-        assert!(effects.is_visible());
-        assert_eq!(effects.selected(), 2);
-        effects.set_selected(0);
-        assert_eq!(
-            Settings::load(&appearance.path).effects,
-            Some(EffectStrength::Off)
-        );
-        profile.set_selected(0);
         assert!(!effects.is_visible());
+        assert!(glass.is_active());
+        assert!(window.has_css_class("glass-on"));
+        assert!(intensity.is_sensitive());
+        glass.set_active(false);
+        assert!(!window.has_css_class("glass-on"));
+        assert!(!intensity.is_sensitive());
+        motion.set_selected(3);
+        let stored = Settings::load(&appearance.path);
+        assert_eq!(stored.glass(), (false, design::GLASS_HIGH));
+        assert_eq!(stored.motion, Some(Motion::Enhanced));
+        profile.set_selected(0);
+        assert!(!glass.is_visible());
+        assert!(!motion.is_visible());
         profile.set_selected(2);
-        assert_eq!(effects.selected(), 0);
+        assert!(!glass.is_active());
+        assert_eq!(motion.selected(), 3);
         profile.set_selected(0);
         // Continue testing the earlier protected-profile fixture independently.
         assert!(settings.save(&appearance.path));

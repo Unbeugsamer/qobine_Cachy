@@ -1,8 +1,8 @@
 use super::settings::{ACCENTS, THEMES};
 use super::{Appearance, DesignProfile, Settings};
 use crate::ui::design::{
-    AccentMode, Density, EffectStrength, LibrarySizes, NavigationMode, Options, PlayerSize,
-    SizePreset,
+    AccentMode, Density, EffectStrength, GLASS_MAX, GLASS_MIN, LibrarySizes, Motion,
+    NavigationMode, Options, PlayerSize, SizePreset,
 };
 
 use gtk4::{self as gtk, glib};
@@ -27,7 +27,25 @@ enum Edit {
     Density,
     PlayerSize,
     Effects,
+    Glass,
+    Intensity,
+    Motion,
     Color,
+}
+
+fn refresh_glass(
+    active: &DesignProfile,
+    settings: &Settings,
+    glass: &adw::SwitchRow,
+    intensity: &adw::ActionRow,
+    slider: &gtk::Scale,
+) {
+    let (enabled, value) = settings.glass();
+    glass.set_visible(active.glass_controls);
+    glass.set_active(enabled);
+    intensity.set_visible(active.glass_controls);
+    intensity.set_sensitive(enabled);
+    slider.set_value(f64::from(value));
 }
 
 fn show_options<T: Copy + PartialEq>(
@@ -82,6 +100,22 @@ impl Appearance {
             ))
             .build();
         let effects = adw::ComboRow::builder().title("Effect strength").build();
+        let glass = adw::SwitchRow::builder().title("Glass effects").build();
+        let intensity = adw::ActionRow::builder().title("Glass intensity").build();
+        let slider = gtk::Scale::with_range(
+            gtk::Orientation::Horizontal,
+            f64::from(GLASS_MIN),
+            f64::from(GLASS_MAX),
+            5.0,
+        );
+        slider.set_width_request(122);
+        slider.set_valign(gtk::Align::Center);
+        slider.set_draw_value(true);
+        slider.set_digits(0);
+        slider.set_round_digits(0);
+        slider.update_property(&[gtk::accessible::Property::Label("Glass intensity")]);
+        intensity.add_suffix(&slider);
+        let motion = adw::ComboRow::builder().title("Animation strength").build();
         let color_row = adw::ActionRow::builder().title("Accent color").build();
         let color = gtk::ColorDialogButton::new(Some(
             gtk::ColorDialog::builder().with_alpha(false).build(),
@@ -117,14 +151,26 @@ impl Appearance {
             &density,
             &player_size,
             &effects,
+            &motion,
         ] {
             group.add(row);
         }
+        group.add(&glass);
+        group.add(&intensity);
         group.add(&color_row);
 
         let refresh =
-            move |active: &DesignProfile, settings: &Settings, rows: &[adw::ComboRow; 7]| {
-                let [profile, nav, theme, accent, density, player_size, effects] = rows;
+            move |active: &DesignProfile, settings: &Settings, rows: &[adw::ComboRow; 8]| {
+                let [
+                    profile,
+                    nav,
+                    theme,
+                    accent,
+                    density,
+                    player_size,
+                    effects,
+                    motion,
+                ] = rows;
                 profile.set_subtitle(&active.description);
                 let modes = NavigationMode::VALUES.map(|(mode, _, _)| mode);
                 nav.set_model(Some(&gtk::StringList::new(
@@ -142,13 +188,32 @@ impl Appearance {
                     &settings.player_size.unwrap_or(active.player.size),
                 ));
                 show_options(effects, &active.effects, settings.effects, &EFFECTS);
+                if active.glass_controls {
+                    effects.set_visible(false);
+                }
+                show_options(
+                    motion,
+                    &active.motion,
+                    settings.motion,
+                    &Motion::CHOICES.map(|(mode, _, label)| (mode, label)),
+                );
             };
-        let rows = [profile, nav, theme, accent, density, player_size, effects];
+        let rows = [
+            profile,
+            nav,
+            theme,
+            accent,
+            density,
+            player_size,
+            effects,
+            motion,
+        ];
         let settings = self.settings.borrow().clone();
         let active = self.registry.resolve(&settings.profile_id);
         let [profile, ..] = &rows;
         profile.set_selected(index_of(&profiles, &settings.profile_id));
         refresh(active, &settings, &rows);
+        refresh_glass(active, &settings, &glass, &intensity, &slider);
         color_row
             .set_visible(active.accent_mode.resolve(settings.accent_mode) == AccentMode::Manual);
 
@@ -156,6 +221,9 @@ impl Appearance {
             let rows = rows.each_ref().map(glib::object::ObjectExt::downgrade);
             let color_row = color_row.downgrade();
             let color = color.downgrade();
+            let glass = glass.downgrade();
+            let intensity = intensity.downgrade();
+            let slider = slider.downgrade();
             let failure = failure.downgrade();
             let appearance = self.clone();
             let updating = Cell::new(false);
@@ -171,11 +239,17 @@ impl Appearance {
                     Some(density),
                     Some(player_size),
                     Some(effects),
+                    Some(motion),
                 ] = rows.each_ref().map(glib::WeakRef::upgrade)
                 else {
                     return;
                 };
                 let (Some(color), Some(color_row)) = (color.upgrade(), color_row.upgrade()) else {
+                    return;
+                };
+                let (Some(glass), Some(intensity), Some(slider)) =
+                    (glass.upgrade(), intensity.upgrade(), slider.upgrade())
+                else {
                     return;
                 };
                 let previous = appearance.settings.borrow().clone();
@@ -217,6 +291,17 @@ impl Appearance {
                             .copied()
                             .or(settings.effects);
                     }
+                    Edit::Glass if active.glass_controls => {
+                        settings.glass_enabled = Some(glass.is_active());
+                    }
+                    Edit::Intensity if active.glass_controls && settings.glass().0 => {
+                        settings.glass_intensity = num_traits::cast(slider.value().round());
+                    }
+                    Edit::Motion if motion.is_visible() => {
+                        settings.motion = selected(&active.motion.supported, &motion)
+                            .copied()
+                            .or(settings.motion);
+                    }
                     Edit::Color if color_row.is_visible() => settings.color = Some(color.rgba()),
                     _ => return,
                 }
@@ -235,8 +320,22 @@ impl Appearance {
                     refresh(
                         active,
                         &settings,
-                        &[profile, nav, theme, accent, density, player_size, effects],
+                        &[
+                            profile,
+                            nav,
+                            theme,
+                            accent,
+                            density,
+                            player_size,
+                            effects,
+                            motion,
+                        ],
                     );
+                    updating.set(false);
+                }
+                if matches!(field, Edit::Profile | Edit::Glass) {
+                    updating.set(true);
+                    refresh_glass(active, &settings, &glass, &intensity, &slider);
                     updating.set(false);
                 }
                 color_row.set_visible(
@@ -252,10 +351,19 @@ impl Appearance {
             Edit::Density,
             Edit::PlayerSize,
             Edit::Effects,
+            Edit::Motion,
         ]) {
             let edit = edit.clone();
             row.connect_selected_notify(move |_| edit(field));
         }
+        glass.connect_active_notify({
+            let edit = edit.clone();
+            move |_| edit(Edit::Glass)
+        });
+        slider.connect_value_changed({
+            let edit = edit.clone();
+            move |_| edit(Edit::Intensity)
+        });
         color.connect_rgba_notify(move |_| edit(Edit::Color));
         let presets = SizePreset::VALUES.map(|(preset, _, _)| preset);
         let model = gtk::StringList::new(&SizePreset::VALUES.map(|(_, _, label)| label));

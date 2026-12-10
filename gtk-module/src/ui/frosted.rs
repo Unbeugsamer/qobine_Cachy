@@ -1,8 +1,155 @@
 use std::{cell::RefCell, rc::Rc};
 
 use controls_module::models::{Artist, PlaylistSimple};
-use gtk4::{self as gtk, gdk, glib, graphene, gsk, prelude::*};
-use libadwaita as adw;
+use gtk4::{self as gtk, gdk, gio, glib, graphene, gsk, prelude::*};
+use libadwaita::{self as adw, prelude::*};
+
+use super::design::IconSet;
+
+static ICONS_REGISTERED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+pub(super) fn register_icons(display: &gdk::Display) {
+    const ICON_PATH: &str = "/io/github/unbeugsamer/QobinePlasma/frosted-icons";
+    let registered = ICONS_REGISTERED.get_or_init(|| {
+        if gio::resources_register_include!("frosted.gresource").is_ok() {
+            true
+        } else {
+            tracing::warn!("Could not load Frosted icons; using system icons");
+            false
+        }
+    });
+    let theme = gtk::IconTheme::for_display(display);
+    if *registered
+        && !theme
+            .resource_path()
+            .iter()
+            .any(|resource| resource == ICON_PATH)
+    {
+        theme.add_resource_path(ICON_PATH);
+    }
+}
+
+impl IconSet {
+    pub(super) fn icon(self, name: &'static str) -> &'static str {
+        if ICONS_REGISTERED.get() != Some(&true) {
+            return name;
+        }
+        match (self, name.as_bytes()) {
+            (Self::Frosted, b"find-location-symbolic") => "qobine-frosted-discover-symbolic",
+            (Self::Frosted, b"folder-music-symbolic") => "qobine-frosted-favorites-symbolic",
+            (Self::Frosted, b"media-optical-symbolic") => "qobine-frosted-albums-symbolic",
+            (Self::Frosted, b"system-users-symbolic") => "qobine-frosted-artists-symbolic",
+            (Self::Frosted, b"view-list-symbolic") => "qobine-frosted-playlists-symbolic",
+            (Self::Frosted, b"view-list-ordered-symbolic") => "qobine-frosted-queue-symbolic",
+            (Self::Frosted, b"media-playback-start-symbolic") => "qobine-frosted-play-symbolic",
+            (Self::Frosted, b"media-playback-pause-symbolic") => "qobine-frosted-pause-symbolic",
+            (Self::Frosted, b"media-skip-backward-symbolic") => "qobine-frosted-previous-symbolic",
+            (Self::Frosted, b"media-skip-forward-symbolic") => "qobine-frosted-next-symbolic",
+            _ => name,
+        }
+    }
+}
+
+pub(super) fn supports_backdrop(major: u32, minor: u32, renderer: &str) -> bool {
+    (major, minor) >= (4, 22)
+        && matches!(
+            renderer,
+            "GskVulkanRenderer" | "GskGLRenderer" | "GskCairoRenderer"
+        )
+}
+
+pub(super) fn material_css(intensity: u8) -> String {
+    let level = f64::from(intensity) / 100.0;
+    let tint = 92.0 - 57.0 * level;
+    let control = 96.0 - 39.0 * level;
+    let edge = 0.13 + 0.30 * level;
+    let reflection = 0.055 + 0.30 * level;
+    let wash = 0.45 + 0.65 * level;
+    let art = 0.22 + 0.43 * level;
+    format!(
+        ".frosted-style.glass-on {{
+            --glass-tint: {tint:.2}%;
+            --glass-control: {control:.2}%;
+            --glass-edge: {edge:.3};
+            --glass-light: {reflection:.3};
+            --glass-wash: {wash:.3};
+            --glass-art: {art:.3};
+        }}"
+    )
+}
+
+/// One finite opacity transition. Unmapping or disabling motion stops it.
+pub(super) fn fade(
+    widget: &impl IsA<gtk::Widget>,
+    start: f64,
+    duration: u32,
+) -> impl Fn() + Clone + 'static {
+    let running = Rc::new(RefCell::new(None::<adw::TimedAnimation>));
+    let stop = {
+        let running = running.clone();
+        let widget = widget.upcast_ref::<gtk::Widget>().downgrade();
+        move || {
+            let previous = running.take();
+            if let Some(animation) = previous {
+                animation.pause();
+                animation.reset();
+            }
+            if let Some(widget) = widget.upgrade() {
+                widget.set_opacity(1.0);
+            }
+        }
+    };
+    widget.connect_unmap({
+        let stop = stop.clone();
+        move |_| stop()
+    });
+    observe_window(widget, {
+        let stop = stop.clone();
+        move |window| {
+            if !window.has_css_class("motion-normal") && !window.has_css_class("motion-enhanced") {
+                stop();
+            }
+        }
+    });
+    let widget = widget.upcast_ref::<gtk::Widget>().downgrade();
+    move || {
+        let Some(widget) = widget.upgrade().filter(gtk::Widget::is_mapped) else {
+            return;
+        };
+        let Some(window) = widget.root().and_downcast::<adw::ApplicationWindow>() else {
+            return;
+        };
+        let time = if window.has_css_class("motion-enhanced") {
+            duration.saturating_add(65)
+        } else if window.has_css_class("motion-normal") {
+            duration
+        } else {
+            return;
+        };
+        stop();
+        let target = adw::CallbackAnimationTarget::new({
+            let widget = widget.downgrade();
+            move |value| {
+                if let Some(widget) = widget.upgrade() {
+                    widget.set_opacity(value);
+                }
+            }
+        });
+        widget.set_opacity(start);
+        let animation = adw::TimedAnimation::new(&widget, start, 1.0, time, target);
+        animation.set_easing(adw::Easing::EaseOutCubic);
+        animation.connect_done({
+            let running = Rc::downgrade(&running);
+            move |_| {
+                if let Some(running) = running.upgrade() {
+                    running.take();
+                }
+            }
+        });
+        running.replace(Some(animation.clone()));
+        animation.play();
+    }
+}
 
 pub(super) fn artist_portrait(artist: &Artist) -> gtk::Box {
     let portrait = gtk::Box::builder()
@@ -10,11 +157,12 @@ pub(super) fn artist_portrait(artist: &Artist) -> gtk::Box {
         .spacing(8)
         .css_classes(["gallery-artist"])
         .build();
-    portrait.append(&gallery_artwork(
+    let (artwork, _) = gallery_artwork(
         artist.image.as_deref(),
         "system-users-symbolic",
         "gallery-portrait",
-    ));
+    );
+    portrait.append(&artwork);
     let title = gallery_label(&artist.name);
     title.set_justify(gtk::Justification::Center);
     portrait.append(&title);
@@ -27,11 +175,13 @@ pub(super) fn playlist_card(playlist: &PlaylistSimple, open: impl Fn() + 'static
         .spacing(10)
         .css_classes(["gallery-playlist"])
         .build();
-    card.append(&gallery_artwork(
+    let (artwork, cover) = gallery_artwork(
         playlist.image.as_deref(),
         "view-list-symbolic",
         "gallery-playlist-cover",
-    ));
+    );
+    card.append(&artwork);
+    tint_detail(&card, &cover);
     let copy = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(3)
@@ -79,7 +229,7 @@ fn gallery_label(text: &str) -> gtk::Label {
         .build()
 }
 
-fn gallery_artwork(url: Option<&str>, icon: &str, class: &str) -> gtk::AspectFrame {
+fn gallery_artwork(url: Option<&str>, icon: &str, class: &str) -> (gtk::AspectFrame, gtk::Picture) {
     let picture = gtk::Picture::builder()
         .content_fit(gtk::ContentFit::Cover)
         .can_shrink(true)
@@ -90,7 +240,7 @@ fn gallery_artwork(url: Option<&str>, icon: &str, class: &str) -> gtk::AspectFra
     let artwork = gtk::Overlay::builder().child(&placeholder).build();
     artwork.add_overlay(&picture);
     super::set_picture_from_url(url, &picture);
-    gtk::AspectFrame::builder()
+    let frame = gtk::AspectFrame::builder()
         .ratio(1.0)
         .obey_child(false)
         .overflow(gtk::Overflow::Hidden)
@@ -98,7 +248,8 @@ fn gallery_artwork(url: Option<&str>, icon: &str, class: &str) -> gtk::AspectFra
         .valign(gtk::Align::Center)
         .css_classes([class])
         .child(&artwork)
-        .build()
+        .build();
+    (frame, picture)
 }
 
 /// Installs a decorative layer behind an existing surface. Each layer retains
@@ -113,6 +264,7 @@ pub(super) fn blurred_layer(cover: &gtk::Picture) -> gtk::Picture {
         .css_classes(["now-playing-artwork-blur"])
         .build();
     let painted = Rc::new(RefCell::new(None));
+    let enter = fade(&layer, 0.30, 190);
     let refresh = {
         let cover = cover.downgrade();
         let layer = layer.downgrade();
@@ -125,10 +277,7 @@ pub(super) fn blurred_layer(cover: &gtk::Picture) -> gtk::Picture {
                 && layer
                     .root()
                     .and_downcast::<adw::ApplicationWindow>()
-                    .is_some_and(|window| {
-                        window.has_css_class("frosted-style")
-                            && window.has_css_class("design-effects-strong")
-                    });
+                    .is_some_and(|window| window.has_css_class("glass-on"));
             let source = if enabled {
                 cover.paintable().and_downcast::<gdk::Texture>()
             } else {
@@ -141,6 +290,9 @@ pub(super) fn blurred_layer(cover: &gtk::Picture) -> gtk::Picture {
                 .as_ref()
                 .and_then(|source| blurred_cover(&layer, source));
             layer.set_paintable(texture.as_ref());
+            if texture.is_some() {
+                enter();
+            }
             // Retry on a new map if the native surface wasn't ready yet.
             painted.replace(if texture.is_some() { source } else { None });
         })
@@ -203,10 +355,7 @@ pub(super) fn tint_detail(hero: &gtk::Box, cover: &gtk::Picture) {
             let (Some(cover), Some(hero)) = (cover.upgrade(), hero.upgrade()) else {
                 return;
             };
-            let enabled = hero.is_mapped()
-                && window.has_css_class("frosted-style")
-                && (window.has_css_class("design-effects-subtle")
-                    || window.has_css_class("design-effects-strong"));
+            let enabled = hero.is_mapped() && window.has_css_class("glass-on");
             let source = if enabled { cover.paintable() } else { None };
             if *painted.borrow() == source {
                 return;
@@ -216,7 +365,7 @@ pub(super) fn tint_detail(hero: &gtk::Box, cover: &gtk::Picture) {
                 .and_then(|_| super::appearance::sample_cover(&cover));
             if let Some(tint) = tint {
                 provider.load_from_string(&format!(
-                    ".design-detail-hero {{ --detail-cover-tone: {tint}; }}"
+                    ".has-detail-tint {{ --detail-cover-tone: {tint}; }}"
                 ));
                 hero.add_css_class("has-detail-tint");
             } else {
@@ -275,4 +424,18 @@ fn blurred_cover(layer: &gtk::Picture, cover: &gdk::Texture) -> Option<gdk::Text
     snapshot.pop();
     snapshot.pop();
     Some(renderer.render_texture(&snapshot.to_node()?, Some(&bounds)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backdrop_uses_the_renderers_validated_with_gtk_4_22() {
+        assert!(supports_backdrop(4, 22, "GskVulkanRenderer"));
+        assert!(supports_backdrop(4, 22, "GskGLRenderer"));
+        assert!(supports_backdrop(4, 22, "GskCairoRenderer"));
+        assert!(!supports_backdrop(4, 20, "GskGLRenderer"));
+        assert!(!supports_backdrop(4, 22, "GskBroadwayRenderer"));
+    }
 }

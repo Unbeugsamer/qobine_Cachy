@@ -6,10 +6,10 @@ use super::{rendered::*, *};
 use crate::ui::{
     DetailPage,
     album_detail_page::AlbumDetailPage,
-    appearance::{set_fixture_colors, set_fixture_layout},
+    appearance::{set_fixture_colors, set_fixture_layout, set_fixture_material},
     artist_detail_page::ArtistDetailPage,
-    design::{EffectStrength, FROSTED_ID},
-    now_playing_bar::show_windowed_fixture,
+    design::{EffectStrength, FROSTED_ID, GLASS_HIGH, GLASS_MAX, GLASS_MIN, Motion},
+    now_playing_bar::{check_frosted_metadata, show_windowed_fixture},
     playlist_detail_page::PlaylistDetailPage,
 };
 
@@ -87,6 +87,14 @@ pub(super) fn exercise(
     set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Off);
     pump_for(Duration::from_millis(100));
     assert!(window.has_css_class("frosted-style"));
+    let theme = gtk4::IconTheme::for_display(&WidgetExt::display(window));
+    for (name, _, _) in navigation::DESTINATIONS {
+        let icon = format!(
+            "qobine-frosted-{}-symbolic",
+            if name == "tracks" { "favorites" } else { name }
+        );
+        assert!(theme.has_icon(&icon), "{icon}");
+    }
     assert!(visible_album_columns(window) >= 4);
     check_dock(shell, window, true);
     check_steady_transport(player, &tracks, window, FROSTED_ID, PlayerSize::Compact);
@@ -96,6 +104,23 @@ pub(super) fn exercise(
     set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Subtle);
     assert!(window.has_css_class("design-effects-subtle"));
     save("frosted-albums-dark-subtle");
+    set_fixture_material(appearance, GLASS_MIN, Motion::Off);
+    save("frosted-albums-glass-min");
+    set_fixture_material(appearance, GLASS_MAX, Motion::Off);
+    save("frosted-albums-glass-max");
+    let native = window.has_css_class("native-glass");
+    window.remove_css_class("native-glass");
+    save("frosted-glass-renderer-fallback");
+    if native {
+        window.add_css_class("native-glass");
+    }
+    let inactive = window.state_flags().contains(gtk4::StateFlags::BACKDROP);
+    window.set_state_flags(gtk4::StateFlags::BACKDROP, false);
+    save("frosted-glass-inactive");
+    if !inactive {
+        window.unset_state_flags(gtk4::StateFlags::BACKDROP);
+    }
+    check_motion(window, appearance, shell, player);
     check_collection_views(window, shell, &fixture_albums, &|view| {
         save(&view.replace("classic-", "frosted-"));
     });
@@ -200,6 +225,23 @@ pub(super) fn exercise(
     });
     let windowed_cover = fixture_cover_width(player);
     save("frosted-now-playing-windowed-dark");
+    let mut long_title = Tracklist::default();
+    long_title.push_track(Track {
+        title:
+            "Twilight on the Water Between the Harbors and the Long Way Back to the Northern Coast"
+                .into(),
+        artist_name: Some("Northern Lights with the Uninterrupted Horizon Chamber Ensemble".into()),
+        album_title: Some("Field Sessions from the North Sea Coast · Extended Edition".into()),
+        ..fixture_tracks().remove(0)
+    });
+    long_title.skip_to_track(0);
+    player.update(&long_title);
+    set_fixture_cover(player, &cover_motif(0));
+    pump_for(Duration::from_millis(220));
+    check_frosted_metadata(player);
+    save("frosted-now-playing-long-metadata");
+    player.update(&tracks);
+    set_fixture_cover(player, &cover_motif(0));
     resize_fixture(window, 640, 500);
     save("frosted-now-playing-minimum");
     assert!(WidgetExt::activate_action(window, "win.leave-player-fullscreen", None).is_ok());
@@ -226,6 +268,11 @@ pub(super) fn exercise(
     }
     assert_ne!(layer.paintable(), first);
     set_fixture_cover(player, &cover_motif(0));
+    record_motion(window, "cover", || {
+        set_fixture_cover(player, &cover_motif(2))
+    });
+    set_fixture_cover(player, &cover_motif(0));
+    pump_for(Duration::from_millis(280));
     save("frosted-now-playing-dark-strong");
     set_fixture_cover(player, &cover_motif(1));
     set_fixture_colors(appearance, ColorMode::Light, EffectStrength::Strong);
@@ -246,6 +293,74 @@ pub(super) fn exercise(
 
     if std::env::var_os("QOBINE_FROSTED_BENCH").is_some() {
         benchmark(window, appearance, shell, player, &fixture_albums);
+    }
+}
+
+fn check_motion(
+    window: &adw::ApplicationWindow,
+    appearance: &Appearance,
+    shell: &AppShell,
+    player: &NowPlayingBar,
+) {
+    let settings = gtk4::Settings::for_display(&WidgetExt::display(window));
+    let originally_allowed = settings.is_gtk_enable_animations();
+    let previous_reduced_motion = settings.gtk_interface_reduced_motion();
+    settings.set_gtk_enable_animations(true);
+    settings.set_gtk_interface_reduced_motion(gtk4::ReducedMotion::NoPreference);
+    for (level, class) in [
+        (Motion::Reduced, "motion-reduced"),
+        (Motion::Normal, "motion-normal"),
+        (Motion::Enhanced, "motion-enhanced"),
+    ] {
+        set_fixture_material(appearance, GLASS_HIGH, level);
+        assert!(window.has_css_class(class));
+    }
+    for system_disables in [false, true] {
+        settings.set_gtk_enable_animations(!system_disables);
+        settings.set_gtk_interface_reduced_motion(if system_disables {
+            gtk4::ReducedMotion::NoPreference
+        } else {
+            gtk4::ReducedMotion::Reduce
+        });
+        assert!(!window.has_css_class("motion-enhanced"));
+        shell.stack.set_visible_child_name("queue");
+        assert_eq!(shell.stack.opacity().to_bits(), 1_f64.to_bits());
+        shell.stack.set_visible_child_name("albums");
+    }
+    settings.set_gtk_enable_animations(true);
+    settings.set_gtk_interface_reduced_motion(gtk4::ReducedMotion::NoPreference);
+    record_motion(window, "page-and-play", || {
+        shell.stack.set_visible_child_name("queue");
+        player.update_now_playing_button_icon(Status::Paused);
+    });
+    shell.stack.set_visible_child_name("albums");
+    assert!(shell.stack.opacity() < 1.0);
+    player.update_now_playing_button_icon(Status::Playing);
+    set_fixture_material(appearance, GLASS_HIGH, Motion::Off);
+    assert_eq!(shell.stack.opacity().to_bits(), 1_f64.to_bits());
+    pump_for(Duration::from_millis(320));
+    let frame = window.frame_clock().unwrap();
+    let settled = frame.frame_counter();
+    pump_for(Duration::from_millis(350));
+    assert_eq!(frame.frame_counter(), settled);
+    set_fixture_material(appearance, GLASS_HIGH, Motion::Normal);
+    settings.set_gtk_interface_reduced_motion(previous_reduced_motion);
+    settings.set_gtk_enable_animations(originally_allowed);
+}
+
+fn record_motion(window: &adw::ApplicationWindow, name: &str, advance: impl FnOnce()) {
+    let Some(output) = std::env::var_os("QOBINE_UI_SCREENSHOTS") else {
+        advance();
+        return;
+    };
+    let folder = Path::new(&output).join("motion");
+    std::fs::create_dir_all(&folder).unwrap();
+    pump_for(Duration::from_millis(55));
+    save_window_capture(window, &folder.join(format!("{name}-00.png")));
+    advance();
+    for frame in 1..=12 {
+        pump_for(Duration::from_millis(18));
+        save_window_capture(window, &folder.join(format!("{name}-{frame:02}.png")));
     }
 }
 
@@ -670,12 +785,14 @@ fn benchmark(
         let cpu = cpu_ticks("/proc/self/stat");
         let benchmark = Instant::now();
         let scroll = shell.albums_page.borrow().widget().vadjustment();
-        for index in 0..24 {
-            scroll.set_value(scroll.upper() * f64::from(index) / 24.0);
-            window.set_default_size(850 + index % 6 * 30, 620 + index % 4 * 25);
-            set_fixture_cover(player, &fixture_art(index.try_into().unwrap()));
-            pump_for(Duration::from_millis(38));
-        }
+        let p95 = frame_interval_p95(window, || {
+            for index in 0..24 {
+                scroll.set_value(scroll.upper() * f64::from(index) / 24.0);
+                window.set_default_size(850 + index % 6 * 30, 620 + index % 4 * 25);
+                set_fixture_cover(player, &fixture_art(index.try_into().unwrap()));
+                pump_for(Duration::from_millis(38));
+            }
+        });
         let worked = cpu_ticks("/proc/self/stat");
         let elapsed = benchmark.elapsed();
         for second in 0..8 {
@@ -700,7 +817,7 @@ fn benchmark(
                     .map(str::to_owned)
             });
         eprintln!(
-            "5A benchmark {id} {effect:?}: apply {applied:?}, workload {elapsed:?}, CPU ticks {:?}, 8s playback CPU ticks {:?}, 2s static CPU ticks {:?}, frames {frames:?}, {rss:?}",
+            "5A benchmark {id} {effect:?}: apply {applied:?}, workload {elapsed:?}, p95 frame interval {p95:?} ms, CPU ticks {:?}, 8s playback CPU ticks {:?}, 2s static CPU ticks {:?}, frames {frames:?}, {rss:?}",
             worked
                 .zip(cpu)
                 .map(|(end, start)| end.saturating_sub(start)),
@@ -710,5 +827,59 @@ fn benchmark(
             idle.zip(resting)
                 .map(|(end, start)| end.saturating_sub(start))
         );
+        let scroll_p95 = frame_interval_p95(window, || {
+            for index in 0..48 {
+                scroll.set_value(scroll.upper() * f64::from(index) / 52.0);
+                pump_for(Duration::from_millis(18));
+            }
+        });
+        eprintln!("5A scroll-only benchmark {id} {effect:?}: p95 frame interval {scroll_p95:?} ms");
     }
+    for (profile, motion) in [
+        (CLASSIC_ID, Motion::Off),
+        (FROSTED_ID, Motion::Off),
+        (FROSTED_ID, Motion::Normal),
+        (FROSTED_ID, Motion::Enhanced),
+    ] {
+        set_fixture_layout(
+            appearance,
+            profile,
+            NavigationMode::Standard,
+            PlayerSize::Standard,
+            false,
+        );
+        set_fixture_material(appearance, GLASS_HIGH, motion);
+        pump_for(Duration::from_millis(250));
+        let before = cpu_ticks("/proc/self/stat");
+        for _ in 0..5 {
+            player.update_now_playing_button_icon(Status::Paused);
+            pump_for(Duration::from_millis(250));
+            player.update_now_playing_button_icon(Status::Playing);
+            pump_for(Duration::from_millis(250));
+        }
+        let elapsed = cpu_ticks("/proc/self/stat")
+            .zip(before)
+            .map(|(last, first)| last - first);
+        eprintln!(
+            "5A animation benchmark {profile} {motion:?}: ten icon changes, CPU ticks {elapsed:?}"
+        );
+    }
+}
+
+fn frame_interval_p95(window: &adw::ApplicationWindow, work: impl FnOnce()) -> Option<i64> {
+    let frame_clock = window.frame_clock().unwrap();
+    let samples = Rc::new(RefCell::new(Vec::new()));
+    let record = frame_clock.connect_after_paint({
+        let samples = samples.clone();
+        move |clock| samples.borrow_mut().push(clock.frame_time())
+    });
+    work();
+    frame_clock.disconnect(record);
+    let mut intervals: Vec<_> = samples
+        .borrow()
+        .windows(2)
+        .map(|pair| (pair[1] - pair[0]) / 1000)
+        .collect();
+    intervals.sort_unstable();
+    intervals.get(intervals.len() * 95 / 100).copied()
 }
