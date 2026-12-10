@@ -658,17 +658,21 @@ fn check_preferences(window: &adw::ApplicationWindow, shell: &AppShell, save: &i
                 .is_some_and(|popover| popover.has_css_class("plasma-app-menu"))
         })
         .unwrap();
+    let popover = menu.popover().unwrap();
+    // Headless Wayland has no input serial for the implicit popup grab.
+    // Keep the production menu and styling while capturing without that grab.
+    let autohide = popover.is_autohide();
+    popover.set_autohide(false);
     menu.popup();
-    wait_for("Frosted menu mapped", || {
-        menu.popover().unwrap().is_mapped()
-    });
+    wait_for("Frosted menu mapped", || popover.is_mapped());
     if let Some(output) = std::env::var_os("QOBINE_UI_SCREENSHOTS") {
         pump_for(Duration::from_millis(350));
-        capture_widget(&menu.popover().unwrap())
+        capture_widget(&popover)
             .save_to_png(Path::new(&output).join("frosted-app-menu.png"))
             .unwrap();
     }
     menu.popdown();
+    popover.set_autohide(autohide);
 }
 
 fn artwork_layer(window: &adw::ApplicationWindow) -> gtk4::Picture {
