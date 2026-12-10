@@ -217,6 +217,16 @@ jobs:
         if: steps.plasma_x86.outcome == 'success'
         shell: bash
         run: |
+          phase='preparing test fixture'
+          capture_failed() {
+            echo "::error::Frosted visual capture failed while $phase"
+            for log in out/ui-weston.log out/ui-capture.log; do
+              if [[ -f "$log" ]]; then
+                tail -12 "$log" | sed -E 's#https?://[^ ]+#[URL]#g; s#/(home|__w|tmp)/[^ ]+#[PATH]#g; s/^/::error::/'
+              fi
+            done
+          }
+          trap capture_failed ERR
           fixture=.flatpak-builder/build/gtk-module/target/qobine-ui-fixture
           if [[ ! -x "$fixture" ]]; then
             echo '::error::Flatpak builder did not preserve the GTK visual fixture'
@@ -225,6 +235,7 @@ jobs:
           install -m755 "$fixture" out/gtk-fixture
           output="$PWD/out/ui-visuals"
           mkdir -p "$output"
+          phase='starting headless Weston'
           export XDG_RUNTIME_DIR="$(mktemp -d)"
           export WAYLAND_DISPLAY=wayland-qobine-fixture
           weston --backend=headless --socket="$WAYLAND_DISPLAY" --idle-time=0 \
@@ -234,22 +245,24 @@ jobs:
           for attempt in {1..10}; do
             test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" && break
             if ! kill -0 "$compositor" 2>/dev/null; then
-              cat out/ui-weston.log
-              exit 1
+              break
             fi
             sleep 1
           done
           test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
-          flatpak run --devel --command=sh --socket=wayland --share=ipc \
+          phase='rendering the GTK fixture in the installed app runtime'
+          flatpak run --user --command=sh --socket=wayland --share=ipc \
             --unshare=network --filesystem="$PWD/out" --env=GDK_BACKEND=wayland \
             --env=GTK_A11Y=atspi --env=QOBINE_TEST_FULLSCREEN=1 \
-            --env=QOBINE_UI_SCREENSHOTS="$output" org.gnome.Sdk//50 -ec '
+            --env=QOBINE_UI_SCREENSHOTS="$output" io.github.unbeugsamer.QobinePlasma//test -ec '
               dbus-run-session -- sh -ec '\''
                 gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus --method org.a11y.Bus.GetAddress >/dev/null
                 exec "$1" theme_and_original_profile_resolve_without_css_errors --include-ignored --nocapture
               '\'' sh "$1"
-            ' sh "$PWD/out/gtk-fixture"
+            ' sh "$PWD/out/gtk-fixture" >out/ui-capture.log 2>&1
+          cat out/ui-capture.log
           test -s "$output/frosted-scroll-overlapping-glass.png"
+          phase='encoding visual captures'
           for first_frame in "$output"/motion/*-00.png; do
             name=${first_frame%-00.png}
             ffmpeg -hide_banner -loglevel error -framerate 30 -i "$name-%02d.png" \
