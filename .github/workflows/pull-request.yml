@@ -144,10 +144,37 @@ jobs:
           flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
           python3 - <<'PYTHON'
           import json
+          import shlex
           from pathlib import Path
           path = Path("io.github.unbeugsamer.QobinePlasma.json")
           manifest = json.loads(path.read_text())
-          manifest["modules"][0]["run-tests"] = True
+          module = manifest["modules"][0]
+          module["run-tests"] = True
+          test, = module["test-commands"]
+          select_fixture = '''
+          import json
+          import shutil
+          from pathlib import Path
+          artifacts = set()
+          for line in Path("target/ui-test-output.json").read_text().splitlines():
+              try:
+                  entry = json.loads(line)
+              except ValueError:
+                  print(line)
+                  continue
+              if (entry.get("reason") == "compiler-artifact"
+                      and entry.get("target", {}).get("name") == "gtk_module"
+                      and entry.get("profile", {}).get("test")
+                      and entry.get("executable")):
+                  artifacts.add(entry["executable"])
+          if len(artifacts) != 1:
+              raise SystemExit(f"Expected one GTK test executable, found {len(artifacts)}")
+          shutil.copy2(artifacts.pop(), "target/qobine-ui-fixture")
+          '''
+          module["test-commands"] = [
+              f"{test} --message-format=json >target/ui-test-output.json",
+              f"python3 -c {shlex.quote(select_fixture)}",
+          ]
           Path(".qobine-plasma-ci.json").write_text(json.dumps(manifest))
           PYTHON
           if flatpak-builder --user --disable-rofiles-fuse --install-deps-from=flathub \
@@ -190,10 +217,12 @@ jobs:
         if: steps.plasma_x86.outcome == 'success'
         shell: bash
         run: |
-          mapfile -t fixtures < <(find -L .flatpak-builder/build/gtk-module/target/release \
-            -type f -name 'gtk_module-*' -perm /111 | sort)
-          test "${#fixtures[@]}" = 1
-          install -m755 "${fixtures[0]}" out/gtk-fixture
+          fixture=.flatpak-builder/build/gtk-module/target/qobine-ui-fixture
+          if [[ ! -x "$fixture" ]]; then
+            echo '::error::Flatpak builder did not preserve the GTK visual fixture'
+            exit 1
+          fi
+          install -m755 "$fixture" out/gtk-fixture
           output="$PWD/out/ui-visuals"
           mkdir -p "$output"
           export XDG_RUNTIME_DIR="$(mktemp -d)"
@@ -204,7 +233,10 @@ jobs:
           trap 'kill "$compositor" 2>/dev/null || true' EXIT
           for attempt in {1..10}; do
             test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" && break
-            kill -0 "$compositor"
+            if ! kill -0 "$compositor" 2>/dev/null; then
+              cat out/ui-weston.log
+              exit 1
+            fi
             sleep 1
           done
           test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
