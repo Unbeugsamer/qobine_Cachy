@@ -218,11 +218,14 @@ bilden die Grundlage für die späteren Teilaufgaben.
 
 ### 5A · Frosted / Floating Glass
 
-**Status:** integriertes Profil mit Glassteuerung und Mikroanimationen.
-Der Plasma-Test von `31c7bef` bewertete Dock, Galerien und Now Playing
-positiv. Die Abnahme des neuen Materials und der Animationen steht aus. Classic bleibt
-der Standard. Eine spätere Änderung für
-Neuinstallationen setzt Praxistest und ausdrückliche Freigabe voraus.
+**Status:** integriertes Profil mit Glassteuerung, überlagerten
+Scrollflächen und Mikroanimationen. Die gestalterische Abnahme steht aus.
+Frosted ist als Hauptdesign und als Standard für Neuinstallationen nach
+ausdrücklicher Freigabe vorgesehen. Classic ist der aktuelle Standard
+und bleibt die zurückhaltende Alternative. Original bietet die native
+GTK-Gestaltung. Manga ist als experimentelles Spezialdesign vorgesehen.
+Community-Designs bleiben separat geplant. Gespeicherte Präferenzen
+haben auch bei einem späteren Wechsel der Standardvorgabe Vorrang.
 [Phasenbericht](docs/PHASE-5A.md)
 
 - Eigenes Musikclient-Design, inspiriert von Tidal und Apple Music. Eine
@@ -242,6 +245,10 @@ Neuinstallationen setzt Praxistest und ausdrückliche Freigabe voraus.
   und Enhanced. Systemseitig reduzierte oder deaktivierte Bewegung hat
   Vorrang. Frosted bezieht seine Navigations- und Transportsymbole aus
   lokal eingebetteten SVG-Ressourcen.
+- Bibliotheks- und Kataloginhalte können hinter Suche und Player scrollen.
+  Die Scroll-Endabstände halten die ersten und letzten Einträge frei.
+  Native GTK-/Libadwaita-Preferences gruppieren Darstellung, Farben,
+  Navigation und Player, Bibliothek sowie Glas und Bewegung.
 
 Frosted verwendet ein inhaltsbegrenztes, bei Bedarf scrollbares Dock,
 eine getrennte Such- und Aktionsgruppe, Galerievarianten, eine zentrierte

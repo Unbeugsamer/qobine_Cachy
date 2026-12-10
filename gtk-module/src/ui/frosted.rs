@@ -6,6 +6,60 @@ use libadwaita::{self as adw, prelude::*};
 
 use super::design::IconSet;
 
+/// Keep the content and controls in their existing hierarchy. The padding
+/// belongs to the scrollable widget, so its adjustment retains clear endpoints.
+pub(super) fn underlay_toolbar(
+    toolbar: &adw::ToolbarView,
+    content: &impl IsA<gtk::Widget>,
+    top: bool,
+) {
+    let style = gtk::CssProvider::new();
+    #[allow(deprecated)]
+    content
+        .style_context()
+        .add_provider(&style, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 2);
+    let applied = Rc::new(std::cell::Cell::new(-1));
+    let update = move |toolbar: &adw::ToolbarView| {
+        let (height, extend, edge) = if top {
+            (
+                toolbar.top_bar_height(),
+                toolbar.is_extend_content_to_top_edge(),
+                "top",
+            )
+        } else {
+            (
+                toolbar.bottom_bar_height(),
+                toolbar.is_extend_content_to_bottom_edge(),
+                "bottom",
+            )
+        };
+        let inset = if extend { height } else { 0 };
+        if applied.replace(inset) != inset {
+            style.load_from_string(&format!("* {{ --glass-scroll-{edge}: {inset}px; }}"));
+        }
+    };
+    if top {
+        toolbar.connect_top_bar_height_notify(update.clone());
+        toolbar.connect_extend_content_to_top_edge_notify(update);
+    } else {
+        toolbar.connect_bottom_bar_height_notify(update.clone());
+        toolbar.connect_extend_content_to_bottom_edge_notify(update);
+    }
+    observe_window(toolbar, {
+        let toolbar = toolbar.downgrade();
+        move |window| {
+            if let Some(toolbar) = toolbar.upgrade() {
+                let underlay = window.has_css_class("glass-on");
+                if top {
+                    toolbar.set_extend_content_to_top_edge(underlay);
+                } else {
+                    toolbar.set_extend_content_to_bottom_edge(underlay);
+                }
+            }
+        }
+    });
+}
+
 static ICONS_REGISTERED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 
 pub(super) fn register_icons(display: &gdk::Display) {

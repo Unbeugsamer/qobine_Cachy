@@ -36,6 +36,7 @@ pub fn build_preferences_menu(
     menu.append_section(None, &application);
 
     let menu_model = gtk::PopoverMenu::from_model(Some(&menu));
+    menu_model.add_css_class("plasma-app-menu");
 
     let button = gtk::MenuButton::new();
     button.set_icon_name("open-menu-symbolic");
@@ -157,6 +158,13 @@ pub fn build_preferences_menu(
     button
 }
 
+fn preferences_dialog(appearance: &Rc<Appearance>) -> adw::PreferencesDialog {
+    let dialog = adw::PreferencesDialog::new();
+    dialog.add_css_class("plasma-preferences");
+    dialog.add(&appearance.preferences());
+    dialog
+}
+
 fn show_preferences_dialog(
     app: &adw::Application,
     appearance: &Rc<Appearance>,
@@ -169,13 +177,7 @@ fn show_preferences_dialog(
     let appearance = appearance.clone();
     let ui_event_sender = ui_event_sender.clone();
     glib::MainContext::default().spawn_local(async move {
-        let dialog = adw::PreferencesDialog::new();
-        let appearance_page = adw::PreferencesPage::builder()
-            .title("Appearance")
-            .icon_name("preferences-desktop-appearance-symbolic")
-            .build();
-        appearance_page.add(&appearance.preferences());
-        dialog.add(&appearance_page);
+        let dialog = preferences_dialog(&appearance);
         if let Ok(mut configuration) = database.get_configuration().await {
             let storage_error = match database.protected_disconnect().await {
                 Ok(Some((server_url, password))) => {

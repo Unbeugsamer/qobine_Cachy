@@ -149,14 +149,27 @@ vorhandene Cover-Farbprobe bleiben erhalten.
 | `CollectionLayout` | `Tiles` verwendet die gemeinsamen Kacheln. `Gallery` schaltet die sichtbaren GridView-Zellen der Künstler- und Playlistbibliothek auf Porträts bzw. horizontale Karten um. Filter-, Sortier- und Aktivierungsmodelle bleiben beim Profilwechsel eingebunden. Albumgrößen gelten in beiden Varianten, Discover-Banner haben einen eigenen Darstellungsvertrag. |
 | `PlayerLayout` | Die Zeitleiste kann inline, unter der kompletten Leiste oder innerhalb der zentralen Transportgruppe liegen. Floating begrenzt die Playerbreite und gruppiert Ausgabeaktionen. In Now Playing teilen sich Cover und Text mit GTK-Umbruch den Platz. Ein expliziter Ansichtswechsel kann gemeinsame Bedienelemente umhängen. Beim Resize bleiben sie eingebunden. |
 | `IconSet` | Die Workspace- und Playerdeskriptoren wählen symbolische Icons passend zur Rolle. Frosted verwendet ein in GResource eingebettetes Set und für weitere Aktionen die GTK-Icons. |
+| `.glass-scroll`, `.library-toolbar-view`, `.player-toolbar-view`, `.player-glass-band` | Frosted erweitert die native Scrollfläche unter die Bedienelemente. Gemessene Leistenhöhen halten die Scroll-Endpunkte frei. Der Player hat ein begrenztes, eingabedurchlässiges Filterband. |
+| `.appearance-preferences`, `.plasma-preferences`, `.plasma-app-menu` | Material für die vorhandenen GTK-/Libadwaita-Preferences und App-Menüs. Einstellungsmodell, Aktionen und Fokus bleiben in den nativen Steuerelementen. |
 
-Reduced animiert Materialänderungen über eine kurze CSS-Transition.
-Normal und Enhanced ergänzen dekorative Bewegungen und endliche Fades.
+Reduced animiert Materialänderungen in 110 ms. Normal und Enhanced
+ergänzen 155 bzw. 220 ms lange CSS-Übergänge sowie kurze Fades für
+Navigation, Wiedergabesymbole und Now Playing. Interaktive Kacheln behalten
+ihre Allokation. Die Bewegung liegt auf Cover, Porträt und Symbol.
 `gtk-enable-animations=false` und `gtk-interface-reduced-motion=reduce`
 schalten Frosteds zusätzliche Animationen vollständig ab. Zeitgesteuerte
 Übergänge werden beim Ausblenden oder Abschalten beendet. Die getroffenen
 Einstellungen bleiben gespeichert. Material, Bewegung und Icons sind
 Anknüpfungspunkte für den späteren Layout-Editor.
+
+Bei Glass On filtern Suche, Kopfaktionen und das obere Playerband den
+bereits gezeichneten Fensterinhalt mittels GTK-Backdrop-Filter. Ohne
+unterstützten Renderer bleibt die Materialüberblendung aktiv. Dock,
+Bibliothekskarten, Detailköpfe und Dialoge verwenden die Materialfarben
+ohne eigenen Backdrop-Filter. Now Playing verwendet die begrenzte,
+maskierte Textur des aktuellen Covers. Glass Off verwendet regulär
+getrennte Scroll- und Bedienbereiche mit der Frosted-Geometrie. Leistenhöhe
+und Rendererwahl sind Laufzeitwerte und keine gespeicherten Designparameter.
 
 Stabile Bereichs-IDs für die spätere Vorschau sind die Klassen
 `design-workspace` für die Hauptfläche, `design-navigation` und

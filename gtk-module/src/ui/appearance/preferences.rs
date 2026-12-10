@@ -82,8 +82,22 @@ fn selected<'a, T>(items: &'a [T], row: &adw::ComboRow) -> Option<&'a T> {
 }
 
 impl Appearance {
-    pub fn preferences(self: &Rc<Self>) -> adw::PreferencesGroup {
-        let group = adw::PreferencesGroup::builder().title("Appearance").build();
+    pub fn preferences(self: &Rc<Self>) -> adw::PreferencesPage {
+        let page = adw::PreferencesPage::builder()
+            .title("Appearance")
+            .icon_name("preferences-desktop-appearance-symbolic")
+            .css_classes(["appearance-preferences"])
+            .build();
+        let group = |title: &str| {
+            let group = adw::PreferencesGroup::builder().title(title).build();
+            page.add(&group);
+            group
+        };
+        let design = group("Design");
+        let colors = group("Colors");
+        let layout = group("Navigation and player");
+        let library = group("Library");
+        let materials = group("Glass and motion");
         let profile = adw::ComboRow::builder()
             .title("Design profile")
             .use_markup(false)
@@ -100,7 +114,10 @@ impl Appearance {
             ))
             .build();
         let effects = adw::ComboRow::builder().title("Effect strength").build();
-        let glass = adw::SwitchRow::builder().title("Glass effects").build();
+        let glass = adw::SwitchRow::builder()
+            .title("Glass effects")
+            .subtitle("Let scrolling artwork show through the floating controls")
+            .build();
         let intensity = adw::ActionRow::builder().title("Glass intensity").build();
         let slider = gtk::Scale::with_range(
             gtk::Orientation::Horizontal,
@@ -115,7 +132,10 @@ impl Appearance {
         slider.set_round_digits(0);
         slider.update_property(&[gtk::accessible::Property::Label("Glass intensity")]);
         intensity.add_suffix(&slider);
-        let motion = adw::ComboRow::builder().title("Animation strength").build();
+        let motion = adw::ComboRow::builder()
+            .title("Animation strength")
+            .subtitle("Follows the system animation setting")
+            .build();
         let color_row = adw::ActionRow::builder().title("Accent color").build();
         let color = gtk::ColorDialogButton::new(Some(
             gtk::ColorDialog::builder().with_alpha(false).build(),
@@ -143,21 +163,19 @@ impl Appearance {
             .collect();
         profile.set_model(Some(&gtk::StringList::new(&names)));
 
-        for row in [
-            &profile,
-            &nav,
-            &theme,
-            &accent,
-            &density,
-            &player_size,
-            &effects,
-            &motion,
-        ] {
-            group.add(row);
-        }
-        group.add(&glass);
-        group.add(&intensity);
-        group.add(&color_row);
+        design.add(&profile);
+        design.add(&failure);
+        colors.add(&theme);
+        colors.add(&accent);
+        colors.add(&color_row);
+        layout.add(&nav);
+        layout.add(&player_size);
+        library.add(&density);
+        materials.add(&effects);
+        materials.add(&glass);
+        materials.add(&intensity);
+        materials.add(&motion);
+        let materials = materials.downgrade();
 
         let refresh =
             move |active: &DesignProfile, settings: &Settings, rows: &[adw::ComboRow; 8]| {
@@ -197,6 +215,11 @@ impl Appearance {
                     settings.motion,
                     &Motion::CHOICES.map(|(mode, _, label)| (mode, label)),
                 );
+                if let Some(materials) = materials.upgrade() {
+                    materials.set_visible(
+                        active.glass_controls || effects.get_visible() || motion.get_visible(),
+                    );
+                }
             };
         let rows = [
             profile,
@@ -396,9 +419,8 @@ impl Appearance {
                     }
                 }
             });
-            group.add(&row);
+            library.add(&row);
         }
-        group.add(&failure);
-        group
+        page
     }
 }

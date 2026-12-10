@@ -358,6 +358,7 @@ impl SearchPage {
         body.append(&feedback);
         body.append(&content);
         let scroll = gtk::ScrolledWindow::builder()
+            .css_classes(["glass-scroll"])
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vexpand(true)
             .child(&body)

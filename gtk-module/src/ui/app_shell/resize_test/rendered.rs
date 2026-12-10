@@ -551,10 +551,14 @@ pub(super) fn save_window_capture(window: &adw::ApplicationWindow, path: &std::p
 }
 
 pub(super) fn capture_window(window: &adw::ApplicationWindow) -> gdk::Texture {
-    let paintable = gtk4::WidgetPaintable::new(Some(window));
+    capture_widget(window)
+}
+
+pub(super) fn capture_widget(widget: &impl IsA<gtk4::Widget>) -> gdk::Texture {
+    let paintable = gtk4::WidgetPaintable::new(Some(widget));
     let snapshot = gtk4::Snapshot::new();
-    let width = window.width();
-    let height = window.height();
+    let width = widget.width();
+    let height = widget.height();
     paintable.snapshot(&snapshot, f64::from(width), f64::from(height));
     let viewport = gtk4::graphene::Rect::new(
         0.0,
@@ -563,7 +567,9 @@ pub(super) fn capture_window(window: &adw::ApplicationWindow) -> gdk::Texture {
         num_traits::cast::<_, f32>(height).unwrap(),
     );
     let node = snapshot.to_node().unwrap();
-    window
+    widget
+        .native()
+        .unwrap()
         .renderer()
         .unwrap()
         .render_texture(&node, Some(&viewport))

@@ -268,3 +268,19 @@ synthetisch. `QOBINE_FROSTED_BENCH=1` protokolliert Frame-Intervalle
 im kombinierten Scroll- und Coverwechseltest sowie Prozess-Ticks
 beim Wechsel des Wiedergabesymbols.
 [Material und Mikroanimationen](../docs/PHASE-5A.md#materialgestaltung-und-mikroanimationen)
+
+### Abschlussnachbesserung
+
+Der Frosted-Anzeigetest prüft Scroll-Endabstände am produktiven GridView,
+die Glasüberlagerung und die Erreichbarkeit von Preferences und App-Menü.
+Ein kontrastreiches Testcover liegt unter den tatsächlichen Glasflächen.
+Der Test vergleicht die lokalen Pixelkanten unter Suche und Player im
+nativen Renderer mit der Materialdarstellung ohne Filter. Das Filterband
+selbst nimmt keine Eingabe an. Die Bewegungstests halten Profilwechsel,
+Systemvorrang und Stillstand nach Übergängen als Regressionen fest.
+
+Die x86_64-GitHub-Action lädt unter `qobine-frosted-ui-x86_64` gerenderte
+PNG-Dateien und WebM-Sequenzen aus headless Weston mit AT-SPI hoch. Das
+Artefakt verwendet eine separat ausgeführte GTK-Testbinärdatei mit
+synthetischen Inhalten. Diese Binärdatei gehört zum Test und fehlt im
+installierbaren Paket. [Abschlussnachbesserung](../docs/PHASE-5A.md#abschlussnachbesserung)

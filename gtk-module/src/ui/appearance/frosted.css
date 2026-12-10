@@ -56,11 +56,42 @@
   background-image: radial-gradient(ellipse at 38% 4%, color-mix(in srgb, var(--frost-wash) 20%, transparent), transparent 63%);
 }
 
-/* Keep backdrop sampling inside the small toolbar surfaces. Floating
- * panels use the same material tokens without sampling over live controls. */
+/* Sample the scrolling content once per bounded material region. */
 .frosted-style.glass-on.native-glass .main-toolbar entry.search,
-.frosted-style.glass-on.native-glass .main-toolbar .design-toolbar-actions {
+.frosted-style.glass-on.native-glass .main-toolbar .design-toolbar-actions,
+.frosted-style.glass-on.native-glass .player-glass-band {
   backdrop-filter: blur(7px);
+}
+
+.frosted-style.glass-on .library-toolbar-view > .top-bar,
+.frosted-style.glass-on .player-toolbar-view > .bottom-bar {
+  background: transparent;
+  box-shadow: none;
+}
+
+.frosted-style.glass-on .library-heading-bar {
+  border-radius: 16px;
+  color: var(--frost-ink);
+  background-image: linear-gradient(to bottom,
+    color-mix(in srgb, var(--frost-base) 80%, transparent),
+    color-mix(in srgb, var(--frost-base) 69%, transparent) 72%, transparent);
+}
+
+.frosted-style.glass-on .glass-scroll > gridview,
+.frosted-style.glass-on .glass-scroll > viewport {
+  padding-top: var(--glass-scroll-top, 0px);
+  padding-bottom: var(--glass-scroll-bottom, 0px);
+}
+
+.frosted-style .glass-scroll > overshoot,
+.frosted-style.glass-on .glass-scroll > undershoot {
+  background: none;
+  box-shadow: none;
+}
+
+.frosted-style.glass-on .player-glass-band {
+  min-height: 42px;
+  border-radius: 24px 24px 14px 14px;
 }
 
 .frosted-style .design-workspace,
@@ -150,6 +181,11 @@
 
 .frosted-style .main-toolbar windowcontrols {
   margin-left: 5px;
+}
+
+.frosted-style.glass-on .main-toolbar windowcontrols {
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--frost-surface) 85%, transparent);
 }
 
 .frosted-style .main-toolbar button:not(.suggested-action) {
@@ -307,10 +343,47 @@
 }
 
 .frosted-style .player-bar {
-  margin: 6px 16px 13px;
   border-radius: 24px;
   background-color: var(--frost-control);
   box-shadow: 0 4px 10px rgb(3 8 20 / 0.22);
+}
+
+.frosted-style.glass-on .player-bar {
+  background-image: var(--frost-reflection), linear-gradient(to bottom,
+    transparent 28%, color-mix(in srgb, var(--frost-surface) 86%, transparent) 78%);
+}
+
+.frosted-style .plasma-preferences {
+  --dialog-bg-color: var(--frost-base);
+  --dialog-fg-color: var(--frost-ink);
+  --card-bg-color: color-mix(in srgb, var(--frost-surface) 93%, var(--frost-wash));
+  --card-fg-color: var(--frost-ink);
+}
+
+.frosted-style .appearance-preferences preferencesgroup list.boxed-list {
+  border: 1px solid var(--frost-line);
+  border-top-color: color-mix(in srgb, var(--frost-line), var(--frost-glint) 35%);
+  border-radius: 18px;
+  background-image: var(--frost-reflection);
+  box-shadow: 0 3px 9px rgb(3 8 20 / 0.10);
+}
+
+.frosted-style .appearance-preferences preferencesgroup > box > box > label.title {
+  font-weight: 750;
+}
+
+.frosted-style .appearance-preferences scale trough highlight {
+  background-color: var(--accent-bg-color);
+}
+
+.frosted-style popover.menu > contents,
+.frosted-style .plasma-app-menu > contents {
+  background-color: var(--frost-surface);
+  background-image: var(--frost-reflection);
+  color: var(--frost-ink);
+  border: 1px solid var(--frost-line);
+  border-radius: 16px;
+  box-shadow: 0 7px 20px rgb(3 8 20 / 0.24);
 }
 
 .frosted-style .player-bar > separator {
@@ -402,30 +475,52 @@
 .frosted-style:backdrop .dim-label,
 .frosted-style:backdrop entry.search text placeholder { color: var(--frost-muted); }
 
-.frosted-style.motion-reduced { --micro-time: 105ms; }
-.frosted-style.motion-normal { --micro-time: 150ms; --micro-lift: -1px; }
-.frosted-style.motion-enhanced { --micro-time: 205ms; --micro-lift: -2px; }
+.frosted-style.motion-reduced { --micro-time: 110ms; }
+.frosted-style.motion-normal {
+  --micro-time: 155ms;
+  --micro-lift: -2px;
+  --micro-scale: 1.03;
+  --micro-press: 0.96;
+}
+.frosted-style.motion-enhanced {
+  --micro-time: 220ms;
+  --micro-lift: -3px;
+  --micro-scale: 1.04;
+  --micro-press: 0.93;
+}
 
 .frosted-style .gallery-playlist,
 .frosted-style .media-track-row,
 .frosted-style .navigation-sidebar row,
-.frosted-style .player-bar button {
+.frosted-style .player-bar button,
+.frosted-style .design-now-playing-transport button {
   transition: background-color var(--micro-time, 0ms) ease-out,
               border-color var(--micro-time, 0ms) ease-out,
               box-shadow var(--micro-time, 0ms) ease-out;
 }
 
+.frosted-style .design-backdrop {
+  transition: background-image var(--micro-time, 0ms) ease-out;
+}
+
 .frosted-style .gallery-playlist-cover,
+.frosted-style .gallery-portrait,
 .frosted-style .library-cover,
 .frosted-style .navigation-sidebar row image,
-.frosted-style .player-bar button image {
+.frosted-style .player-bar button image,
+.frosted-style .design-now-playing-transport button image {
   transition: transform var(--micro-time, 0ms) ease-out;
 }
 
 .frosted-style gridview > child:hover .library-cover,
+.frosted-style gridview > child:hover .gallery-portrait,
 .frosted-style gridview > child:hover .gallery-playlist-cover,
 .frosted-style .navigation-sidebar row:hover image {
-  transform: translateY(var(--micro-lift, 0px));
+  transform: translateY(var(--micro-lift, 0px)) scale(var(--micro-scale, 1));
 }
 
-.frosted-style .player-bar button:active image { transform: translateY(calc(0px - var(--micro-lift, 0px))); }
+.frosted-style .player-bar button:active image,
+.frosted-style .design-now-playing-transport button:active image,
+.frosted-style .navigation-sidebar row:active image {
+  transform: scale(var(--micro-press, 1));
+}

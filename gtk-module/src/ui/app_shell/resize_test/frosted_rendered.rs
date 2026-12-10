@@ -114,6 +114,8 @@ pub(super) fn exercise(
     if native {
         window.add_css_class("native-glass");
     }
+    check_scroll_under_glass(window, shell, &fixture_albums, &save);
+    check_preferences(window, shell, &save);
     let inactive = window.state_flags().contains(gtk4::StateFlags::BACKDROP);
     window.set_state_flags(gtk4::StateFlags::BACKDROP, false);
     save("frosted-glass-inactive");
@@ -123,6 +125,18 @@ pub(super) fn exercise(
     check_motion(window, appearance, shell, player);
     check_collection_views(window, shell, &fixture_albums, &|view| {
         save(&view.replace("classic-", "frosted-"));
+        if view == "classic-discover" {
+            let scroller = shell
+                .stack
+                .visible_child()
+                .and_downcast::<gtk4::ScrolledWindow>();
+            if let Some(scroller) = scroller {
+                let scroll = scroller.vadjustment();
+                scroll.set_value((scroll.upper() - scroll.page_size()) * 0.55);
+                save("frosted-discover-scrolled");
+                scroll.set_value(scroll.lower());
+            }
+        }
     });
     collection_variants(window, shell, opened_playlist, &save);
 
@@ -329,10 +343,40 @@ fn check_motion(
     }
     settings.set_gtk_enable_animations(true);
     settings.set_gtk_interface_reduced_motion(gtk4::ReducedMotion::NoPreference);
-    record_motion(window, "page-and-play", || {
-        shell.stack.set_visible_child_name("queue");
-        player.update_now_playing_button_icon(Status::Paused);
-    });
+    let albums = navigation::destination_row(&shell.sidebar, "albums").unwrap();
+    let card = widgets_with_class(window, "library-cover")[0].clone();
+    let mut tile = card.parent().unwrap();
+    while tile.css_name() != "child" {
+        tile = tile.parent().unwrap();
+    }
+    for (motion, name) in [
+        (Motion::Off, "off"),
+        (Motion::Reduced, "reduced"),
+        (Motion::Normal, "normal"),
+        (Motion::Enhanced, "enhanced"),
+    ] {
+        set_fixture_material(appearance, GLASS_HIGH, motion);
+        record_motion_steps(window, &format!("hover-and-press-{name}"), |frame| {
+            if frame == 1 {
+                albums.set_state_flags(gtk4::StateFlags::PRELIGHT, false);
+                tile.set_state_flags(gtk4::StateFlags::PRELIGHT, false);
+            } else if frame == 7 {
+                albums.set_state_flags(gtk4::StateFlags::ACTIVE, false);
+            }
+        });
+        albums.unset_state_flags(gtk4::StateFlags::PRELIGHT | gtk4::StateFlags::ACTIVE);
+        tile.unset_state_flags(gtk4::StateFlags::PRELIGHT);
+        pump_for(Duration::from_millis(220));
+        record_motion(window, &format!("page-and-play-{name}"), || {
+            shell.stack.set_visible_child_name("queue");
+            player.update_now_playing_button_icon(Status::Paused);
+        });
+        if motion != Motion::Enhanced {
+            shell.stack.set_visible_child_name("albums");
+            player.update_now_playing_button_icon(Status::Playing);
+            pump_for(Duration::from_millis(240));
+        }
+    }
     shell.stack.set_visible_child_name("albums");
     assert!(shell.stack.opacity() < 1.0);
     player.update_now_playing_button_icon(Status::Playing);
@@ -357,16 +401,25 @@ fn check_motion(
 }
 
 fn record_motion(window: &adw::ApplicationWindow, name: &str, advance: impl FnOnce()) {
+    let mut advance = Some(advance);
+    record_motion_steps(window, name, |_| {
+        if let Some(advance) = advance.take() {
+            advance();
+        }
+    });
+}
+
+fn record_motion_steps(window: &adw::ApplicationWindow, name: &str, mut advance: impl FnMut(u32)) {
     let Some(output) = std::env::var_os("QOBINE_UI_SCREENSHOTS") else {
-        advance();
+        advance(1);
         return;
     };
     let folder = Path::new(&output).join("motion");
     std::fs::create_dir_all(&folder).unwrap();
     pump_for(Duration::from_millis(55));
     let mut frames = vec![capture_window(window)];
-    advance();
-    for _ in 1..=12 {
+    for frame in 1..=12 {
+        advance(frame);
         pump_for(Duration::from_millis(12));
         frames.push(capture_window(window));
     }
@@ -375,6 +428,247 @@ fn record_motion(window: &adw::ApplicationWindow, name: &str, advance: impl FnOn
             .save_to_png(folder.join(format!("{name}-{frame:02}.png")))
             .unwrap();
     }
+}
+
+fn check_scroll_under_glass(
+    window: &adw::ApplicationWindow,
+    shell: &AppShell,
+    albums: &[AlbumSimple],
+    save: &impl Fn(&str),
+) {
+    shell.albums_page.borrow_mut().load(
+        (0..5)
+            .flat_map(|group| {
+                albums.iter().cloned().map(move |mut album| {
+                    album.id = format!("{group}-{}", album.id);
+                    album.title = format!("{} · {}", album.title, group + 1);
+                    album
+                })
+            })
+            .collect(),
+    );
+    pump_for(Duration::from_millis(100));
+    let toolbar = shell
+        .header_search
+        .ancestor(adw::ToolbarView::static_type());
+    let toolbar = toolbar.and_downcast::<adw::ToolbarView>().unwrap();
+    let grid = descendants(shell.stack.upcast_ref())
+        .into_iter()
+        .find(|widget| widget.is_mapped() && widget.is::<gtk4::GridView>())
+        .and_downcast::<gtk4::GridView>()
+        .unwrap();
+    assert!(toolbar.is_extend_content_to_top_edge());
+    let bounds = grid.compute_bounds(window).unwrap();
+    let header = shell.header_search.compute_bounds(window).unwrap();
+    assert!(
+        bounds.y() < header.y() + header.height(),
+        "{bounds:?} vs {header:?}"
+    );
+    #[allow(deprecated)]
+    let padding = grid.style_context().padding();
+    assert!(
+        i32::from(padding.top()) >= toolbar.top_bar_height(),
+        "{padding:?}"
+    );
+    assert!(padding.bottom() > 0, "{padding:?}");
+
+    let scroll = grid.vadjustment().unwrap();
+    scroll.set_value(scroll.lower());
+    pump_for(Duration::from_millis(60));
+    let last = scroll.upper() - scroll.page_size();
+    assert!(
+        last > 400.0,
+        "fixture must have more than one view of albums"
+    );
+    let player = widgets_with_class(window, "player-bar").remove(0);
+    let band = widgets_with_class(window, "player-glass-band").remove(0);
+    assert!(!band.can_target());
+    let player_bounds = player.compute_bounds(window).unwrap();
+    assert!(player_bounds.y() < bounds.y() + bounds.height());
+    let covers = || widgets_with_class(window, "library-cover");
+    let first = covers()[0].compute_bounds(window).unwrap();
+    let top = bounds.y() + f32::from(padding.top());
+    assert!(first.y() >= top - 1.0, "{first:?} above scroll start {top}");
+    visible_album_columns(window);
+    save("frosted-scroll-start");
+    record_motion_steps(window, "scroll-under-glass", |frame| {
+        scroll.set_value(f64::from(frame) * 17.0);
+        pump_for(Duration::from_millis(10));
+        visible_album_columns(window);
+    });
+    let (covers_at_probe, regions) = [0.0, 18.0, 36.0, 54.0, 72.0]
+        .into_iter()
+        .find_map(|shift| {
+            scroll.set_value(f64::from(first.y() - header.y() + shift));
+            pump_for(Duration::from_millis(40));
+            let covers = covers();
+            let regions = [shell.header_search.upcast_ref::<gtk4::Widget>(), &band]
+                .map(|surface| probe_regions(window, surface, &covers));
+            regions
+                .iter()
+                .all(|rects| !rects.is_empty())
+                .then_some((covers, regions))
+        })
+        .expect("visible cover artwork intersects both material surfaces");
+    visible_album_columns(window);
+    save("frosted-scroll-overlapping-glass");
+    check_live_blur(window, &covers_at_probe, &regions, save);
+    scroll.set_value(last);
+    pump_for(Duration::from_millis(60));
+    visible_album_columns(window);
+    let bottom = covers()
+        .iter()
+        .filter_map(|cover| cover.next_sibling()?.next_sibling()?.compute_bounds(window))
+        .map(|bounds| bounds.y() + bounds.height())
+        .filter(|bottom| *bottom > top)
+        .max_by(f32::total_cmp)
+        .unwrap();
+    assert!(
+        bottom <= player_bounds.y() + 1.0,
+        "{bottom} at {player_bounds:?}"
+    );
+    save("frosted-scroll-end");
+    shell.albums_page.borrow_mut().load(albums.to_vec());
+    pump_for(Duration::from_millis(60));
+    visible_album_columns(window);
+}
+
+fn probe_regions(
+    window: &adw::ApplicationWindow,
+    surface: &gtk4::Widget,
+    covers: &[gtk4::Widget],
+) -> Vec<(f32, f32, f32, f32)> {
+    let surface = surface.compute_bounds(window).unwrap();
+    covers
+        .iter()
+        .filter_map(|cover| {
+            let cover = cover.compute_bounds(window)?;
+            let left = cover.x().max(surface.x() + 16.0) + 2.0;
+            let right = (cover.x() + cover.width()).min(surface.x() + surface.width() - 16.0) - 2.0;
+            let top = cover.y().max(surface.y() + 4.0) + 2.0;
+            let bottom =
+                (cover.y() + cover.height()).min(surface.y() + surface.height() - 4.0) - 2.0;
+            (right - left >= 38.0 && bottom - top >= 7.0).then_some((left, right, top, bottom))
+        })
+        .collect()
+}
+
+fn check_live_blur(
+    window: &adw::ApplicationWindow,
+    covers: &[gtk4::Widget],
+    regions: &[Vec<(f32, f32, f32, f32)>; 2],
+    save: &impl Fn(&str),
+) {
+    let stripes = (0..64)
+        .flat_map(|y| {
+            (0..64).flat_map(move |x| {
+                let light = (x / 4) % 2 == 0;
+                let (r, g, b) = match (light, y < 32) {
+                    (true, true) => (252, 245, 111),
+                    (true, false) => (97, 234, 246),
+                    (false, _) => (2, 8, 24),
+                };
+                [r, g, b, 255]
+            })
+        })
+        .collect::<Vec<_>>();
+    let artwork = gdk::MemoryTexture::new(
+        64,
+        64,
+        gdk::MemoryFormat::R8g8b8a8,
+        &glib::Bytes::from_owned(stripes),
+        64 * 4,
+    );
+    for cover in covers {
+        cover
+            .first_child()
+            .unwrap()
+            .last_child()
+            .and_downcast::<gtk4::Picture>()
+            .unwrap()
+            .set_paintable(Some(&artwork));
+    }
+    pump_for(Duration::from_millis(110));
+    save("frosted-overlapping-blur-probe");
+    let native = window.has_css_class("native-glass");
+    if native {
+        let filtered = capture_window(window);
+        window.remove_css_class("native-glass");
+        save("frosted-overlapping-material-fallback-probe");
+        let fallback = capture_window(window);
+        window.add_css_class("native-glass");
+        for (area, rects) in ["search", "player"].into_iter().zip(regions) {
+            let filtered = stripe_contrast(&filtered, rects);
+            let fallback = stripe_contrast(&fallback, rects);
+            eprintln!(
+                "Rendered Frosted {area} stripe contrast, filtered {filtered} versus fallback {fallback}"
+            );
+            assert!(
+                filtered < fallback * 0.92,
+                "{area}: {filtered} vs {fallback}"
+            );
+        }
+    }
+}
+
+fn stripe_contrast(texture: &gdk::Texture, rectangles: &[(f32, f32, f32, f32)]) -> f64 {
+    let mut downloader = gdk::TextureDownloader::new(texture);
+    downloader.set_format(gdk::MemoryFormat::R8g8b8a8);
+    let (pixels, stride) = downloader.download_bytes();
+    let pixels = pixels.as_ref();
+    let mut contrast = 0_u64;
+    let mut edges = 0_u32;
+    for &(left, right, top, bottom) in rectangles {
+        let [left, right, top, bottom] =
+            [left, right, top, bottom].map(|coord| num_traits::cast::<_, usize>(coord).unwrap());
+        for y in top..bottom {
+            for x in left..right {
+                let pixel = y * stride + x * 4;
+                contrast += u64::from(pixels[pixel].abs_diff(pixels[pixel + 4]));
+                edges += 1;
+            }
+        }
+    }
+    num_traits::cast::<_, f64>(contrast).unwrap() / f64::from(edges)
+}
+
+fn check_preferences(window: &adw::ApplicationWindow, shell: &AppShell, save: &impl Fn(&str)) {
+    assert!(WidgetExt::activate_action(window, "app.preferences", None).is_ok());
+    let dialog = || {
+        window
+            .visible_dialog()
+            .and_downcast::<adw::PreferencesDialog>()
+    };
+    wait_for("Frosted preferences mapped", || {
+        dialog().is_some_and(|dialog| is_mapped_in(&dialog, window))
+    });
+    let dialog = dialog().unwrap();
+    assert_mapped_in(&dialog, window);
+    pump_for(Duration::from_millis(450));
+    save("frosted-preferences");
+    dialog.close();
+    wait_for("preferences closed", || !dialog.is_mapped());
+
+    let menu = descendants(shell.root.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk4::MenuButton>().ok())
+        .find(|button| {
+            button
+                .popover()
+                .is_some_and(|popover| popover.has_css_class("plasma-app-menu"))
+        })
+        .unwrap();
+    menu.popup();
+    wait_for("Frosted menu mapped", || {
+        menu.popover().unwrap().is_mapped()
+    });
+    if let Some(output) = std::env::var_os("QOBINE_UI_SCREENSHOTS") {
+        pump_for(Duration::from_millis(350));
+        capture_widget(&menu.popover().unwrap())
+            .save_to_png(Path::new(&output).join("frosted-app-menu.png"))
+            .unwrap();
+    }
+    menu.popdown();
 }
 
 fn artwork_layer(window: &adw::ApplicationWindow) -> gtk4::Picture {

@@ -333,6 +333,7 @@ pub fn build_detail_scaffold(
         .build();
 
     let scroller = gtk::ScrolledWindow::builder()
+        .css_classes(["glass-scroll"])
         .vexpand(true)
         .hexpand(true)
         .child(&clamp)

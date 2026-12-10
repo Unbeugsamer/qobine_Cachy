@@ -138,6 +138,7 @@ impl<T: 'static> GridPage<T> {
         });
 
         let scroller = gtk::ScrolledWindow::builder()
+            .css_classes(["glass-scroll"])
             .vexpand(true)
             .hexpand(true)
             .hscrollbar_policy(gtk::PolicyType::Never)

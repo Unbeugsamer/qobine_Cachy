@@ -21,10 +21,12 @@ pub(in crate::ui) fn exercise(
     apply: impl Fn(&Appearance, &str, Density, ColorMode, AccentMode, NavigationMode, PlayerSize),
 ) {
     let directory = tempfile::tempdir().unwrap();
-    let runtime = tokio::runtime::Builder::new_current_thread()
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
         .enable_all()
         .build()
         .unwrap();
+    let _runtime_context = runtime.enter();
     let database = Arc::new(
         runtime
             .block_on(crate::credential_store::fixture_database(directory.path()))

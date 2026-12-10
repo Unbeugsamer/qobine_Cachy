@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht · Phase 5A
 
+- Frosted lässt aktivierte Glasflächen über der scrollenden Bibliothek
+  und dem Katalog schweben. Kopf- und Playerbedienung bleiben scharf.
+  Anfang und Ende der Scrollfläche berücksichtigen die Höhe der Leisten.
+- Frosted verstärkt kurze Interaktionsübergänge und gestaltet die
+  vorhandenen Preferences und Menüs mit abgestuften Materialien.
+  [Abschlussnachbesserung](docs/PHASE-5A.md#abschlussnachbesserung)
 - Frosted nutzt anwendungsinternen GTK-Backdrop-Blur, abgestufte
   Materialkanten und eine kompatible Glassteuerung mit Schalter und Regler.
 - Frosted erhält lokale Symbole und unabhängig einstellbare

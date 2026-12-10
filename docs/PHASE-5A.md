@@ -2,12 +2,15 @@
 
 ## Aktueller Stand
 
-Frosted verwendet einen Schalter für Glas, Intensität 20–80 und
-eine getrennte Animationsstufe. Es nutzt Backdrop-Blur auf ausgewählten
-Flächen in GTK 4.22 und die 320-Pixel-Maske für das Cover in Now Playing.
-Die Einstellung, das Material und die eingebetteten Symbole sind unter
-[Materialgestaltung und Mikroanimationen](#materialgestaltung-und-mikroanimationen)
-beschrieben. Classic bleibt Standard.
+Frosted verwendet einen Glasschalter, Intensität 20–80 und eine unabhängige
+Animationsstufe. Aktiviertes Glas überlagert scrollende Inhalte in Bibliothek
+und Katalog. GTK 4.22 filtert die Bereiche hinter Suche, Kopfaktionen und
+dem oberen Playerband. In Now Playing bleibt die 320-Pixel-Covermaske
+erhalten. [Abschlussnachbesserung](#abschlussnachbesserung)
+
+Classic bleibt der Standard. Frosted ist als zukünftiger Standard für
+Neuinstallationen nach ausdrücklicher Freigabe vorgesehen. Gespeicherte
+Profil- und Darstellungspräferenzen behalten Vorrang.
 
 ## Erster Implementierungsstand bis `10c910a`
 
@@ -362,6 +365,8 @@ offene Praxismessungen.
 
 ## Materialgestaltung und Mikroanimationen
 
+Historischer Stand bis `da89ffa`.
+
 Der Nutzer bestätigte an `31c7bef` unter Plasma und Wayland das Dock,
 die Galerieansichten und den Hintergrund von Now Playing. Die übrigen
 Flächen sollten mehr Glaswirkung erhalten. Der Vergleich mit den
@@ -482,3 +487,64 @@ Die praktische Prüfung unter echtem KWin, inklusive fraktionaler
 Skalierung, Hardware-GPU, Screenreader und längerer Wiedergabe mit
 echten Covern, bleibt offen.
 [Draft-PR und CI](https://github.com/Unbeugsamer/qobine_Cachy/pull/1/checks)
+
+## Abschlussnachbesserung
+
+Die Sichtprüfung unter KDE Plasma und Wayland bestätigte für `da89ffa`
+die Bibliotheksdarstellung, Karten, Symbole und Floating-Geometrie. Beim
+Scrollen endeten Inhalte ober- und unterhalb der Bedienelemente. Das
+Milchglas lag deshalb überwiegend vor einer gleichmäßigen Farbfläche.
+Die Bewegung war im Alltag kaum sichtbar. Die Preferences wirkten noch
+wie ein herkömmlicher Libadwaita-Dialog.
+
+Bei Glass On erweitern zwei `AdwToolbarView` die Workspace- und
+Bibliotheksfläche unter die Bedienelemente. Eine lokale CSS-Einrückung
+führt die tatsächlich gemessenen Leistenhöhen an GridView und Viewport
+weiter. Dadurch bleiben erster und letzter Eintrag an den Scroll-Endpunkten
+vor den Leisten sichtbar. Das Grid behält sein virtuelles Zellenmodell.
+Die Seitenleiste bleibt fest eingebunden und scrollbar. Die bekannte
+weiße Kante gehört zu den nativen `overshoot`- und `undershoot`-Knoten
+des ScrolledWindow. Frosted blendet diese Dekoration an den betroffenen
+Scrollflächen aus.
+
+GTK filtert den bereits gezeichneten Inhalt hinter Suche, Kopfaktionen
+und einem 42 logische Pixel hohen Band im Player. Die übrige Playerfläche
+verwendet abgestufte Deckkraft für Kontrast. Die Köpfe der Bibliothek
+laufen zum Inhalt weich aus. Dock, Playlistkarten, Detailköpfe, Menüs
+und Preferences verwenden Tönung, Lichtkanten und Schatten. Das breite
+Playerband bleibt begrenzt, damit kein Vollflächenfilter pro Widget
+entsteht. Bei einem Renderer ohne nativen Filter bleibt das Layout
+mit Materialüberblendung nutzbar. GTK und GSK berechnen alle Ebenen
+im Anwendungsfenster.
+
+Die Navigation, Albumcover, Künstlerporträts und Playlistcover reagieren
+auf Hover, Auswahl und Druck. Normal bewegt die dekorativen Teile um
+bis zu 2 px und skaliert auf 103 Prozent. Enhanced verwendet 3 px und
+104 Prozent. Reduced begrenzt sich auf 110 ms lange Materialwechsel.
+Normal und Enhanced animieren CSS-Zustände in 155 und 220 ms und ergänzen
+endliche Seiten-, Wiedergabe- und Coverübergänge. Off und die GTK-Vorgaben
+für reduzierte Bewegung beenden die zusätzlichen Übergänge. Die
+Wiedergabeaktion und die Allokation der Klickflächen bleiben unabhängig
+von der Animation. Glas und Bewegung sind weiterhin getrennte Einstellungen.
+
+Die vorhandenen Preferences verwenden die Gruppen Design, Colors,
+Navigation and player, Library und Glass and motion. Frosted gestaltet
+die Karten, Regler und Menüs mit denselben Materialfarben wie die
+Hauptoberfläche. Native Dialoge, Menüaktionen und Einstellungsdateien
+bleiben die Grundlage.
+
+### Visuelle Prüfung und Regressionen
+
+Die synthetische GTK-Suite vergleicht dieselben gestreiften Cover mit
+aktivem Backdrop-Filter und mit ungefilterter Materialüberblendung. Sie
+misst die Änderung der lokalen Pixelkanten unter der tatsächlichen Suche
+und dem Playerband. Die Aufnahmen zeigen Anfang, Überlagerung und Ende
+der Bibliotheksfläche sowie die nativen Bedienelemente. Zur Prüfung der
+Bewegung kommen Framefolgen für Scrollen, Hover, Druck, Transport und
+Ansichtswechsel hinzu. Die Hover- und Druckfolgen setzen die GTK-Zustände
+im Test gezielt. Alle darin sichtbaren Inhalte sind synthetisch.
+
+Die visuelle Abnahme unter KWin mit realen Covern, Hardware-GPU, realer
+Skalierung, Screenreader und der Langzeittest stehen aus. Die aktuelle
+Phase 5A liefert weiterhin ein Testpaket. Phase 5B, 5C und Manga sind
+separat freizugeben. [Draft-PR und CI](https://github.com/Unbeugsamer/qobine_Cachy/pull/1/checks)

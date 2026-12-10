@@ -309,7 +309,7 @@ impl NowPlayingBar {
         let transport = gtk::Box::new(gtk::Orientation::Horizontal, 2);
         let playback_status = Rc::new(Cell::new(Status::Paused));
         let icons = Rc::new(Cell::new(IconSet::System));
-        let play_fade = Rc::new(super::frosted::fade(&transport, 0.68, 120));
+        let play_fade = Rc::new(super::frosted::fade(&transport, 0.48, 150));
         transport.append(&prev_button);
         transport.append(&play_button);
         transport.append(&next_button);
@@ -520,7 +520,16 @@ impl NowPlayingBar {
         bar.append(&separator);
         bar.append(&content);
 
-        let player_clamp = adw::Clamp::builder().child(&bar).build();
+        let glass_band = gtk::Box::builder()
+            .can_target(false)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .valign(gtk::Align::Start)
+            .css_classes(["player-glass-band"])
+            .build();
+        let player_surface = gtk::Overlay::builder().child(&bar).build();
+        player_surface.add_overlay(&glass_band);
+        glass_band.insert_before(&player_surface, Some(&bar));
+        let player_clamp = adw::Clamp::builder().child(&player_surface).build();
         let revealer = gtk::Revealer::builder()
             .child(&player_clamp)
             .reveal_child(false)
@@ -533,11 +542,13 @@ impl NowPlayingBar {
         let now_playing = NowPlayingView::new(controls, &cover, request_favorite);
         now_playing.root.set_child(Some(&appearance.backdrop()));
         track_info_box.insert_child_after(&now_playing.details, Some(&subtitle_box));
-        let workspace_column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let workspace_column = adw::ToolbarView::new();
+        workspace_column.add_css_class("player-toolbar-view");
         // Keep usable space above the player, including after a small size is requested at startup.
         workspace_column.set_size_request(MAIN_WINDOW_MIN_WIDTH, MAIN_WINDOW_MIN_HEIGHT);
-        workspace_column.append(workspace);
-        workspace_column.append(&revealer);
+        workspace_column.set_content(Some(workspace));
+        workspace_column.add_bottom_bar(&revealer);
+        super::frosted::underlay_toolbar(&workspace_column, workspace, false);
         // The layout is sized by the actual workspace, not by the decoration.
         let normal = gtk::Overlay::builder()
             .child(&appearance.backdrop())
@@ -721,6 +732,10 @@ impl NowPlayingBar {
                     i32::MAX
                 });
                 player_clamp.set_tightening_threshold(if layout.floating { 900 } else { i32::MAX });
+                player_clamp.set_margin_top(if layout.floating { 6 } else { 0 });
+                player_clamp.set_margin_bottom(if layout.floating { 13 } else { 0 });
+                player_surface.set_margin_start(if layout.floating { 16 } else { 0 });
+                player_surface.set_margin_end(if layout.floating { 16 } else { 0 });
                 output.set_halign(if fullscreen {
                     gtk::Align::Center
                 } else {

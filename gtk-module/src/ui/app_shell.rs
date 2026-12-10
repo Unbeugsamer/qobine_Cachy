@@ -384,8 +384,10 @@ impl AppShell {
         });
 
         let content_toolbar = adw::ToolbarView::new();
+        content_toolbar.add_css_class("library-toolbar-view");
         content_toolbar.add_top_bar(&content_header);
         let library_header = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        library_header.add_css_class("library-heading-bar");
         library_header.append(&floating_title);
         library_header.append(&library_tools);
         content_toolbar.add_top_bar(&library_header);
@@ -397,6 +399,7 @@ impl AppShell {
         content_overlay.add_overlay(&spinner_box);
 
         content_toolbar.set_content(Some(&content_overlay));
+        super::frosted::underlay_toolbar(&content_toolbar, &content_overlay, true);
 
         let sidebar_page = adw::NavigationPage::builder()
             .title("Library")
@@ -409,7 +412,7 @@ impl AppShell {
         split_view.set_content(Some(&content_page));
 
         stack.connect_visible_child_notify({
-            let transition = super::frosted::fade(&stack, 0.91, 125);
+            let transition = super::frosted::fade(&stack, 0.76, 155);
             let sidebar = sidebar.downgrade();
             let library_header = library_header.downgrade();
             let sort_button = sort_button.downgrade();

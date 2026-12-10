@@ -128,6 +128,7 @@ impl FavoriteTracksPage {
         });
 
         let scrolled = gtk::ScrolledWindow::builder()
+            .css_classes(["glass-scroll"])
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vscrollbar_policy(gtk::PolicyType::Automatic)
             .vexpand(true)
