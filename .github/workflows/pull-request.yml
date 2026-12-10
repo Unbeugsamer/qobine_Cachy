@@ -214,6 +214,7 @@ jobs:
           if-no-files-found: error
 
       - name: Capture Frosted GTK visuals with synthetic data
+        id: frosted_capture
         if: steps.plasma_x86.outcome == 'success'
         shell: bash
         run: |
@@ -262,16 +263,21 @@ jobs:
             ' sh "$PWD/out/gtk-fixture" >out/ui-capture.log 2>&1
           cat out/ui-capture.log
           test -s "$output/frosted-scroll-overlapping-glass.png"
-          phase='encoding visual captures'
+
+      - name: Encode Frosted animation captures
+        if: steps.frosted_capture.outcome == 'success'
+        shell: bash
+        run: |
+          output="$PWD/out/ui-visuals"
           for first_frame in "$output"/motion/*-00.png; do
             name=${first_frame%-00.png}
             ffmpeg -hide_banner -loglevel error -framerate 30 -i "$name-%02d.png" \
-              -vf 'scale=960:-2' -an -c:v libvpx-vp9 -b:v 0 -crf 30 "$name.webm"
+              -vf 'scale=960:-2' -pix_fmt yuv420p -an -c:v libvpx-vp9 -b:v 0 -crf 30 "$name.webm"
           done
           rm "$output"/motion/*.png
 
       - name: Upload Frosted screenshots and animations
-        if: steps.plasma_x86.outcome == 'success'
+        if: ${{ !cancelled() && steps.frosted_capture.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: qobine-frosted-ui-x86_64

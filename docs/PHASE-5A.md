@@ -599,6 +599,12 @@ App-ID und des Branches `test` parallel installiert. Der Start mit
 geschlossener Standardeingabe und `--user` verwendete laut SHA-256-Vergleich
 die aktuelle Programmdatei aus der Benutzerinstallation.
 
+Der GTK-Anzeigetest bestand auch im GitHub-Runner. Beim anschließenden
+Videoexport wählte FFmpeg automatisch `gbrap`, das dort vom VP9-Encoder
+abgelehnt wurde. Die WebM-Dateien werden explizit in `yuv420p` kodiert.
+Ein Kodierfehler lässt die gerenderten PNG-Dateien und Rohframes für
+den separaten Upload verfügbar.
+
 ### Vergleich des Rendering-Aufwands
 
 Je ein X11/Xvfb-Lauf mit Software-Vulkan und 1.200 synthetischen Alben.
