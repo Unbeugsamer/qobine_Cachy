@@ -578,6 +578,27 @@ nach Update eines synthetischen geschützten Profils von `da89ffa`.
 SQLite meldete 3.54.0 und beide Datenbanken bestanden die Integritätsprüfung.
 Die Profil-INI und beide verschlüsselten Zugangsdaten blieben bytegenau erhalten.
 
+### GitHub-Aufnahme mit zwei Flatpak-Installationen
+
+Der Screenshot-Schritt startete zunächst GNOME SDK 50 ohne Angabe der
+Installation. Der Runner hatte denselben SDK-Ref systemweit und im
+Benutzerbereich. Flatpak forderte eine Auswahl an und brach den
+unbeaufsichtigten Job beim Start ab. Paketbau, Installation und die
+SQLite-Prüfung waren in diesem Lauf erfolgreich.
+
+Die Aufnahme startet jetzt explizit `flatpak run --user` mit
+`io.github.unbeugsamer.QobinePlasma//test`. Damit rendert der
+synthetische GTK-Test innerhalb des zuvor installierten Test-Flatpaks
+und mit dessen GNOME-Runtime. Cargo liefert die Testbinärdatei aus dem
+gleichen Build. Sie wird für den Aufnahmeschritt getrennt eingebunden.
+Die Bild- und Videodateien haben ein eigenes Actions-Artefakt. Die
+installierte Paketierung behält ihre regulären Berechtigungen.
+
+Im isolierten Testcontainer waren zwei verschiedene Builds derselben
+App-ID und des Branches `test` parallel installiert. Der Start mit
+geschlossener Standardeingabe und `--user` verwendete laut SHA-256-Vergleich
+die aktuelle Programmdatei aus der Benutzerinstallation.
+
 ### Vergleich des Rendering-Aufwands
 
 Je ein X11/Xvfb-Lauf mit Software-Vulkan und 1.200 synthetischen Alben.
