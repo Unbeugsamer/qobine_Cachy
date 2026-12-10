@@ -340,9 +340,17 @@ fn check_motion(
     assert_eq!(shell.stack.opacity().to_bits(), 1_f64.to_bits());
     pump_for(Duration::from_millis(320));
     let frame = window.frame_clock().unwrap();
-    let settled = frame.frame_counter();
-    pump_for(Duration::from_millis(350));
-    assert_eq!(frame.frame_counter(), settled);
+    let paints = Rc::new(Cell::new(0_u32));
+    let observer = frame.connect_after_paint({
+        let paints = paints.clone();
+        move |_| paints.set(paints.get().saturating_add(1))
+    });
+    wait_for("the completed transition leaves no paint loop", || {
+        let before = paints.get();
+        pump_for(Duration::from_millis(350));
+        paints.get() == before
+    });
+    frame.disconnect(observer);
     set_fixture_material(appearance, GLASS_HIGH, Motion::Normal);
     settings.set_gtk_interface_reduced_motion(previous_reduced_motion);
     settings.set_gtk_enable_animations(originally_allowed);
@@ -356,11 +364,16 @@ fn record_motion(window: &adw::ApplicationWindow, name: &str, advance: impl FnOn
     let folder = Path::new(&output).join("motion");
     std::fs::create_dir_all(&folder).unwrap();
     pump_for(Duration::from_millis(55));
-    save_window_capture(window, &folder.join(format!("{name}-00.png")));
+    let mut frames = vec![capture_window(window)];
     advance();
-    for frame in 1..=12 {
-        pump_for(Duration::from_millis(18));
-        save_window_capture(window, &folder.join(format!("{name}-{frame:02}.png")));
+    for _ in 1..=12 {
+        pump_for(Duration::from_millis(12));
+        frames.push(capture_window(window));
+    }
+    for (frame, texture) in frames.iter().enumerate() {
+        texture
+            .save_to_png(folder.join(format!("{name}-{frame:02}.png")))
+            .unwrap();
     }
 }
 

@@ -547,6 +547,10 @@ pub(super) fn fixture_tracks() -> Vec<Track> {
 }
 
 pub(super) fn save_window_capture(window: &adw::ApplicationWindow, path: &std::path::Path) {
+    capture_window(window).save_to_png(path).unwrap();
+}
+
+pub(super) fn capture_window(window: &adw::ApplicationWindow) -> gdk::Texture {
     let paintable = gtk4::WidgetPaintable::new(Some(window));
     let snapshot = gtk4::Snapshot::new();
     let width = window.width();
@@ -563,6 +567,4 @@ pub(super) fn save_window_capture(window: &adw::ApplicationWindow, path: &std::p
         .renderer()
         .unwrap()
         .render_texture(&node, Some(&viewport))
-        .save_to_png(path)
-        .unwrap();
 }
