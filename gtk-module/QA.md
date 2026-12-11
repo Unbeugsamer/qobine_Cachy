@@ -274,13 +274,17 @@ beim Wechsel des Wiedergabesymbols.
 Der Frosted-Anzeigetest prüft Scroll-Endabstände am produktiven GridView,
 die Glasüberlagerung und die Erreichbarkeit von Preferences und App-Menü.
 Ein kontrastreiches Testcover liegt unter den tatsächlichen Glasflächen.
-Der Test vergleicht die lokalen Pixelkanten unter Suche und Player im
-nativen Renderer mit der Materialdarstellung ohne Filter. Das Filterband
-selbst nimmt keine Eingabe an. Die Bewegungstests halten Profilwechsel,
-Systemvorrang und Stillstand nach Übergängen als Regressionen fest.
+Der Test vergleicht die lokalen Pixelkanten unter Kopfbereich, lokaler
+Werkzeugleiste und Player im nativen Renderer mit der Materialdarstellung
+ohne Filter. Er prüft die gerundeten Clipkanten und den unteren Fensterrand.
+Die Bewegungstests prüfen die Geometrie beim Hover und Drücken, Profilwechsel,
+Systemvorrang und Stillstand nach den Übergängen.
 
 Die x86_64-GitHub-Action lädt unter `qobine-frosted-ui-x86_64` gerenderte
 PNG-Dateien und WebM-Sequenzen aus headless Weston mit AT-SPI hoch. Das
 Artefakt verwendet eine separat ausgeführte GTK-Testbinärdatei mit
 synthetischen Inhalten. Diese Binärdatei gehört zum Test und fehlt im
-installierbaren Paket. [Abschlussnachbesserung](../docs/PHASE-5A.md#abschlussnachbesserung)
+installierbaren Paket. `QOBINE_UI_CAPTURE` beschränkt bei gesetztem
+`QOBINE_UI_SCREENSHOTS` die Ausgaben auf kommagetrennte Namen. Die
+vollständigen Prüfungen laufen bei jeder Auswahl.
+[Glaskanten und Bedienelemente](../docs/PHASE-5A.md#glaskanten-und-bedienelemente)

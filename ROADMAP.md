@@ -246,7 +246,10 @@ haben auch bei einem späteren Wechsel der Standardvorgabe Vorrang.
   Vorrang. Frosted bezieht seine Navigations- und Transportsymbole aus
   lokal eingebetteten SVG-Ressourcen.
 - Bibliotheks- und Kataloginhalte können hinter Suche und Player scrollen.
-  Die Scroll-Endabstände halten die ersten und letzten Einträge frei.
+  Die gerundeten Glasflächen begrenzen die GTK-Weichzeichnung. Randverläufe
+  dämpfen Inhalte an den Fensterrändern. Die Scroll-Endabstände halten
+  die ersten und letzten Einträge frei. Kopfaktionen und Player reagieren
+  mit kurzen Hover- und Druckanimationen.
   Native GTK-/Libadwaita-Preferences gruppieren Darstellung, Farben,
   Navigation und Player, Bibliothek sowie Glas und Bewegung.
 

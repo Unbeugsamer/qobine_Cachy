@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht · Phase 5A
 
+- Frosted filtert den Hintergrund innerhalb des gerundeten Kopfbereichs
+  und Players. Auslaufende Randverläufe beruhigen die Scrollübergänge.
+  Zahnrad, Kopfaktionen und Player erhalten sichtbare Hover- und Druckreaktionen.
 - Frosted lässt aktivierte Glasflächen über der scrollenden Bibliothek
   und dem Katalog schweben. Kopf- und Playerbedienung bleiben scharf.
   Anfang und Ende der Scrollfläche berücksichtigen die Höhe der Leisten.

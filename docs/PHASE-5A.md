@@ -4,9 +4,10 @@
 
 Frosted verwendet einen Glasschalter, Intensität 20–80 und eine unabhängige
 Animationsstufe. Aktiviertes Glas überlagert scrollende Inhalte in Bibliothek
-und Katalog. GTK 4.22 filtert die Bereiche hinter Suche, Kopfaktionen und
-dem oberen Playerband. In Now Playing bleibt die 320-Pixel-Covermaske
-erhalten. [Abschlussnachbesserung](#abschlussnachbesserung)
+und Katalog. GTK 4.22 filtert den Hintergrund innerhalb des gesamten
+gerundeten Kopfbereichs und Players. Randverläufe dämpfen durchlaufende
+Inhalte außerhalb der Flächen. In Now Playing bleibt die 320-Pixel-Covermaske
+erhalten. [Glaskanten und Bedienelemente](#glaskanten-und-bedienelemente)
 
 Classic bleibt der Standard. Frosted ist als zukünftiger Standard für
 Neuinstallationen nach ausdrücklicher Freigabe vorgesehen. Gespeicherte
@@ -490,6 +491,8 @@ echten Covern, bleibt offen.
 
 ## Abschlussnachbesserung
 
+Dieser Abschnitt beschreibt den Stand bis `0fefe01`.
+
 Die Sichtprüfung unter KDE Plasma und Wayland bestätigte für `da89ffa`
 die Bibliotheksdarstellung, Karten, Symbole und Floating-Geometrie. Beim
 Scrollen endeten Inhalte ober- und unterhalb der Bedienelemente. Das
@@ -632,3 +635,44 @@ Die visuelle Abnahme unter KWin mit realen Covern, Hardware-GPU, realer
 Skalierung, Screenreader und der Langzeittest stehen aus. Die aktuelle
 Phase 5A liefert weiterhin ein Testpaket. Phase 5B, 5C und Manga sind
 separat freizugeben. [Draft-PR und CI](https://github.com/Unbeugsamer/qobine_Cachy/pull/1/checks)
+
+## Glaskanten und Bedienelemente
+
+Die Praxisrückmeldung bestätigte die Bewegung in der Seitenleiste und die
+Hover-Reaktion der Bibliothekskacheln. Bei der Überlagerung liefen scharfe
+Cover am Kopfbereich und am unteren Rand über die sichtbaren Glasflächen
+hinaus. Der frühere Aufbau filterte einzelne Kopfaktionen und ein schmales
+Band im Player. Direkte Transparenz ließ dazwischen auch Text und
+Coverkonturen durchscheinen.
+
+Kopfbereich und Player bilden jeweils eine gemeinsame gerundete Glasfläche
+mit GTK-Backdrop-Filter. Der Kopf umfasst Suche, Kopfaktionen, Titel und
+lokale Werkzeugleiste. GTK zeichnet die Bedienelemente über dem gefilterten
+Hintergrund. Randverläufe beruhigen die Übergänge um die gerundeten Kanten
+und lassen die Bibliothek an den Fensterrändern auslaufen. Die Position der
+Scroll-Endpunkte folgt weiterhin den gemessenen Leistenhöhen.
+
+Die Kopf- und Playeraktionen reagieren auf Hover mit einer Lichtkante und
+einem leichten Vergrößern des Symbols. Beim Drücken verkleinert sich das
+Symbol. Das Einstellungszahnrad dreht sich beim Hover kurz ein. Der
+Play/Pause-Wechsel blendet die betroffene Schaltfläche ein. Die Klickflächen
+behalten Position und Größe. Reduzierte und ausgeschaltete Animationen sowie
+die GTK-Systemvorgaben gelten weiterhin.
+
+Der Pixeltest prüft gefilterte Streifen hinter Kopfbereich, lokaler
+Werkzeugleiste und Player. Er vergleicht außerdem Pixel außerhalb der
+gerundeten Kanten und kontrolliert den unteren Fensterrand. Unter headless
+Wayland mit Software-Vulkan sank der mittlere Streifenkontrast durch den
+Filter im Kopf von 4,97 auf 1,18, in der Werkzeugleiste von 12,00 auf 0,39
+und im Player von 5,97 auf 0,31. Als visuelle Nachweise erfasst die CI zwei
+PNG-Dateien zum Scrollen und zur Maskierung sowie eine kurze WebM-Aufnahme
+der Kopf- und Playeranimationen. Die vollständigen automatisierten Prüfungen
+laufen bei jeder Auswahl. Die Aufnahmen stammen aus dem installierten
+x86_64-Test-Flatpak.
+
+Workspace-Tests, zwölf Qobuz-Unit-Tests, Formatprüfung und reguläres
+Clippy für Workspace und GTK liefen lokal erfolgreich. Das lokale
+x86_64-Testpaket meldete SQLite 3.54.0 und startete offline mit frischem
+und bereits vorhandenem synthetischem Profil. Einstellungen und beide
+verschlüsselten Datensätze blieben beim Update bytegenau erhalten.
+Die praktische Endabnahme unter KWin bleibt offen.
