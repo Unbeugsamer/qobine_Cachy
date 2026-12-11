@@ -4,10 +4,11 @@
 
 Frosted verwendet einen Glasschalter, Intensität 20–80 und eine unabhängige
 Animationsstufe. Aktiviertes Glas überlagert scrollende Inhalte in Bibliothek
-und Katalog. GTK 4.22 filtert den Hintergrund innerhalb des gesamten
-gerundeten Kopfbereichs und Players. Randverläufe dämpfen durchlaufende
-Inhalte außerhalb der Flächen. In Now Playing bleibt die 320-Pixel-Covermaske
-erhalten. [Glaskanten und Bedienelemente](#glaskanten-und-bedienelemente)
+und Katalog. GTK 4.22 filtert den Hintergrund innerhalb der gerundeten
+globalen Kopfzeile, der festen Seitenwerkzeuge und des Players. Die
+Playeraktionen verwenden abgestufte Tönungen der wirksamen Akzentfarbe.
+In Now Playing bleibt die 320-Pixel-Covermaske erhalten.
+[Gestalterischer Feinschliff](#gestalterischer-feinschliff)
 
 Classic bleibt der Standard. Frosted ist als zukünftiger Standard für
 Neuinstallationen nach ausdrücklicher Freigabe vorgesehen. Gespeicherte
@@ -645,9 +646,9 @@ hinaus. Der frühere Aufbau filterte einzelne Kopfaktionen und ein schmales
 Band im Player. Direkte Transparenz ließ dazwischen auch Text und
 Coverkonturen durchscheinen.
 
-Kopfbereich und Player bilden jeweils eine gemeinsame gerundete Glasfläche
-mit GTK-Backdrop-Filter. Der Kopf umfasst Suche, Kopfaktionen, Titel und
-lokale Werkzeugleiste. GTK zeichnet die Bedienelemente über dem gefilterten
+Kopfbereich und Player bildeten in `1e8eb56` jeweils eine gemeinsame
+gerundete Glasfläche mit GTK-Backdrop-Filter. Der Kopf umfasste Suche,
+Kopfaktionen, Titel und lokale Werkzeugleiste. GTK zeichnet die Bedienelemente über dem gefilterten
 Hintergrund. Randverläufe beruhigen die Übergänge um die gerundeten Kanten
 und lassen die Bibliothek an den Fensterrändern auslaufen. Die Position der
 Scroll-Endpunkte folgt weiterhin den gemessenen Leistenhöhen.
@@ -681,3 +682,58 @@ Mehrbedarf während Interaktionen akzeptabel. Bei ruhender Oberfläche
 und während der Wiedergabe gilt geringe dauerhafte Last. Software-Vulkan
 liefert Vergleichswerte für die Regressionsprüfung. Die Hardwaremessung
 und die praktische Endabnahme stehen aus.
+
+## Gestalterischer Feinschliff
+
+Im Praxistest von `1e8eb56` gefiel die Glaswirkung. Globale Suche,
+Fensteraktionen, Seitentitel und Filter wirkten in der gemeinsamen
+Kopffläche zu weit verstreut. Die Rückmeldung wünschte außerdem
+einheitlichere Bewegungsreaktionen und eine weichere Akzentfarbe im Player.
+
+- Die globale Leiste und die kompakte Bibliotheksleiste haben jeweils
+  eigene Glasgrenzen. Titel, Filter, Sortierung und vorhandene Aktionen
+  teilen sich eine Gruppe, die bei Bedarf umbricht. Discover und die
+  Suchergebnisse gestalten ihre bereichsspezifischen Werkzeuge im
+  scrollbaren Inhalt. Album-, Künstler- und Playlistdetails verwenden
+  dieselbe Kopfgestaltung. Die Playlistfilterleiste bleibt erreichbar.
+  GTK berechnet die Scroll-Endabstände anhand der vorhandenen Leisten.
+- Playerleiste und Now Playing verwenden die aktive Akzentfarbe
+  als Tönung der Materialfläche und an Reglern und Lichtkanten.
+  Play/Pause hat die kräftigste Tönung. Sekundäre Aktionen, der aktive
+  Favorit und geöffnete Menüs nutzen eigene Abstufungen. Die Symbolfarbe
+  folgt der hellen oder dunklen Materialpalette.
+- In Now Playing reagieren Kopfaktionen, Transport und Ausgabe auf
+  Hover und Drücken. Der Zurückpfeil bewegt sich leicht zur Seite.
+  Die gemeinsamen CSS-Übergänge verändern die Symbolzeichnung und
+  das Material. Die Klickflächen behalten ihre Position. Aktionen
+  werden unmittelbar ausgelöst. Der Systemvorrang für reduzierte oder
+  deaktivierte Animationen gilt weiterhin.
+
+Die visuellen Nachweise zeigen fünf repräsentative Szenen aus dem
+installierten Test-Flatpak. Sie decken den überlagerten Album-Scroll,
+Discover, die Suche am Bedienminimum, das Playlistdetail und Now
+Playing mit langen Metadaten ab. Ein kurzer Clip zeigt die neuen
+Now-Playing-Reaktionen. Alle Aufnahmen verwenden synthetische Daten.
+
+Der GTK-Test vergleicht die gerenderten Play/Pause-Flächen mit zwei
+stark unterschiedlichen manuellen Akzentfarben, jeweils in Light und
+Dark. Er prüft die sichtbare Tönung und mindestens 3:1 Kontrast zum
+Symbol. Der native Backdrop-Filter senkte im headless Wayland-Test den
+mittleren Streifenkontrast in der Kopfzeile von 0,67 auf 0,20, in den
+Bibliothekswerkzeugen von 12,59 auf 0,51 und im Player von 5,81 auf 0,82
+gegenüber dem Material ohne Filter. Alle drei Rundungen werden auf
+unveränderte Eckpixel außerhalb der gefilterten Fläche geprüft.
+
+Lokal bestanden 67 Workspace-Tests, zwölf Qobuz-Unit-Tests und
+je 26 GTK-Tests in headless Weston mit Software-Vulkan sowie Xvfb
+mit Software-Vulkan und Cairo. AT-SPI war aktiv. Der automatische
+Resize-Test registrierte null Root-Wechsel. Formatprüfung und
+Clippy für Workspace und GTK waren erfolgreich. Die fünf gerenderten
+Szenen wurden visuell geprüft. Der kurze Clip wurde als VP9/WebM
+kodiert.
+
+Die praktische Endabnahme unter KWin mit Hardwarebeschleunigung steht
+aus. Classic bleibt Standard. Die Preview für vorhandene Designs in
+Phase 5B, die validierte Community-Schnittstelle in Phase 7 und die
+langfristige Option eines eigenständigen Design Studios sind getrennt
+in der Roadmap beschrieben.

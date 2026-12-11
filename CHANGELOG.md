@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht · Phase 5A
 
+- Frosted gruppiert globale Suche und Seitenwerkzeuge in kompakteren
+  Glasflächen. Player und Now Playing verwenden die gewählte Akzentfarbe
+  für abgestufte Materialtönung, Lichtkanten und Regler. Now Playing
+  animiert zusätzliche Kopf- und Wiedergabeaktionen.
+  [Gestalterischer Feinschliff](docs/PHASE-5A.md#gestalterischer-feinschliff)
 - Frosted filtert den Hintergrund innerhalb des gerundeten Kopfbereichs
   und Players. Auslaufende Randverläufe beruhigen die Scrollübergänge.
   Zahnrad, Kopfaktionen und Player erhalten sichtbare Hover- und Druckreaktionen.

@@ -149,7 +149,9 @@ vorhandene Cover-Farbprobe bleiben erhalten.
 | `CollectionLayout` | `Tiles` verwendet die gemeinsamen Kacheln. `Gallery` schaltet die sichtbaren GridView-Zellen der Künstler- und Playlistbibliothek auf Porträts bzw. horizontale Karten um. Filter-, Sortier- und Aktivierungsmodelle bleiben beim Profilwechsel eingebunden. Albumgrößen gelten in beiden Varianten, Discover-Banner haben einen eigenen Darstellungsvertrag. |
 | `PlayerLayout` | Die Zeitleiste kann inline, unter der kompletten Leiste oder innerhalb der zentralen Transportgruppe liegen. Floating begrenzt die Playerbreite und gruppiert Ausgabeaktionen. In Now Playing teilen sich Cover und Text mit GTK-Umbruch den Platz. Ein expliziter Ansichtswechsel kann gemeinsame Bedienelemente umhängen. Beim Resize bleiben sie eingebunden. |
 | `IconSet` | Die Workspace- und Playerdeskriptoren wählen symbolische Icons passend zur Rolle. Frosted verwendet ein in GResource eingebettetes Set und für weitere Aktionen die GTK-Icons. |
-| `.glass-scroll`, `.library-toolbar-view`, `.player-toolbar-view`, `.library-header-surface`, `.player-bar` | Frosted erweitert die native Scrollfläche unter die Bedienelemente. Gemessene Leistenhöhen halten die Scroll-Endpunkte frei. Kopfbereich und Player verwenden jeweils ihre gerundete Fläche als Grenze für den Backdrop-Filter. |
+| `.design-global-header`, `.design-page-tools`, `.design-control-group` | Gemeinsame Rollen für globale Suche und Fensteraktionen, seitenbezogene Werkzeuge und interaktive Bedienelemente. Die Ansichten gruppieren ihre vorhandenen Aktionen passend zum jeweiligen Inhalt. |
+| `.glass-scroll`, `.glass-top-toolbar`, `.player-toolbar-view`, `.player-bar` | Frosted erweitert die native Scrollfläche unter die Bedienelemente. Gemessene Leistenhöhen halten die Scroll-Endpunkte frei. Globale Leiste, feste Seitenwerkzeuge und Player begrenzen den Backdrop-Filter auf ihre jeweilige gerundete Fläche. |
+| `.player-controls`, `.player-primary`, `.player-selected` | Playerleiste und Now Playing mischen die wirksame Akzentfarbe in dasselbe abgestufte Material. Play/Pause hebt sich von sekundären Aktionen ab. Aktive Schaltflächen, Regler und Fokusindikatoren verwenden eigene Mischungen mit der Material- bzw. Vordergrundfarbe. |
 | `.appearance-preferences`, `.plasma-preferences`, `.plasma-app-menu` | Material für die vorhandenen GTK-/Libadwaita-Preferences und App-Menüs. Einstellungsmodell, Aktionen und Fokus bleiben in den nativen Steuerelementen. |
 
 Reduced animiert Materialänderungen in 110 ms. Normal und Enhanced
@@ -157,15 +159,18 @@ ergänzen 155 bzw. 220 ms lange CSS-Übergänge sowie kurze Fades für
 Navigation, Wiedergabesymbole und Now Playing. Interaktive Kacheln und
 Bedienelemente behalten ihre Allokation. Kopf- und Playeraktionen animieren
 Material und Symbole beim Hover und Drücken. Das Einstellungszahnrad dreht
-sich beim Hover, Play/Pause blendet die betroffene Schaltfläche ein.
+sich beim Hover, der Zurück-Pfeil in Now Playing rückt seitlich und
+Play/Pause blendet die betroffene Schaltfläche ein.
 `gtk-enable-animations=false` und `gtk-interface-reduced-motion=reduce`
 schalten Frosteds zusätzliche Animationen vollständig ab. Zeitgesteuerte
 Übergänge werden beim Ausblenden oder Abschalten beendet. Die getroffenen
 Einstellungen bleiben gespeichert. Material, Bewegung und Icons sind
 Anknüpfungspunkte für den späteren Layout-Editor.
 
-Bei Glass On filtern der gesamte Kopfbereich einschließlich Bibliothekstitel
-und Filterleiste sowie der Player den bereits gezeichneten Fensterinhalt.
+Bei Glass On filtern die globale Kopfzeile, die festen Seitenwerkzeuge
+der Bibliothek und Playlistdetails sowie der Player den bereits gezeichneten
+Fensterinhalt. Die Suchbereichs- und Kategoriewahl sowie Discover-Werkzeuge
+scrollen mit dem Inhalt und verwenden dieselbe Materialgestaltung.
 GTK schneidet den Backdrop-Filter an den gerundeten Außenkanten ab. Lineare
 Randverläufe reduzieren durchlaufende Inhalte um die Glasflächen und lassen
 sie an den Fensterrändern auslaufen. Steuerelemente liegen vor dem Material. Ohne

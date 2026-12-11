@@ -255,24 +255,26 @@ abschaltbare Glas- und Bewegungseffekte bieten sparsame Optionen.
   Vorrang. Frosted bezieht seine Navigations- und Transportsymbole aus
   lokal eingebetteten SVG-Ressourcen.
 - Bibliotheks- und Kataloginhalte können hinter Suche und Player scrollen.
-  Die gerundeten Glasflächen begrenzen die GTK-Weichzeichnung. Randverläufe
+  Kompakte globale und seitenbezogene Werkzeuggruppen schaffen getrennte
+  Glasflächen. Ihre gerundeten Grenzen begrenzen die GTK-Weichzeichnung. Randverläufe
   dämpfen Inhalte an den Fensterrändern. Die Scroll-Endabstände halten
   die ersten und letzten Einträge frei. Kopfaktionen und Player reagieren
-  mit kurzen Hover- und Druckanimationen.
+  mit kurzen Hover- und Druckanimationen. Der Player übernimmt die wirksame
+  Akzentfarbe in getönten Flächen, Lichtkanten und Reglerständen.
   Native GTK-/Libadwaita-Preferences gruppieren Darstellung, Farben,
   Navigation und Player, Bibliothek sowie Glas und Bewegung.
 
 Frosted verwendet ein inhaltsbegrenztes, bei Bedarf scrollbares Dock,
 eine getrennte Such- und Aktionsgruppe, Galerievarianten, eine zentrierte
 Playerleiste und eine maskierte Covertextur in Now Playing. Die Effekte
-bleiben anwendungsintern. Studio bleibt als Konzept vorgemerkt und kann
-später Ideen für Manga liefern.
+bleiben anwendungsintern.
 
 ### 5B · Visueller Layout-Editor
 
 **Status:** geplant, separat freizugeben.
 
-- Eine anklickbare Vorschau des aktiven Designs
+- Der integrierte Editor passt vorhandene Designs innerhalb ihrer
+  unterstützten Optionen an. Eine anklickbare Vorschau des aktiven Designs
   öffnet kontextbezogene Einstellungen. Vorschau und laufende Anwendung
   reagieren unmittelbar und verwenden dasselbe Einstellungsmodell wie
   Preferences. Übernehmen, Abbrechen und Wiederherstellen der Standardwerte
@@ -338,8 +340,8 @@ später Ideen für Manga liefern.
 **Status:** geplant nach Frosted und Manga. Erfahrungen aus beiden
 Profilen fließen in die versionierte externe Designschnittstelle ein.
 
-Deklarative Designpakete vor dem Anwenden gegen die versionierte
-Schnittstelle validieren. Zulässig sind dokumentierte Parameter und
+Eine flexible, versionierte Schnittstelle für deklarative Community-Designs
+definieren. Designpakete vor dem Anwenden validieren. Zulässig sind dokumentierte Parameter und
 Layoutoptionen sowie kontrollierte CSS- und Grafikressourcen.
 Pakete dürfen weder Plugins noch Skripte ausführen, externe Ressourcen
 abrufen oder auf Zugangsdaten zugreifen. Größen begrenzen, Pfade und
@@ -349,6 +351,14 @@ für Autorinnen und Autoren dokumentieren.
 Der visuelle Layout-Editor bietet die nach diesen Regeln validierten,
 deklarativen Anpassungsparameter eines externen Designs an und verwendet
 dieselben Größen-, Ressourcen- und Zugriffsgrenzen wie die Hauptansicht.
+
+### Langfristige Option · Design Studio
+
+Ein mögliches separates Teilprojekt soll die Erstellung vollständiger
+Designprofile mit eigenen Symbolen, Layoutstrukturen, Fenstergestaltungen,
+Materialien und Animationen ermöglichen. Die Community-Designschnittstelle
+liefert dafür die Grundlage. Architektur, Umfang und Zeitpunkt werden
+gesondert abgestimmt.
 
 ## Phase 8 · Optionale Discord Rich Presence
 

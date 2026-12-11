@@ -245,9 +245,9 @@ Wiedergabefortschritt. Hardware- und KWin-Prüfungen stehen im Phasenbericht.
 Die erweiterten Frosted-Anzeigeprüfungen vermessen Dock, Porträts,
 Playlistkarten und die begrenzte Playerbreite. Sie prüfen die tatsächliche
 Playlistaktion, die Filterung der Galerie, die Markierung der Wiedergabe,
-die Alpha-Ränder der Strong-Textur und deren Wiederverwendung. Die
-Screenshot-Serie enthält eine Fensteransicht und Vollbildansichten von
-Now Playing mit synthetischen hellen, dunklen und kontrastreichen Covern.
+die Alpha-Ränder der maskierten Covertextur und deren Wiederverwendung.
+Der Test rendert Fenster- und Vollbildansichten mit synthetischen
+hellen, dunklen und kontrastreichen Covern.
 [Gestalterische Nachbesserung](../docs/PHASE-5A.md#gestalterische-nachbesserung)
 
 ### Material und Mikroanimationen
@@ -260,11 +260,9 @@ prüfen den Stillstand nach einem Übergang, den Renderer-Fallback und
 die Freigabe der Covertextur beim Ausblenden. Für Now Playing werden
 lange Metadaten einschließlich der sichtbaren Elternallokation geprüft.
 
-`QOBINE_UI_SCREENSHOTS` enthält auch Sequenzen aufeinanderfolgender
-GTK-Frames zur Sichtprüfung der Übergänge. Das Archiv zeigt native
-Glasflächen, ihre Ersatzdarstellung, Light, Dark, AMOLED und die
-GTK-Backdrop-Farben im inaktiven Fensterzustand. Die Testdaten sind
-synthetisch. `QOBINE_FROSTED_BENCH=1` protokolliert Frame-Intervalle
+Der Test prüft gerenderte Glasflächen, ihre Ersatzdarstellung, Light,
+Dark, AMOLED und die GTK-Backdrop-Farben im inaktiven Fensterzustand.
+`QOBINE_FROSTED_BENCH=1` protokolliert Frame-Intervalle
 im kombinierten Scroll- und Coverwechseltest sowie Prozess-Ticks
 beim Wechsel des Wiedergabesymbols.
 [Material und Mikroanimationen](../docs/PHASE-5A.md#materialgestaltung-und-mikroanimationen)
@@ -286,5 +284,18 @@ Artefakt verwendet eine separat ausgeführte GTK-Testbinärdatei mit
 synthetischen Inhalten. Diese Binärdatei gehört zum Test und fehlt im
 installierbaren Paket. `QOBINE_UI_CAPTURE` beschränkt bei gesetztem
 `QOBINE_UI_SCREENSHOTS` die Ausgaben auf kommagetrennte Namen. Die
-vollständigen Prüfungen laufen bei jeder Auswahl.
+visuellen Nachweise umfassen wenige repräsentative Aufnahmen der
+geänderten Bereiche und bei Bedarf einen kurzen Animationsclip.
+Weitere Bilder dienen konkreten technischen Prüfungen. Die vollständigen
+automatisierten Funktions-, Sicherheits- und Regressionstests laufen
+bei jeder Auswahl.
 [Glaskanten und Bedienelemente](../docs/PHASE-5A.md#glaskanten-und-bedienelemente)
+
+### Gestalterischer Feinschliff
+
+Der Pixeltest prüft die eigenständigen Glasgrenzen von globaler Leiste,
+Bibliothekswerkzeugen und Player. Im Now-Playing-Test behalten die
+sichtbaren Kopf- und Wiedergabeaktionen beim Hover und Drücken ihre
+Klickflächen. Die Aufnahmen zeigen repräsentative Seitenwerkzeuge und
+die getönten Playeraktionen mit synthetischen Metadaten.
+[Gestalterischer Feinschliff](../docs/PHASE-5A.md#gestalterischer-feinschliff)

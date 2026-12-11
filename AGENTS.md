@@ -38,5 +38,6 @@
   AT-SPI. Das Entfernen anderer Plattformen aus der regulären Matrix
   ist unabhängig von der Pflege des plattformübergreifenden Upstream-Codes.
 - Prüfe nach jeder Änderung die Auswirkungen auf bestehendes Verhalten. Führe passende Regressionstests und relevante Build-Prüfungen aus. Halte Ergebnisse, Fehlversuche und nicht praktisch ausgeführte Prüfungen getrennt fest.
+- Begrenze visuelle Nachweise auf die tatsächlich geänderten Bereiche. Wähle wenige repräsentative Aufnahmen aus dem installierten Test-Flatpak. Ergänze einen kurzen Clip bei relevanten Animationsänderungen und weitere Aufnahmen bei konkretem technischem Bedarf. Die automatisierten Funktions-, Sicherheits- und Regressionstests behalten ihren Umfang.
 - Führe nachvollziehbare, getrennte Commits. Aktualisiere Roadmap, relevante Dokumentation und Versionshistorie. Bewerte den Aufwand anhand von Komplexität, Abhängigkeiten, Fehlerrisiko, Codex-Aufgaben und manueller Abnahme.
 - Erstelle nach jeder abgeschlossenen Implementierungsphase ein überprüfbares, separat installierbares x86_64-Test-Flatpak und verlinke das Artefakt. Ein stabiler Release setzt erfolgreiche Praxistests und ausdrückliche Freigabe voraus.
