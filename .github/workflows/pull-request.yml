@@ -252,10 +252,14 @@ jobs:
           done
           test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
           phase='rendering the GTK fixture in the installed app runtime'
+          views=(frosted-scroll-overlapping-glass frosted-discover frosted-search-minimum
+            frosted-playlist-detail frosted-now-playing-long-metadata)
+          motion=now-playing-controls-motion
+          capture=$(IFS=,; echo "${views[*]},$motion")
           flatpak run --user --command=sh --socket=wayland --share=ipc \
             --unshare=network --filesystem="$PWD/out" --env=GDK_BACKEND=wayland \
             --env=GTK_A11Y=atspi --env=QOBINE_TEST_FULLSCREEN=1 \
-            --env=QOBINE_UI_CAPTURE=frosted-scroll-overlapping-glass,frosted-overlapping-blur-probe,header-and-player-motion \
+            --env=QOBINE_UI_CAPTURE="$capture" \
             --env=QOBINE_UI_SCREENSHOTS="$output" io.github.unbeugsamer.QobinePlasma//test -ec '
               dbus-run-session -- sh -ec '\''
                 gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus --method org.a11y.Bus.GetAddress >/dev/null
@@ -263,9 +267,10 @@ jobs:
               '\'' sh "$1"
             ' sh "$PWD/out/gtk-fixture" >out/ui-capture.log 2>&1
           cat out/ui-capture.log
-          test -s "$output/frosted-scroll-overlapping-glass.png"
-          test -s "$output/frosted-overlapping-blur-probe.png"
-          test -s "$output/motion/header-and-player-motion-00.png"
+          for view in "${views[@]}"; do
+            test -s "$output/$view.png"
+          done
+          test -s "$output/motion/$motion-00.png"
 
       - name: Encode Frosted animation captures
         if: steps.frosted_capture.outcome == 'success'

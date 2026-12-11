@@ -152,8 +152,12 @@ impl AppShell {
             .build();
 
         let content_header = adw::HeaderBar::new();
-        content_header.add_css_class("design-toolbar");
-        content_header.add_css_class("main-toolbar");
+        content_header.set_css_classes(&[
+            "design-toolbar",
+            "design-global-header",
+            "design-control-group",
+            "main-toolbar",
+        ]);
 
         let (search_clamp, header_search) = super::search_page::launcher();
         content_header.set_title_widget(Some(&search_clamp));
@@ -161,12 +165,6 @@ impl AppShell {
         let content_title = gtk4::Label::builder()
             .label("Albums")
             .css_classes(["title-3"])
-            .accessible_role(gtk4::AccessibleRole::Heading)
-            .build();
-        let floating_title = gtk4::Label::builder()
-            .label("Albums")
-            .xalign(0.0)
-            .css_classes(["title-1", "floating-library-title"])
             .accessible_role(gtk4::AccessibleRole::Heading)
             .build();
         let create_playlist_button = gtk4::Button::builder()
@@ -353,20 +351,12 @@ impl AppShell {
         sidebar_toolbar.set_content(Some(&sidebar_scroll));
 
         appearance.bind_workspace({
-            let content_title = content_title.downgrade();
-            let floating_title = floating_title.downgrade();
             let sidebar_toolbar = sidebar_toolbar.downgrade();
             let sidebar_scroll = sidebar_scroll.downgrade();
             let artists = Rc::downgrade(&artists_page);
             let playlists = Rc::downgrade(&playlists_page);
             move |layout| {
                 let dock = layout.navigation == super::design::NavigationLayout::Dock;
-                if let (Some(content), Some(floating)) =
-                    (content_title.upgrade(), floating_title.upgrade())
-                {
-                    content.set_visible(!dock);
-                    floating.set_visible(dock);
-                }
                 if let (Some(toolbar), Some(scroll)) =
                     (sidebar_toolbar.upgrade(), sidebar_scroll.upgrade())
                 {
@@ -387,8 +377,11 @@ impl AppShell {
         let content_toolbar = adw::ToolbarView::new();
         content_toolbar.add_css_class("library-toolbar-view");
         let library_header = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-        library_header.add_css_class("library-heading-bar");
-        library_header.append(&floating_title);
+        library_header.set_css_classes(&[
+            "library-heading-bar",
+            "design-page-tools",
+            "design-control-group",
+        ]);
         library_header.append(&library_tools);
         let header_surface = gtk4::Box::builder()
             .orientation(gtk4::Orientation::Vertical)
@@ -446,7 +439,6 @@ impl AppShell {
                 favorite_actions.set_visible(name == "tracks");
                 create_playlist_button.set_visible(name == "playlists");
                 content_title.set_label(title);
-                floating_title.set_label(title);
 
                 if library {
                     let query = queries

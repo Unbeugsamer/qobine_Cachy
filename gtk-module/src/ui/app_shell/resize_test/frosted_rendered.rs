@@ -4,7 +4,9 @@ use super::{rendered::*, *};
 use crate::ui::{
     DetailPage,
     album_detail_page::AlbumDetailPage,
-    appearance::{set_fixture_colors, set_fixture_layout, set_fixture_material},
+    appearance::{
+        set_fixture_accent, set_fixture_colors, set_fixture_layout, set_fixture_material,
+    },
     artist_detail_page::ArtistDetailPage,
     design::{EffectStrength, FROSTED_ID, GLASS_HIGH, GLASS_MAX, GLASS_MIN, Motion},
     now_playing_bar::{check_frosted_metadata, show_windowed_fixture},
@@ -111,6 +113,8 @@ pub(super) fn exercise(
     if native {
         window.add_css_class("native-glass");
     }
+    check_player_accent(window, appearance);
+    set_fixture_accent(appearance, Some(gdk::RGBA::parse("#69d6db").unwrap()));
     check_scroll_under_glass(window, shell, &fixture_albums, &save);
     check_preferences(window, shell, &save);
     let inactive = window.state_flags().contains(gtk4::StateFlags::BACKDROP);
@@ -227,6 +231,7 @@ pub(super) fn exercise(
     save("frosted-albums-minimum-compact");
     resize_fixture(window, 1120, 710);
     set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Strong);
+    set_fixture_accent(appearance, Some(gdk::RGBA::parse("#db99ee").unwrap()));
 
     show_windowed_fixture(player);
     let layer = artwork_layer(window);
@@ -251,6 +256,7 @@ pub(super) fn exercise(
     pump_for(Duration::from_millis(220));
     check_frosted_metadata(player);
     save("frosted-now-playing-long-metadata");
+    check_now_playing_motion(window, player);
     player.update(&tracks);
     set_fixture_cover(player, &cover_motif(0));
     resize_fixture(window, 640, 500);
@@ -405,27 +411,115 @@ fn check_control_motion(window: &adw::ApplicationWindow, player: &NowPlayingBar)
         .into_iter()
         .find(|button| button.is_mapped())
         .unwrap();
-    let controls = [&preferences, &play_button];
+    check_button_motion(
+        window,
+        player,
+        "header-and-player-motion",
+        &[preferences, play_button],
+    );
+}
+
+fn check_player_accent(window: &adw::ApplicationWindow, appearance: &Appearance) {
+    let primary = widgets_with_class(window, "player-primary")
+        .into_iter()
+        .find(|button| button.is_mapped())
+        .unwrap();
+    let fill = || {
+        pump_for(Duration::from_millis(220));
+        let bounds = primary.compute_bounds(window).unwrap();
+        let x: usize = num_traits::cast(bounds.x() + 8.0).unwrap();
+        let y: usize = num_traits::cast(bounds.y() + bounds.height() / 2.0).unwrap();
+        let (pixels, stride) = rgba_pixels(&capture_window(window));
+        let offset = y * stride + x * 4;
+        std::array::from_fn::<_, 3, _>(|channel| f64::from(pixels[offset + channel]) / 255.0)
+    };
+    for mode in [ColorMode::Light, ColorMode::Dark] {
+        set_fixture_colors(appearance, mode, EffectStrength::Strong);
+        let mut fills = Vec::new();
+        for accent in ["#ffdf1c", "#140742"] {
+            set_fixture_accent(appearance, Some(gdk::RGBA::parse(accent).unwrap()));
+            let ink = primary.color();
+            let foreground = luminance([ink.red(), ink.green(), ink.blue()].map(f64::from));
+            let background = fill();
+            let bg = luminance(background);
+            let contrast = (foreground.max(bg) + 0.05) / (foreground.min(bg) + 0.05);
+            assert!(contrast >= 3.0, "{mode:?} accent {accent}: {contrast:.2}");
+            fills.push(background);
+        }
+        assert!(
+            fills[0]
+                .iter()
+                .zip(fills[1])
+                .any(|(before, after)| (before - after).abs() > 0.08),
+            "The rendered transport material must react to the accent"
+        );
+    }
+}
+
+fn luminance(rgb: [f64; 3]) -> f64 {
+    let [red, green, blue] = rgb.map(|channel| {
+        if channel <= 0.04045 {
+            channel / 12.92
+        } else {
+            ((channel + 0.055) / 1.055).powf(2.4)
+        }
+    });
+    0.2126 * red + 0.7152 * green + 0.0722 * blue
+}
+
+fn check_now_playing_motion(window: &adw::ApplicationWindow, player: &NowPlayingBar) {
+    let view = widgets_with_class(window, "now-playing-view").remove(0);
+    player.update_favorites(&std::collections::HashSet::from([fixture_tracks()[0].id]));
+    let buttons: Vec<_> = descendants(&view)
+        .into_iter()
+        .filter(|widget| widget.is::<gtk4::Button>() && widget.is_mapped() && widget.is_sensitive())
+        .collect();
+    for class in ["now-playing-back", "player-selected", "player-primary"] {
+        assert!(buttons.iter().any(|button| button.has_css_class(class)));
+    }
+    check_button_motion(window, player, "now-playing-controls-motion", &buttons);
+}
+
+fn check_button_motion(
+    window: &adw::ApplicationWindow,
+    player: &NowPlayingBar,
+    name: &str,
+    controls: &[gtk4::Widget],
+) {
     let hit_regions = || {
-        controls.map(|button| {
-            let bounds = button.compute_bounds(window).unwrap();
-            (bounds.x(), bounds.y(), bounds.width(), bounds.height())
-        })
+        controls
+            .iter()
+            .map(|button| {
+                let bounds = button.compute_bounds(window).unwrap();
+                (bounds.x(), bounds.y(), bounds.width(), bounds.height())
+            })
+            .collect::<Vec<_>>()
     };
     let initial = hit_regions();
-    record_motion_steps(window, "header-and-player-motion", |frame| {
+    let change_state = |frame| {
         for button in controls {
             match frame {
                 1 => button.set_state_flags(gtk4::StateFlags::PRELIGHT, false),
                 5 => button.set_state_flags(gtk4::StateFlags::ACTIVE, false),
-                8 => button.unset_state_flags(gtk4::StateFlags::ACTIVE),
+                8 => {
+                    button.unset_state_flags(gtk4::StateFlags::ACTIVE | gtk4::StateFlags::PRELIGHT)
+                }
                 _ => {}
             }
         }
+        assert_eq!(hit_regions(), initial);
         if frame == 8 {
             player.update_now_playing_button_icon(Status::Paused);
         }
-    });
+    };
+    if capture_directory(name).is_some() {
+        record_motion_steps(window, name, change_state);
+    } else {
+        for frame in [1, 5, 8] {
+            change_state(frame);
+            pump_for(Duration::from_millis(50));
+        }
+    }
     for button in controls {
         button.unset_state_flags(gtk4::StateFlags::PRELIGHT | gtk4::StateFlags::ACTIVE);
     }
@@ -514,7 +608,7 @@ fn check_scroll_under_glass(
         "fixture must have more than one view of albums"
     );
     let player = widgets_with_class(window, "player-bar").remove(0);
-    let header_glass = widgets_with_class(window, "library-header-surface").remove(0);
+    let header_glass = widgets_with_class(window, "main-toolbar").remove(0);
     let heading = widgets_with_class(window, "library-heading-bar").remove(0);
     let player_bounds = player.compute_bounds(window).unwrap();
     assert!(player_bounds.y() < bounds.y() + bounds.height());
@@ -555,7 +649,7 @@ fn check_scroll_under_glass(
         .expect("visible cover artwork intersects the header, library tools and player");
     visible_album_columns(window);
     save("frosted-scroll-overlapping-glass");
-    let glass_bounds = [header_bounds, player_bounds];
+    let glass_bounds = [header_bounds, heading_bounds, player_bounds];
     check_live_blur(window, &covers_at_probe, &regions, &glass_bounds, save);
     scroll.set_value(last);
     pump_for(Duration::from_millis(60));
@@ -600,7 +694,7 @@ fn check_live_blur(
     window: &adw::ApplicationWindow,
     covers: &[gtk4::Widget],
     regions: &[Vec<(f32, f32, f32, f32)>; 3],
-    glass_bounds: &[gtk4::graphene::Rect; 2],
+    glass_bounds: &[gtk4::graphene::Rect; 3],
     save: &impl Fn(&str),
 ) {
     let stripes = (0..64)
@@ -663,7 +757,7 @@ fn check_live_blur(
 fn check_glass_clip(
     filtered: &gdk::Texture,
     fallback: &gdk::Texture,
-    glass_bounds: &[gtk4::graphene::Rect; 2],
+    glass_bounds: &[gtk4::graphene::Rect; 3],
 ) {
     let (filtered_pixels, filtered_stride) = rgba_pixels(filtered);
     let (fallback_pixels, fallback_stride) = rgba_pixels(fallback);

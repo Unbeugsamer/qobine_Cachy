@@ -54,6 +54,11 @@ impl Favorite {
         } else {
             "non-starred-symbolic"
         });
+        if selected {
+            self.button.add_css_class("player-selected");
+        } else {
+            self.button.remove_css_class("player-selected");
+        }
         self.button.set_tooltip_text(Some(label));
         self.button
             .update_property(&[gtk::accessible::Property::Label(label)]);
@@ -199,7 +204,11 @@ impl NowPlayingView {
         view.append(&scroll);
         let background = super::super::frosted::blurred_layer(cover);
         let root = gtk::Overlay::builder()
-            .css_classes(["now-playing-view"])
+            .css_classes([
+                "now-playing-view",
+                "player-controls",
+                "design-control-group",
+            ])
             .build();
         root.add_overlay(&background);
         root.add_overlay(&view);

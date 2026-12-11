@@ -199,6 +199,11 @@ impl DiscoverPage {
         let header = gtk::Box::builder()
             .orientation(gtk::Orientation::Horizontal)
             .spacing(12)
+            .css_classes([
+                "design-page-tools",
+                "design-control-group",
+                "discover-tools",
+            ])
             .build();
 
         let title = gtk::Label::builder()

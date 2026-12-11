@@ -504,6 +504,18 @@ pub(super) fn set_fixture_colors(
 }
 
 #[cfg(test)]
+pub(super) fn set_fixture_accent(appearance: &Appearance, color: Option<gdk::RGBA>) {
+    let mut settings = appearance.settings.borrow().clone();
+    settings.accent_mode = Some(if color.is_some() {
+        AccentMode::Manual
+    } else {
+        AccentMode::System
+    });
+    settings.color = color;
+    appearance.apply(settings);
+}
+
+#[cfg(test)]
 pub(super) fn set_fixture_material(appearance: &Appearance, intensity: u8, motion: Motion) {
     let mut settings = appearance.settings.borrow().clone();
     settings.glass_enabled = Some(true);

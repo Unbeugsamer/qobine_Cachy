@@ -196,6 +196,7 @@ impl PlaylistDetailPage {
         let toolbar = adw::ToolbarView::new();
         toolbar.add_top_bar(&nav_bar);
         toolbar.set_content(Some(&stack));
+        super::frosted::underlay_toolbar(&toolbar, &stack, true);
         let tracks = Rc::default();
         let (filter_entry, filter_actions) = playlist_filter(&toolbar, &tracks_list, &tracks);
 
@@ -390,6 +391,7 @@ fn playlist_filter(
         .margin_end(12)
         .margin_top(4)
         .margin_bottom(4)
+        .css_classes(["design-page-tools", "playlist-tools"])
         .child(&entry)
         .build();
     toolbar.add_top_bar(&row);

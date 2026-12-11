@@ -210,7 +210,7 @@ pub fn build_detail_header(
         .margin_bottom(12)
         .margin_start(12)
         .margin_end(12)
-        .css_classes(["design-detail-hero"])
+        .css_classes(["design-detail-hero", "design-control-group"])
         .build();
     header_section.append(&cover_column);
     header_section.append(&header_text);

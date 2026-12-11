@@ -69,7 +69,11 @@ pub(super) fn detail_headerbar() -> adw::HeaderBar {
     let button = search_button();
     let header = adw::HeaderBar::builder()
         .title_widget(&search)
-        .css_classes(["design-toolbar"])
+        .css_classes([
+            "design-toolbar",
+            "design-global-header",
+            "design-control-group",
+        ])
         .build();
     header.pack_end(&button);
     super::frosted::observe_window(&header, move |window| {
@@ -338,9 +342,14 @@ impl SearchPage {
             .margin_start(12)
             .margin_end(12)
             .build();
-        body.append(&scope);
-        body.append(&description);
-        body.append(&categories);
+        let search_tools = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(6)
+            .css_classes(["design-page-tools", "design-control-group", "search-tools"])
+            .build();
+        search_tools.append(&scope);
+        search_tools.append(&description);
+        search_tools.append(&categories);
         if let Some(state) = &library {
             state.refresh.set_sensitive(false);
             state.previous.set_visible(false);
@@ -353,8 +362,9 @@ impl SearchPage {
             library_actions.append(&state.refresh);
             library_actions.append(&state.previous);
             library_actions.append(&state.next);
-            body.append(&library_actions);
+            search_tools.append(&library_actions);
         }
+        body.append(&search_tools);
         body.append(&feedback);
         body.append(&content);
         let scroll = gtk::ScrolledWindow::builder()
@@ -468,12 +478,17 @@ impl SearchPage {
         let header = adw::HeaderBar::builder()
             .show_back_button(false)
             .title_widget(&self.entry)
-            .css_classes(["design-toolbar"])
+            .css_classes([
+                "design-toolbar",
+                "design-global-header",
+                "design-control-group",
+            ])
             .build();
         header.pack_start(&close);
         let toolbar = adw::ToolbarView::new();
         toolbar.add_top_bar(&header);
         toolbar.set_content(Some(self.widget()));
+        super::frosted::underlay_toolbar(&toolbar, self.widget(), true);
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed(|controller, key, _, _| {
             if key == gtk::gdk::Key::Escape

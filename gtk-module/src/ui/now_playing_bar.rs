@@ -514,7 +514,12 @@ impl NowPlayingBar {
 
         let bar = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
-            .css_classes(["view", "player-bar"])
+            .css_classes([
+                "view",
+                "player-bar",
+                "player-controls",
+                "design-control-group",
+            ])
             .build();
 
         bar.append(&separator);

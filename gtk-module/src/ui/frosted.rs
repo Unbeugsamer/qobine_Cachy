@@ -39,6 +39,7 @@ pub(super) fn underlay_toolbar(
         }
     };
     if top {
+        toolbar.add_css_class("glass-top-toolbar");
         toolbar.connect_top_bar_height_notify(update.clone());
         toolbar.connect_extend_content_to_top_edge_notify(update);
     } else {

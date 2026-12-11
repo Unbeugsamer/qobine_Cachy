@@ -135,6 +135,7 @@ impl AlbumDetailPage {
         let toolbar = adw::ToolbarView::new();
         toolbar.add_top_bar(&nav_bar);
         toolbar.set_content(Some(&stack));
+        super::frosted::underlay_toolbar(&toolbar, &stack, true);
 
         let page = adw::NavigationPage::builder()
             .title("Album")

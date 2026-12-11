@@ -57,19 +57,21 @@
 }
 
 /* The backdrops use the rounded border boxes of the actual surfaces. */
-.frosted-style.glass-on.native-glass .library-header-surface,
+.frosted-style.glass-on.native-glass .design-global-header,
+.frosted-style.glass-on.native-glass .glass-top-toolbar .design-page-tools.library-heading-bar,
+.frosted-style.glass-on.native-glass .glass-top-toolbar .playlist-tools,
 .frosted-style.glass-on.native-glass .player-bar {
   backdrop-filter: blur(8px);
 }
 
-.frosted-style.glass-on .library-toolbar-view > .top-bar,
+.frosted-style.glass-on .glass-top-toolbar > .top-bar,
 .frosted-style.glass-on .player-toolbar-view > .bottom-bar {
   background: transparent;
   box-shadow: none;
 }
 
 /* Suppress artwork at the window edges, including around the glass corners. */
-.frosted-style.glass-on .library-toolbar-view > .top-bar {
+.frosted-style.glass-on .glass-top-toolbar > .top-bar {
   border-radius: 18px 18px 0 0;
   background-image: linear-gradient(to bottom, var(--frost-base),
     color-mix(in srgb, var(--frost-base) 58%, transparent) 38%, transparent);
@@ -81,22 +83,8 @@
     color-mix(in srgb, var(--frost-base) 83%, transparent) 38%, var(--frost-base) 57%);
 }
 
-.frosted-style.glass-on .library-header-surface {
-  border-radius: 18px;
-  color: var(--frost-ink);
-  background-color: var(--frost-material);
-  background-image: var(--frost-reflection);
-  box-shadow: inset 0 0 0 1px var(--frost-line), inset 0 1px var(--frost-glint),
-    0 5px 13px rgb(3 8 20 / 0.2);
-  margin-bottom: 4px;
-}
-
-.frosted-style.glass-on .library-header-surface .main-toolbar {
-  margin-bottom: 3px;
-}
-
-.frosted-style.glass-on .library-header-surface entry.search,
-.frosted-style.glass-on .library-header-surface .design-toolbar-actions {
+.frosted-style.glass-on .design-global-header entry.search,
+.frosted-style.glass-on .design-global-header .design-toolbar-actions {
   background-color: color-mix(in srgb, var(--frost-surface) 45%, transparent);
   background-image: none;
   box-shadow: inset 0 1px rgb(240 247 255 / 0.10);
@@ -131,7 +119,7 @@
 .frosted-style .design-navigation,
 .frosted-style .design-toolbar entry.search,
 .frosted-style .design-toolbar-actions,
-.frosted-style .design-toolbar:not(.main-toolbar):not(.now-playing-header),
+.frosted-style .design-toolbar:not(.design-global-header):not(.now-playing-header),
 .frosted-style .now-playing-back,
 .frosted-style .design-detail-hero,
 .frosted-style .player-bar,
@@ -178,16 +166,42 @@
   box-shadow: none;
 }
 
-.frosted-style .design-toolbar.main-toolbar,
 .frosted-style .design-toolbar.now-playing-header {
-  margin: 0 0 9px 4px;
+  margin: 10px 16px 0;
   background: transparent;
   box-shadow: none;
   border: none;
 }
 
-.frosted-style .design-toolbar.now-playing-header {
-  margin: 10px 16px 0;
+.frosted-style .design-toolbar.design-global-header,
+.frosted-style .design-page-tools {
+  border-radius: 18px;
+  background-color: var(--frost-material);
+  background-image: var(--frost-reflection);
+  color: var(--frost-ink);
+  box-shadow: inset 0 0 0 1px var(--frost-line), inset 0 1px var(--frost-glint),
+    0 3px 9px rgb(3 8 20 / 0.13);
+}
+
+.frosted-style .design-toolbar.design-global-header {
+  margin: 8px 12px 4px;
+}
+
+.frosted-style .design-toolbar.design-global-header.main-toolbar {
+  margin: 0 0 2px;
+}
+
+.frosted-style .library-heading-bar {
+  margin-bottom: 4px;
+}
+
+.frosted-style .search-tools,
+.frosted-style .discover-tools {
+  padding: 5px 9px;
+}
+
+.frosted-style .discover-tools .title-1 {
+  font-size: 1.2em;
 }
 
 .frosted-style .design-toolbar entry.search {
@@ -221,11 +235,6 @@
 .frosted-style entry.search text placeholder {
   color: var(--frost-muted);
   opacity: 1;
-}
-
-.frosted-style .library-tools {
-  margin-top: 5px;
-  margin-bottom: 8px;
 }
 
 .frosted-style .library-tools .title-3 {
@@ -411,15 +420,73 @@
 }
 
 .frosted-style .player-primary {
-  background-color: var(--accent-bg-color);
-  color: var(--accent-fg-color);
   border-radius: 999px;
   min-width: 36px;
   min-height: 36px;
 }
 
-.frosted-style .player-primary:hover {
-  background-color: color-mix(in srgb, var(--accent-bg-color) 86%, var(--accent-fg-color));
+.frosted-style .player-controls {
+  --player-control-surface: var(--frost-surface);
+  --player-edge: color-mix(in srgb, var(--accent-bg-color) 46%, var(--frost-line));
+  --player-stroke: color-mix(in srgb, var(--accent-bg-color) 38%, var(--frost-ink));
+}
+
+.frosted-style.glass-on .player-controls {
+  --player-control-surface: color-mix(in srgb, var(--frost-surface) 92%, transparent);
+}
+
+.frosted-style .player-controls button {
+  --control-hover-fill: color-mix(in srgb, var(--accent-bg-color) 20%, var(--player-control-surface));
+  --control-press-fill: color-mix(in srgb, var(--accent-bg-color) 14%, var(--player-control-surface));
+  --control-hover-edge: inset 0 0 0 1px var(--player-edge), inset 0 1px rgb(255 255 255 / 0.14);
+  background-color: color-mix(in srgb, var(--accent-bg-color) var(--player-tint, 6%), var(--player-fill, var(--frost-material)));
+  border-radius: 12px;
+  color: var(--frost-ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--player-edge) 44%, transparent);
+}
+
+.frosted-style.glass-on .player-controls button {
+  background-image: linear-gradient(158deg, rgb(255 255 255 / var(--player-light, 0.035)), transparent 68%);
+}
+
+.frosted-style .player-controls .player-primary,
+.frosted-style .player-controls .player-selected,
+.frosted-style .player-controls menubutton.accent > button,
+.frosted-style .player-controls button:checked {
+  --player-tint: 19%;
+  --player-fill: var(--player-control-surface);
+  --player-light: 0.08;
+  --control-hover-fill: color-mix(in srgb, var(--accent-bg-color) 25%, var(--player-control-surface));
+  box-shadow: inset 0 0 0 1px var(--player-edge), inset 0 1px rgb(255 255 255 / 0.13);
+}
+
+.frosted-style .player-controls .player-primary {
+  --player-tint: 26%;
+  --control-hover-fill: color-mix(in srgb, var(--accent-bg-color) 30%, var(--player-control-surface));
+  --control-press-fill: color-mix(in srgb, var(--accent-bg-color) 22%, var(--player-control-surface));
+  border-radius: 999px;
+}
+
+.frosted-style .player-controls button:focus-visible,
+.frosted-style .player-controls scale:focus-visible {
+  outline-color: var(--player-stroke);
+}
+
+.frosted-style .player-controls scale trough highlight {
+  background-color: var(--player-stroke);
+}
+
+.frosted-style .player-controls scale slider {
+  background-color: var(--frost-surface);
+  box-shadow: inset 0 0 0 2px var(--player-stroke);
+  transition: background-color var(--micro-time, 0ms) ease-out,
+              box-shadow var(--micro-time, 0ms) ease-out;
+}
+
+.frosted-style .player-controls scale slider:hover,
+.frosted-style .player-controls scale slider:active {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 24%, var(--frost-surface));
+  box-shadow: inset 0 0 0 2px var(--player-stroke), 0 0 5px var(--player-edge);
 }
 
 .frosted-style .player-quality {
@@ -458,11 +525,6 @@
 }
 
 .frosted-style.compact { --qobine-cover-size: 128px; }
-
-.frosted-style .floating-library-title {
-  margin: 4px 12px 0;
-  font-weight: 800;
-}
 
 .frosted-style.glass-on .design-detail-hero.has-detail-tint,
 .frosted-style.glass-on .gallery-playlist.has-detail-tint {
@@ -519,31 +581,24 @@
 .frosted-style .gallery-playlist,
 .frosted-style .media-track-row,
 .frosted-style .navigation-sidebar row,
-.frosted-style .main-toolbar button,
-.frosted-style .player-bar button,
-.frosted-style .design-now-playing-transport button {
+.frosted-style .design-control-group button {
   transition: background-color var(--micro-time, 0ms) ease-out,
               border-color var(--micro-time, 0ms) ease-out,
               box-shadow var(--micro-time, 0ms) ease-out;
 }
 
-.frosted-style .main-toolbar button:hover:not(:disabled),
-.frosted-style .player-bar button:hover:not(:disabled),
-.frosted-style .design-now-playing-transport button:hover:not(:disabled) {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-bg-color) 45%, var(--frost-line)),
-    0 2px 6px rgb(3 8 20 / 0.18);
+.frosted-style .design-control-group button:hover:not(:disabled) {
+  box-shadow: var(--control-hover-edge, inset 0 0 0 1px color-mix(in srgb, var(--accent-bg-color) 45%, var(--frost-line)), 0 2px 6px rgb(3 8 20 / 0.18));
+  background-color: var(--control-hover-fill, color-mix(in srgb, var(--accent-bg-color) 25%, var(--frost-control)));
 }
 
-.frosted-style .main-toolbar button:hover:not(:disabled),
-.frosted-style .player-bar button:hover:not(.player-primary):not(:disabled),
-.frosted-style .design-now-playing-transport button:hover:not(.player-primary):not(:disabled) {
-  background-color: color-mix(in srgb, var(--accent-bg-color) 25%, var(--frost-control));
-}
-
-.frosted-style .main-toolbar button:active:not(:disabled),
-.frosted-style .player-bar button:active:not(:disabled),
-.frosted-style .design-now-playing-transport button:active:not(:disabled) {
+.frosted-style .design-control-group button:active:not(:disabled) {
   box-shadow: inset 0 1px 5px rgb(3 8 20 / 0.28);
+}
+
+.frosted-style .player-controls button:active:not(:disabled) {
+  background-color: var(--control-press-fill);
+  box-shadow: inset 0 0 0 1px var(--player-edge), inset 0 2px 5px rgb(3 8 20 / 0.22);
 }
 
 .frosted-style .design-backdrop {
@@ -554,9 +609,7 @@
 .frosted-style .gallery-portrait,
 .frosted-style .library-cover,
 .frosted-style .navigation-sidebar row image,
-.frosted-style .main-toolbar button image,
-.frosted-style .player-bar button image,
-.frosted-style .design-now-playing-transport button image {
+.frosted-style .design-control-group button image {
   transition: transform var(--micro-time, 0ms) ease-out;
 }
 
@@ -567,9 +620,7 @@
   transform: translateY(var(--micro-lift, 0px)) scale(var(--micro-scale, 1));
 }
 
-.frosted-style .main-toolbar button:hover:not(:disabled) image,
-.frosted-style .player-bar button:hover:not(:disabled) image,
-.frosted-style .design-now-playing-transport button:hover:not(:disabled) image {
+.frosted-style .design-control-group button:hover:not(:disabled) image {
   transform: translateY(var(--control-lift, 0px)) scale(var(--control-hover, 1));
 }
 
@@ -577,10 +628,13 @@
   transform: rotate(var(--gear-turn, 0deg)) scale(var(--control-hover, 1));
 }
 
-.frosted-style .main-toolbar button:active:not(:disabled) image,
+.frosted-style .player-controls .now-playing-back:hover:not(:disabled) image {
+  transform: translateX(var(--control-lift, 0px));
+}
+
+.frosted-style .design-control-group button:active:not(:disabled) image,
 .frosted-style .main-toolbar .preferences-trigger:active:not(:disabled) image,
-.frosted-style .player-bar button:active:not(:disabled) image,
-.frosted-style .design-now-playing-transport button:active:not(:disabled) image {
+.frosted-style .player-controls .now-playing-back:active:not(:disabled) image {
   transform: scale(var(--control-press, 1));
 }
 
