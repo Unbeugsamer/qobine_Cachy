@@ -228,6 +228,15 @@ Community-Designs bleiben separat geplant. Gespeicherte Präferenzen
 haben auch bei einem späteren Wechsel der Standardvorgabe Vorrang.
 [Phasenbericht](docs/PHASE-5A.md)
 
+Ein zeitgemäßer Mittelklasse-PC mit Hardwarebeschleunigung bildet die
+Referenz für Frosted und vergleichbar aufwendige Profile. Hochwertige
+Glasmaterialien, Hintergrundunschärfe und kurzzeitige Animationen dürfen
+bei Interaktionen moderat mehr CPU, GPU und Speicher beanspruchen.
+Wiedergabe und Stillstand sollen dauerhaft wenig Ressourcen benötigen.
+Softwaremessungen dienen der Regressionsprüfung. Flüssigkeit und visuelle
+Qualität werden auf Referenzhardware abgenommen. Original, Classic sowie
+abschaltbare Glas- und Bewegungseffekte bieten sparsame Optionen.
+
 - Eigenes Musikclient-Design, inspiriert von Tidal und Apple Music. Eine
   schwebende Navigation, kompakte Titellisten, dezente Hover-/Auswahlzustände,
   weniger Trennlinien, konsistente Typografie, klare Hierarchie und effiziente

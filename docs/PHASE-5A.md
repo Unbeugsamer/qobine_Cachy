@@ -675,4 +675,9 @@ Clippy für Workspace und GTK liefen lokal erfolgreich. Das lokale
 x86_64-Testpaket meldete SQLite 3.54.0 und startete offline mit frischem
 und bereits vorhandenem synthetischem Profil. Einstellungen und beide
 verschlüsselten Datensätze blieben beim Update bytegenau erhalten.
-Die praktische Endabnahme unter KWin bleibt offen.
+Die Praxisabnahme erfolgt auf einem zeitgemäßen Mittelklasse-PC mit
+Hardwarebeschleunigung unter KWin. Für das Material ist ein moderater
+Mehrbedarf während Interaktionen akzeptabel. Bei ruhender Oberfläche
+und während der Wiedergabe gilt geringe dauerhafte Last. Software-Vulkan
+liefert Vergleichswerte für die Regressionsprüfung. Die Hardwaremessung
+und die praktische Endabnahme stehen aus.
