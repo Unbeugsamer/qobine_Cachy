@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use controls_module::models::{PlaylistSimple, Track};
 
 use super::{rendered::*, *};
@@ -21,11 +19,10 @@ pub(super) fn exercise(
     player: &NowPlayingBar,
     opened_playlist: &Cell<Option<u32>>,
 ) {
-    let output = std::env::var_os("QOBINE_UI_SCREENSHOTS");
     let save = |name: &str| {
-        if let Some(output) = &output {
+        if let Some(output) = capture_directory(name) {
             pump_for(Duration::from_millis(100));
-            save_window_capture(window, &Path::new(output).join(format!("{name}.png")));
+            save_window_capture(window, &output.join(format!("{name}.png")));
         }
     };
     resize_fixture(window, 1120, 710);
@@ -343,6 +340,8 @@ fn check_motion(
     }
     settings.set_gtk_enable_animations(true);
     settings.set_gtk_interface_reduced_motion(gtk4::ReducedMotion::NoPreference);
+    set_fixture_material(appearance, GLASS_HIGH, Motion::Normal);
+    check_control_motion(window, player);
     let albums = navigation::destination_row(&shell.sidebar, "albums").unwrap();
     let card = widgets_with_class(window, "library-cover")[0].clone();
     let mut tile = card.parent().unwrap();
@@ -400,6 +399,40 @@ fn check_motion(
     settings.set_gtk_enable_animations(originally_allowed);
 }
 
+fn check_control_motion(window: &adw::ApplicationWindow, player: &NowPlayingBar) {
+    let preferences = widgets_with_class(window, "preferences-trigger").remove(0);
+    let play_button = widgets_with_class(window, "player-primary")
+        .into_iter()
+        .find(|button| button.is_mapped())
+        .unwrap();
+    let controls = [&preferences, &play_button];
+    let hit_regions = || {
+        controls.map(|button| {
+            let bounds = button.compute_bounds(window).unwrap();
+            (bounds.x(), bounds.y(), bounds.width(), bounds.height())
+        })
+    };
+    let initial = hit_regions();
+    record_motion_steps(window, "header-and-player-motion", |frame| {
+        for button in controls {
+            match frame {
+                1 => button.set_state_flags(gtk4::StateFlags::PRELIGHT, false),
+                5 => button.set_state_flags(gtk4::StateFlags::ACTIVE, false),
+                8 => button.unset_state_flags(gtk4::StateFlags::ACTIVE),
+                _ => {}
+            }
+        }
+        if frame == 8 {
+            player.update_now_playing_button_icon(Status::Paused);
+        }
+    });
+    for button in controls {
+        button.unset_state_flags(gtk4::StateFlags::PRELIGHT | gtk4::StateFlags::ACTIVE);
+    }
+    assert_eq!(hit_regions(), initial);
+    player.update_now_playing_button_icon(Status::Playing);
+}
+
 fn record_motion(window: &adw::ApplicationWindow, name: &str, advance: impl FnOnce()) {
     let mut advance = Some(advance);
     record_motion_steps(window, name, |_| {
@@ -410,11 +443,11 @@ fn record_motion(window: &adw::ApplicationWindow, name: &str, advance: impl FnOn
 }
 
 fn record_motion_steps(window: &adw::ApplicationWindow, name: &str, mut advance: impl FnMut(u32)) {
-    let Some(output) = std::env::var_os("QOBINE_UI_SCREENSHOTS") else {
+    let Some(output) = capture_directory(name) else {
         advance(1);
         return;
     };
-    let folder = Path::new(&output).join("motion");
+    let folder = output.join("motion");
     std::fs::create_dir_all(&folder).unwrap();
     pump_for(Duration::from_millis(55));
     let mut frames = vec![capture_window(window)];
@@ -481,8 +514,8 @@ fn check_scroll_under_glass(
         "fixture must have more than one view of albums"
     );
     let player = widgets_with_class(window, "player-bar").remove(0);
-    let band = widgets_with_class(window, "player-glass-band").remove(0);
-    assert!(!band.can_target());
+    let header_glass = widgets_with_class(window, "library-header-surface").remove(0);
+    let heading = widgets_with_class(window, "library-heading-bar").remove(0);
     let player_bounds = player.compute_bounds(window).unwrap();
     assert!(player_bounds.y() < bounds.y() + bounds.height());
     let covers = || widgets_with_class(window, "library-cover");
@@ -496,23 +529,34 @@ fn check_scroll_under_glass(
         pump_for(Duration::from_millis(10));
         visible_album_columns(window);
     });
-    let (covers_at_probe, regions) = [0.0, 18.0, 36.0, 54.0, 72.0]
-        .into_iter()
+    let header_bounds = header_glass.compute_bounds(window).unwrap();
+    let heading_bounds = heading.compute_bounds(window).unwrap();
+    // Sample the part of the player above the edge fade, where a cover must
+    // still contribute to the backdrop instead of only crossing the veil.
+    let player_sample = gtk4::graphene::Rect::new(
+        player_bounds.x(),
+        player_bounds.y(),
+        player_bounds.width(),
+        player_bounds.height() * 0.48,
+    );
+    let (covers_at_probe, regions) = (0..=140)
+        .step_by(10)
         .find_map(|shift| {
-            scroll.set_value(f64::from(first.y() - header.y() + shift));
+            scroll.set_value(f64::from(first.y() - header.y()) + f64::from(shift));
             pump_for(Duration::from_millis(40));
             let covers = covers();
-            let regions = [shell.header_search.upcast_ref::<gtk4::Widget>(), &band]
+            let regions = [header_bounds, heading_bounds, player_sample]
                 .map(|surface| probe_regions(window, surface, &covers));
             regions
                 .iter()
                 .all(|rects| !rects.is_empty())
                 .then_some((covers, regions))
         })
-        .expect("visible cover artwork intersects both material surfaces");
+        .expect("visible cover artwork intersects the header, library tools and player");
     visible_album_columns(window);
     save("frosted-scroll-overlapping-glass");
-    check_live_blur(window, &covers_at_probe, &regions, save);
+    let glass_bounds = [header_bounds, player_bounds];
+    check_live_blur(window, &covers_at_probe, &regions, &glass_bounds, save);
     scroll.set_value(last);
     pump_for(Duration::from_millis(60));
     visible_album_columns(window);
@@ -535,10 +579,9 @@ fn check_scroll_under_glass(
 
 fn probe_regions(
     window: &adw::ApplicationWindow,
-    surface: &gtk4::Widget,
+    surface: gtk4::graphene::Rect,
     covers: &[gtk4::Widget],
 ) -> Vec<(f32, f32, f32, f32)> {
-    let surface = surface.compute_bounds(window).unwrap();
     covers
         .iter()
         .filter_map(|cover| {
@@ -556,7 +599,8 @@ fn probe_regions(
 fn check_live_blur(
     window: &adw::ApplicationWindow,
     covers: &[gtk4::Widget],
-    regions: &[Vec<(f32, f32, f32, f32)>; 2],
+    regions: &[Vec<(f32, f32, f32, f32)>; 3],
+    glass_bounds: &[gtk4::graphene::Rect; 2],
     save: &impl Fn(&str),
 ) {
     let stripes = (0..64)
@@ -598,7 +642,11 @@ fn check_live_blur(
         save("frosted-overlapping-material-fallback-probe");
         let fallback = capture_window(window);
         window.add_css_class("native-glass");
-        for (area, rects) in ["search", "player"].into_iter().zip(regions) {
+        check_glass_clip(&filtered, &fallback, glass_bounds);
+        for (area, rects) in ["header", "library tools", "player"]
+            .into_iter()
+            .zip(regions)
+        {
             let filtered = stripe_contrast(&filtered, rects);
             let fallback = stripe_contrast(&fallback, rects);
             eprintln!(
@@ -612,10 +660,48 @@ fn check_live_blur(
     }
 }
 
-fn stripe_contrast(texture: &gdk::Texture, rectangles: &[(f32, f32, f32, f32)]) -> f64 {
+fn check_glass_clip(
+    filtered: &gdk::Texture,
+    fallback: &gdk::Texture,
+    glass_bounds: &[gtk4::graphene::Rect; 2],
+) {
+    let (filtered_pixels, filtered_stride) = rgba_pixels(filtered);
+    let (fallback_pixels, fallback_stride) = rgba_pixels(fallback);
+    for surface in glass_bounds {
+        // Stay in the part of the border box cut away by the 18/24 px radii.
+        for x in [surface.x() + 2.0, surface.x() + surface.width() - 4.0] {
+            for y in [surface.y() + 2.0, surface.y() + surface.height() - 4.0] {
+                let [x, y] = [x, y].map(|coord| num_traits::cast::<_, usize>(coord).unwrap());
+                for row in y..y + 3 {
+                    for column in x..x + 3 {
+                        let before = row * filtered_stride + column * 4;
+                        let after = row * fallback_stride + column * 4;
+                        assert!(
+                            filtered_pixels[before].abs_diff(fallback_pixels[after]) <= 2,
+                            "blur extends outside the rounded corner at ({column}, {row})"
+                        );
+                    }
+                }
+            }
+        }
+    }
+    let width: f32 = num_traits::cast(filtered.width()).unwrap();
+    let height: f32 = num_traits::cast(filtered.height()).unwrap();
+    let edge = (width * 0.25, width * 0.75, height - 6.0, height - 2.0);
+    assert!(
+        stripe_contrast(filtered, &[edge]) < 0.5,
+        "raw artwork reaches the bottom window edge"
+    );
+}
+
+fn rgba_pixels(texture: &gdk::Texture) -> (glib::Bytes, usize) {
     let mut downloader = gdk::TextureDownloader::new(texture);
     downloader.set_format(gdk::MemoryFormat::R8g8b8a8);
-    let (pixels, stride) = downloader.download_bytes();
+    downloader.download_bytes()
+}
+
+fn stripe_contrast(texture: &gdk::Texture, rectangles: &[(f32, f32, f32, f32)]) -> f64 {
+    let (pixels, stride) = rgba_pixels(texture);
     let pixels = pixels.as_ref();
     let mut contrast = 0_u64;
     let mut edges = 0_u32;
@@ -666,10 +752,10 @@ fn check_preferences(window: &adw::ApplicationWindow, shell: &AppShell, save: &i
     popover.set_autohide(false);
     menu.popup();
     wait_for("Frosted menu mapped", || popover.is_mapped());
-    if let Some(output) = std::env::var_os("QOBINE_UI_SCREENSHOTS") {
+    if let Some(output) = capture_directory("frosted-app-menu") {
         pump_for(Duration::from_millis(350));
         capture_widget(&popover)
-            .save_to_png(Path::new(&output).join("frosted-app-menu.png"))
+            .save_to_png(output.join("frosted-app-menu.png"))
             .unwrap();
     }
     menu.popdown();

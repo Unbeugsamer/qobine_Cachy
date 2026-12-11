@@ -188,6 +188,7 @@ impl AppShell {
 
         let preferences = gtk4::Button::builder()
             .icon_name("emblem-system-symbolic")
+            .css_classes(["preferences-trigger"])
             .tooltip_text("Preferences (Ctrl+,)")
             .action_name("app.preferences")
             .build();
@@ -385,12 +386,17 @@ impl AppShell {
 
         let content_toolbar = adw::ToolbarView::new();
         content_toolbar.add_css_class("library-toolbar-view");
-        content_toolbar.add_top_bar(&content_header);
         let library_header = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
         library_header.add_css_class("library-heading-bar");
         library_header.append(&floating_title);
         library_header.append(&library_tools);
-        content_toolbar.add_top_bar(&library_header);
+        let header_surface = gtk4::Box::builder()
+            .orientation(gtk4::Orientation::Vertical)
+            .css_classes(["library-header-surface"])
+            .build();
+        header_surface.append(&content_header);
+        header_surface.append(&library_header);
+        content_toolbar.add_top_bar(&header_surface);
 
         let content_overlay = gtk4::Overlay::builder().vexpand(true).hexpand(true).build();
         content_overlay.add_css_class("design-library");

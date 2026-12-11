@@ -21,9 +21,8 @@ pub(super) fn exercise_rendered_ui(
     tracks.skip_to_track(0);
     player.update(&tracks);
     set_fixture_cover(player, &fixture_art(0));
-    let output = std::env::var_os("QOBINE_UI_SCREENSHOTS").map(std::path::PathBuf::from);
     let save = |name: &str| {
-        if let Some(output) = &output {
+        if let Some(output) = capture_directory(name) {
             pump_for(Duration::from_millis(100));
             save_window_capture(window, &output.join(format!("{name}.png")));
         }
@@ -244,6 +243,16 @@ pub(super) fn exercise_rendered_ui(
         }
         save(&format!("{profile}-minimum-standard-player"));
     }
+}
+
+pub(super) fn capture_directory(name: &str) -> Option<std::path::PathBuf> {
+    let output = std::env::var_os("QOBINE_UI_SCREENSHOTS")?;
+    if std::env::var("QOBINE_UI_CAPTURE")
+        .is_ok_and(|names| !names.split(',').any(|entry| entry.trim() == name))
+    {
+        return None;
+    }
+    Some(output.into())
 }
 
 pub(super) fn check_collection_views(

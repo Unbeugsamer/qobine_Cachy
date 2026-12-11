@@ -309,7 +309,7 @@ impl NowPlayingBar {
         let transport = gtk::Box::new(gtk::Orientation::Horizontal, 2);
         let playback_status = Rc::new(Cell::new(Status::Paused));
         let icons = Rc::new(Cell::new(IconSet::System));
-        let play_fade = Rc::new(super::frosted::fade(&transport, 0.48, 150));
+        let play_fade = Rc::new(super::frosted::fade(&play_button, 0.48, 150));
         transport.append(&prev_button);
         transport.append(&play_button);
         transport.append(&next_button);
@@ -520,16 +520,7 @@ impl NowPlayingBar {
         bar.append(&separator);
         bar.append(&content);
 
-        let glass_band = gtk::Box::builder()
-            .can_target(false)
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .valign(gtk::Align::Start)
-            .css_classes(["player-glass-band"])
-            .build();
-        let player_surface = gtk::Overlay::builder().child(&bar).build();
-        player_surface.add_overlay(&glass_band);
-        glass_band.insert_before(&player_surface, Some(&bar));
-        let player_clamp = adw::Clamp::builder().child(&player_surface).build();
+        let player_clamp = adw::Clamp::builder().child(&bar).build();
         let revealer = gtk::Revealer::builder()
             .child(&player_clamp)
             .reveal_child(false)
@@ -734,8 +725,8 @@ impl NowPlayingBar {
                 player_clamp.set_tightening_threshold(if layout.floating { 900 } else { i32::MAX });
                 player_clamp.set_margin_top(if layout.floating { 6 } else { 0 });
                 player_clamp.set_margin_bottom(if layout.floating { 13 } else { 0 });
-                player_surface.set_margin_start(if layout.floating { 16 } else { 0 });
-                player_surface.set_margin_end(if layout.floating { 16 } else { 0 });
+                bar.set_margin_start(if layout.floating { 16 } else { 0 });
+                bar.set_margin_end(if layout.floating { 16 } else { 0 });
                 output.set_halign(if fullscreen {
                     gtk::Align::Center
                 } else {
