@@ -12,6 +12,7 @@ Playerleiste gibt es optionalen Lauftext für abgeschnittene Metadaten
 mit animiertem Rücklauf.
 [Gemeinsamer Frosted-Header und Lauftext](#gemeinsamer-frosted-header-und-lauftext)
 [Zwischenprüfung und Stabilisierung](PHASE-5A-STABILITY.md)
+[Speicheranalyse vor Phase 5B](PHASE-5A-MEMORY.md)
 [Gestalterischer Feinschliff](#gestalterischer-feinschliff)
 
 Classic bleibt der Standard. Frosted ist als zukünftiger Standard für

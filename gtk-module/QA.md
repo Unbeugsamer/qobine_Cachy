@@ -322,3 +322,13 @@ Lesepause, eine Zwischenposition beim Rücklauf und den Stillstand.
 Die CI erfasst die scrollende Albumübersicht, Suche und Playlistdetail
 bei kleinem Fenster und einen kurzen Rücklaufclip.
 [Frosted-Header und Lauftext](../docs/PHASE-5A.md#gemeinsamer-frosted-header-und-lauftext)
+
+### Speicher und Ressourcen
+
+Der GTK-Test öffnet ein Titelmenü bei Bedarf, prüft das Playlistziel
+und kontrolliert die Freigabe nach dem Schließen. Eine ausgeblendete,
+geleerte Queue gibt ihre Titelzeilen sofort frei. Der Bildtest prüft
+auflösungsabhängige Dekodierung, Seitenverhältnis und unveränderte
+Auflösung für Detail- und Playercover. Der opt-in Speichertest erfasst
+den GTK-Prozess über `smaps_rollup` mit einem isolierten synthetischen
+Profil. [Messanleitung und Ergebnisse](../docs/PHASE-5A-MEMORY.md)

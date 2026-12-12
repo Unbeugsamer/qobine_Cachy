@@ -234,6 +234,11 @@ Lauftext. Sie dokumentiert zusätzlich die Korrekturen an Rust-Abhängigkeiten,
 MPRIS und Bibliotheksabrufen sowie die verbleibenden Prüfpunkte.
 [Zwischenprüfung](docs/PHASE-5A-STABILITY.md)
 
+Die Ressourcenprüfung vor 5B misst Bibliotheksaufbau und Profilwechsel
+getrennt. Sie reduziert den Speicherbedarf von Titelmenüs und Covertexturen
+und prüft die Freigabe von Ressourcen bei ausgeblendeten Ansichten.
+[Speicheranalyse](docs/PHASE-5A-MEMORY.md)
+
 Ein zeitgemäßer Mittelklasse-PC mit Hardwarebeschleunigung bildet die
 Referenz für Frosted und vergleichbar aufwendige Profile. Hochwertige
 Glasmaterialien, Hintergrundunschärfe und kurzzeitige Animationen dürfen

@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht · Phase 5A
 
+- Titelzeilen öffnen ihre Kontextmenüs bei Bedarf. Kleine Cover nutzen
+  skalierte, wiederverwendbare Texturen und ausgeblendete Galerien holen
+  Profilwechsel erst beim Anzeigen nach.
+  [Speicheranalyse](docs/PHASE-5A-MEMORY.md)
 - Frosted gruppiert Seitentitel, Search Qobuz, Fensteraktionen und
   Seitenwerkzeuge in einer durchgehenden Glasfläche. Der Lauftext hält
   am Ende inne und fährt sanft zur Ausgangsposition zurück.
