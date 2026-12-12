@@ -123,6 +123,22 @@ impl Motion {
     ];
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum MetadataScroll {
+    Off,
+    #[default]
+    Once,
+    Repeat,
+}
+
+impl MetadataScroll {
+    pub(super) const CHOICES: [(Self, &str, &str); 3] = [
+        (Self::Off, "off", "Off"),
+        (Self::Once, "once", "Once"),
+        (Self::Repeat, "repeat", "Repeat"),
+    ];
+}
+
 pub(super) const GLASS_MIN: u8 = 20;
 pub(super) const GLASS_MAX: u8 = 80;
 pub(super) const GLASS_LOW: u8 = 35;

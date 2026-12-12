@@ -1,8 +1,8 @@
 use super::settings::{ACCENTS, THEMES};
 use super::{Appearance, DesignProfile, Settings};
 use crate::ui::design::{
-    AccentMode, Density, EffectStrength, GLASS_MAX, GLASS_MIN, LibrarySizes, Motion,
-    NavigationMode, Options, PlayerSize, SizePreset,
+    AccentMode, Density, EffectStrength, GLASS_MAX, GLASS_MIN, LibrarySizes, MetadataScroll,
+    Motion, NavigationMode, Options, PlayerSize, SizePreset,
 };
 
 use gtk4::{self as gtk, glib};
@@ -30,6 +30,7 @@ enum Edit {
     Glass,
     Intensity,
     Motion,
+    MetadataScroll,
     Color,
 }
 
@@ -136,6 +137,13 @@ impl Appearance {
             .title("Animation strength")
             .subtitle("Follows the system animation setting")
             .build();
+        let metadata_scroll = adw::ComboRow::builder()
+            .title("Scroll long metadata")
+            .subtitle("For the player bar when system motion is enabled")
+            .model(&gtk::StringList::new(
+                &MetadataScroll::CHOICES.map(|(_, _, label)| label),
+            ))
+            .build();
         let color_row = adw::ActionRow::builder().title("Accent color").build();
         let color = gtk::ColorDialogButton::new(Some(
             gtk::ColorDialog::builder().with_alpha(false).build(),
@@ -175,10 +183,11 @@ impl Appearance {
         materials.add(&glass);
         materials.add(&intensity);
         materials.add(&motion);
+        materials.add(&metadata_scroll);
         let materials = materials.downgrade();
 
         let refresh =
-            move |active: &DesignProfile, settings: &Settings, rows: &[adw::ComboRow; 8]| {
+            move |active: &DesignProfile, settings: &Settings, rows: &[adw::ComboRow; 9]| {
                 let [
                     profile,
                     nav,
@@ -188,6 +197,7 @@ impl Appearance {
                     player_size,
                     effects,
                     motion,
+                    metadata_scroll,
                 ] = rows;
                 profile.set_subtitle(&active.description);
                 let modes = NavigationMode::VALUES.map(|(mode, _, _)| mode);
@@ -215,6 +225,11 @@ impl Appearance {
                     settings.motion,
                     &Motion::CHOICES.map(|(mode, _, label)| (mode, label)),
                 );
+                metadata_scroll.set_visible(active.id == super::design::FROSTED_ID);
+                metadata_scroll.set_selected(index_of(
+                    &MetadataScroll::CHOICES.map(|(mode, _, _)| mode),
+                    &settings.metadata_scroll.unwrap_or_default(),
+                ));
                 if let Some(materials) = materials.upgrade() {
                     materials.set_visible(
                         active.glass_controls || effects.get_visible() || motion.get_visible(),
@@ -230,6 +245,7 @@ impl Appearance {
             player_size,
             effects,
             motion,
+            metadata_scroll,
         ];
         let settings = self.settings.borrow().clone();
         let active = self.registry.resolve(&settings.profile_id);
@@ -263,6 +279,7 @@ impl Appearance {
                     Some(player_size),
                     Some(effects),
                     Some(motion),
+                    Some(metadata_scroll),
                 ] = rows.each_ref().map(glib::WeakRef::upgrade)
                 else {
                     return;
@@ -325,6 +342,11 @@ impl Appearance {
                             .copied()
                             .or(settings.motion);
                     }
+                    Edit::MetadataScroll if metadata_scroll.is_visible() => {
+                        settings.metadata_scroll =
+                            selected(&MetadataScroll::CHOICES, &metadata_scroll)
+                                .map(|(mode, _, _)| *mode);
+                    }
                     Edit::Color if color_row.is_visible() => settings.color = Some(color.rgba()),
                     _ => return,
                 }
@@ -352,6 +374,7 @@ impl Appearance {
                             player_size,
                             effects,
                             motion,
+                            metadata_scroll,
                         ],
                     );
                     updating.set(false);
@@ -375,6 +398,7 @@ impl Appearance {
             Edit::PlayerSize,
             Edit::Effects,
             Edit::Motion,
+            Edit::MetadataScroll,
         ]) {
             let edit = edit.clone();
             row.connect_selected_notify(move |_| edit(field));

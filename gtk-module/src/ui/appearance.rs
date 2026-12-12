@@ -10,8 +10,8 @@ use libadwaita::{self as adw, prelude::*};
 
 use super::design::{
     self, AMOLED_CLASS, AccentMode, COMPACT_CLASS, ColorMode, DEFAULT_PROFILE, Density,
-    DesignProfile, DesignRegistry, EffectStrength, Motion, NavigationMode, PlayerLayout,
-    SizePreset, WorkspaceLayout,
+    DesignProfile, DesignRegistry, EffectStrength, MetadataScroll, Motion, NavigationMode,
+    PlayerLayout, SizePreset, WorkspaceLayout,
 };
 
 mod preferences;
@@ -285,6 +285,17 @@ impl Appearance {
         }
         set_class(&window, "glass-on", glass.is_some());
         apply_motion(&window, profile.motion.resolve(settings.motion));
+        let metadata_scroll = settings.metadata_scroll.unwrap_or_default();
+        set_class(
+            &window,
+            "metadata-scroll-once",
+            metadata_scroll == MetadataScroll::Once,
+        );
+        set_class(
+            &window,
+            "metadata-scroll-repeat",
+            metadata_scroll == MetadataScroll::Repeat,
+        );
         let scheme = match mode {
             ColorMode::System => adw::ColorScheme::Default,
             ColorMode::Light => adw::ColorScheme::ForceLight,
@@ -500,6 +511,13 @@ pub(super) fn set_fixture_colors(
     settings.effects = Some(effects);
     settings.glass_enabled = None;
     settings.glass_intensity = None;
+    appearance.apply(settings);
+}
+
+#[cfg(test)]
+pub(super) fn set_fixture_metadata_scroll(appearance: &Appearance, policy: MetadataScroll) {
+    let mut settings = appearance.settings.borrow().clone();
+    settings.metadata_scroll = Some(policy);
     appearance.apply(settings);
 }
 

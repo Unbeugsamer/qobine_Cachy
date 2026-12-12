@@ -252,9 +252,8 @@ jobs:
           done
           test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
           phase='rendering the GTK fixture in the installed app runtime'
-          views=(frosted-scroll-overlapping-glass frosted-discover frosted-search-minimum
-            frosted-playlist-detail frosted-now-playing-long-metadata)
-          motion=now-playing-controls-motion
+          views=(frosted-scroll-overlapping-glass frosted-scroll-end frosted-metadata-idle)
+          motion=metadata-motion
           capture=$(IFS=,; echo "${views[*]},$motion")
           flatpak run --user --command=sh --socket=wayland --share=ipc \
             --unshare=network --filesystem="$PWD/out" --env=GDK_BACKEND=wayland \
@@ -279,7 +278,7 @@ jobs:
           output="$PWD/out/ui-visuals"
           for first_frame in "$output"/motion/*-00.png; do
             name=${first_frame%-00.png}
-            ffmpeg -hide_banner -loglevel error -framerate 30 -i "$name-%02d.png" \
+            ffmpeg -hide_banner -loglevel error -framerate 12 -i "$name-%02d.png" \
               -vf 'scale=960:-2' -pix_fmt yuv420p -an -c:v libvpx-vp9 -b:v 0 -crf 30 "$name.webm"
           done
           rm "$output"/motion/*.png

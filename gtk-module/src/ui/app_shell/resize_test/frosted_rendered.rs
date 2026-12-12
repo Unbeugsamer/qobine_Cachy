@@ -6,10 +6,15 @@ use crate::ui::{
     album_detail_page::AlbumDetailPage,
     appearance::{
         set_fixture_accent, set_fixture_colors, set_fixture_layout, set_fixture_material,
+        set_fixture_metadata_scroll,
     },
     artist_detail_page::ArtistDetailPage,
-    design::{EffectStrength, FROSTED_ID, GLASS_HIGH, GLASS_MAX, GLASS_MIN, Motion},
-    now_playing_bar::{check_frosted_metadata, show_windowed_fixture},
+    design::{
+        EffectStrength, FROSTED_ID, GLASS_HIGH, GLASS_MAX, GLASS_MIN, MetadataScroll, Motion,
+    },
+    now_playing_bar::{
+        check_frosted_metadata, fixture_metadata, show_windowed_fixture, transport_geometry,
+    },
     playlist_detail_page::PlaylistDetailPage,
 };
 
@@ -28,6 +33,7 @@ pub(super) fn exercise(
         }
     };
     resize_fixture(window, 1120, 710);
+    set_fixture_metadata_scroll(appearance, MetadataScroll::Off);
     let fixture_albums = fixture_albums();
     shell.albums_page.borrow_mut().load(fixture_albums.clone());
 
@@ -311,6 +317,136 @@ pub(super) fn exercise(
     if std::env::var_os("QOBINE_FROSTED_BENCH").is_some() {
         benchmark(window, appearance, shell, player, &fixture_albums);
     }
+    check_metadata_scroll(window, appearance, player, &save);
+}
+
+fn check_metadata_scroll(
+    window: &adw::ApplicationWindow,
+    appearance: &Appearance,
+    player: &NowPlayingBar,
+    save: &impl Fn(&str),
+) {
+    set_fixture_layout(
+        appearance,
+        FROSTED_ID,
+        NavigationMode::Compact,
+        PlayerSize::Standard,
+        false,
+    );
+    set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Strong);
+    set_fixture_material(appearance, GLASS_HIGH, Motion::Normal);
+    resize_fixture(window, 1000, 660);
+    let mut tracks = Tracklist::default();
+    tracks.push_track(Track {
+        title: "Twilight on the Water Between the Harbors and the Long Way Back".into(),
+        artist_name: Some("The Uninterrupted Horizon Chamber Ensemble".into()),
+        artist_id: Some(51),
+        album_title: Some("Field Sessions from the North Sea Coast · Extended Edition".into()),
+        album_id: Some("fixture-album".into()),
+        ..fixture_tracks().remove(0)
+    });
+    tracks.skip_to_track(0);
+    player.update(&tracks);
+    set_fixture_cover(player, &cover_motif(0));
+    player.update_progress(&Duration::from_secs(24));
+    pump_for(Duration::from_millis(100));
+    let labels = fixture_metadata(player);
+    assert_eq!(labels.len(), 3);
+    for label in &labels {
+        assert_mapped_in(label, window);
+        assert!(
+            label
+                .first_child()
+                .and_downcast::<gtk4::Label>()
+                .unwrap()
+                .layout()
+                .is_ellipsized()
+        );
+        assert!(label.fixture_offset().is_none());
+    }
+    save("frosted-metadata-idle");
+    let initial = transport_geometry(player);
+    set_fixture_metadata_scroll(appearance, MetadataScroll::Once);
+    wait_for("long metadata starts after its pause", || {
+        labels
+            .iter()
+            .all(|label| label.fixture_offset().is_some_and(|offset| offset < -4.0))
+    });
+    let title = &labels[0];
+    let offset = title.fixture_offset().unwrap();
+    player.update_progress(&Duration::from_secs(25));
+    player.update(&tracks);
+    pump_for(Duration::from_millis(130));
+    assert!(
+        title
+            .fixture_offset()
+            .is_some_and(|position| position < offset)
+    );
+    assert_eq!(fixture_metadata(player), labels);
+    assert_eq!(transport_geometry(player), initial);
+    record_motion_steps(window, "metadata-motion", |_| {
+        pump_for(Duration::from_millis(65))
+    });
+
+    let settings = gtk4::Settings::for_display(&WidgetExt::display(window));
+    let system_motion = settings.is_gtk_enable_animations();
+    settings.set_gtk_enable_animations(false);
+    assert!(labels.iter().all(|label| label.fixture_offset().is_none()));
+    settings.set_gtk_enable_animations(system_motion);
+    set_fixture_metadata_scroll(appearance, MetadataScroll::Repeat);
+    title.hover();
+    wait_for("hover starts long metadata", || {
+        title.fixture_offset().is_some_and(|offset| offset < -2.0)
+    });
+    show_windowed_fixture(player);
+    assert!(labels.iter().all(|label| label.fixture_offset().is_none()));
+    assert!(WidgetExt::activate_action(window, "win.leave-player-fullscreen", None).is_ok());
+    set_fixture_material(appearance, GLASS_HIGH, Motion::Reduced);
+    title.hover();
+    pump_for(Duration::from_millis(230));
+    assert!(title.fixture_offset().is_none());
+
+    let mut short = Tracklist::default();
+    short.push_track(Track {
+        title: "Home".into(),
+        ..fixture_tracks().remove(1)
+    });
+    short.skip_to_track(0);
+    player.update(&short);
+    set_fixture_material(appearance, GLASS_HIGH, Motion::Normal);
+    title.hover();
+    pump_for(Duration::from_millis(230));
+    assert!(title.fixture_offset().is_none());
+
+    // Generate a small overflow to check the actual endpoint and reset
+    // without waiting for the whole long-title capture to finish.
+    let label = title.first_child().and_downcast::<gtk4::Label>().unwrap();
+    let letter = label.create_pango_layout(Some("W")).pixel_size().0;
+    assert!(letter > 0);
+    let count = usize::try_from(label.width() / letter + 3).unwrap();
+    let text = "W".repeat(count);
+    let mut tracks = Tracklist::default();
+    tracks.push_track(Track {
+        title: text,
+        ..fixture_tracks().remove(0)
+    });
+    tracks.skip_to_track(0);
+    set_fixture_metadata_scroll(appearance, MetadataScroll::Once);
+    player.update(&tracks);
+    pump_for(Duration::from_millis(100));
+    let full = label.layout().copy();
+    full.set_width(-1);
+    let overflow: f32 = num_traits::cast(full.pixel_size().0 - title.width()).unwrap();
+    assert!(overflow > 0.0);
+    title.hover();
+    wait_for("the end of the short overflow is visible", || {
+        title
+            .fixture_offset()
+            .is_some_and(|offset| (offset + overflow).abs() < 0.1)
+    });
+    wait_for("once returns to its static position", || {
+        title.fixture_offset().is_none()
+    });
 }
 
 fn check_motion(
@@ -608,7 +744,7 @@ fn check_scroll_under_glass(
         "fixture must have more than one view of albums"
     );
     let player = widgets_with_class(window, "player-bar").remove(0);
-    let header_glass = widgets_with_class(window, "main-toolbar").remove(0);
+    let header_glass = &shell.header_search;
     let heading = widgets_with_class(window, "library-heading-bar").remove(0);
     let player_bounds = player.compute_bounds(window).unwrap();
     assert!(player_bounds.y() < bounds.y() + bounds.height());
@@ -633,24 +769,27 @@ fn check_scroll_under_glass(
         player_bounds.width(),
         player_bounds.height() * 0.48,
     );
-    let (covers_at_probe, regions) = (0..=140)
-        .step_by(10)
-        .find_map(|shift| {
+    let find_probe = |surface| {
+        (-80..=240).step_by(10).find_map(|shift| {
             scroll.set_value(f64::from(first.y() - header.y()) + f64::from(shift));
-            pump_for(Duration::from_millis(40));
+            pump_for(Duration::from_millis(32));
             let covers = covers();
-            let regions = [header_bounds, heading_bounds, player_sample]
-                .map(|surface| probe_regions(window, surface, &covers));
-            regions
-                .iter()
-                .all(|rects| !rects.is_empty())
-                .then_some((covers, regions))
+            let regions = probe_regions(window, surface, &covers);
+            (!regions.is_empty()).then_some((covers, regions))
         })
-        .expect("visible cover artwork intersects the header, library tools and player");
+    };
+    assert!(find_probe(heading_bounds).is_some());
     visible_album_columns(window);
     save("frosted-scroll-overlapping-glass");
-    let glass_bounds = [header_bounds, heading_bounds, player_bounds];
-    check_live_blur(window, &covers_at_probe, &regions, &glass_bounds, save);
+    for (name, surface, sample) in [
+        ("search", header_bounds, header_bounds),
+        ("library tools", heading_bounds, heading_bounds),
+        ("player", player_bounds, player_sample),
+    ] {
+        let (covers, regions) =
+            find_probe(sample).unwrap_or_else(|| panic!("a visible cover must intersect {name}"));
+        check_live_blur(window, &covers, &regions, surface, name);
+    }
     scroll.set_value(last);
     pump_for(Duration::from_millis(60));
     visible_album_columns(window);
@@ -693,10 +832,11 @@ fn probe_regions(
 fn check_live_blur(
     window: &adw::ApplicationWindow,
     covers: &[gtk4::Widget],
-    regions: &[Vec<(f32, f32, f32, f32)>; 3],
-    glass_bounds: &[gtk4::graphene::Rect; 3],
-    save: &impl Fn(&str),
+    regions: &[(f32, f32, f32, f32)],
+    bounds: gtk4::graphene::Rect,
+    area: &str,
 ) {
+    let before_artwork = capture_window(window);
     let stripes = (0..64)
         .flat_map(|y| {
             (0..64).flat_map(move |x| {
@@ -727,37 +867,31 @@ fn check_live_blur(
             .set_paintable(Some(&artwork));
     }
     pump_for(Duration::from_millis(110));
-    save("frosted-overlapping-blur-probe");
     let native = window.has_css_class("native-glass");
     if native {
         let filtered = capture_window(window);
         window.remove_css_class("native-glass");
         pump_for(Duration::from_millis(100));
-        save("frosted-overlapping-material-fallback-probe");
         let fallback = capture_window(window);
         window.add_css_class("native-glass");
-        check_glass_clip(&filtered, &fallback, glass_bounds);
-        for (area, rects) in ["header", "library tools", "player"]
-            .into_iter()
-            .zip(regions)
-        {
-            let filtered = stripe_contrast(&filtered, rects);
-            let fallback = stripe_contrast(&fallback, rects);
-            eprintln!(
-                "Rendered Frosted {area} stripe contrast, filtered {filtered} versus fallback {fallback}"
-            );
-            assert!(
-                filtered < fallback * 0.92,
-                "{area}: {filtered} vs {fallback}"
-            );
-        }
+        check_glass_clip(&filtered, &fallback, &[bounds]);
+        check_bottom_edge(&before_artwork, &filtered);
+        let filtered = stripe_contrast(&filtered, regions);
+        let fallback = stripe_contrast(&fallback, regions);
+        eprintln!(
+            "Rendered Frosted {area} stripe contrast, filtered {filtered} versus fallback {fallback}"
+        );
+        assert!(
+            filtered < fallback * 0.92,
+            "{area}: {filtered} vs {fallback}"
+        );
     }
 }
 
 fn check_glass_clip(
     filtered: &gdk::Texture,
     fallback: &gdk::Texture,
-    glass_bounds: &[gtk4::graphene::Rect; 3],
+    glass_bounds: &[gtk4::graphene::Rect],
 ) {
     let (filtered_pixels, filtered_stride) = rgba_pixels(filtered);
     let (fallback_pixels, fallback_stride) = rgba_pixels(fallback);
@@ -779,12 +913,31 @@ fn check_glass_clip(
             }
         }
     }
-    let width: f32 = num_traits::cast(filtered.width()).unwrap();
-    let height: f32 = num_traits::cast(filtered.height()).unwrap();
-    let edge = (width * 0.25, width * 0.75, height - 6.0, height - 2.0);
+}
+
+fn check_bottom_edge(before: &gdk::Texture, after: &gdk::Texture) {
+    let (before_pixels, before_stride) = rgba_pixels(before);
+    let (after_pixels, after_stride) = rgba_pixels(after);
+    let width = usize::try_from(after.width()).unwrap();
+    let height = usize::try_from(after.height()).unwrap();
+    // Measure the artwork's influence at the edge, including on renderers
+    // whose dithering produces horizontal differences in a neutral gradient.
+    let left = width / 4;
+    let right = width - left;
+    let mut difference = 0_u32;
+    for row in height - 6..height - 2 {
+        for column in left..right {
+            for channel in 0..3 {
+                let before = before_pixels[row * before_stride + column * 4 + channel];
+                let after = after_pixels[row * after_stride + column * 4 + channel];
+                difference += u32::from(before.abs_diff(after));
+            }
+        }
+    }
+    let samples = 12 * (right - left);
     assert!(
-        stripe_contrast(filtered, &[edge]) < 0.5,
-        "raw artwork reaches the bottom window edge"
+        usize::try_from(difference).unwrap() <= samples,
+        "artwork changed the bottom edge ({difference}/{samples})"
     );
 }
 

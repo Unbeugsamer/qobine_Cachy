@@ -57,7 +57,9 @@
 }
 
 /* The backdrops use the rounded border boxes of the actual surfaces. */
-.frosted-style.glass-on.native-glass .design-global-header,
+.frosted-style.glass-on.native-glass .design-global-header entry.search,
+.frosted-style.glass-on.native-glass .design-global-header .design-toolbar-actions,
+.frosted-style.glass-on.native-glass .design-global-header windowcontrols,
 .frosted-style.glass-on.native-glass .glass-top-toolbar .design-page-tools.library-heading-bar,
 .frosted-style.glass-on.native-glass .glass-top-toolbar .playlist-tools,
 .frosted-style.glass-on.native-glass .player-bar {
@@ -73,21 +75,22 @@
 /* Suppress artwork at the window edges, including around the glass corners. */
 .frosted-style.glass-on .glass-top-toolbar > .top-bar {
   border-radius: 18px 18px 0 0;
-  background-image: linear-gradient(to bottom, var(--frost-base),
-    color-mix(in srgb, var(--frost-base) 58%, transparent) 38%, transparent);
+  background-image: linear-gradient(to bottom,
+    color-mix(in srgb, var(--frost-base) 96%, transparent),
+    color-mix(in srgb, var(--frost-base) 85%, transparent) 20%,
+    color-mix(in srgb, var(--frost-base) 42%, transparent) 64%, transparent);
 }
 
 .frosted-style.glass-on .player-toolbar-view > .bottom-bar {
+  /* Match the transparent content at the first pixel. Spread the fade
+     through the player's height before reaching the opaque window edge. */
   background-image: linear-gradient(to bottom,
-    color-mix(in srgb, var(--frost-base) 14%, transparent),
-    color-mix(in srgb, var(--frost-base) 83%, transparent) 38%, var(--frost-base) 57%);
-}
-
-.frosted-style.glass-on .design-global-header entry.search,
-.frosted-style.glass-on .design-global-header .design-toolbar-actions {
-  background-color: color-mix(in srgb, var(--frost-surface) 45%, transparent);
-  background-image: none;
-  box-shadow: inset 0 1px rgb(240 247 255 / 0.10);
+    transparent,
+    color-mix(in srgb, var(--frost-base) 5%, transparent) 14%,
+    color-mix(in srgb, var(--frost-base) 20%, transparent) 29%,
+    color-mix(in srgb, var(--frost-base) 47%, transparent) 48%,
+    color-mix(in srgb, var(--frost-base) 78%, transparent) 66%,
+    color-mix(in srgb, var(--frost-base) 96%, transparent) 79%, var(--frost-base) 87%);
 }
 
 .frosted-style.glass-on .glass-scroll > gridview,
@@ -173,18 +176,18 @@
   border: none;
 }
 
-.frosted-style .design-toolbar.design-global-header,
 .frosted-style .design-page-tools {
   border-radius: 18px;
   background-color: var(--frost-material);
   background-image: var(--frost-reflection);
   color: var(--frost-ink);
-  box-shadow: inset 0 0 0 1px var(--frost-line), inset 0 1px var(--frost-glint),
-    0 3px 9px rgb(3 8 20 / 0.13);
+  box-shadow: inset 0 0 0 1px var(--frost-line), inset 0 1px var(--frost-glint);
 }
 
 .frosted-style .design-toolbar.design-global-header {
   margin: 8px 12px 4px;
+  background: transparent;
+  border: none;
 }
 
 .frosted-style .design-toolbar.design-global-header.main-toolbar {
@@ -213,13 +216,18 @@
   padding: 2px 4px;
 }
 
-.frosted-style .main-toolbar windowcontrols {
-  margin-left: 5px;
+.frosted-style .design-global-header entry.search,
+.frosted-style .design-global-header .design-toolbar-actions,
+.frosted-style .design-global-header windowcontrols {
+  border-radius: 999px;
+  background-color: var(--frost-material);
+  background-image: var(--frost-reflection);
+  border: none;
+  box-shadow: inset 0 0 0 1px var(--frost-line), inset 0 1px var(--frost-glint);
 }
 
-.frosted-style.glass-on .main-toolbar windowcontrols {
-  border-radius: 999px;
-  background-color: color-mix(in srgb, var(--frost-surface) 85%, transparent);
+.frosted-style .main-toolbar windowcontrols {
+  margin-left: 5px;
 }
 
 .frosted-style .main-toolbar button:not(.suggested-action) {
@@ -435,7 +443,7 @@
   --player-control-surface: color-mix(in srgb, var(--frost-surface) 92%, transparent);
 }
 
-.frosted-style .player-controls button {
+.frosted-style .player-controls button:not(.player-metadata-link) {
   --control-hover-fill: color-mix(in srgb, var(--accent-bg-color) 20%, var(--player-control-surface));
   --control-press-fill: color-mix(in srgb, var(--accent-bg-color) 14%, var(--player-control-surface));
   --control-hover-edge: inset 0 0 0 1px var(--player-edge), inset 0 1px rgb(255 255 255 / 0.14);
@@ -445,14 +453,14 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--player-edge) 44%, transparent);
 }
 
-.frosted-style.glass-on .player-controls button {
+.frosted-style.glass-on .player-controls button:not(.player-metadata-link) {
   background-image: linear-gradient(158deg, rgb(255 255 255 / var(--player-light, 0.035)), transparent 68%);
 }
 
-.frosted-style .player-controls .player-primary,
-.frosted-style .player-controls .player-selected,
+.frosted-style .player-controls button.player-primary,
+.frosted-style .player-controls button.player-selected,
 .frosted-style .player-controls menubutton.accent > button,
-.frosted-style .player-controls button:checked {
+.frosted-style .player-controls button:checked:not(.player-metadata-link) {
   --player-tint: 19%;
   --player-fill: var(--player-control-surface);
   --player-light: 0.08;
@@ -460,7 +468,7 @@
   box-shadow: inset 0 0 0 1px var(--player-edge), inset 0 1px rgb(255 255 255 / 0.13);
 }
 
-.frosted-style .player-controls .player-primary {
+.frosted-style .player-controls button.player-primary {
   --player-tint: 26%;
   --control-hover-fill: color-mix(in srgb, var(--accent-bg-color) 30%, var(--player-control-surface));
   --control-press-fill: color-mix(in srgb, var(--accent-bg-color) 22%, var(--player-control-surface));
@@ -470,6 +478,21 @@
 .frosted-style .player-controls button:focus-visible,
 .frosted-style .player-controls scale:focus-visible {
   outline-color: var(--player-stroke);
+}
+
+.frosted-style button.player-metadata-link {
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  border-radius: 4px;
+  padding: 0 3px;
+  min-width: 0;
+  min-height: 24px;
+}
+
+.frosted-style button.player-metadata-link:hover label,
+.frosted-style button.player-metadata-link:focus-visible label {
+  color: var(--frost-ink);
 }
 
 .frosted-style .player-controls scale trough highlight {
@@ -587,16 +610,16 @@
               box-shadow var(--micro-time, 0ms) ease-out;
 }
 
-.frosted-style .design-control-group button:hover:not(:disabled) {
+.frosted-style .design-control-group button:hover:not(:disabled):not(.player-metadata-link) {
   box-shadow: var(--control-hover-edge, inset 0 0 0 1px color-mix(in srgb, var(--accent-bg-color) 45%, var(--frost-line)), 0 2px 6px rgb(3 8 20 / 0.18));
   background-color: var(--control-hover-fill, color-mix(in srgb, var(--accent-bg-color) 25%, var(--frost-control)));
 }
 
-.frosted-style .design-control-group button:active:not(:disabled) {
+.frosted-style .design-control-group button:active:not(:disabled):not(.player-metadata-link) {
   box-shadow: inset 0 1px 5px rgb(3 8 20 / 0.28);
 }
 
-.frosted-style .player-controls button:active:not(:disabled) {
+.frosted-style .player-controls button:active:not(:disabled):not(.player-metadata-link) {
   background-color: var(--control-press-fill);
   box-shadow: inset 0 0 0 1px var(--player-edge), inset 0 2px 5px rgb(3 8 20 / 0.22);
 }

@@ -30,13 +30,24 @@ use crate::ui::{
     playlist_detail_page::PlaylistHeaderInfo,
 };
 
+mod metadata;
 mod modes;
 mod view;
+use metadata::MetadataLabel;
 use modes::PlaybackModes;
 use view::NowPlayingView;
 
 pub(super) const MAIN_WINDOW_MIN_WIDTH: i32 = 640;
 pub(super) const MAIN_WINDOW_MIN_HEIGHT: i32 = 500;
+
+#[derive(PartialEq, Eq)]
+enum MetadataDestination {
+    Album(String),
+    Artist(u32),
+    Playlist(u32),
+}
+
+type Subtitle = Vec<(String, Option<MetadataDestination>)>;
 
 #[derive(Clone)]
 pub struct NowPlayingBar {
@@ -45,7 +56,10 @@ pub struct NowPlayingBar {
     now_playing: NowPlayingView,
     pub(super) revealer: gtk::Revealer,
     track_title_label: gtk::Label,
+    title_motion: MetadataLabel,
+    playing_entry: Rc<Cell<Option<u64>>>,
     subtitle_box: gtk::Box,
+    subtitle: Rc<RefCell<Subtitle>>,
     cover: gtk::Picture,
     artwork_request: Rc<RefCell<Option<(String, gio::Cancellable)>>>,
     quality: gtk::Label,
@@ -113,7 +127,8 @@ impl NowPlayingBar {
             .valign(gtk::Align::Center)
             .build();
 
-        track_info_box.append(&title_label);
+        let title_motion = MetadataLabel::new(&title_label);
+        track_info_box.append(&title_motion);
         track_info_box.append(&subtitle_box);
 
         let quality = gtk::Label::builder()
@@ -528,6 +543,7 @@ impl NowPlayingBar {
         let player_clamp = adw::Clamp::builder().child(&bar).build();
         let revealer = gtk::Revealer::builder()
             .child(&player_clamp)
+            .css_classes(["player-metadata-bar"])
             .reveal_child(false)
             .halign(gtk::Align::Fill)
             .valign(gtk::Align::End)
@@ -991,7 +1007,10 @@ impl NowPlayingBar {
             artwork_request: Rc::new(RefCell::new(None)),
             quality,
             track_title_label: title_label,
+            title_motion,
+            playing_entry: Rc::default(),
             subtitle_box,
+            subtitle: Rc::default(),
             cover,
             play_button,
             playback_status,
@@ -1051,14 +1070,19 @@ impl NowPlayingBar {
     pub fn update(&self, tracklist: &Tracklist) {
         self.now_playing.update_queue(tracklist);
         self.modes.update(tracklist);
+        let entry = tracklist.current_queue_id();
+        if self.playing_entry.replace(entry) != entry {
+            self.title_motion.restart();
+            for label in self.subtitle_labels() {
+                label.restart();
+            }
+        }
         let Some(track) = tracklist.current_track() else {
             self.now_playing.set_track(None, None, None);
             self.update_artwork(None);
             self.track_title_label.set_text("");
             self.track_title_label.set_tooltip_text(None);
-            while let Some(child) = self.subtitle_box.first_child() {
-                self.subtitle_box.remove(&child);
-            }
+            self.update_subtitle(Vec::new());
             self.quality.set_label("");
             self.quality.set_tooltip_text(None);
             self.progress_scale.set_range(0.0, 1.0);
@@ -1069,28 +1093,15 @@ impl NowPlayingBar {
             return;
         };
 
-        let make_label = |text: &str| {
-            gtk::Label::builder()
-                .label(text)
-                .tooltip_text(text)
-                .max_width_chars(20)
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .css_classes(vec!["dim-label"])
-                .build()
-        };
-
-        let append_sep = || {
-            let sep = make_label("·");
-            self.subtitle_box.append(&sep);
-        };
-
         let image = match tracklist.list_type() {
             TracklistType::Album(a) => a.image.as_ref().or(track.image.as_ref()),
             _ => track.image.as_ref(),
         }
         .cloned();
 
-        self.track_title_label.set_text(&track.title);
+        if self.track_title_label.text() != track.title {
+            self.track_title_label.set_text(&track.title);
+        }
         let album = match tracklist.list_type() {
             TracklistType::Album(album) => Some(album.title.as_str()),
             _ => track.album_title.as_deref(),
@@ -1109,89 +1120,35 @@ impl NowPlayingBar {
             .collect::<Vec<_>>()
             .join("\n");
 
-        while let Some(child) = self.subtitle_box.first_child() {
-            self.subtitle_box.remove(&child);
-        }
-
-        match tracklist.list_type() {
-            TracklistType::Album(album) => {
-                let label = make_label(&album.title);
-                let on_open = self.on_open_album.clone();
-                let id = album.id.clone();
-
-                let button = clickable_tile(&label.upcast(), move || {
-                    on_open(AlbumHeaderInfo { id: id.clone() });
-                });
-                self.subtitle_box.append(&button);
-
-                if let (Some(name), Some(artist_id)) = (&track.artist_name, track.artist_id) {
-                    append_sep();
-                    let label = make_label(name);
-                    let on_open = self.on_open_artist.clone();
-
-                    let button = clickable_tile(&label.upcast(), move || {
-                        on_open(ArtistHeaderInfo { id: artist_id });
-                    });
-                    self.subtitle_box.append(&button);
-                }
-            }
-
-            TracklistType::Playlist(playlist) => {
-                let label = make_label(&playlist.title);
-                let on_open = self.on_open_playlist.clone();
-                let id = playlist.id;
-
-                let button = clickable_tile(&label.upcast(), move || {
-                    on_open(PlaylistHeaderInfo { id });
-                });
-                self.subtitle_box.append(&button);
-
-                if let (Some(name), Some(artist_id)) = (&track.artist_name, track.artist_id) {
-                    append_sep();
-                    let label = make_label(name);
-                    let on_open = self.on_open_artist.clone();
-
-                    let button = clickable_tile(&label.upcast(), move || {
-                        on_open(ArtistHeaderInfo { id: artist_id });
-                    });
-                    self.subtitle_box.append(&button);
-                }
-            }
-
-            TracklistType::TopTracks(top) => {
-                let label = make_label(&top.artist_name);
-                let id = top.id;
-                let on_open = self.on_open_artist.clone();
-                let button = clickable_tile(&label.upcast(), move || {
-                    on_open(ArtistHeaderInfo { id });
-                });
-                self.subtitle_box.append(&button);
-            }
-
+        let mut subtitle = match tracklist.list_type() {
+            TracklistType::Album(album) => vec![(
+                album.title.clone(),
+                Some(MetadataDestination::Album(album.id.clone())),
+            )],
+            TracklistType::Playlist(playlist) => vec![(
+                playlist.title.clone(),
+                Some(MetadataDestination::Playlist(playlist.id)),
+            )],
+            TracklistType::TopTracks(_) => Vec::new(),
             TracklistType::Tracks => {
-                if let (Some(title), Some(album_id)) = (&track.album_title, &track.album_id) {
-                    let label = make_label(title);
-                    let on_open = self.on_open_album.clone();
-                    let id = album_id.clone();
-                    let button = clickable_tile(&label.upcast(), move || {
-                        on_open(AlbumHeaderInfo { id: id.clone() });
-                    });
-                    self.subtitle_box.append(&button);
-                }
-
-                if let (Some(name), Some(artist_id)) = (&track.artist_name, track.artist_id) {
-                    if self.subtitle_box.first_child().is_some() {
-                        append_sep();
-                    }
-                    let label = make_label(name);
-                    let on_open = self.on_open_artist.clone();
-                    let button = clickable_tile(&label.upcast(), move || {
-                        on_open(ArtistHeaderInfo { id: artist_id });
-                    });
-                    self.subtitle_box.append(&button);
-                }
+                album
+                    .filter(|text| !text.is_empty())
+                    .map_or_else(Vec::new, |title| {
+                        vec![(
+                            title.to_owned(),
+                            track.album_id.clone().map(MetadataDestination::Album),
+                        )]
+                    })
             }
+        };
+        let artist_id = match tracklist.list_type() {
+            TracklistType::TopTracks(top) => Some(top.id),
+            _ => track.artist_id,
+        };
+        if let Some(name) = artist.filter(|text| !text.is_empty()) {
+            subtitle.push((name.to_owned(), artist_id.map(MetadataDestination::Artist)));
         }
+        self.update_subtitle(subtitle);
 
         self.progress_scale
             .set_range(0.0, f64::from(track.duration_seconds.saturating_mul(1000)));
@@ -1226,6 +1183,60 @@ impl NowPlayingBar {
         self.revealer.set_reveal_child(true);
     }
 
+    fn update_subtitle(&self, subtitle: Subtitle) {
+        if *self.subtitle.borrow() == subtitle {
+            return;
+        }
+        while let Some(child) = self.subtitle_box.first_child() {
+            self.subtitle_box.remove(&child);
+        }
+        for (text, destination) in &subtitle {
+            if self.subtitle_box.first_child().is_some() {
+                self.subtitle_box.append(
+                    &gtk::Label::builder()
+                        .label("·")
+                        .css_classes(["dim-label"])
+                        .margin_start(3)
+                        .margin_end(3)
+                        .build(),
+                );
+            }
+            let label = gtk::Label::builder()
+                .label(text)
+                .tooltip_text(text)
+                .max_width_chars(20)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .xalign(0.0)
+                .css_classes(["dim-label"])
+                .build();
+            match destination {
+                Some(MetadataDestination::Album(id)) => {
+                    let on_open = self.on_open_album.clone();
+                    let id = id.clone();
+                    self.subtitle_box.append(&metadata_link(&label, move || {
+                        on_open(AlbumHeaderInfo { id: id.clone() });
+                    }));
+                }
+                Some(MetadataDestination::Artist(id)) => {
+                    let on_open = self.on_open_artist.clone();
+                    let id = *id;
+                    self.subtitle_box.append(&metadata_link(&label, move || {
+                        on_open(ArtistHeaderInfo { id });
+                    }));
+                }
+                Some(MetadataDestination::Playlist(id)) => {
+                    let on_open = self.on_open_playlist.clone();
+                    let id = *id;
+                    self.subtitle_box.append(&metadata_link(&label, move || {
+                        on_open(PlaylistHeaderInfo { id });
+                    }));
+                }
+                None => self.subtitle_box.append(&MetadataLabel::new(&label)),
+            }
+        }
+        self.subtitle.replace(subtitle);
+    }
+
     fn update_artwork(&self, url: Option<&str>) {
         let url = url.filter(|url| !url.is_empty());
         let mut pending = self.artwork_request.borrow_mut();
@@ -1244,6 +1255,18 @@ impl NowPlayingBar {
             load_picture(url, &self.cover, &request);
             *pending = Some((url.to_owned(), request));
         }
+    }
+
+    fn subtitle_labels(&self) -> impl Iterator<Item = MetadataLabel> {
+        std::iter::successors(self.subtitle_box.first_child(), WidgetExt::next_sibling).filter_map(
+            |widget| {
+                if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+                    button.child().and_downcast::<MetadataLabel>()
+                } else {
+                    widget.downcast::<MetadataLabel>().ok()
+                }
+            },
+        )
     }
 
     pub fn update_progress(&self, position: &Duration) {
@@ -1269,6 +1292,21 @@ impl NowPlayingBar {
         self.play_button
             .update_property(&[gtk::accessible::Property::Label(label)]);
     }
+}
+
+#[cfg(test)]
+pub(super) fn fixture_metadata(bar: &NowPlayingBar) -> Vec<MetadataLabel> {
+    std::iter::once(bar.title_motion.clone())
+        .chain(bar.subtitle_labels())
+        .collect()
+}
+
+fn metadata_link(label: &gtk::Label, on_click: impl Fn() + 'static) -> gtk::Button {
+    let button = clickable_tile(MetadataLabel::new(label).upcast_ref(), on_click);
+    button.add_css_class("player-metadata-link");
+    button.set_tooltip_text(label.tooltip_text().as_deref());
+    button.update_property(&[gtk::accessible::Property::Label(&label.text())]);
+    button
 }
 
 const fn play_presentation(status: Status) -> (&'static str, &'static str) {

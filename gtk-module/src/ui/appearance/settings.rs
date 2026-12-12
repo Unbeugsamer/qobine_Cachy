@@ -4,7 +4,8 @@ use gtk4::{gdk, glib};
 
 use crate::ui::design::{
     AccentMode, CLASSIC_ID, ColorMode, Density, EffectStrength, GLASS_HIGH, GLASS_LOW, GLASS_MAX,
-    GLASS_MIN, LibrarySizes, Motion, NavigationMode, ORIGINAL_ID, PlayerSize, SizePreset,
+    GLASS_MIN, LibrarySizes, MetadataScroll, Motion, NavigationMode, ORIGINAL_ID, PlayerSize,
+    SizePreset,
 };
 
 const GROUP: &str = "Appearance";
@@ -33,6 +34,7 @@ pub(super) struct Settings {
     pub(super) glass_enabled: Option<bool>,
     pub(super) glass_intensity: Option<u8>,
     pub(super) motion: Option<Motion>,
+    pub(super) metadata_scroll: Option<MetadataScroll>,
     pub(super) player_size: Option<PlayerSize>,
     pub(super) library_sizes: LibrarySizes,
 }
@@ -113,6 +115,14 @@ impl Settings {
                     .into_iter()
                     .find_map(|(motion, id, _)| (saved.as_str() == id).then_some(motion))
             }),
+            metadata_scroll: file
+                .string(GROUP, "metadata-scroll")
+                .ok()
+                .and_then(|saved| {
+                    MetadataScroll::CHOICES
+                        .into_iter()
+                        .find_map(|(mode, id, _)| (saved.as_str() == id).then_some(mode))
+                }),
             library_sizes: LibrarySizes {
                 album: size("album-tile-size"),
                 row: size("track-row-size"),
@@ -167,6 +177,13 @@ impl Settings {
         }
         if let Some(intensity) = self.glass_intensity {
             file.set_integer(GROUP, "glass-intensity", i32::from(intensity));
+        }
+        if let Some(selected) = self.metadata_scroll
+            && let Some((_, id, _)) = MetadataScroll::CHOICES
+                .into_iter()
+                .find(|(mode, _, _)| *mode == selected)
+        {
+            file.set_string(GROUP, "metadata-scroll", id);
         }
         if let Some(selected) = self.motion
             && let Some((_, id, _)) = Motion::CHOICES
@@ -241,10 +258,12 @@ mod tests {
             settings.glass_enabled = Some(false);
             settings.glass_intensity = Some(GLASS_MIN);
             settings.motion = Some(Motion::Enhanced);
+            settings.metadata_scroll = Some(MetadataScroll::Repeat);
             assert!(settings.save(&path));
             let stored = Settings::load(&path);
             assert_eq!(stored.glass(), (false, GLASS_MIN));
             assert_eq!(stored.motion, Some(Motion::Enhanced));
+            assert_eq!(stored.metadata_scroll, Some(MetadataScroll::Repeat));
         }
         std::fs::write(&path, "[Appearance]\neffects=strong\nglass-enabled=invalid\nglass-intensity=81\nmotion=unknown\n").unwrap();
         let stored = Settings::load(&path);
