@@ -1,13 +1,15 @@
-use std::collections::HashSet;
+#[cfg(test)]
+pub(super) mod resize_test;
+
+use std::collections::{HashMap, HashSet};
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
-use gtk4::glib;
 use gtk4::prelude::*;
+use gtk4::{gio, glib};
 use libadwaita as adw;
 
 use adw::prelude::*;
 
-use controls_module::ExitSender;
 use controls_module::controls::Controls;
 use controls_module::models::PlaylistSimple;
 use controls_module::tracklist::Tracklist;
@@ -16,10 +18,12 @@ use player_module::database::Database;
 use tokio::sync::mpsc;
 
 use crate::ui::albums_page::{AlbumsPage, new_albums_page};
+use crate::ui::appearance::Appearance;
 use crate::ui::artists_page::{ArtistsPage, new_artists_page};
 use crate::ui::discover_page::DiscoverPage;
 use crate::ui::favorite_tracks_page::FavoriteTracksPage;
 use crate::ui::grid_page::FavoriteSort;
+use crate::ui::navigation::{self, DESTINATIONS};
 use crate::ui::playlists_page::{PlaylistsPage, new_playlists_page};
 use crate::ui::preferences::build_preferences_menu;
 use crate::ui::queue::QueuePage;
@@ -30,33 +34,39 @@ use crate::ui::{
 };
 use crate::{UiEvent, UiEventSender};
 
-const SIDEBAR_QUEUE: u32 = 0;
-const SIDEBAR_DISCOVER: u32 = 1;
-const SIDEBAR_ALBUMS: u32 = 2;
-const SIDEBAR_ARTISTS: u32 = 3;
-const SIDEBAR_PLAYLISTS: u32 = 4;
-const SIDEBAR_TRACKS: u32 = 5;
-
 #[derive(Clone)]
 pub struct AppShell {
     root: adw::NavigationSplitView,
+    content: adw::ToolbarView,
+    sidebar: gtk4::ListBox,
+    header_account: gtk4::Button,
+    #[cfg(test)]
+    stack: adw::ViewStack,
+    search_page: Rc<SearchPage>,
+    library_search: Rc<SearchPage>,
+    header_search: gtk4::SearchEntry,
+    filter_entry: gtk4::SearchEntry,
+    #[cfg(test)]
+    sort_button: gtk4::MenuButton,
     client: Arc<StreamClient>,
     spinner: gtk4::Spinner,
     waiting_label: gtk4::Label,
+    library_refresh: Rc<RefCell<Option<glib::JoinHandle<()>>>>,
+    discover_page: DiscoverPage,
     albums_page: Rc<RefCell<AlbumsPage>>,
     artists_page: Rc<RefCell<ArtistsPage>>,
     playlists_page: Rc<RefCell<PlaylistsPage>>,
     favorite_tracks_page: FavoriteTracksPage,
-    queue_page: QueuePage,
+    queue_page: Rc<QueuePage>,
 }
 
 impl AppShell {
     pub fn new(
         app: &libadwaita::Application,
+        appearance: &Rc<Appearance>,
         client: Arc<StreamClient>,
         controls: &Controls,
         database: Arc<Database>,
-        exit_sender: &ExitSender,
         audio_cache_ttl_sender: &mpsc::UnboundedSender<u32>,
         on_open_album: &Rc<dyn Fn(AlbumHeaderInfo)>,
         on_open_artist: &Rc<dyn Fn(ArtistHeaderInfo)>,
@@ -74,16 +84,29 @@ impl AppShell {
             on_open_album.clone(),
             on_open_playlist.clone(),
         );
-        discover_page.load();
 
-        let search_page = Rc::new(RefCell::new(SearchPage::new(
+        let search_page = SearchPage::new(
             client.clone(),
+            controls,
+            ui_event_sender,
             on_open_album,
             on_open_artist,
             on_open_playlist,
-        )));
+        );
+
+        let library_search = SearchPage::new_scope(
+            client.clone(),
+            controls,
+            ui_event_sender,
+            on_open_album,
+            on_open_artist,
+            on_open_playlist,
+            true,
+        );
 
         let stack = adw::ViewStack::builder()
+            .hhomogeneous(false)
+            .vhomogeneous(false)
             .vexpand(true)
             .hexpand(true)
             .build();
@@ -94,14 +117,14 @@ impl AppShell {
         stack.add_named(artists_page.borrow().widget(), Some("artists"));
         stack.add_named(playlists_page.borrow().widget(), Some("playlists"));
         stack.add_named(favorite_tracks_page.widget(), Some("tracks"));
-        stack.add_named(search_page.borrow().widget(), Some("search"));
 
         let spinner = gtk4::Spinner::new();
-        spinner.start();
-        spinner.set_visible(true);
+        spinner.set_visible(false);
 
         let waiting_label = gtk4::Label::builder()
-            .label("Waiting for login...")
+            .label("Sign in to Qobuz to load your library.")
+            .wrap(true)
+            .justify(gtk4::Justification::Center)
             .halign(gtk4::Align::Center)
             .valign(gtk4::Align::Center)
             .visible(true)
@@ -115,82 +138,40 @@ impl AppShell {
 
         spinner_box.append(&spinner);
         spinner_box.append(&waiting_label);
+        let account_button = gtk4::Button::with_label("Qobuz Account");
+        account_button.set_action_name(Some("app.account"));
+        waiting_label.connect_visible_notify({
+            let account_button = account_button.clone();
+            move |label| account_button.set_visible(label.is_visible())
+        });
+        spinner_box.append(&account_button);
 
-        let sidebar = adw::Sidebar::new();
-
-        let queue_section = adw::SidebarSection::new();
-
-        queue_section.append(
-            adw::SidebarItem::builder()
-                .title("Queue")
-                .icon_name("open-menu-symbolic")
-                .build(),
-        );
-
-        queue_section.append(
-            adw::SidebarItem::builder()
-                .title("Discover")
-                .icon_name("org.gnome.Epiphany-symbolic")
-                .build(),
-        );
-
-        let library_section = adw::SidebarSection::new();
-        library_section.set_title(Some("Library"));
-
-        library_section.append(
-            adw::SidebarItem::builder()
-                .title("Albums")
-                .icon_name("media-optical-symbolic")
-                .build(),
-        );
-
-        library_section.append(
-            adw::SidebarItem::builder()
-                .title("Artists")
-                .icon_name("system-users-symbolic")
-                .build(),
-        );
-
-        library_section.append(
-            adw::SidebarItem::builder()
-                .title("Playlists")
-                .icon_name("view-list-symbolic")
-                .build(),
-        );
-
-        library_section.append(
-            adw::SidebarItem::builder()
-                .title("Tracks")
-                .icon_name("folder-music-symbolic")
-                .build(),
-        );
-
-        sidebar.append(queue_section);
-        sidebar.append(library_section);
-        let sidebar_header = adw::HeaderBar::new();
-        sidebar_header.set_show_end_title_buttons(false);
-
-        let sidebar_title = adw::WindowTitle::builder().build();
-        sidebar_header.set_title_widget(Some(&sidebar_title));
-
-        let content_header = adw::HeaderBar::new();
-
-        let content_title = adw::WindowTitle::builder().title("Albums").build();
-        content_header.set_title_widget(Some(&content_title));
-
-        let filter_button: gtk4::ToggleButton = gtk4::ToggleButton::builder()
-            .icon_name("system-search-symbolic")
-            .tooltip_text("Filter")
-            .css_classes(vec!["flat"])
-            .visible(true)
+        let sidebar_header = adw::HeaderBar::builder()
+            .show_start_title_buttons(false)
+            .show_end_title_buttons(false)
+            .title_widget(&gtk4::Box::new(gtk4::Orientation::Horizontal, 0))
             .build();
 
-        let create_playlist_button: gtk4::ToggleButton = gtk4::ToggleButton::builder()
+        let content_header = adw::HeaderBar::new();
+        content_header.set_css_classes(&["design-toolbar", "main-toolbar"]);
+        let (search_clamp, header_search) = super::search_page::launcher();
+        content_header.set_title_widget(Some(&search_clamp));
+        let header_title = super::header::heading("Albums");
+        content_header.pack_start(&header_title);
+
+        let content_title = gtk4::Label::builder()
+            .label("Albums")
+            .css_classes(["title-3"])
+            .accessible_role(gtk4::AccessibleRole::Heading)
+            .build();
+        let create_playlist_button = gtk4::Button::builder()
             .icon_name("list-add-symbolic")
             .tooltip_text("New playlist")
             .css_classes(vec!["flat"])
             .visible(true)
             .build();
+        create_playlist_button
+            .update_property(&[gtk4::accessible::Property::Label("New playlist")]);
         create_playlist_button.connect_clicked({
             let client = client.clone();
             let ui_event_sender = ui_event_sender.clone();
@@ -200,319 +181,307 @@ impl AppShell {
             }
         });
 
-        content_header.pack_start(&create_playlist_button);
-        content_header.pack_end(&filter_button);
+        let (account_actions, header_account) = super::header::account_actions();
+        content_header.pack_end(&account_actions);
 
-        let sort_dropdown = gtk4::DropDown::from_strings(&["Date added", "Alphabetical"]);
-
-        sort_dropdown.connect_selected_notify({
+        let sort_order = gio::SimpleAction::new_stateful(
+            "sort",
+            Some(glib::VariantTy::STRING),
+            &"date".to_variant(),
+        );
+        let sort_button = gtk4::MenuButton::builder()
+            .label("Date added")
+            .tooltip_text("Sort this library view · Date added")
+            .build();
+        sort_order.connect_change_state({
             let albums_page = albums_page.clone();
             let artists_page = artists_page.clone();
             let playlists_page = playlists_page.clone();
             let tracks_page = favorite_tracks_page.clone();
-
-            move |dropdown| {
-                let sort = match dropdown.selected() {
-                    1 => FavoriteSort::Alphabetical,
-                    _ => FavoriteSort::DateAdded,
+            let sort_button = sort_button.downgrade();
+            move |action, state| {
+                let Some(state) = state else {
+                    return;
                 };
-
+                let (sort, label) = match state.str() {
+                    Some("date") => (FavoriteSort::DateAdded, "Date added"),
+                    Some("alphabetical") => (FavoriteSort::Alphabetical, "Alphabetical"),
+                    _ => return,
+                };
                 albums_page.borrow().set_sort(sort);
                 artists_page.borrow().set_sort(sort);
                 playlists_page.borrow().set_sort(sort);
                 tracks_page.set_sort(sort);
+                action.set_state(state);
+                if let Some(button) = sort_button.upgrade() {
+                    button.set_label(label);
+                    let description = format!("Sort this library view · {label}");
+                    button.set_tooltip_text(Some(&description));
+                    button.update_property(&[gtk4::accessible::Property::Label(&description)]);
+                }
             }
         });
+        let library_actions = gio::SimpleActionGroup::new();
+        library_actions.add_action(&sort_order);
 
-        sort_dropdown.set_selected(0);
-        content_header.pack_end(&sort_dropdown);
+        let sort_menu = gio::Menu::new();
+        for (label, value) in [("Date added", "date"), ("Alphabetical", "alphabetical")] {
+            let item = gio::MenuItem::new(Some(label), None);
+            item.set_action_and_target_value(Some("library.sort"), Some(&value.to_variant()));
+            sort_menu.append_item(&item);
+        }
+        sort_button.set_menu_model(Some(&sort_menu));
+        sort_button.update_property(&[gtk4::accessible::Property::Label(
+            "Sort this library view · Date added",
+        )]);
 
         let filter_entry = gtk4::SearchEntry::builder()
-            .placeholder_text("Filter…")
+            .placeholder_text("Filter albums…")
+            .width_chars(9)
+            .max_width_chars(32)
             .hexpand(true)
             .build();
+        let favorite_actions = favorite_tracks_page.actions();
+        let library_tools = adw::WrapBox::builder()
+            .css_classes(["library-tools"])
+            .child_spacing(8)
+            .line_spacing(4)
+            .wrap_policy(adw::WrapPolicy::Minimum)
+            .margin_start(12)
+            .margin_end(12)
+            .margin_top(4)
+            .margin_bottom(4)
+            .build();
+        library_tools.insert_action_group("library", Some(&library_actions));
+        library_tools.append(&content_title);
+        library_tools.append(&filter_entry);
+        library_tools.append(&sort_button);
+        library_tools.append(&favorite_actions);
+        library_tools.append(&create_playlist_button);
 
-        filter_button.connect_toggled({
-            let content_header = content_header.clone();
-            let content_title = content_title.clone();
-            let filter_entry = filter_entry.clone();
-
+        let queries = Rc::new(RefCell::new(HashMap::<String, String>::new()));
+        filter_entry.connect_stop_search(|entry| entry.set_text(""));
+        filter_entry.connect_changed({
+            let stack = stack.downgrade();
+            let queries = queries.clone();
             let albums_page = albums_page.clone();
             let artists_page = artists_page.clone();
             let playlists_page = playlists_page.clone();
             let tracks_page = favorite_tracks_page.clone();
 
-            move |button| {
-                if button.is_active() {
-                    content_header.set_title_widget(Some(&filter_entry));
-                    filter_entry.grab_focus();
-                } else {
-                    content_header.set_title_widget(Some(&content_title));
-                    filter_entry.set_text("");
+            move |entry| {
+                let Some(name) = stack.upgrade().and_then(|stack| stack.visible_child_name())
+                else {
+                    return;
+                };
+                if !is_library_view(name.as_str()) {
+                    return;
+                }
+                let query = entry.text();
+                let mut queries = queries.borrow_mut();
+                if queries.get(name.as_str()).map_or("", String::as_str) == query.as_str() {
+                    return;
+                }
+                queries.insert(name.to_string(), query.to_string());
+                drop(queries);
 
-                    albums_page.borrow().filter("");
-                    artists_page.borrow().filter("");
-                    playlists_page.borrow().filter("");
-                    tracks_page.filter("");
+                match name.as_str() {
+                    "albums" => albums_page.borrow().filter(&query),
+                    "artists" => artists_page.borrow().filter(&query),
+                    "playlists" => playlists_page.borrow().filter(&query),
+                    "tracks" => tracks_page.filter(&query),
+                    _ => {}
                 }
             }
         });
 
-        filter_entry.connect_changed({
-            let albums_page = albums_page.clone();
-            let artists_page = artists_page.clone();
-            let playlists_page = playlists_page.clone();
-            let tracks_page = favorite_tracks_page.clone();
-
-            move |search_entry| {
-                let query = search_entry.text();
-                albums_page.borrow().filter(&query);
-                artists_page.borrow().filter(&query);
-                playlists_page.borrow().filter(&query);
-                tracks_page.filter(&query);
-            }
-        });
-
-        let search_entry = gtk4::SearchEntry::builder()
-            .placeholder_text("Search…")
-            .hexpand(true)
-            .build();
-
-        search_entry.connect_activate({
-            let search_page = search_page;
-            move |e| {
-                let q = e.text().to_string();
-                search_page.borrow_mut().search(q);
-            }
-        });
-
-        let search_button = gtk4::ToggleButton::builder()
-            .icon_name("system-search-symbolic")
-            .tooltip_text("Search")
-            .build();
-
         let preferences_button = build_preferences_menu(
             app,
+            appearance,
             controls,
             database,
-            exit_sender,
             audio_cache_ttl_sender,
             ui_event_sender,
         );
 
-        sidebar_header.pack_start(&search_button);
-        sidebar_header.pack_end(&preferences_button);
+        preferences_button.set_tooltip_text(Some("Account and settings"));
+        preferences_button
+            .update_property(&[gtk4::accessible::Property::Label("Account and settings")]);
 
+        // Keep both panes attached while resizing. Changing `collapsed`
+        // reparents both pages and rebuilds the GTK action hierarchy.
         let split_view = adw::NavigationSplitView::builder()
+            .collapsed(false)
+            .min_sidebar_width(0.0)
             .vexpand(true)
             .hexpand(true)
-            .css_classes(vec!["view"])
+            .css_classes(["view", "design-workspace"])
             .valign(gtk4::Align::Fill)
             .halign(gtk4::Align::Fill)
             .build();
 
         let sidebar_toolbar = adw::ToolbarView::new();
+        sidebar_toolbar.add_css_class("design-navigation");
+        sidebar_header.add_css_class("navigation-menu");
+        sidebar_header.pack_start(&preferences_button);
         sidebar_toolbar.add_top_bar(&sidebar_header);
-        sidebar_toolbar.set_content(Some(&sidebar));
+        let (sidebar_scroll, sidebar) = navigation::sidebar(&stack, &split_view, appearance);
+        sidebar_toolbar.set_content(Some(&sidebar_scroll));
+
+        appearance.bind_workspace({
+            let sidebar_toolbar = sidebar_toolbar.downgrade();
+            let sidebar_scroll = sidebar_scroll.downgrade();
+            let artists = Rc::downgrade(&artists_page);
+            let playlists = Rc::downgrade(&playlists_page);
+            move |layout| {
+                let dock = layout.navigation == super::design::NavigationLayout::Dock;
+                if let (Some(toolbar), Some(scroll)) =
+                    (sidebar_toolbar.upgrade(), sidebar_scroll.upgrade())
+                {
+                    scroll.set_propagate_natural_height(dock);
+                    toolbar.set_valign(if dock {
+                        gtk4::Align::Center
+                    } else {
+                        gtk4::Align::Fill
+                    });
+                }
+                if let (Some(artists), Some(playlists)) = (artists.upgrade(), playlists.upgrade()) {
+                    artists.borrow().set_layout(layout.collection);
+                    playlists.borrow().set_layout(layout.collection);
+                }
+            }
+        });
 
         let content_toolbar = adw::ToolbarView::new();
-        content_toolbar.add_top_bar(&content_header);
+        content_toolbar.add_css_class("library-toolbar-view");
+        let library_header = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        library_header.set_css_classes(&[
+            "library-heading-bar",
+            "design-header-tools",
+            "design-control-group",
+        ]);
+        library_header.append(&library_tools);
+        let header_surface = super::header::surface(&content_header);
+        header_surface.add_css_class("library-header-surface");
+        header_surface.append(&library_header);
+        content_toolbar.add_top_bar(&header_surface);
 
         let content_overlay = gtk4::Overlay::builder().vexpand(true).hexpand(true).build();
+        content_overlay.add_css_class("design-library");
 
         content_overlay.set_child(Some(&stack));
         content_overlay.add_overlay(&spinner_box);
 
         content_toolbar.set_content(Some(&content_overlay));
+        super::frosted::underlay_toolbar(&content_toolbar, &content_overlay, true);
 
         let sidebar_page = adw::NavigationPage::builder()
             .title("Library")
             .child(&sidebar_toolbar)
             .build();
 
-        let content_page = adw::NavigationPage::builder()
-            .title("Content")
-            .child(&content_toolbar)
-            .build();
+        let content_page = adw::NavigationPage::builder().title("Content").build();
 
         split_view.set_sidebar(Some(&sidebar_page));
         split_view.set_content(Some(&content_page));
-        split_view.set_show_content(true);
-
-        search_button.connect_clicked({
-            let stack = stack.clone();
-
-            move |button| {
-                if button.is_active() {
-                    stack.set_visible_child_name("search");
-                } else {
-                    stack.set_visible_child_name("albums");
-                }
-            }
-        });
-
-        sidebar.connect_selected_notify({
-            let stack = stack.clone();
-            let search_button = search_button.clone();
-
-            move |sb| {
-                let idx = sb.selected();
-
-                if idx == gtk4::INVALID_LIST_POSITION {
-                    return;
-                }
-
-                search_button.set_active(false);
-
-                match idx {
-                    SIDEBAR_QUEUE => stack.set_visible_child_name("queue"),
-                    SIDEBAR_DISCOVER => stack.set_visible_child_name("discover"),
-                    SIDEBAR_ALBUMS => stack.set_visible_child_name("albums"),
-                    SIDEBAR_ARTISTS => stack.set_visible_child_name("artists"),
-                    SIDEBAR_PLAYLISTS => stack.set_visible_child_name("playlists"),
-                    SIDEBAR_TRACKS => stack.set_visible_child_name("tracks"),
-
-                    _ => {}
-                }
-            }
-        });
 
         stack.connect_visible_child_notify({
-            let sidebar = sidebar.clone();
-            let search_button = search_button;
-            let filter_button = filter_button;
-            let filter_entry = filter_entry;
-            let search_entry = search_entry;
-            let content_header = content_header;
-            let content_title = content_title;
+            let transition = super::frosted::fade(&stack, 0.76, 155);
+            let sidebar = sidebar.downgrade();
+            let library_header = library_header.downgrade();
+            let sort_button = sort_button.downgrade();
+            let filter_entry = filter_entry.clone();
+            let header_title = header_title.clone();
+            let content_title = content_title.clone();
 
             move |stack| {
-                let Some(visible_name) = stack.visible_child_name() else {
+                transition();
+                let (Some(name), Some(tools), Some(sidebar), Some(sort)) = (
+                    stack.visible_child_name(),
+                    library_header.upgrade(),
+                    sidebar.upgrade(),
+                    sort_button.upgrade(),
+                ) else {
                     return;
                 };
+                let Some((_, title, _)) =
+                    DESTINATIONS.iter().find(|(id, _, _)| *id == name.as_str())
+                else {
+                    return;
+                };
+                let library = is_library_view(name.as_str());
+                tools.set_visible(library || (!header_title.is_visible() && name == "queue"));
+                filter_entry.set_visible(library);
+                sort.set_visible(library);
+                favorite_actions.set_visible(name == "tracks");
+                create_playlist_button.set_visible(name == "playlists");
+                content_title.set_label(title);
+                header_title.set_label(title);
 
-                match visible_name.as_str() {
-                    "queue" => {
-                        filter_button.set_active(false);
-                        filter_button.set_visible(false);
-                        search_button.set_active(false);
-                        create_playlist_button.set_visible(false);
-
-                        content_title.set_title("Queue");
-                        content_header.set_title_widget(Some(&content_title));
-
-                        if sidebar.selected() != SIDEBAR_QUEUE {
-                            sidebar.set_selected(SIDEBAR_QUEUE);
-                        }
-                    }
-                    "discover" => {
-                        filter_button.set_active(false);
-                        filter_button.set_visible(false);
-                        search_button.set_active(false);
-                        create_playlist_button.set_visible(false);
-
-                        content_title.set_title("Discover");
-                        content_header.set_title_widget(Some(&content_title));
-
-                        if sidebar.selected() != SIDEBAR_DISCOVER {
-                            sidebar.set_selected(SIDEBAR_DISCOVER);
-                        }
-                    }
-                    "albums" => {
-                        filter_button.set_visible(true);
-                        search_button.set_active(false);
-                        create_playlist_button.set_visible(false);
-
-                        content_title.set_title("Albums");
-
-                        if filter_button.is_active() {
-                            content_header.set_title_widget(Some(&filter_entry));
-                        } else {
-                            content_header.set_title_widget(Some(&content_title));
-                        }
-
-                        if sidebar.selected() != SIDEBAR_ALBUMS {
-                            sidebar.set_selected(SIDEBAR_ALBUMS);
-                        }
-                    }
-                    "playlists" => {
-                        filter_button.set_visible(true);
-                        search_button.set_active(false);
-                        create_playlist_button.set_visible(true);
-
-                        content_title.set_title("Playlists");
-
-                        if filter_button.is_active() {
-                            content_header.set_title_widget(Some(&filter_entry));
-                        } else {
-                            content_header.set_title_widget(Some(&content_title));
-                        }
-
-                        if sidebar.selected() != SIDEBAR_PLAYLISTS {
-                            sidebar.set_selected(SIDEBAR_PLAYLISTS);
-                        }
-                    }
-                    "artists" => {
-                        filter_button.set_visible(true);
-                        search_button.set_active(false);
-                        create_playlist_button.set_visible(false);
-
-                        content_title.set_title("Artists");
-
-                        if filter_button.is_active() {
-                            content_header.set_title_widget(Some(&filter_entry));
-                        } else {
-                            content_header.set_title_widget(Some(&content_title));
-                        }
-
-                        if sidebar.selected() != SIDEBAR_ARTISTS {
-                            sidebar.set_selected(SIDEBAR_ARTISTS);
-                        }
-                    }
-                    "tracks" => {
-                        filter_button.set_visible(true);
-                        search_button.set_active(false);
-                        create_playlist_button.set_visible(false);
-
-                        content_title.set_title("Tracks");
-
-                        if filter_button.is_active() {
-                            content_header.set_title_widget(Some(&filter_entry));
-                        } else {
-                            content_header.set_title_widget(Some(&content_title));
-                        }
-
-                        if sidebar.selected() != SIDEBAR_TRACKS {
-                            sidebar.set_selected(SIDEBAR_TRACKS);
-                        }
-                    }
-                    "search" => {
-                        filter_button.set_active(false);
-                        filter_button.set_visible(false);
-                        create_playlist_button.set_visible(false);
-
-                        content_title.set_title("Search");
-                        content_header.set_title_widget(Some(&search_entry));
-
-                        search_entry.grab_focus();
-
-                        if sidebar.selected() != gtk4::INVALID_LIST_POSITION {
-                            sidebar.set_selected(gtk4::INVALID_LIST_POSITION);
-                        }
-                    }
-                    _ => {}
+                if library {
+                    let query = queries
+                        .borrow()
+                        .get(name.as_str())
+                        .cloned()
+                        .unwrap_or_default();
+                    let label = format!("Filter {}", title.to_lowercase());
+                    filter_entry.set_placeholder_text(Some(&format!("{label}…")));
+                    filter_entry.update_property(&[gtk4::accessible::Property::Label(&label)]);
+                    filter_entry.set_text(&query);
+                }
+                let row = navigation::destination_row(&sidebar, &name);
+                if sidebar.selected_row() != row {
+                    sidebar.select_row(row.as_ref());
                 }
             }
         });
 
-        sidebar.set_selected(SIDEBAR_ALBUMS);
+        super::frosted::observe_window(
+            &header_surface,
+            glib::clone!(
+                #[weak]
+                stack,
+                #[weak]
+                header_title,
+                #[weak]
+                content_title,
+                #[weak]
+                search_clamp,
+                #[weak]
+                library_header,
+                move |window| {
+                    let floating = window.has_css_class("frosted-style");
+                    header_title.set_visible(floating);
+                    content_title.set_visible(!floating);
+                    search_clamp.set_maximum_size(if floating { 360 } else { 480 });
+                    search_clamp.set_tightening_threshold(if floating { 245 } else { 360 });
+                    library_header.set_visible(stack.visible_child_name().is_some_and(|name| {
+                        is_library_view(&name) || (!floating && name == "queue")
+                    }));
+                }
+            ),
+        );
+
         stack.set_visible_child_name("albums");
 
         Self {
             root: split_view,
+            content: content_toolbar,
+            sidebar,
+            header_account,
+            #[cfg(test)]
+            stack,
+            search_page,
+            library_search,
+            header_search,
+            filter_entry,
+            #[cfg(test)]
+            sort_button,
             client,
             spinner,
             waiting_label,
+            library_refresh: Rc::default(),
+            discover_page,
             albums_page,
             artists_page,
             playlists_page,
@@ -525,8 +494,260 @@ impl AppShell {
         &self.root
     }
 
-    pub fn reload(&self) {
-        reload_favorites(
+    pub fn attach_navigation(
+        &self,
+        app: &adw::Application,
+        window: &adw::ApplicationWindow,
+        navigation: &adw::NavigationView,
+    ) -> adw::NavigationPage {
+        if let Some(content) = self.root.content() {
+            content.set_child(Some(navigation));
+        }
+        let root_page = adw::NavigationPage::builder()
+            .title(crate::APP_NAME)
+            .child(&self.content)
+            .build();
+        navigation.add(&root_page);
+
+        let show_library = {
+            let navigation = navigation.downgrade();
+            let root = root_page.downgrade();
+            move || {
+                if let (Some(navigation), Some(root)) = (navigation.upgrade(), root.upgrade())
+                    && navigation.visible_page().as_ref() != Some(&root)
+                {
+                    navigation.pop_to_page(&root);
+                }
+            }
+        };
+        self.sidebar.connect_row_activated({
+            let show_library = show_library.clone();
+            move |_, _| show_library()
+        });
+        self.sidebar.connect_row_selected({
+            let show_library = show_library.clone();
+            move |_, row| {
+                if row.is_some() {
+                    show_library();
+                }
+            }
+        });
+        let queue = gio::SimpleAction::new("show-queue", None);
+        queue.connect_activate({
+            let sidebar = self.sidebar.downgrade();
+            move |_, _| {
+                if let Some(sidebar) = sidebar.upgrade()
+                    && let Some(row) = navigation::destination_row(&sidebar, "queue")
+                {
+                    sidebar.select_row(Some(&row));
+                    show_library();
+                    row.grab_focus();
+                }
+            }
+        });
+        window.add_action(&queue);
+
+        let search_stack = gtk4::Stack::builder()
+            .hhomogeneous(false)
+            .vhomogeneous(false)
+            .build();
+        search_stack.add_named(&self.search_page.toolbar(), Some("catalog"));
+        search_stack.add_named(&self.library_search.toolbar(), Some("library"));
+        let search = adw::NavigationPage::builder()
+            .title("Search")
+            .tag("search")
+            .child(&search_stack)
+            .build();
+        navigation.add(&search);
+        search.connect_shown({
+            let stack = search_stack.downgrade();
+            let catalog = Rc::downgrade(&self.search_page);
+            let library = Rc::downgrade(&self.library_search);
+            move |_| {
+                if let Some(stack) = stack.upgrade() {
+                    let page = if stack.visible_child_name().as_deref() == Some("library") {
+                        &library
+                    } else {
+                        &catalog
+                    };
+                    if let Some(page) = page.upgrade() {
+                        page.focus();
+                    }
+                }
+            }
+        });
+        navigation.connect_popped({
+            let search = search.downgrade();
+            let catalog = Rc::downgrade(&self.search_page);
+            let library = Rc::downgrade(&self.library_search);
+            let header_search = self.header_search.downgrade();
+            move |_, popped| {
+                if search.upgrade().as_ref() == Some(popped) {
+                    if let Some(entry) = header_search.upgrade() {
+                        entry.set_text("");
+                    }
+                    for page in [catalog.upgrade(), library.upgrade()].into_iter().flatten() {
+                        page.clear_query();
+                    }
+                }
+            }
+        });
+        for (scope, action, shortcut, page, other) in [
+            (
+                "catalog",
+                "catalog-search",
+                "<Control>k",
+                &self.search_page,
+                &self.library_search,
+            ),
+            (
+                "library",
+                "library-search",
+                "<Control><Shift>f",
+                &self.library_search,
+                &self.search_page,
+            ),
+        ] {
+            let open = gio::SimpleAction::new(action, None);
+            open.connect_activate({
+                let navigation = navigation.downgrade();
+                let target = search.downgrade();
+                let stack = search_stack.downgrade();
+                let window = window.downgrade();
+                let page = page.clone();
+                let other = other.clone();
+                move |_, _| {
+                    let (Some(navigation), Some(target), Some(stack), Some(window)) = (
+                        navigation.upgrade(),
+                        target.upgrade(),
+                        stack.upgrade(),
+                        window.upgrade(),
+                    ) else {
+                        return;
+                    };
+                    let _ =
+                        WidgetExt::activate_action(&window, "win.leave-player-fullscreen", None);
+                    let visible = navigation.visible_page().as_ref() == Some(&target);
+                    let visited = visible || navigation.previous_page(&target).is_some();
+                    if visited && stack.visible_child_name().as_deref() != Some(scope) {
+                        page.set_query(&other.query());
+                    }
+                    stack.set_visible_child_name(scope);
+                    if visible {
+                        page.focus();
+                    } else if visited {
+                        navigation.pop_to_page(&target);
+                    } else {
+                        navigation.push(&target);
+                    }
+                }
+            });
+            window.add_action(&open);
+            app.set_accels_for_action(&format!("win.{action}"), &[shortcut]);
+        }
+
+        let query_search =
+            gio::SimpleAction::new("query-catalog-search", Some(&String::static_variant_type()));
+        query_search.connect_activate({
+            let page = Rc::downgrade(&self.search_page);
+            let window = window.downgrade();
+            move |_, value| {
+                if let (Some(query), Some(page), Some(window)) = (
+                    value.and_then(glib::Variant::get::<String>),
+                    page.upgrade(),
+                    window.upgrade(),
+                ) {
+                    let _ = WidgetExt::activate_action(&window, "win.catalog-search", None);
+                    page.set_query(&query);
+                }
+            }
+        });
+        window.add_action(&query_search);
+
+        let close = gio::SimpleAction::new("close-catalog-search", None);
+        close.connect_activate({
+            let navigation = navigation.downgrade();
+            move |_, _| {
+                if let Some(navigation) = navigation.upgrade()
+                    && navigation
+                        .visible_page()
+                        .is_some_and(|page| is_search(&page))
+                {
+                    navigation.pop();
+                }
+            }
+        });
+        window.add_action(&close);
+
+        let filter = gio::SimpleAction::new("library-filter", None);
+        filter.connect_activate({
+            let entry = self.filter_entry.downgrade();
+            let navigation = navigation.downgrade();
+            let root = root_page.downgrade();
+            move |_, _| {
+                let (Some(navigation), Some(root)) = (navigation.upgrade(), root.upgrade()) else {
+                    return;
+                };
+                let Some(current) = navigation.visible_page() else {
+                    return;
+                };
+                let Some(page) = previous_filter_view(&navigation, current.clone()) else {
+                    return;
+                };
+                let entry = entry.upgrade();
+                if page != current {
+                    if !can_filter_view(&page, &root, entry.as_ref()) {
+                        return;
+                    }
+                    navigation.pop_to_page(&page);
+                }
+                if page == root {
+                    if let Some(entry) = entry.filter(WidgetExt::is_visible) {
+                        entry.grab_focus();
+                    }
+                } else {
+                    let _ = page.activate_action("view.filter", None);
+                }
+            }
+        });
+        window.add_action(&filter);
+        app.set_accels_for_action("win.library-filter", &["<Control>f"]);
+        root_page
+    }
+
+    pub fn reset_library_search(&self) {
+        if let Some(task) = self.library_refresh.take() {
+            task.abort();
+        }
+        self.spinner.stop();
+        self.spinner.set_visible(false);
+        self.show_account_status("Qobuz Account · signed out");
+        self.favorite_tracks_page.set_current_track(None);
+        self.library_search.reset_library(false);
+    }
+
+    pub fn library_changed(&self, playlist: Option<u32>) {
+        self.library_search.library_changed(playlist);
+    }
+
+    pub fn signed_in(&self, on_track_favorites: impl FnOnce(&HashSet<u32>) + 'static) {
+        self.show_account_status("Qobuz Account · signed in");
+        self.library_search.reset_library(true);
+        self.discover_page.load();
+        self.reload(on_track_favorites);
+    }
+
+    fn show_account_status(&self, label: &str) {
+        self.header_account.set_tooltip_text(Some(label));
+        self.header_account
+            .update_property(&[gtk4::accessible::Property::Label(label)]);
+    }
+
+    pub fn reload(&self, on_track_favorites: impl FnOnce(&HashSet<u32>) + 'static) {
+        if let Some(task) = self.library_refresh.take() {
+            task.abort();
+        }
+        let task = reload_favorites(
             self.client.clone(),
             &self.spinner,
             &self.waiting_label,
@@ -535,12 +756,44 @@ impl AppShell {
             &self.playlists_page,
             &self.favorite_tracks_page,
             &self.queue_page,
+            &self.search_page,
+            on_track_favorites,
         );
+        self.library_refresh.replace(Some(task));
     }
 
     pub fn tracklist_updated(&self, tracklist: &Tracklist) {
+        self.favorite_tracks_page
+            .set_current_track(tracklist.currently_playing());
         self.queue_page.load(tracklist);
     }
+}
+
+fn is_library_view(name: &str) -> bool {
+    matches!(name, "albums" | "artists" | "playlists" | "tracks")
+}
+
+fn is_search(page: &adw::NavigationPage) -> bool {
+    page.tag().as_deref() == Some("search")
+}
+
+fn previous_filter_view(
+    navigation: &adw::NavigationView,
+    mut page: adw::NavigationPage,
+) -> Option<adw::NavigationPage> {
+    while is_search(&page) {
+        page = navigation.previous_page(&page)?;
+    }
+    Some(page)
+}
+
+fn can_filter_view(
+    page: &adw::NavigationPage,
+    root: &adw::NavigationPage,
+    library_filter: Option<&gtk4::SearchEntry>,
+) -> bool {
+    (page == root && library_filter.is_some_and(WidgetExt::is_visible))
+        || page.has_css_class("playlist-detail")
 }
 
 fn reload_favorites(
@@ -551,8 +804,11 @@ fn reload_favorites(
     artists_page: &Rc<RefCell<ArtistsPage>>,
     playlists_page: &Rc<RefCell<PlaylistsPage>>,
     favorite_tracks_page: &FavoriteTracksPage,
-    queue_page: &QueuePage,
-) {
+    queue_page: &Rc<QueuePage>,
+    search_page: &Rc<SearchPage>,
+    on_track_favorites: impl FnOnce(&HashSet<u32>) + 'static,
+) -> glib::JoinHandle<()> {
+    let search_page = search_page.clone();
     let albums_page = albums_page.clone();
     let artists_page = artists_page.clone();
     let playlists_page = playlists_page.clone();
@@ -567,42 +823,40 @@ fn reload_favorites(
     spinner.start();
 
     glib::MainContext::default().spawn_local(async move {
-        match client.favorites().await {
-            Ok(favorites) => {
-                spinner.set_visible(false);
-                spinner.stop();
+        let result = client.favorites().await;
+        spinner.set_visible(false);
+        spinner.stop();
+        let Ok(favorites) = result else {
+            tracing::warn!("Could not refresh the Qobuz library");
+            return;
+        };
 
-                albums_page.borrow_mut().load(favorites.albums);
-                artists_page.borrow_mut().load(favorites.artists);
+        albums_page.borrow_mut().load(favorites.albums);
+        artists_page.borrow_mut().load(favorites.artists);
 
-                let favorite_playlists: Vec<PlaylistSimple> = favorites
-                    .playlists
-                    .into_iter()
-                    .map(std::convert::Into::into)
-                    .collect();
+        let favorite_playlists: Vec<PlaylistSimple> = favorites
+            .playlists
+            .into_iter()
+            .map(std::convert::Into::into)
+            .collect();
 
-                let favorite_tracks: HashSet<_> = favorites.tracks.iter().map(|x| x.id).collect();
+        let favorite_tracks: HashSet<_> = favorites.tracks.iter().map(|x| x.id).collect();
 
-                let owned_playlists: Vec<_> = favorite_playlists
-                    .iter()
-                    .filter(|x| x.is_owned)
-                    .cloned()
-                    .collect();
+        let owned_playlists: Vec<_> = favorite_playlists
+            .iter()
+            .filter(|x| x.is_owned)
+            .cloned()
+            .collect();
 
-                favorite_tracks_page.load(favorites.tracks, &owned_playlists);
+        favorite_tracks_page.load(favorites.tracks, &owned_playlists);
 
-                playlists_page.borrow_mut().load(favorite_playlists);
+        playlists_page.borrow_mut().load(favorite_playlists);
 
-                queue_page.favorite_tracks_changed(favorite_tracks);
-                queue_page.owned_playlists_changed(owned_playlists);
-            }
-            Err(err) => {
-                spinner.set_visible(false);
-                spinner.stop();
-                tracing::error!("{err}");
-            }
-        }
-    });
+        on_track_favorites(&favorite_tracks);
+        search_page.update_track_actions(favorite_tracks.clone(), owned_playlists.clone());
+        queue_page.favorite_tracks_changed(favorite_tracks);
+        queue_page.owned_playlists_changed(owned_playlists);
+    })
 }
 
 fn show_create_playlist_dialog(

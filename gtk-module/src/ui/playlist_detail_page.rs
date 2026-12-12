@@ -48,6 +48,7 @@ pub struct PlaylistDetailPage {
     favorite_button: gtk::Button,
 
     tracks_list: gtk::ListBox,
+    filter_entry: gtk::SearchEntry,
 
     current_selected_index: Rc<RefCell<Option<usize>>>,
     tracks: Rc<RefCell<Vec<Track>>>,
@@ -64,16 +65,15 @@ impl PlaylistDetailPage {
         tracklist_receiver: TracklistReceiver,
         ui_event_sender: UiEventSender,
     ) -> Self {
-        let empty_title = gtk::Box::builder().hexpand(true).build();
-        let nav_bar = adw::HeaderBar::builder().title_widget(&empty_title).build();
-
         let title = gtk::Label::builder()
             .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
             .css_classes(vec!["title-1"])
             .build();
 
         let meta = gtk::Label::builder()
             .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
             .css_classes(vec!["dim-label"])
             .build();
 
@@ -81,7 +81,6 @@ impl PlaylistDetailPage {
 
         let play_button = gtk::Button::builder()
             .label("Play")
-            .icon_name("media-playback-start-symbolic")
             .css_classes(vec!["suggested-action", "pill"])
             .build();
 
@@ -93,8 +92,8 @@ impl PlaylistDetailPage {
         });
 
         let shuffle_button = gtk::Button::builder()
-            .label("Shuffle")
-            .icon_name("media-playlist-shuffle-symbolic")
+            .label("Shuffle Play")
+            .tooltip_text("Play the complete playlist in random order")
             .css_classes(vec!["pill"])
             .build();
 
@@ -154,7 +153,7 @@ impl PlaylistDetailPage {
                             }
                         }
                         Err(err) => {
-                            tracing::error!("Failed to delete playlist {playlist_id}: {err}");
+                            tracing::error!("Failed to delete playlist: {err}");
                             button.set_sensitive(true);
                         }
                     }
@@ -193,15 +192,23 @@ impl PlaylistDetailPage {
         let favorite_button = header.favorite_button;
 
         let toolbar = adw::ToolbarView::new();
-        toolbar.add_top_bar(&nav_bar);
+        let nav_bar = super::search_page::detail_headerbar("Playlist", &title);
+        let header_surface = super::header::surface(&nav_bar);
+        toolbar.add_top_bar(&header_surface);
         toolbar.set_content(Some(&stack));
+        super::frosted::underlay_toolbar(&toolbar, &stack, true);
+        let tracks = Rc::default();
+        let (filter_entry, filter_actions) =
+            playlist_filter(&header_surface, &tracks_list, &tracks);
 
         let page = adw::NavigationPage::builder()
             .title("Playlist")
+            .css_classes(["playlist-detail"])
             .child(&toolbar)
             .build();
+        page.insert_action_group("view", Some(&filter_actions));
 
-        let s = Self {
+        Self {
             page,
             client,
             controls,
@@ -213,21 +220,27 @@ impl PlaylistDetailPage {
             meta,
             playlist_menu: menu,
             tracks_list,
+            filter_entry,
             loaded: RefCell::new(false),
             current_selected_index: Rc::new(RefCell::new(None)),
             ui_event_sender,
             delete_button,
-            tracks: Rc::default(),
+            tracks,
             favorite_button,
             owner,
-        };
-
-        s.load_playlist();
-
-        s
+        }
     }
 
-    fn load_playlist(&self) {
+    #[cfg(test)]
+    pub(crate) fn fixture_render(&self, artwork: &gtk::gdk::Texture) {
+        self.title.set_label("Sea Glass Sessions");
+        self.owner.set_label("Editorial collection");
+        self.meta.set_label("12 tracks · 48 min");
+        self.cover.set_paintable(Some(artwork));
+        self.stack.set_visible_child_name("content");
+    }
+
+    pub(crate) fn load_playlist(&self) {
         if *self.loaded.borrow() {
             return;
         }
@@ -244,6 +257,7 @@ impl PlaylistDetailPage {
         let meta = self.meta.clone();
         let owner = self.owner.clone();
         let tracks_list = self.tracks_list.clone();
+        let filter_entry = self.filter_entry.clone();
         let tracklist_receiver = self.tracklist_receiver.clone();
         let current_playing_index = self.current_selected_index.clone();
 
@@ -261,7 +275,15 @@ impl PlaylistDetailPage {
                     title.set_label(&playlist.title);
 
                     let dur_str = format_time(playlist.duration_seconds);
-                    meta.set_label(&dur_str.clone());
+                    if playlist.tracks.len() < playlist.tracks_count {
+                        meta.set_label(&format!(
+                            "{dur_str} · Showing {} of {} entries",
+                            playlist.tracks.len(),
+                            playlist.tracks_count,
+                        ));
+                    } else {
+                        meta.set_label(&dur_str);
+                    }
                     owner.set_label(&format!("By {}", playlist.owner.name));
 
                     set_picture_from_url(playlist.image.as_deref(), &cover);
@@ -301,6 +323,7 @@ impl PlaylistDetailPage {
                                 client.clone(),
                                 stored_tracks.clone(),
                                 current_playing_index.clone(),
+                                &ui_event_sender,
                             );
                         }
 
@@ -317,11 +340,15 @@ impl PlaylistDetailPage {
                         );
                     }
                     stack.set_visible_child_name("content");
-                    let mut tracks = stored_tracks.borrow_mut();
-                    *tracks = playlist.tracks;
+                    stored_tracks.replace(playlist.tracks);
+                    apply_playlist_filter(
+                        &tracks_list,
+                        &stored_tracks.borrow(),
+                        &filter_entry.text(),
+                    );
                 }
                 Err(err) => {
-                    tracing::error!("Failed to load playlist {playlist_id}: {err}");
+                    tracing::error!("Failed to load playlist: {err}");
 
                     clear_listbox(&tracks_list);
 
@@ -343,6 +370,97 @@ impl PlaylistDetailPage {
             }
         });
     }
+}
+
+fn playlist_filter(
+    header: &gtk::Box,
+    list: &gtk::ListBox,
+    tracks: &Rc<RefCell<Vec<Track>>>,
+) -> (gtk::SearchEntry, gio::SimpleActionGroup) {
+    let entry = gtk::SearchEntry::builder()
+        .placeholder_text("Filter playlist tracks…")
+        .tooltip_text("Filter playlist tracks (Ctrl+F)")
+        .width_chars(10)
+        .max_width_chars(40)
+        .hexpand(true)
+        .build();
+    entry.update_property(&[gtk::accessible::Property::Label("Filter playlist tracks")]);
+    let row = adw::Clamp::builder()
+        .maximum_size(560)
+        .tightening_threshold(440)
+        .margin_start(12)
+        .margin_end(12)
+        .margin_top(4)
+        .margin_bottom(4)
+        .css_classes(["design-header-tools", "playlist-tools"])
+        .child(&entry)
+        .build();
+    header.append(&row);
+
+    let filter = gio::SimpleAction::new("filter", None);
+    filter.connect_activate({
+        let entry = entry.downgrade();
+        move |_, _| {
+            if let Some(entry) = entry.upgrade() {
+                entry.grab_focus();
+            }
+        }
+    });
+    let actions = gio::SimpleActionGroup::new();
+    actions.add_action(&filter);
+    entry.connect_changed({
+        let tracks = tracks.clone();
+        let list = list.downgrade();
+        move |entry| {
+            if let Some(list) = list.upgrade() {
+                apply_playlist_filter(&list, &tracks.borrow(), &entry.text());
+            }
+        }
+    });
+    entry.connect_stop_search(|entry| entry.set_text(""));
+    (entry, actions)
+}
+
+fn apply_playlist_filter(list: &gtk::ListBox, tracks: &[Track], query: &str) {
+    super::favorite_tracks_page::filter_track_rows(list, tracks, &query.trim().to_lowercase());
+}
+
+#[cfg(test)]
+pub(super) fn check_playlist_filter() {
+    let header = adw::HeaderBar::new();
+    let toolbar = adw::ToolbarView::new();
+    let surface = super::header::surface(&header);
+    toolbar.add_top_bar(&surface);
+    let list = gtk::ListBox::new();
+    toolbar.set_content(Some(&list));
+    let tracks = Rc::new(RefCell::new(vec![
+        Track {
+            title: "First result".into(),
+            ..Track::default()
+        },
+        Track {
+            title: "Second result".into(),
+            artist_name: Some("Test artist".into()),
+            ..Track::default()
+        },
+    ]));
+    for track in tracks.borrow().iter() {
+        list.append(&gtk::Label::new(Some(&track.title)));
+    }
+    let (entry, actions) = playlist_filter(&surface, &list, &tracks);
+    toolbar.insert_action_group("view", Some(&actions));
+    toolbar.activate_action("view.filter", None).unwrap();
+    assert!(entry.parent().unwrap().is_visible());
+    entry.set_text("TEST ARTIST");
+    let first = list.row_at_index(0).unwrap();
+    let second = list.row_at_index(1).unwrap();
+    assert!(!first.is_visible());
+    assert!(second.is_visible());
+    assert_eq!(second.index(), 1);
+    entry.emit_by_name::<()>("stop-search", &[]);
+    assert!(first.is_visible());
+    assert!(entry.parent().unwrap().is_visible());
+    assert!(entry.text().is_empty());
 }
 
 impl DetailPage for PlaylistDetailPage {
@@ -403,6 +521,7 @@ fn add_owned_playlist_track_controls(
     client: Arc<StreamClient>,
     stored_tracks: Rc<RefCell<Vec<Track>>>,
     current_selected_index: Rc<RefCell<Option<usize>>>,
+    events: &UiEventSender,
 ) {
     let listbox_row = row.upcast_ref::<gtk::ListBoxRow>();
 
@@ -418,6 +537,7 @@ fn add_owned_playlist_track_controls(
         let tracks_list = tracks_list.clone();
         let client = client.clone();
         let stored_tracks = stored_tracks.clone();
+        let events = events.clone();
 
         move |_| {
             let Ok(row_index) = usize::try_from(row.index()) else {
@@ -437,6 +557,7 @@ fn add_owned_playlist_track_controls(
             let client = client.clone();
             let stored_tracks = stored_tracks.clone();
             let current_selected_index = current_selected_index.clone();
+            let events = events.clone();
 
             glib::MainContext::default().spawn_local(async move {
                 if let Err(error) = client
@@ -447,6 +568,7 @@ fn add_owned_playlist_track_controls(
                     return;
                 }
 
+                let _ = events.send(UiEvent::PlaylistContentsChanged(playlist_id));
                 let Ok(removed_index) = usize::try_from(row.index()) else {
                     return;
                 };

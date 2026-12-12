@@ -1,116 +1,97 @@
-# qobine
+# Qobine Plasma
 
-## High resolution audio player backed by Qobuz
+<img src="flatpak/icon.svg" alt="Qobine Plasma" width="96" align="right">
 
-Powered by [Qobuz](https://www.qobuz.com). Requires a paid subscription. This
-does not allow you to listen for free.
+Qobine Plasma ist ein unabhängiger Musikplayer für Qobuz unter Linux mit
+Schwerpunkt auf KDE Plasma und Wayland. CachyOS dient als praktische
+Referenzplattform. Technische Grundlage sind Rust, GTK4
+und Libadwaita. Das Projekt basiert auf [Qobine von Sofus Addington](https://github.com/SofusA/qobine)
+und ist weder eine offizielle KDE-Anwendung noch ein offizieller Qobuz-Client.
+Für Streaming ist ein aktives Qobuz-Abonnement erforderlich. Die vorhandene
+Streaming-Berichterstattung zur Künstlervergütung bleibt erhalten.
 
-This application uses the Qobuz API but
-is not certified by Qobuz, and is not affiliated with Qobuz in any way.
+## Testen und installieren
 
-The core player, regardless of UI, implements streaming reporting using Qobuz
-API to ensure compliance and fair artist compensation.
+Die aktuelle Testversion heißt **Qobine Plasma** und verwendet die
+reguläre Flatpak-ID `io.github.unbeugsamer.QobinePlasma`.
+Die vorhandenen Qobine-, Qobine-Cachy- und Qobine-Plasma-Profile bleiben
+separat. Lade unter **Artifacts** den Build
+`qobine-plasma-test-x86_64` herunter.
+[PR-Prüfungen](https://github.com/Unbeugsamer/qobine_Cachy/pull/1/checks)
+· [Geschützte Speicherung und Umstellung](docs/PHASE-3D.md)
 
-This is a mono repo for multiple third party apps for Qobuz.
+[Installation, Aktualisierung, Deinstallation und optionaler Profilwechsel](gtk-module/README.md)
+· [Bekannte Einschränkungen und Sicherheit](gtk-module/QA.md)
 
-This includes a terminal app, a web server and web-ui, a RFID player, and a
-minimal Qobuz Connect player.
+## Funktionsvergleich mit Qobine
 
-The web interface is ideal for a setup with a single board computer,
-e.g. Raspberry Pi, connected to the speaker system and controlled with a
-smartphone or tablet.
+Der Vergleich bezieht sich auf den [Upstream-Stand `c984e224`](https://github.com/SofusA/qobine/tree/c984e224).
+Qobine Plasma konzentriert sich auf die grafische Linux-Desktop-Anwendung
+für KDE Plasma und Wayland. Das reguläre Plasma-Flatpak liefert das
+GTK-Programm samt Paketressourcen aus.
 
-### Terminal UI
+| Bereich | Qobine (Upstream) | Qobine Plasma |
+| --- | --- | --- |
+| Grafische Desktop-App | GTK/Libadwaita mit GNOME-Schwerpunkt, Flatpak `io.github.sofusa.qobine` auf Flathub. | GTK/Libadwaita mit Schwerpunkt KDE Plasma und Wayland, eigenes Test-Flatpak `io.github.unbeugsamer.QobinePlasma` und getrenntes Profil. |
+| Bibliothek, Suche und Wiedergabe | Bibliothek, Favoriten, Wiedergabe und GTK-Katalogsuche nach Alben, Künstlern und Playlists. | Zusätzlich GTK-Titelsuche, sichtbare globale Suche, Tastaturkürzel und erweiterte Bibliotheksfilter. Die Cover laden ohne GVfs. Vollständiges Playlist Shuffle Play, lokales Shuffle und Repeat verwenden denselben Playerzustand. |
+| Darstellung | Ursprüngliches Adwaita-Layout. | Feste Navigation in Standard und Kompakt, Now Playing, Original und Classic, individuelle Playergröße und in Classic System/Hell/Dunkel/AMOLED sowie manuelle und dynamische Akzentfarben. Frosted und Manga sind geplant. |
+| Lokale Zugangsdaten | Das GTK-Profil des verglichenen Stands verwendet SQLite für Zugangsdaten. | Geschützte Speicherung im regulären GTK-Profil über das XDG Secret Portal unter Flatpak und Secret Service unter nativem Linux. |
+| Qobuz Connect | Experimentelle Integration im GTK-Client und weiteren Frontends. Ein eigenständiger Connect-Player ist im Repository verfügbar. | Experimentell im GTK-Flatpak integriert und über **Preferences → Shared playback → Connect** aktivierbar. Praxistests mit der Qobuz-App und unterschiedlichen Geräten stehen für Plasma aus. Der eigenständige Player bleibt im Repository. |
+| Disconnect | Selbst gehosteter Qobine-Dienst. Der verglichene Client verwendet das ursprüngliche Protokoll mit Zugangsdaten in der URL. | GTK-Client für Disconnect v2 mit Header-Authentifizierung über geprüftes HTTPS. Der passende Server wird separat gebaut. Upstream- und v2-Gegenstellen sind inkompatibel. |
+| Terminal-App, Webserver, Web-UI und RFID-Player | Eigene Frontends beziehungsweise Dienste im Upstream-Repository. | Als Upstream-Komponenten im Repository erhalten. Außerhalb des regulären Plasma-Flatpaks. |
 
-![TUI screenshot](/assets/qobine-tui.png)
+## Test- und Supportumfang
 
-[More info](/tui-module)
+Paketierung, Sicherheitszusagen, Praxistests und Projekt-Support von Qobine
+Plasma konzentrieren sich auf die GTK-Anwendung und ihr reguläres
+Linux-Flatpak. KDE Plasma auf Wayland ist die Referenz. X11 bleibt
+ein Kompatibilitätsziel. Für GNOME und andere Linux-Desktops gelten
+keine eigenen Optimierungs- oder Supportzusagen. Windows und macOS
+sind keine Zielplattformen. Reguläre CI prüft Linux auf x86_64 und
+aarch64 sowie Flatpak. GTK-Displaytests sind unter X11 und headless
+Wayland mit AT-SPI vorgesehen. Der geschützte GTK-Speicher gilt für
+das reguläre GTK-Profil. Der
+[Fork-Sicherheitsstand](docs/SECURITY-CONCEPT.md) hält verbleibende
+Risiken fest. Workspace-CI prüft auch gemeinsam genutzten Code und weitere
+Komponenten. Die Terminal-App, der Webserver mit Web-UI, der RFID-Player
+und der eigenständige Connect-Player haben keine eigene Plasma-Abnahme
+oder Supportzusage.
 
-### GNOME player
+Für Qobuz Connect dokumentiert das [Connect-Modul](connect-module/README.md)
+die geerbten Fähigkeiten und Grenzen, darunter fehlende Unterstützung für
+Shuffle, Wiederholung und Autoplay im Connect-Modus. Disconnect v2 ist als
+GTK-Client und separat betreibbarer Server implementiert. Die
+[Phase-3E-Prüfungen](docs/PHASE-3E.md) decken beide Gegenstellen automatisiert
+ab. Ein Mehrgeräte-Praxistest unter KDE Plasma und Wayland sowie der
+Praxistest mit eigenem Reverse-Proxy stehen aus. Die Wiedergabemodi
+gelten auf dem aktiven lokalen Player. Qobuz Connect steuert seine eigene
+Warteschlange. Disconnect v2 verteilt die sichtbare Reihenfolge, ohne
+Shuffle- und Repeat-Modi an andere Geräte zu übertragen.
+[Wiedergabemodi und Grenzen](docs/PHASE-4A3.md)
 
-![GTK screenshot](/assets/qobine-gtk.png)
+[Roadmap](ROADMAP.md) · [Phase-1-Vergleich](docs/PHASE-1.md) · [Phase-2-Bericht](docs/PHASE-2.md) · [Changelog](CHANGELOG.md) · [Branding-Vorschläge](docs/BRANDING.md) · [Entwicklungsregeln](AGENTS.md)
 
-[More info](/gtk-module)
+## Weitere Frontends und Dienste
 
-### Web UI
+Das Repository enthält die von Qobine übernommenen [Terminal-App](tui-module),
+[Webserver und Web-UI](web-module) und den [RFID-Player](rfid-module).
+Der [eigenständige Connect-Player](connect-module) und der
+[Disconnect-Server](disconnect-server-module) werden separat gebaut.
+Die CLI-Einstiegspunkte der anderen Frontends behalten ihre bisherigen Namen.
 
-[More info](/web-module)
+Für Linux-Builds werden ALSA-Entwicklungsdateien und pkg-config gebraucht. Für
+GTK ist der dokumentierte Flatpak-Build mit GNOME SDK 50 die Referenz. Die
+Weboberfläche verwendet Node.js und die eingecheckte npm-Lockdatei.
+SQLx kann gegen die eingecheckten Metadaten offline bauen. Die `justfile`-Rezepte
+richten bei Bedarf eine Entwicklungsdatenbank ein.
 
-### RFID player
+## Herkunft und Lizenz
 
-![RFID player](/assets/rfid-player.gif?raw=true)
+Qobine stammt von Sofus Addington und begann als Fork von
+[hifi.rs](https://github.com/iamdb/hifi.rs). Der Quellcode steht unter
+[GPL-3.0-or-later](LICENSE). Die AppStream-Metadaten stehen unter CC0-1.0.
+Die frühere GTK-Oberfläche ist in den historischen Upstream-Abbildungen
+dokumentiert. Eigene aktuelle Screenshots gehören zur Release-Abnahme.
 
-[More info](/rfid-module)
-
-## Connect
-
-### Qobuz Connect
-
-Qobuz Connect is supported in the web, tui and rfid players, and in a standalone
-minimal connect player: qobine shows up as a playback device in the Qobuz apps,
-and the tui can switch playback between devices.
-
-This can be enabled with the `--connect` flag and the `connect` cargo
-feature. It is still experimental; the module README lists what works and the
-limitations.
-
-[More info on Connect player](/connect-module)
-
-### Qobine Disconnect
-
-The web player and the rfid player has support for custom self-hostable connect
-service, `Disconnect`, which allows activating and deactivating multiple running
-players.
-
-This does **not** work with the official qobuz smartphone app or web
-player.
-
-This can be used if you are running multiple players in your home, but would
-like to control all players centrally on your smartphone through one web player
-instance.
-
-[More info on Disconnect](/disconnect-module)
-
-### Raspberry pi
-
-Web, rfid and connect connect players, support setting `GPIO 23` high when music
-is playing.
-
-This is hidden behind a feature `GPIO`. Prebuild binaries for
-aarm64 linux has this enable.
-
-Enable with `--gpio`.
-
-This can be used to control power to amplifier when music is playing.
-
-### Build from source
-
-Linux dependencies: `alsa-sys-devel`.
-
-```sh
-cargo build
-```
-
-## Development
-
-Linux dependencies: `alsa-sys-devel`, `just`, `sqlx-cli`, `npm`.
-
-1. Setup sqlx: `just create-env-file`. Only needed once.
-2. Init sqlite database: `init-database`.
-3. Additional for webui development: In `web-module`:
-   - `npm i`. Install npm dependencies.
-   - `npm run watch`. Watch for style changes.
-
-## Get started
-
-Install your favorites app.
-
-Run `--help` or `<subcommand> --help` to see all available options.
-
-## Contribution
-
-Feature requests, issues and contributions are very welcome.
-
-## Credits
-
-Qobine started as a fork of [hifi.rs](https://github.com/iamdb/hifi.rs) but has since diverged.
+Das GitHub-Repository bleibt bis zur Abstimmung unter
+[Unbeugsamer/qobine_Cachy](https://github.com/Unbeugsamer/qobine_Cachy).

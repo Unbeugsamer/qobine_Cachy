@@ -1,3 +1,4 @@
+mod library;
 use crate::{
     Error, Result,
     qobuz_models::{
@@ -45,19 +46,16 @@ const RNG_INIT: &str = "abb21364945c0583309667d13ca3d93a";
 const API_URL: &str = "https://www.qobuz.com/api.json/0.2/";
 const PLAY_URL: &str = "https://play.qobuz.com";
 
-#[derive(Debug)]
 enum StreamingBackend {
     Session { session: Option<StartResponse> },
     FileBased { active_secret: String },
 }
 
-#[derive(Debug)]
 enum StreamingInfoInner {
     Session(TrackInfo),
     FileBased(TrackUrl),
 }
 
-#[derive(Debug)]
 pub struct StreamingInfo {
     inner: StreamingInfoInner,
 }
@@ -264,9 +262,11 @@ impl Display for Endpoint {
 }
 
 pub async fn browser_oauth_login(headless: bool, app_id: &str) -> Result<OAuthResult> {
-    let listener = TcpListener::bind("0.0.0.0:0").map_err(|_| Error::Login)?;
+    let bind = if headless { "0.0.0.0:0" } else { "127.0.0.1:0" };
+    let listener = TcpListener::bind(bind).map_err(|_| Error::Login)?;
     let local_addr = listener.local_addr().map_err(|_| Error::Login)?;
-    drop(listener);
+    listener.set_nonblocking(true).map_err(|_| Error::Login)?;
+    let listener = tokio::net::TcpListener::from_std(listener).map_err(|_| Error::Login)?;
 
     let oauth_url = build_oauth_url(app_id, local_addr.port());
 
@@ -287,14 +287,6 @@ pub async fn browser_oauth_login(headless: bool, app_id: &str) -> Result<OAuthRe
         }),
     );
 
-    let listener = tokio::net::TcpListener::bind(local_addr)
-        .await
-        .map_err(|_| Error::Login)?;
-
-    let server = tokio::spawn(async move {
-        axum::serve(listener, app).await.ok();
-    });
-
     println!("Login to Qobuz in browser...");
     if headless {
         let manual_oauth_url = format!(
@@ -313,45 +305,46 @@ pub async fn browser_oauth_login(headless: bool, app_id: &str) -> Result<OAuthRe
         println!("Or if on the same network, the redirect will be captured automatically.");
         println!();
     }
+    let server = tokio::spawn(async move {
+        axum::serve(listener, app).await.ok();
+    });
     let _ = open::that(&oauth_url);
 
-    let code: String = if headless {
-        let mut stdin_task = Some(tokio::spawn(read_code_from_stdin()));
+    let code: Result<String> = async {
+        let code = if headless {
+            let mut stdin_task = Some(tokio::spawn(read_code_from_stdin()));
 
-        tokio::select! {
-            result = async {
-                tokio::time::timeout(Duration::from_mins(5), rx.recv())
-                    .await
-                    .ok()
-                    .flatten()
-            } => {
-                if let Some(task) = stdin_task.take() {
-                    task.abort();
+            tokio::select! {
+                result = async {
+                    tokio::time::timeout(Duration::from_mins(5), rx.recv())
+                        .await
+                        .ok()
+                        .flatten()
+                } => {
+                    if let Some(task) = stdin_task.take() {
+                        task.abort();
+                    }
+                    result.ok_or(Error::Login)?
                 }
-                result.ok_or(Error::Login)?
-            }
 
-            result = stdin_task.as_mut().ok_or(Error::Login)? => {
-                // stdin path won → task already completed
-                result.map_err(|_| Error::Login)??
+                result = stdin_task.as_mut().ok_or(Error::Login)? => {
+                    // stdin path won → task already completed
+                    result.map_err(|_| Error::Login)??
+                }
             }
-        }
-    } else {
-        tokio::time::timeout(Duration::from_mins(5), rx.recv())
-            .await
-            .ok()
-            .flatten()
-            .ok_or(Error::Login)?
-    };
-
+        } else {
+            tokio::time::timeout(Duration::from_mins(5), rx.recv())
+                .await
+                .ok()
+                .flatten()
+                .ok_or(Error::Login)?
+        };
+        Ok(code)
+    }
+    .await;
     server.abort();
 
-    tracing::debug!("Received authorization code: {}", code);
-
-    let result = exchange_oauth_code(&code, app_id).await.map_err(|e| {
-        tracing::error!("OAuth code exchange failed: {:?}", e);
-        Error::Login
-    })?;
+    let result = exchange_oauth_code(&code?, app_id).await?;
 
     Ok(result)
 }
@@ -381,6 +374,195 @@ async fn read_code_from_stdin() -> Result<String, Error> {
         Ok(code.to_string())
     } else {
         Ok(input.to_string())
+    }
+}
+
+// Requests in this client carry Qobuz-specific headers or OAuth query credentials.
+fn api_client_builder() -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
+        .https_only(true)
+        .redirect(reqwest::redirect::Policy::none())
+        .referer(false)
+}
+
+async fn collect_playlist<F>(id: u32, mut page: impl FnMut(usize) -> F) -> Result<Playlist>
+where
+    F: std::future::Future<Output = Result<Playlist>>,
+{
+    const MAX_ENTRIES: usize = 10_000;
+    const MAX_PAGES: usize = 100;
+    let invalid = || Error::Api {
+        message: "Could not verify the complete playlist.".into(),
+    };
+    let mut result = page(0).await?;
+    let total = result.tracks_count;
+    if total > MAX_ENTRIES {
+        return Err(Error::Api {
+            message: "Playlist exceeds the playback limit.".into(),
+        });
+    }
+
+    if result.id == id && total == 0 && result.tracks.is_none() {
+        return Ok(result);
+    }
+    let mut tracks = result.tracks.take().ok_or_else(invalid)?;
+    let mut entry_ids = std::collections::HashSet::new();
+    for request in 0..MAX_PAGES {
+        let mut batch = if request == 0 {
+            std::mem::take(&mut tracks)
+        } else {
+            let response = page(tracks.items.len()).await?;
+            if response.id != id || response.tracks_count != total {
+                return Err(invalid());
+            }
+            response.tracks.ok_or_else(invalid)?
+        };
+        if result.id != id
+            || usize::try_from(batch.total).ok() != Some(total)
+            || usize::try_from(batch.offset).ok() != Some(tracks.items.len())
+            || batch.items.len() > total.saturating_sub(tracks.items.len())
+            || batch.items.is_empty() && tracks.items.len() != total
+            || batch.items.iter().any(|entry| {
+                entry
+                    .playlist_track_id
+                    .is_some_and(|id| !entry_ids.insert(id))
+            })
+        {
+            return Err(invalid());
+        }
+        tracks.items.append(&mut batch.items);
+        if tracks.items.len() == total {
+            tracks.total = i64::try_from(total)?;
+            tracks.limit = tracks.total;
+            result.tracks = Some(tracks);
+            return Ok(result);
+        }
+    }
+    Err(invalid())
+}
+
+#[cfg(test)]
+mod playlist_pages {
+    use super::*;
+    use crate::qobuz_models::track::{Track, Tracks};
+
+    fn fixture(total: usize, offset: usize, length: usize) -> Playlist {
+        Playlist {
+            id: 8,
+            tracks_count: total,
+            tracks: Some(Tracks {
+                total: i64::try_from(total).unwrap_or_default(),
+                offset: i64::try_from(offset).unwrap_or_default(),
+                limit: 200,
+                items: (offset..offset.saturating_add(length))
+                    .map(|index| Track {
+                        id: 99,
+                        playlist_track_id: u64::try_from(index).ok(),
+                        ..Track::default()
+                    })
+                    .collect(),
+            }),
+            ..Playlist::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn collects_every_entry_even_if_all_titles_have_the_same_id() -> Result<()> {
+        let mut offsets = Vec::new();
+        let response = collect_playlist(8, |offset| {
+            offsets.push(offset);
+            std::future::ready(Ok(fixture(
+                627,
+                offset,
+                200.min(627_usize.saturating_sub(offset)),
+            )))
+        })
+        .await?;
+        assert_eq!(offsets, [0, 200, 400, 600]);
+        let tracks = response.tracks.unwrap_or_default();
+        assert_eq!(tracks.items.len(), 627);
+        assert!(
+            tracks
+                .items
+                .iter()
+                .filter_map(|track| track.playlist_track_id)
+                .eq(0..627)
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn empty_and_single_playlists_are_complete() -> Result<()> {
+        for count in [0, 1] {
+            let response = collect_playlist(8, |offset| {
+                std::future::ready(Ok(fixture(count, offset, count)))
+            })
+            .await?;
+            assert_eq!(response.tracks.unwrap_or_default().items.len(), count);
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn rejects_failed_mismatched_and_repeated_pages() {
+        for response in [
+            Err(Error::Api {
+                message: "Synthetic network failure".into(),
+            }),
+            Ok(fixture(4, 2, 0)),
+            Ok(fixture(5, 2, 2)),
+            Ok(fixture(4, 0, 2)),
+            Ok(Playlist {
+                tracks: Some(Tracks {
+                    offset: 2,
+                    ..fixture(4, 0, 2).tracks.unwrap_or_default()
+                }),
+                ..fixture(4, 2, 0)
+            }),
+        ] {
+            let mut responses = [Ok(fixture(4, 0, 2)), response].into_iter();
+            assert!(
+                collect_playlist(8, |_| std::future::ready(
+                    responses.next().unwrap_or_else(|| Err(Error::Login))
+                ))
+                .await
+                .is_err()
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn dropping_the_collector_drops_its_in_flight_page() {
+        use std::{
+            cell::Cell,
+            future::{pending, poll_fn},
+            task::Poll,
+        };
+        struct Request<'a>(&'a Cell<bool>);
+        impl Drop for Request<'_> {
+            fn drop(&mut self) {
+                self.0.set(true);
+            }
+        }
+        let dropped = Cell::new(false);
+        let mut collector = Box::pin(collect_playlist(8, |offset| {
+            let dropped = &dropped;
+            async move {
+                if offset == 0 {
+                    return Ok(fixture(2, 0, 1));
+                }
+                let _request = Request(dropped);
+                pending().await
+            }
+        }));
+        poll_fn(|context| {
+            assert!(std::future::Future::poll(collector.as_mut(), context).is_pending());
+            Poll::Ready(())
+        })
+        .await;
+        assert!(!dropped.get());
+        drop(collector);
+        assert!(dropped.get());
     }
 }
 
@@ -414,7 +596,7 @@ impl QobuzClient {
         app_id: &str,
         backend: StreamingBackend,
     ) -> Result<Self> {
-        let http_client = reqwest::Client::builder().cookie_store(true).build()?;
+        let http_client = api_client_builder().cookie_store(true).build()?;
 
         Ok(Self {
             backend,
@@ -449,7 +631,6 @@ impl QobuzClient {
 
     /// Tells Qobuz a track started streaming, as the web player does once per track.
     pub async fn report_streaming_start(&self, track_id: u32, format_id: i32) -> Result<()> {
-        tracing::info!("Reporting streaming start: {track_id}");
         let event = StreamingStart {
             track_id,
             date: time::OffsetDateTime::now_utc().unix_timestamp(),
@@ -471,8 +652,6 @@ impl QobuzClient {
         events: &[StreamingEnd],
         software_version: &str,
     ) -> Result<()> {
-        tracing::info!("Reporting streaming end");
-
         let endpoint = format!("{}{}", self.base_url, Endpoint::ReportStreamingEnd);
         let report = StreamingEndReport {
             events,
@@ -539,16 +718,39 @@ impl QobuzClient {
     }
 
     pub async fn playlist(&self, playlist_id: u32) -> Result<Playlist> {
+        self.playlist_page(playlist_id, 0, "500").await
+    }
+
+    async fn playlist_page(
+        &self,
+        playlist_id: u32,
+        offset: usize,
+        limit: &str,
+    ) -> Result<Playlist> {
         let endpoint = format!("{}{}", self.base_url, Endpoint::Playlist);
-        let id_string = playlist_id.to_string();
-        let params = vec![
-            ("limit", "500"),
+        let id = playlist_id.to_string();
+        let offset = offset.to_string();
+        let params = [
+            ("limit", limit),
             ("extra", "tracks"),
-            ("playlist_id", id_string.as_str()),
-            ("offset", "0"),
+            ("playlist_id", id.as_str()),
+            ("offset", offset.as_str()),
         ];
 
         self.get(&endpoint, Some(&params)).await
+    }
+
+    /// Fetch a verified, complete playlist without modifying its server order.
+    /// Dropping the future cancels the outstanding page request.
+    pub async fn complete_playlist(&self, id: u32) -> Result<Playlist> {
+        tokio::time::timeout(
+            std::time::Duration::from_secs(30),
+            collect_playlist(id, |offset| self.playlist_page(id, offset, "200")),
+        )
+        .await
+        .map_err(|_| Error::Api {
+            message: "Playlist loading timed out.".into(),
+        })?
     }
 
     pub async fn create_playlist(
@@ -679,11 +881,7 @@ impl QobuzClient {
 
         let result: StartResponse = self.post(&endpoint, form_data).await?;
 
-        tracing::info!("Session renewed: {}", result.session_id);
-
-        if let Some(infos) = &result.infos {
-            tracing::debug!("Session infos: {}", infos);
-        }
+        tracing::info!("Qobuz session renewed");
 
         if let StreamingBackend::Session { session } = &mut self.backend {
             *session = Some(result);
@@ -779,14 +977,7 @@ impl QobuzClient {
                 )
                 .await?;
 
-                let info = serde_json::from_str::<TrackInfo>(&response).map_err(|error| {
-                    tracing::debug!("TrackInfo deserialize error: {error}");
-                    tracing::debug!("Response was: {response}");
-
-                    Error::DeserializeJSON {
-                        message: error.to_string(),
-                    }
-                })?;
+                let info: TrackInfo = decode_response(&response)?;
 
                 Ok(StreamingInfo {
                     inner: StreamingInfoInner::Session(info),
@@ -843,8 +1034,6 @@ impl QobuzClient {
             let session_key = crypto::derive_session_key(&infos)?;
             let content_key = crypto::unwrap_content_key(&session_key, key_str)?;
 
-            tracing::debug!("Derived content key for key_id: {:?}", track_info.key_id);
-
             Some(content_key)
         } else {
             tracing::warn!("No encryption key available");
@@ -852,7 +1041,7 @@ impl QobuzClient {
         };
 
         let seg0_url = track_info.url_template.replace("$SEGMENT$", "0");
-        let init_bytes = fetch_segment(&seg0_url, 0).await?;
+        let init_bytes = fetch_segment(&seg0_url).await?;
         let init_info = cmaf::parse_init_segment(&init_bytes)?;
 
         let audio_segments = init_info.segment_table.len();
@@ -1101,18 +1290,7 @@ impl QobuzClient {
                 message: error.to_string(),
             })?;
 
-        let str = response.as_str();
-        let item = match serde_json::from_str::<T>(str) {
-            Ok(item) => item,
-            Err(err) => {
-                tracing::error!("Failed to deserialize: {str}. Error: {err}");
-                return Err(Error::DeserializeJSON {
-                    message: err.to_string(),
-                });
-            }
-        };
-
-        Ok(item)
+        decode_response(&response)
     }
 
     async fn post<T>(&self, endpoint: &str, params: HashMap<&str, &str>) -> Result<T>
@@ -1126,13 +1304,7 @@ impl QobuzClient {
                 message: error.to_string(),
             })?;
 
-        let item = serde_json::from_str::<T>(response.as_str()).map_err(|error| {
-            Error::DeserializeJSON {
-                message: error.to_string(),
-            }
-        })?;
-
-        Ok(item)
+        decode_response(&response)
     }
 
     async fn post_json<TResponse, TBody>(&self, endpoint: &str, body: &TBody) -> Result<TResponse>
@@ -1147,13 +1319,7 @@ impl QobuzClient {
                 message: error.to_string(),
             })?;
 
-        let item = serde_json::from_str::<TResponse>(response.as_str()).map_err(|error| {
-            Error::DeserializeJSON {
-                message: error.to_string(),
-            }
-        })?;
-
-        Ok(item)
+        decode_response(&response)
     }
 
     pub async fn similar_artists(
@@ -1217,7 +1383,7 @@ impl QobuzClient {
     async fn make_post_call(&self, endpoint: &str, params: HashMap<&str, &str>) -> Result<String> {
         let headers = client_headers(&self.app_id, Some(&self.user_token))?;
 
-        tracing::debug!("calling {} endpoint, with params {params:?}", endpoint);
+        tracing::debug!("Calling the Qobuz API");
         let response = self
             .http_client
             .request(Method::POST, endpoint)
@@ -1235,7 +1401,7 @@ impl QobuzClient {
     {
         let headers = client_headers(&self.app_id, Some(&self.user_token))?;
 
-        tracing::debug!("calling {} endpoint, with JSON body", endpoint);
+        tracing::debug!("Sending a JSON request to the Qobuz API");
 
         let response = self
             .http_client
@@ -1268,13 +1434,22 @@ struct StartResponse {
     infos: Option<String>,
 }
 
+fn decode_response<T: serde::de::DeserializeOwned>(response: &str) -> Result<T> {
+    serde_json::from_str(response).map_err(|err| Error::DeserializeJSON {
+        message: format!(
+            "Invalid Qobuz response at line {}, column {}",
+            err.line(),
+            err.column()
+        ),
+    })
+}
+
 async fn handle_response(response: Response) -> Result<String> {
     if response.status().is_success() {
-        let res = response.text().await.unwrap_or_default();
-        Ok(res)
+        Ok(response.text().await?)
     } else {
         Err(Error::Api {
-            message: response.text().await.unwrap_or_default(),
+            message: format!("Qobuz HTTP status {}", response.status()),
         })
     }
 }
@@ -1290,17 +1465,23 @@ async fn make_get_call(
     let mut headers = client_headers(app_id, user_token)?;
 
     if let Some(session_id) = session {
-        headers.insert("X-Session-Id", HeaderValue::from_str(session_id)?);
+        let mut value = HeaderValue::from_str(session_id)?;
+        value.set_sensitive(true);
+        headers.insert("X-Session-Id", value);
     }
 
-    tracing::debug!("calling {} endpoint, with params {params:?}", endpoint);
+    tracing::debug!("Calling the Qobuz API");
     let request = client.request(Method::GET, endpoint).headers(headers);
 
     if let Some(p) = params {
-        let response = request.query(&p).send().await?;
+        let response = request
+            .query(&p)
+            .send()
+            .await
+            .map_err(reqwest::Error::without_url)?;
         handle_response(response).await
     } else {
-        let response = request.send().await?;
+        let response = request.send().await.map_err(reqwest::Error::without_url)?;
         handle_response(response).await
     }
 }
@@ -1308,19 +1489,19 @@ async fn make_get_call(
 fn client_headers(app_id: &str, user_token: Option<&str>) -> Result<HeaderMap> {
     let mut headers = HeaderMap::new();
 
-    tracing::debug!("adding app_id to request headers: {}", app_id);
     headers.insert("X-App-Id", HeaderValue::from_str(app_id)?);
 
     if let Some(token) = user_token {
-        tracing::debug!("adding token to request headers: {}", token);
-        if is_delegated(token) {
-            headers.insert(
+        let (name, mut value) = if is_delegated(token) {
+            (
                 "Authorization",
                 HeaderValue::from_str(&format!("Bearer {token}"))?,
-            );
+            )
         } else {
-            headers.insert("X-User-Auth-Token", HeaderValue::from_str(token)?);
-        }
+            ("X-User-Auth-Token", HeaderValue::from_str(token)?)
+        };
+        value.set_sensitive(true);
+        headers.insert(name, value);
     }
 
     headers.insert(
@@ -1356,7 +1537,7 @@ pub fn delegated_user_id(token: &str) -> Option<i64> {
 
 const OAUTH_PRIVATE_KEY: &str = "6lz8C03UDIC7";
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct OAuthResult {
     pub user_auth_token: String,
     pub user_id: i64,
@@ -1367,7 +1548,7 @@ struct RefreshResponse {
     jwt_api: DelegatedToken,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct DelegatedToken {
     pub jwt: String,
     /// Unix time.
@@ -1411,22 +1592,14 @@ struct StatusResponse {
 
 /// Exchange an OAuth authorization code for a `user_auth_token`.
 pub async fn exchange_oauth_code(code: &str, app_id: &str) -> Result<OAuthResult> {
-    let http_client = reqwest::Client::new();
+    let http_client = api_client_builder().build().map_err(|_| Error::Login)?;
     let endpoint = format!("{API_URL}oauth/callback");
     let params = vec![("code", code), ("private_key", OAUTH_PRIVATE_KEY)];
 
-    let response = make_get_call(&endpoint, Some(&params), &http_client, app_id, None, None).await;
-
-    let response = match response {
-        Ok(r) => r,
-        Err(e) => {
-            tracing::error!("oauth/callback API error: {e}");
-            return Err(e);
-        }
-    };
-
-    let json: Value = serde_json::from_str(response.as_str())
-        .or(Err(Error::DeserializeJSON { message: response }))?;
+    let response = make_get_call(&endpoint, Some(&params), &http_client, app_id, None, None)
+        .await
+        .map_err(|_| Error::Login)?;
+    let json: Value = serde_json::from_str(&response).map_err(|_| Error::Login)?;
 
     let user_auth_token = json
         .get("token")
@@ -1457,11 +1630,17 @@ fn build_oauth_url(app_id: &str, redirect_port: u16) -> String {
 }
 
 /// What the web player bundle holds: the app id and the per-timezone secrets that sign file based streaming requests, with the path of the bundle they were read from.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Secrets {
     pub bundle: String,
     pub app_id: String,
     pub timezone_secrets: HashMap<String, String>,
+}
+
+impl std::fmt::Debug for Secrets {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Secrets").finish_non_exhaustive()
+    }
 }
 
 /// The web player secrets: `cached` while the login page still names its bundle or cannot be read, otherwise read from the bundle it names.
@@ -1472,19 +1651,22 @@ pub async fn secrets(cached: Option<&Secrets>) -> Result<Secrets> {
             let Some(cached) = cached else {
                 return Err(err);
             };
-            tracing::warn!("Keeping the cached web player secrets: {err}");
+            tracing::warn!("Keeping cached Qobuz web player settings after a refresh failure");
             Ok(cached.clone())
         }
     }
 }
 
 async fn read_secrets(cached: Option<&Secrets>) -> Result<Secrets> {
-    let http_client = reqwest::Client::new();
+    let http_client = reqwest::Client::builder()
+        .https_only(true)
+        .referer(false)
+        .build()?;
     let bundle = bundle_path(&http_client).await?;
     if let Some(cached) = cached.filter(|cached| cached.bundle == bundle) {
         return Ok(cached.clone());
     }
-    tracing::info!("Reading the web player bundle {bundle}");
+    tracing::debug!("Reading the Qobuz web player bundle");
     let script = http_client
         .get(format!("{PLAY_URL}{bundle}"))
         .send()
@@ -1502,7 +1684,7 @@ async fn read_secrets(cached: Option<&Secrets>) -> Result<Secrets> {
 
 /// The one of the per-timezone secrets that signs requests from the user's region, found by trying them.
 pub async fn active_secret(secrets: &Secrets, user_token: &str) -> Result<String> {
-    let http_client = reqwest::Client::new();
+    let http_client = api_client_builder().build()?;
     find_active_secret(
         &secrets.timezone_secrets,
         API_URL,
@@ -1622,7 +1804,7 @@ async fn find_active_secret(
     tracing::debug!("probing {} timezone secrets", secrets.len());
     let audio_quality = AudioQuality::Mp3;
 
-    for (timezone, secret) in secrets {
+    for secret in secrets.values() {
         let response = track_url(
             64_868_955,
             secret,
@@ -1635,7 +1817,6 @@ async fn find_active_secret(
         .await;
 
         if response.is_ok() {
-            tracing::debug!("found active secret for timezone: {}", timezone);
             return Ok(secret.clone());
         }
     }
@@ -1679,7 +1860,9 @@ async fn track_url(
         None,
     )
     .await?;
-    serde_json::from_str(&response).map_err(|_| Error::DeserializeJSON { message: response })
+    serde_json::from_str(&response).map_err(|_| Error::DeserializeJSON {
+        message: "Invalid Qobuz streaming response".to_string(),
+    })
 }
 
 fn capitalize(s: &mut str) {
@@ -1696,6 +1879,78 @@ pub struct SuccessfulResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invalid_response_errors_do_not_include_response_values() {
+        let result = decode_response::<u32>(r#""private-test-value""#);
+        assert!(matches!(result, Err(Error::DeserializeJSON { ref message })
+            if message.contains("line 1") && !message.contains("private-test-value")));
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn authentication_headers_are_sensitive() {
+        for (token, header) in [
+            ("test-placeholder", "X-User-Auth-Token"),
+            ("mock.payload.signature", "Authorization"),
+        ] {
+            let headers = client_headers("test-app", Some(token)).unwrap();
+            assert!(headers.get(header).is_some_and(HeaderValue::is_sensitive));
+            assert!(!format!("{headers:?}").contains(token));
+        }
+    }
+
+    #[tokio::test]
+    #[allow(clippy::unwrap_used)]
+    async fn qobuz_api_rejects_plaintext_and_does_not_follow_redirects() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let entry = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let destination = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let endpoint = format!("http://{}/oauth", entry.local_addr().unwrap());
+        let target = destination.local_addr().unwrap();
+        let production = api_client_builder().no_proxy().build().unwrap();
+        assert!(production.get(&endpoint).send().await.is_err());
+        assert!(
+            tokio::time::timeout(Duration::from_millis(60), entry.accept())
+                .await
+                .is_err()
+        );
+
+        let serve = tokio::spawn(async move {
+            let (mut stream, _) = entry.accept().await.unwrap();
+            let mut buf = vec![0; 4096];
+            let _ = stream.read(&mut buf).await.unwrap();
+            let response = format!(
+                "HTTP/1.1 307 Temporary Redirect\r\nLocation: http://{target}/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            );
+            stream.write_all(response.as_bytes()).await.unwrap();
+        });
+        // Exercise just the redirect rule locally without a real account or external TLS.
+        let client = api_client_builder()
+            .https_only(false)
+            .no_proxy()
+            .timeout(Duration::from_secs(2))
+            .build()
+            .unwrap();
+        let result = make_get_call(
+            &endpoint,
+            Some(&[("code", "synthetic-code")]),
+            &client,
+            "fixture-app",
+            Some("synthetic-token"),
+            Some("synthetic-session"),
+        )
+        .await;
+        assert!(matches!(result, Err(Error::Api { message }) if message.contains("307")));
+        serve.await.unwrap();
+        assert!(
+            tokio::time::timeout(Duration::from_millis(60), destination.accept())
+                .await
+                .is_err()
+        );
+    }
 
     #[test]
     fn a_delegated_token_names_its_user() {

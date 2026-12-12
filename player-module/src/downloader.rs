@@ -45,11 +45,9 @@ impl Downloader {
         self.database.set_cache_entry(cache_path.as_path()).await?;
 
         if cache_path.exists() {
-            tracing::info!("Playing from cache: {}", cache_path.display());
+            tracing::debug!("Playing from the media cache");
             return Ok(DownloadResult::Cached(cache_path));
         }
-
-        tracing::info!("Streaming: {}", track.title);
 
         let stream = self.client.stream_track(cache_path, streaming_info).await?;
 

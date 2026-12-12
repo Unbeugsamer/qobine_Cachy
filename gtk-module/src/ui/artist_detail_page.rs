@@ -64,17 +64,14 @@ impl ArtistDetailPage {
         on_open_artist: Rc<dyn Fn(ArtistHeaderInfo)>,
         ui_event_sender: UiEventSender,
     ) -> Self {
-        let empty_title = gtk::Box::builder().hexpand(true).build();
-        let nav_bar = adw::HeaderBar::builder().title_widget(&empty_title).build();
-
         let name = gtk::Label::builder()
             .css_classes(["title-1"])
             .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
             .build();
 
         let play_button = gtk::Button::builder()
             .label("Play")
-            .icon_name("media-playback-start-symbolic")
             .css_classes(vec!["suggested-action", "pill"])
             .build();
 
@@ -85,13 +82,11 @@ impl ArtistDetailPage {
             }
         });
 
-        let spacer = gtk::Box::builder().height_request(50).build();
-
         let header = build_detail_header(
             client.clone(),
             controls.clone(),
             ui_event_sender.clone(),
-            vec![name.clone().upcast(), spacer.upcast()],
+            vec![name.clone().upcast()],
             vec![play_button],
             DetailType::Artist(artist_id),
         );
@@ -110,15 +105,18 @@ impl ArtistDetailPage {
         let menu = header.playlist_menu;
 
         let toolbar = adw::ToolbarView::new();
-        toolbar.add_top_bar(&nav_bar);
+        let nav_bar = super::search_page::detail_headerbar("Artist", &name);
+        let header_surface = super::header::surface(&nav_bar);
+        toolbar.add_top_bar(&header_surface);
         toolbar.set_content(Some(&stack));
+        super::frosted::underlay_toolbar(&toolbar, &stack, true);
 
         let page = adw::NavigationPage::builder()
             .title("Artist")
             .child(&toolbar)
             .build();
 
-        let s = Self {
+        Self {
             page,
             client,
             controls,
@@ -136,14 +134,17 @@ impl ArtistDetailPage {
             track_rows: Rc::new(RefCell::new(HashMap::new())),
             current_selected_id: Rc::new(RefCell::new(None)),
             ui_event_sender,
-        };
-
-        s.load_artist();
-
-        s
+        }
     }
 
-    fn load_artist(&self) {
+    #[cfg(test)]
+    pub(crate) fn fixture_render(&self, artwork: &gtk::gdk::Texture) {
+        self.name.set_label("Northern Lights");
+        self.cover.set_paintable(Some(artwork));
+        self.stack.set_visible_child_name("content");
+    }
+
+    pub(crate) fn load_artist(&self) {
         if *self.loaded.borrow() {
             return;
         }
@@ -258,7 +259,7 @@ impl ArtistDetailPage {
                     stack.set_visible_child_name("content");
                 }
                 Err(err) => {
-                    tracing::error!("Failed to load artist {artist_id}: {err}");
+                    tracing::error!("Failed to load artist: {err}");
                     stack.set_visible_child_name("content");
                 }
             }

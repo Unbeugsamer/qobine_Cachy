@@ -1,4 +1,7 @@
-name: On Pull Request To Main
+name: Checks and test Flatpak
+permissions:
+  contents: read
+
 on:
   workflow_dispatch:
   pull_request:
@@ -7,22 +10,50 @@ on:
     paths:
       - "**.rs"
       - "**.html"
+      - "web-module/package*.json"
+      - "player-module/migrations/**"
+      - "player-module/.sqlx/**"
       - "**/Cargo.lock"
       - "**/Cargo.toml"
       - ".github/**"
-      - ".sqlx/**"
+      - "gtk-module/**/*.css"
+      - "gtk-module/resources/**"
+      - "flatpak/**"
+      - "README.md"
+      - "ROADMAP.md"
+      - "AGENTS.md"
+      - "CHANGELOG.md"
+      - "docs/**"
+      - "gtk-module/*.md"
+      - "io.github.unbeugsamer.QobinePlasma.json"
+      - "cargo-sources.json"
   push:
     branches:
       - main
     paths:
       - "**.rs"
       - "**.html"
+      - "web-module/package*.json"
+      - "player-module/migrations/**"
+      - "player-module/.sqlx/**"
       - "**/Cargo.lock"
       - "**/Cargo.toml"
       - ".github/**"
+      - "gtk-module/**/*.css"
+      - "gtk-module/resources/**"
+      - "flatpak/**"
+      - "README.md"
+      - "ROADMAP.md"
+      - "AGENTS.md"
+      - "CHANGELOG.md"
+      - "docs/**"
+      - "gtk-module/*.md"
+      - "io.github.unbeugsamer.QobinePlasma.json"
+      - "cargo-sources.json"
 
 jobs:
   format-check:
+    if: github.event_name != 'workflow_dispatch'
     name: Format Check
     runs-on: ubuntu-latest
 
@@ -39,7 +70,7 @@ jobs:
 
       - name: Web install dependencies
         working-directory: web-module
-        run: npm i
+        run: npm ci
 
       - name: Web format check
         working-directory: web-module
@@ -49,6 +80,7 @@ jobs:
         run: cargo fmt --check
 
   pre-merge:
+    if: github.event_name != 'workflow_dispatch'
     name: Pre-merge checks
     strategy:
       fail-fast: false
@@ -58,14 +90,6 @@ jobs:
             target: x86_64-unknown-linux-gnu
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
-          - os: macos-latest
-            target: x86_64-apple-darwin
-          - os: macos-latest
-            target: aarch64-apple-darwin
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-          - os: windows-11-arm
-            target: aarch64-pc-windows-msvc
 
     runs-on: ${{ matrix.os }}
 
@@ -73,58 +97,208 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Update apt
-        if: startsWith(matrix.os, 'ubuntu')
-        run: |
-          sudo apt-get update
-
       - name: Install dependencies
-        if: startsWith(matrix.os, 'ubuntu')
         run: |
           sudo apt-get update
           sudo apt-get install -y pkg-config libasound2-dev
 
       - name: Test
-        run: cargo test --workspace --exclude qobuz-client --exclude gtk-module
+        run: |
+          cargo test --locked --workspace --exclude qobuz-client --exclude gtk-module
+          cargo test --locked -p qobuz-client --lib
 
       - name: Clippy
-        if: startsWith(matrix.os, 'ubuntu')
-        run: cargo clippy --workspace --features gpio --exclude gtk-module -- -D warnings
-
-      - name: Clippy
-        if: startsWith(matrix.os, 'windows')
-        run: cargo clippy --workspace --exclude gtk-module -- -D warnings
-
-      - name: Clippy
-        if: startsWith(matrix.os, 'mac')
-        run: cargo clippy --workspace --exclude gtk-module -- -D warnings
+        run: cargo clippy --locked --workspace --features gpio --exclude gtk-module -- -D warnings
 
       - name: Build optional features
-        if: startsWith(matrix.os, 'ubuntu')
-        run: cargo build --workspace --features gpio --exclude gtk-module
+        run: cargo build --locked --workspace --features gpio --exclude gtk-module
 
   build-flatpak:
-    name: "Flatpak ${{ matrix.variant.arch }}"
+    name: "Test Flatpak ${{ matrix.variant.arch }}"
     runs-on: ${{ matrix.variant.runner }}
 
     container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
       options: --privileged
 
     strategy:
+      fail-fast: false
       matrix:
-        variant:
-          - arch: x86_64
-            runner: ubuntu-latest
-          - arch: aarch64
-            runner: ubuntu-24.04-arm
+        variant: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[{"arch":"x86_64","runner":"ubuntu-24.04"}]' || '[{"arch":"x86_64","runner":"ubuntu-24.04"},{"arch":"aarch64","runner":"ubuntu-24.04-arm"}]') }}
 
     steps:
       - uses: actions/checkout@v4
 
-      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+      - name: Validate Flatpak metadata
+        run: |
+          desktop-file-validate flatpak/io.github.unbeugsamer.QobinePlasma.desktop
+          appstreamcli validate --no-net flatpak/io.github.unbeugsamer.QobinePlasma.metainfo.xml
+
+      - name: Build Qobine Plasma x86_64
+        id: plasma_x86
+        if: matrix.variant.arch == 'x86_64'
+        shell: bash
+        run: |
+          mkdir -p out
+          # Keep Flatpak from updating the system SDK in the container's image layers.
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          python3 - <<'PYTHON'
+          import json
+          import shlex
+          from pathlib import Path
+          path = Path("io.github.unbeugsamer.QobinePlasma.json")
+          manifest = json.loads(path.read_text())
+          module = manifest["modules"][0]
+          module["run-tests"] = True
+          test, = module["test-commands"]
+          select_fixture = '''
+          import json
+          import shutil
+          from pathlib import Path
+          artifacts = set()
+          for line in Path("target/ui-test-output.json").read_text().splitlines():
+              try:
+                  entry = json.loads(line)
+              except ValueError:
+                  print(line)
+                  continue
+              if (entry.get("reason") == "compiler-artifact"
+                      and entry.get("target", {}).get("name") == "gtk_module"
+                      and entry.get("profile", {}).get("test")
+                      and entry.get("executable")):
+                  artifacts.add(entry["executable"])
+          if len(artifacts) != 1:
+              raise SystemExit(f"Expected one GTK test executable, found {len(artifacts)}")
+          shutil.copy2(artifacts.pop(), "target/qobine-ui-fixture")
+          '''
+          module["test-commands"] = [
+              f"{test} --message-format=json >target/ui-test-output.json",
+              f"python3 -c {shlex.quote(select_fixture)}",
+          ]
+          Path(".qobine-plasma-ci.json").write_text(json.dumps(manifest))
+          PYTHON
+          if flatpak-builder --user --disable-rofiles-fuse --install-deps-from=flathub \
+              --force-clean --keep-build-dirs --default-branch=test --arch=x86_64 \
+              --repo=out/secure-repo --subject="Built from ${GITHUB_SHA}" \
+              out/secure-build .qobine-plasma-ci.json >out/secure-build.log 2>&1; then
+            flatpak build-bundle out/secure-repo out/qobine-plasma-x86_64.flatpak \
+              io.github.unbeugsamer.QobinePlasma test
+          else
+            status=$?
+            grep -Ei '^error|fatal|segmentation fault|^caused by|^failed|can.t (build|download)|^ *error\[' \
+              out/secure-build.log | tail -12 | sed -E 's#https?://[^ ]+#[URL]#g; s/^/::error::/' || true
+            echo "::error::Qobine Plasma flatpak-builder exit code $status"
+            exit "$status"
+          fi
+
+      - name: Verify bundled SQLite in the installed x86_64 Flatpak
+        if: steps.plasma_x86.outcome == 'success'
+        shell: bash
+        run: |
+          flatpak install --user --noninteractive --bundle out/qobine-plasma-x86_64.flatpak
+          version="$(dbus-run-session -- flatpak run --user --unshare=network io.github.unbeugsamer.QobinePlasma//test --sqlite-version)"
+          python3 - "$version" <<'PYTHON'
+          import sys
+          version = tuple(int(part) for part in sys.argv[1].split("."))
+          if len(version) != 3 or version < (3, 54, 0):
+              raise SystemExit("Bundled SQLite must be at least 3.54.0")
+          print("Bundled SQLite", sys.argv[1])
+          PYTHON
+
+      - name: Upload Qobine Plasma x86_64
+        if: matrix.variant.arch == 'x86_64'
+        uses: actions/upload-artifact@v4
         with:
-          bundle: qobine-${{ matrix.variant.arch }}.flatpak
-          manifest-path: io.github.sofusa.qobine.json
-          cache-key: flatpak-builder-${{ matrix.variant.arch }}-${{ github.sha }}
+          name: qobine-plasma-test-x86_64
+          path: out/qobine-plasma-x86_64.flatpak
+          if-no-files-found: error
+
+      - name: Capture Frosted GTK visuals with synthetic data
+        id: frosted_capture
+        if: steps.plasma_x86.outcome == 'success'
+        shell: bash
+        run: |
+          phase='preparing test fixture'
+          capture_failed() {
+            echo "::error::Frosted visual capture failed while $phase"
+            for log in out/ui-weston.log out/ui-capture.log; do
+              if [[ -f "$log" ]]; then
+                tail -12 "$log" | sed -E 's#https?://[^ ]+#[URL]#g; s#/(home|__w|tmp)/[^ ]+#[PATH]#g; s/^/::error::/'
+              fi
+            done
+          }
+          trap capture_failed ERR
+          fixture=.flatpak-builder/build/gtk-module/target/qobine-ui-fixture
+          if [[ ! -x "$fixture" ]]; then
+            echo '::error::Flatpak builder did not preserve the GTK visual fixture'
+            exit 1
+          fi
+          install -m755 "$fixture" out/gtk-fixture
+          output="$PWD/out/ui-visuals"
+          mkdir -p "$output"
+          phase='starting headless Weston'
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          export WAYLAND_DISPLAY=wayland-qobine-fixture
+          weston --backend=headless --socket="$WAYLAND_DISPLAY" --idle-time=0 \
+            --width=1280 --height=800 >out/ui-weston.log 2>&1 &
+          compositor=$!
+          trap 'kill "$compositor" 2>/dev/null || true' EXIT
+          for attempt in {1..10}; do
+            test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" && break
+            if ! kill -0 "$compositor" 2>/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+          phase='rendering the GTK fixture in the installed app runtime'
+          views=(frosted-scroll-overlapping-glass frosted-search-minimum frosted-playlist-minimum)
+          motion=metadata-motion
+          capture=$(IFS=,; echo "${views[*]},$motion")
+          flatpak run --user --command=sh --socket=wayland --share=ipc \
+            --unshare=network --filesystem="$PWD/out" --env=GDK_BACKEND=wayland \
+            --env=GTK_A11Y=atspi --env=QOBINE_TEST_FULLSCREEN=1 \
+            --env=QOBINE_UI_CAPTURE="$capture" \
+            --env=QOBINE_UI_SCREENSHOTS="$output" io.github.unbeugsamer.QobinePlasma//test -ec '
+              dbus-run-session -- sh -ec '\''
+                gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus --method org.a11y.Bus.GetAddress >/dev/null
+                exec "$1" theme_and_original_profile_resolve_without_css_errors --include-ignored --nocapture
+              '\'' sh "$1"
+            ' sh "$PWD/out/gtk-fixture" >out/ui-capture.log 2>&1
+          cat out/ui-capture.log
+          for view in "${views[@]}"; do
+            test -s "$output/$view.png"
+          done
+          test -s "$output/motion/$motion-00.png"
+
+      - name: Encode Frosted animation captures
+        if: steps.frosted_capture.outcome == 'success'
+        shell: bash
+        run: |
+          output="$PWD/out/ui-visuals"
+          for first_frame in "$output"/motion/*-00.png; do
+            name=${first_frame%-00.png}
+            ffmpeg -hide_banner -loglevel error -framerate 12 -i "$name-%02d.png" \
+              -vf 'scale=960:-2' -pix_fmt yuv420p -an -c:v libvpx-vp9 -b:v 0 -crf 30 "$name.webm"
+          done
+          rm "$output"/motion/*.png
+
+      - name: Upload Frosted screenshots and animations
+        if: ${{ !cancelled() && steps.frosted_capture.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qobine-frosted-ui-x86_64
+          path: out/ui-visuals
+          if-no-files-found: error
+
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        if: matrix.variant.arch != 'x86_64'
+        with:
+          bundle: qobine-plasma-${{ matrix.variant.arch }}.flatpak
+          manifest-path: io.github.unbeugsamer.QobinePlasma.json
           arch: ${{ matrix.variant.arch }}
+          branch: test
+          run-tests: true
+          cache: false
+          upload-artifact: true
+          artifact-name: qobine-plasma-test-${{ matrix.variant.arch }}

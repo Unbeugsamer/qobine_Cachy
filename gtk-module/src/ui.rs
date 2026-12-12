@@ -9,7 +9,7 @@ use controls_module::{
     models::{AlbumSimple, Artist, PlaylistSimple, Track},
     tracklist::PlayingEntity,
 };
-use gtk::{gdk, gio, prelude::*};
+use gtk::{gio, prelude::*};
 use player_module::client::StreamClient;
 
 use crate::{
@@ -23,12 +23,19 @@ use crate::{
 pub mod album_detail_page;
 pub mod albums_page;
 pub mod app_shell;
+pub mod appearance;
+mod artwork;
+use artwork::load_picture;
 pub mod artist_detail_page;
 pub mod artists_page;
+mod design;
 pub mod detail_page;
 pub mod discover_page;
 pub mod favorite_tracks_page;
+mod frosted;
 pub mod grid_page;
+mod header;
+mod navigation;
 pub mod now_playing_bar;
 pub mod playlist_detail_page;
 pub mod playlists_page;
@@ -37,91 +44,130 @@ pub mod queue;
 pub mod search_page;
 
 pub fn set_picture_from_url(url: Option<&str>, picture: &gtk::Picture) {
-    let Some(url) = url else {
-        return;
-    };
-
-    let file = gio::File::for_uri(url);
-    let picture = picture.clone();
-
-    file.load_bytes_async(gio::Cancellable::NONE, move |result| match result {
-        Ok((bytes, _)) => {
-            if let Ok(texture) = gdk::Texture::from_bytes(&bytes) {
-                picture.set_paintable(Some(&texture));
-            }
-        }
-        Err(err) => {
-            tracing::error!("Failed to load image: {err}");
-        }
-    });
+    if let Some(url) = url.filter(|url| !url.is_empty()) {
+        load_picture(url, picture, &gio::Cancellable::new());
+    }
 }
 
 pub fn build_album_tile(album: &AlbumSimple) -> adw::Bin {
     let vbox = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(6)
+        .spacing(4)
         .build();
 
     let cover = gtk::Picture::builder()
-        .width_request(200)
-        .height_request(200)
+        .can_shrink(true)
+        .content_fit(gtk::ContentFit::Cover)
         .build();
 
     set_picture_from_url(Some(&album.image), &cover);
-    let cover_frame = gtk::Frame::builder().child(&cover).build();
+    let placeholder = gtk::Image::from_icon_name("media-optical-symbolic");
+    placeholder.set_pixel_size(32);
+    placeholder.add_css_class("dim-label");
+    let artwork_content = gtk::Overlay::builder().child(&placeholder).build();
+    artwork_content.add_overlay(&cover);
+    let artwork = gtk::AspectFrame::builder()
+        .ratio(1.0)
+        .obey_child(false)
+        .child(&artwork_content)
+        .overflow(gtk::Overflow::Hidden)
+        .css_classes(["library-cover"])
+        .build();
 
+    // Let the cover determine the tile width and keep metadata at the same baselines.
     let title = gtk::Label::builder()
         .label(&album.title)
+        .tooltip_text(&album.title)
         .xalign(0.0)
-        .wrap(true)
-        .max_width_chars(20)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .max_width_chars(1)
         .build();
 
     let artist = gtk::Label::builder()
         .label(&album.artist.name)
+        .tooltip_text(&album.artist.name)
         .xalign(0.0)
         .css_classes(vec!["dim-label"])
-        .wrap(true)
-        .max_width_chars(20)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .max_width_chars(1)
         .build();
 
-    vbox.append(&cover_frame);
+    vbox.append(&artwork);
     vbox.append(&title);
     vbox.append(&artist);
 
     adw::Bin::builder()
         .child(&vbox)
-        .margin_end(12)
-        .margin_bottom(12)
-        .margin_top(12)
-        .margin_start(12)
+        .css_classes(["library-tile"])
         .build()
 }
 
 pub fn build_playlist_tile(playlist: &PlaylistSimple) -> adw::Bin {
-    let vbox = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(6)
-        .build();
-
     let cover = gtk::Picture::builder()
-        .width_request(200)
         .content_fit(gtk::ContentFit::Contain)
         .build();
 
-    let aspect = gtk::AspectFrame::builder().child(&cover).build();
+    let aspect = gtk::AspectFrame::builder()
+        .ratio(1.0)
+        .obey_child(false)
+        .width_request(200)
+        .height_request(200)
+        .child(&cover)
+        .build();
 
     set_picture_from_url(playlist.image.as_deref(), &cover);
     let cover_frame = gtk::Frame::builder().child(&aspect).build();
+    playlist_tile(playlist, &cover_frame)
+}
 
+fn build_editorial_playlist_tile(playlist: &PlaylistSimple) -> adw::Bin {
+    let placeholder = gtk::Image::builder()
+        .icon_name("view-list-symbolic")
+        .pixel_size(32)
+        .css_classes(["card", "dim-label"])
+        .build();
+    let cover = gtk::Picture::builder()
+        .content_fit(gtk::ContentFit::Contain)
+        .can_shrink(true)
+        .visible(false)
+        .build();
+    let artwork = gtk::Overlay::builder()
+        .width_request(232)
+        .height_request(132)
+        .halign(gtk::Align::Start)
+        .css_classes(["discover-playlist-artwork"])
+        .child(&placeholder)
+        .build();
+    artwork.add_overlay(&cover);
+    cover.connect_paintable_notify(move |cover| {
+        let show_cover = cover
+            .paintable()
+            .is_some_and(|image| (0.5..=4.0).contains(&image.intrinsic_aspect_ratio()));
+        placeholder.set_visible(!show_cover);
+        cover.set_visible(show_cover);
+    });
+    set_picture_from_url(playlist.image.as_deref(), &cover);
+    playlist_tile(playlist, &artwork)
+}
+
+fn playlist_tile(playlist: &PlaylistSimple, artwork: &impl IsA<gtk::Widget>) -> adw::Bin {
+    let vbox = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .valign(gtk::Align::Start)
+        .build();
     let title = gtk::Label::builder()
         .label(&playlist.title)
+        .tooltip_text(&playlist.title)
         .xalign(0.0)
         .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .lines(2)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
         .max_width_chars(20)
         .build();
 
-    vbox.append(&cover_frame);
+    vbox.append(artwork);
     vbox.append(&title);
 
     adw::Bin::builder()
@@ -141,11 +187,16 @@ pub fn build_artist_tile(artist: &Artist) -> adw::Bin {
         .build();
 
     let cover = gtk::Picture::builder()
-        .width_request(200)
         .content_fit(gtk::ContentFit::Contain)
         .build();
 
-    let aspect = gtk::AspectFrame::builder().child(&cover).build();
+    let aspect = gtk::AspectFrame::builder()
+        .ratio(1.0)
+        .obey_child(false)
+        .width_request(200)
+        .height_request(200)
+        .child(&cover)
+        .build();
 
     set_picture_from_url(artist.image.as_deref(), &cover);
     let cover_frame = gtk::Frame::builder().child(&aspect).build();
@@ -154,6 +205,9 @@ pub fn build_artist_tile(artist: &Artist) -> adw::Bin {
         .label(&artist.name)
         .xalign(0.0)
         .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .lines(2)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
         .max_width_chars(20)
         .build();
 
@@ -183,6 +237,25 @@ where
     button.connect_clicked(move |_| on_click());
 
     button
+}
+
+pub(crate) async fn set_track_favorite(
+    client: &StreamClient,
+    events: &UiEventSender,
+    track_id: u32,
+    favorite: bool,
+) -> bool {
+    let result = if favorite {
+        client.add_favorite_track(track_id).await
+    } else {
+        client.remove_favorite_track(track_id).await
+    };
+    if result.is_err() {
+        let _ = events.send(crate::UiEvent::Toast("Could not update favorites.".into()));
+        return false;
+    }
+    let _ = events.send(crate::UiEvent::FavoritesChanged);
+    true
 }
 
 pub fn format_time(seconds: u32) -> String {
@@ -238,19 +311,25 @@ pub fn build_track_row(
     let track_row_box = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
         .spacing(12)
-        .margin_top(10)
-        .margin_bottom(10)
-        .margin_start(12)
-        .margin_end(12)
+        .css_classes(["track-row-content"])
         .build();
 
     if show_cover {
-        let cover = gtk::Picture::builder().build();
-        let clamp = adw::Clamp::builder().child(&cover).maximum_size(75).build();
+        let cover = gtk::Picture::builder()
+            .can_shrink(true)
+            .content_fit(gtk::ContentFit::Cover)
+            .build();
+        let placeholder = gtk::Image::from_icon_name("audio-x-generic-symbolic");
+        placeholder.add_css_class("dim-label");
+        let artwork = gtk::Overlay::builder()
+            .child(&placeholder)
+            .css_classes(["track-list-cover"])
+            .overflow(gtk::Overflow::Hidden)
+            .valign(gtk::Align::Center)
+            .build();
+        artwork.add_overlay(&cover);
         set_picture_from_url(track.image.as_deref(), &cover);
-
-        let cover_frame = gtk::Frame::builder().child(&clamp).build();
-        track_row_box.append(&cover_frame);
+        track_row_box.append(&artwork);
     } else {
         let number_label = gtk::Label::builder()
             .label(format!("{:>2}", track.number))
@@ -264,6 +343,7 @@ pub fn build_track_row(
 
     let title_label = gtk::Label::builder()
         .label(track.title.clone())
+        .tooltip_text(&track.title)
         .xalign(0.0)
         .hexpand(true)
         .ellipsize(gtk::pango::EllipsizeMode::End)
@@ -281,6 +361,7 @@ pub fn build_track_row(
         if show_artist && let Some(artist_name) = &track.artist_name {
             let artist_label = gtk::Label::builder()
                 .label(artist_name.clone())
+                .tooltip_text(artist_name)
                 .css_classes(vec!["dim-label"])
                 .xalign(0.0)
                 .hexpand(true)
@@ -293,6 +374,7 @@ pub fn build_track_row(
         if show_album && let Some(album_title) = &track.album_title {
             let album_label = gtk::Label::builder()
                 .label(album_title.clone())
+                .tooltip_text(album_title)
                 .css_classes(vec!["dim-label"])
                 .xalign(0.0)
                 .hexpand(true)
@@ -323,9 +405,10 @@ pub fn build_track_row(
     };
 
     let menu = gio::Menu::new();
-    menu.append(Some("Add to queue"), Some("track.add-to-queue"));
     menu.append(Some("Play next"), Some("track.play-next"));
-    menu.append(Some(favorite_label), Some("track.toggle-favorite"));
+    menu.append(Some("Add to queue"), Some("track.add-to-queue"));
+    let collection = gio::Menu::new();
+    collection.append(Some(favorite_label), Some("track.toggle-favorite"));
 
     let playlist_section = gio::Menu::new();
 
@@ -344,7 +427,8 @@ pub fn build_track_row(
         }
     }
 
-    menu.append_submenu(Some("Add to playlist"), &playlist_section);
+    collection.append_submenu(Some("Add to playlist"), &playlist_section);
+    menu.append_section(None, &collection);
 
     let action_group = gio::SimpleActionGroup::new();
 
@@ -353,6 +437,7 @@ pub fn build_track_row(
 
     add_to_playlist_action.connect_activate({
         let client = client.clone();
+        let events = ui_event_sender.clone();
         let track_id = track.id;
 
         move |_, parameter| {
@@ -363,10 +448,18 @@ pub fn build_track_row(
 
             glib::MainContext::default().spawn_local({
                 let client = client.clone();
+                let events = events.clone();
 
                 async move {
-                    if let Err(err) = client.playlist_add_track(playlist_id, &[track_id]).await {
-                        tracing::error!("Failed to add track to playlist: {err}");
+                    if client
+                        .playlist_add_track(playlist_id, &[track_id])
+                        .await
+                        .is_ok()
+                    {
+                        let _ = events.send(crate::UiEvent::PlaylistContentsChanged(playlist_id));
+                    } else {
+                        let _ =
+                            events.send(crate::UiEvent::Toast("Could not update playlist.".into()));
                     }
                 }
             });
@@ -376,6 +469,7 @@ pub fn build_track_row(
     action_group.add_action(&add_to_playlist_action);
 
     let add_to_queue_action = gio::SimpleAction::new("add-to-queue", None);
+    add_to_queue_action.set_enabled(track.available);
 
     add_to_queue_action.connect_activate({
         let controls = controls.clone();
@@ -393,29 +487,11 @@ pub fn build_track_row(
 
     toggle_favorite_action.connect_activate({
         let track_id = track.id;
-        let client = client;
-        let ui_event_sender = ui_event_sender;
-
         move |_, _| {
-            glib::MainContext::default().spawn_local({
-                let client = client.clone();
-                let ui_event_sender = ui_event_sender.clone();
-
-                async move {
-                    let result = if is_favorite {
-                        client.remove_favorite_track(track_id).await
-                    } else {
-                        client.add_favorite_track(track_id).await
-                    };
-
-                    if let Err(error) = result {
-                        tracing::error!("{error}");
-                    }
-
-                    if let Err(error) = ui_event_sender.send(crate::UiEvent::FavoritesChanged) {
-                        tracing::error!("{error}");
-                    }
-                }
+            let client = client.clone();
+            let ui_event_sender = ui_event_sender.clone();
+            gtk::glib::spawn_future_local(async move {
+                set_track_favorite(&client, &ui_event_sender, track_id, !is_favorite).await;
             });
         }
     });
@@ -423,6 +499,7 @@ pub fn build_track_row(
     action_group.add_action(&toggle_favorite_action);
 
     let play_next_action = gio::SimpleAction::new("play-next", None);
+    play_next_action.set_enabled(track.available);
 
     play_next_action.connect_activate({
         let controls = controls;
@@ -446,12 +523,16 @@ pub fn build_track_row(
         .css_classes(vec!["flat"])
         .build();
 
+    if !gtk::IconTheme::for_display(&menu_button.display()).has_icon("view-more-symbolic") {
+        menu_button.set_label("Options");
+    }
     menu_button.insert_action_group("track", Some(&action_group));
 
     track_row_box.append(&menu_button);
 
     gtk::ListBoxRow::builder()
         .child(&track_row_box)
+        .css_classes(["media-track-row"])
         .activatable(true)
         .selectable(true)
         .build()
@@ -466,8 +547,8 @@ fn section(title: &str, content: &gtk::Widget) -> gtk::Box {
 
     let box_ = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(12)
-        .margin_top(24)
+        .spacing(8)
+        .margin_top(12)
         .build();
 
     box_.append(&title);
@@ -547,6 +628,7 @@ fn artist_scroller(
 fn playlist_scroller(
     playlists: &[PlaylistSimple],
     on_open_playlist: &Rc<dyn Fn(PlaylistHeaderInfo)>,
+    build_tile: fn(&PlaylistSimple) -> adw::Bin,
 ) -> gtk::Widget {
     let row = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
@@ -556,7 +638,7 @@ fn playlist_scroller(
         .build();
 
     for playlist in playlists {
-        let tile = build_playlist_tile(playlist).upcast();
+        let tile = build_tile(playlist).upcast();
         let id = playlist.id;
 
         let on_open = on_open_playlist.clone();

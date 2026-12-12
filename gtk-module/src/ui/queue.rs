@@ -4,7 +4,7 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use player_module::client::StreamClient;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -16,7 +16,6 @@ use controls_module::tracklist::{QueueItem, Tracklist};
 use crate::UiEventSender;
 use crate::ui::build_track_row;
 
-#[derive(Clone)]
 pub struct QueuePage {
     root: gtk::Box,
     controls: Controls,
@@ -26,6 +25,8 @@ pub struct QueuePage {
     owned_playlists: Rc<RefCell<Vec<PlaylistSimple>>>,
 
     listbox: gtk::ListBox,
+    pending: RefCell<Option<Vec<QueueItem>>>,
+    refresh_actions: Cell<bool>,
     queue_items: Rc<RefCell<Vec<QueueItem>>>,
     rows_by_queue_id: Rc<RefCell<HashMap<u64, gtk::ListBoxRow>>>,
 }
@@ -35,7 +36,7 @@ impl QueuePage {
         controls: Controls,
         client: Arc<StreamClient>,
         ui_event_sender: UiEventSender,
-    ) -> Self {
+    ) -> Rc<Self> {
         let listbox = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::Single)
             .css_classes(vec!["boxed-list"])
@@ -46,6 +47,7 @@ impl QueuePage {
             .build();
 
         let scrolled = gtk::ScrolledWindow::builder()
+            .css_classes(["glass-scroll"])
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vscrollbar_policy(gtk::PolicyType::Automatic)
             .propagate_natural_height(true)
@@ -84,7 +86,7 @@ impl QueuePage {
             }
         });
 
-        Self {
+        let page = Rc::new(Self {
             root,
             controls,
             client,
@@ -94,25 +96,48 @@ impl QueuePage {
             ui_event_sender,
             favorite_tracks: Rc::default(),
             owned_playlists: Rc::default(),
-        }
+            pending: RefCell::default(),
+            refresh_actions: Cell::new(false),
+        });
+        page.root.connect_map({
+            let page = Rc::downgrade(&page);
+            move |_| {
+                if let Some(page) = page.upgrade() {
+                    page.flush();
+                }
+            }
+        });
+        page
     }
 
     pub const fn widget(&self) -> &gtk::Box {
         &self.root
     }
 
-    pub fn load(&self, tracklist: &Tracklist) {
-        let new_queue_items: Vec<QueueItem> = tracklist
-            .queue()
-            .iter()
-            .map(|x| QueueItem {
-                track: x.track.clone(),
-                queue_id: x.queue_id,
-                index: x.index,
-                connect_id: x.connect_id,
-            })
-            .collect();
+    #[cfg(test)]
+    pub(super) fn rendered_rows(&self) -> usize {
+        self.rows_by_queue_id.borrow().len()
+    }
 
+    pub fn load(&self, tracklist: &Tracklist) {
+        let items: Vec<_> = tracklist.queue().into_iter().cloned().collect();
+        self.pending.replace(Some(items));
+        if self.root.is_mapped() {
+            self.flush();
+        }
+    }
+
+    fn flush(&self) {
+        let mut pending = self.pending.take();
+        if self.refresh_actions.replace(false) {
+            for (_, row) in self.rows_by_queue_id.borrow_mut().drain() {
+                self.listbox.remove(&row);
+            }
+            if pending.is_none() {
+                pending = Some(self.queue_items.borrow().clone());
+            }
+        }
+        let Some(items) = pending else { return };
         sync_queue_list(
             &self.listbox,
             &self.queue_items,
@@ -120,7 +145,7 @@ impl QueuePage {
             &self.controls,
             &self.client,
             &self.ui_event_sender,
-            new_queue_items,
+            items,
             &self.favorite_tracks,
             &self.owned_playlists,
         );
@@ -137,16 +162,10 @@ impl QueuePage {
             *owned_playlists = playlists;
         }
 
-        sync_existing_queue_list(
-            &self.listbox,
-            &self.queue_items,
-            &self.rows_by_queue_id,
-            &self.controls,
-            &self.client,
-            &self.ui_event_sender,
-            &self.favorite_tracks,
-            &self.owned_playlists,
-        );
+        self.refresh_actions.set(true);
+        if self.root.is_mapped() {
+            self.flush();
+        }
     }
 }
 
@@ -223,54 +242,6 @@ fn sync_queue_list(
     *queue_items.borrow_mut() = new_queue_items;
 }
 
-fn sync_existing_queue_list(
-    listbox: &gtk::ListBox,
-    queue_items: &Rc<RefCell<Vec<QueueItem>>>,
-    rows_by_queue_id: &Rc<RefCell<HashMap<u64, gtk::ListBoxRow>>>,
-    controls: &Controls,
-    client: &Arc<StreamClient>,
-    ui_event_sender: &UiEventSender,
-    favorite_tracks: &Rc<RefCell<HashSet<u32>>>,
-    owned_playlists: &Rc<RefCell<Vec<PlaylistSimple>>>,
-) {
-    for (_, row) in rows_by_queue_id.borrow_mut().drain() {
-        listbox.remove(&row);
-    }
-
-    let items = queue_items.borrow().clone();
-
-    for item in &items {
-        let row = build_queue_row(
-            item,
-            controls.clone(),
-            client.clone(),
-            ui_event_sender.clone(),
-            favorite_tracks,
-            owned_playlists,
-        );
-
-        row.set_activatable(true);
-        row.set_selectable(true);
-        row.set_widget_name(&format!("queue-row-{}", item.queue_id));
-
-        install_row_behaviors(
-            listbox,
-            &row,
-            queue_items.clone(),
-            rows_by_queue_id.clone(),
-            controls.clone(),
-            client.clone(),
-            ui_event_sender.clone(),
-            favorite_tracks.clone(),
-            owned_playlists.clone(),
-        );
-
-        rows_by_queue_id.borrow_mut().insert(item.queue_id, row);
-    }
-
-    refresh_rows(listbox, &items, rows_by_queue_id);
-}
-
 fn refresh_rows(
     listbox: &gtk::ListBox,
     items: &[QueueItem],
@@ -342,8 +313,8 @@ fn build_queue_row(
             .tooltip_text("Remove from queue")
             .valign(gtk::Align::Center)
             .css_classes(vec!["flat"])
-            .focusable(false)
             .build();
+        remove_btn.update_property(&[gtk::accessible::Property::Label("Remove from queue")]);
 
         hbox.append(&remove_btn);
         remove_btn.set_widget_name("queue-remove-button");
@@ -354,11 +325,14 @@ fn build_queue_row(
 
 fn apply_track_status_to_row(row: &gtk::ListBoxRow, track: &Track) {
     if is_playing(track) {
-        row.set_opacity(1.0);
-    } else if is_played(track) {
-        row.set_opacity(0.45);
+        row.add_css_class("current-track");
     } else {
-        row.set_opacity(1.0);
+        row.remove_css_class("current-track");
+    }
+    if is_played(track) {
+        row.add_css_class("played-track");
+    } else {
+        row.remove_css_class("played-track");
     }
 }
 

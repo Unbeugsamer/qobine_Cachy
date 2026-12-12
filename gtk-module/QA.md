@@ -1,0 +1,324 @@
+# Qualitätssicherung und Sicherheit für PR #1
+
+Die folgenden Korrekturen betreffen die GTK-Basis des früheren Qobine Cachy.
+Für den neuen Paketnamen und den getrennten Profilwechsel gilt der
+[Phase-1-Bericht](../docs/PHASE-1.md). Der aktuelle Stand von Bildabruf,
+Suche und Desktopintegration steht im [Phase-2-Bericht](../docs/PHASE-2.md).
+
+## Befunde und Korrekturen der früheren GTK-Basis
+
+| Befund | Korrektur oder Entscheidung |
+| --- | --- |
+| Eine fehlgeschlagene Coveranfrage sperrte dieselbe URL bis zum Titelwechsel. Anfragen konnten nach der Freigabe ihrer Widgets weiterlaufen. | Fehlgeschlagene Anfragen bleiben wiederholbar. Beim Zerstören des Bild-Widgets wird die zugehörige Anfrage abgebrochen. Im Player überschreibt ein später Callback keine neuere Anfrage. |
+| Disconnect setzte den Ablauf bei HTTP 4xx oder 5xx fort. Unkodierte Gerätenamen oder Passwörter konnten zusätzliche Query-Parameter bilden. | Query-Parameter werden über den HTTP-Client kodiert. HTTP-Fehler werden vor der Auswertung des Inhalts erkannt. Fehler und SSE-Transportfehler behalten keine URL mit Zugangsdaten. Das Protokoll bleibt kompatibel. |
+| Eine geerbte `DATABASE_URL` konnte das GTK-Profil auf das Original lenken. | GTK verwendet seinen eigenen Datenpfad. Andere Frontends behalten ihren bisherigen Override. Qobine Plasma verwendet `qobine-plasma` für Datenbank, Darstellung und Cache. Eine Kopie der alten SQLite-Datei ist kein Teil des optionalen Imports. Ein vom Benutzer gewählter gemeinsamer Cache oder umgebogene XDG-Verzeichnisse bleiben ausdrückliche Eingriffe. |
+| Fehler beim Dekodieren einer Qobuz-Antwort konnten den gesamten Antworttext protokollieren. | Der Fehler enthält Zeile und Spalte. Ein Test prüft, dass beide Authentifizierungsheader als sensibel markiert und im Debug-Format redigiert werden. |
+| Die Web-Formatprüfung verwendete auch Schreiboptionen. Filter für die SQLx-Metadaten zeigten auf den falschen Pfad. Änderungen am Manifest konnten ein Paket prüfen, aber es gab keinen klaren manuellen Testartefakt-Ablauf. | Rein lesender Web-Formatcheck, `npm ci`, Lockfile-Prüfungen, ergänzte Pfadfilter sowie ein manueller x86_64-Lauf auf der vorhandenen Workflow-Datei. Der Test-Build validiert Metadaten und führt die displayunabhängigen GTK-Tests im SDK aus. |
+
+## Sicherheit und Rechte
+
+- **Geschütztes GTK-Profil.** Qobuz- und Disconnect-Zugangsdaten
+  liegen im geschützten Speicher. SQLite hält die Konfiguration und
+  blockiert Klartextschreibversuche per Trigger. Alte Profile, Backups
+  und andere Frontends haben eigene Voraussetzungen.
+  [Geschützte Speicherung](../docs/PHASE-3D.md)
+- **SQLite-Sicherheit.** Phase 3F.1 bündelt SQLite 3.54.0 über SQLx 0.9.1.
+  Der x86_64-Paketcheck überprüft die SQLite-Version über den Diagnosebefehl
+  der installierten App. Audit-Befunde und Profilprüfungen stehen im
+  [Phase-3F.1-Bericht](../docs/PHASE-3F1.md).
+- **Disconnect v2.** GTK-Client und separat betriebener Server
+  verwenden Header-Authentifizierung über geprüftes HTTPS. Eigene
+  Reverse-Proxys und echte Mehrgeräte-Setups brauchen weiterhin die
+  praktische Abnahme. [Phase 3E](../docs/PHASE-3E.md)
+- **Sicherheits- und Datenschutzregressionen.** Qobuz-Redirects,
+  geheime Header, Cache-Dateien und der Kontobereich sind Bestandteil
+  der automatisierten Prüfung. Die GTK-Konsole übernimmt geprüfte
+  App-Diagnosen. Runtime und Host bleiben eigene Sicherheitsbereiche.
+  [Phase 3F.2](../docs/PHASE-3F2.md)
+- **Flatpak:** Kein Zugriff auf Home oder Host-Dateisystem, kein genereller D-Bus-Zugriff. Wayland ist der Standardpfad. X11-Fallback und gemeinsames IPC stützen den X11-Pfad. PulseAudio bietet den Audiopfad, DRI das Rendering, und Netzwerk wird für Qobuz und optional Connect/Disconnect benötigt. Der MPRIS-Name ist auf die Fork-ID begrenzt. Die frühere GVfs-Regel entfällt mit dem direkten HTTPS-Bildabruf in Phase 2. Die Standby-Sperre nutzt im Flatpak das Desktop-Portal. Für X11/IPC und DRI gelten die bestehenden Freigaben. Der gewählte Cacheordner kann über den Dateiportal-Dialog gezielt freigegeben werden.
+
+## Funktions- und Ressourcenprüfung
+
+- Die GTK-Regressionstests verwenden synthetische Daten. Sie prüfen unter anderem CSS und Originalprofil, Cover-Farbprobe, Abbruch und erneute Bildanfrage, Wiedergabeleiste und die ausbleibende Rückkopplung von Fortschritts- oder Lautstärkeupdates an den Player.
+- Die Albumansicht nutzt weiterhin die vorhandene GridView und hält über noch laufende Coverabrufe keine starken Widget-Referenzen. Die Farbstichprobe begrenzt die Texturgröße auf 1024 × 1024 und prüft ein kleines Raster. Eine RSS-/CPU-Messung mit großer Qobuz-Bibliothek, langsamer Verbindung und schnellen Titelwechseln steht aus. Der direkte Abruf begrenzt komprimierte Antworten auf 8 MiB und dekodiert außerhalb des GTK-Hauptthreads.
+- Manuelle Abnahme auf **CachyOS mit Plasma/Wayland:** Original und Testversion parallel starten, unter 100/125/150 Prozent Skalierung Navigation und Fenstersteuerung prüfen. Danach Anmeldung, Suche, Favoriten, Listen, Warteschlange, Gerätewechsel, Mediensteuerung, Seek, Lautstärke, F11/Esc, Ausgabe über PipeWire sowie Paketupdate mit bestehendem Fork-Profil prüfen. Diese Schritte benötigen einen realen Desktop, ein Audiogerät und ein Qobuz-Konto.
+
+
+## Abmeldung und Neustart
+
+Für die Plasma-Abnahme mit einem Testkonto Wiedergabe starten, eine
+Warteschlange füllen und Album, Bibliothek und Vollbild öffnen. Bei
+erfolgreichem „Abmelden und beenden“ prüfen, dass Wiedergabe endet
+und KDE-Mediensteuerung keine alten Metadaten mehr anzeigt. Nach dem
+Start muss die lokale Warteschlange leer sein. Mit einem Konto erneut
+anmelden und prüfen, dass alte Inhalte und Fortschritt ausbleiben.
+Lautstärke, Darstellung und der separat hinterlegte Disconnect-Eintrag
+müssen erhalten sein. Einen Fehler beim Wallet-Zugriff gesondert prüfen.
+[Praxistest und Regressionen](../docs/PHASE-3F2.md#nachbesserung-nach-dem-cachyos-praxistest)
+
+## Designarchitektur
+
+- Die GTK-Tests prüfen Standardwerte in einem frischen geschützten Profil,
+  Übernahme und Speichern bisheriger Darstellungswerte sowie registrierte,
+  inkompatible und fehlerhafte Designs. Dazu gehören unabhängige
+  Einstellungen und der Rückfall auf die integrierte Ansicht.
+- Der Displaytest prüft die tatsächlich gemessenen Covergrößen 200, 156
+  und 128, CSS-Profile, das Verschieben derselben Zeitleiste und das
+  Ausbleiben einer Layout-Benachrichtigung bei einem Akzentwechsel.
+  Die vorhandenen Such-, Kontobereichs- und Playerregressionen laufen
+  im selben Test.
+- Für die manuelle Abnahme unter Plasma/Wayland ein reguläres Testpaket
+  aktualisieren, gespeicherte Darstellung prüfen und Profilauswahl,
+  Coverakzente, Tastaturfokus, F11/Esc und Skalierung ausprobieren.
+  [Phase 4A.1](../docs/PHASE-4A1.md)
+
+
+### Fenstergrößen und Vollbild
+
+Der GTK-Displaytest verwendet die gemeinsame Shell und Playerleiste mit
+synthetischer Bibliothek, langen Titel- und Interpretennamen, ausgewähltem
+Titel und laufenden Positionsupdates. Er fährt die Breite mehrfach herunter
+und wieder hoch. Dabei prüft er die sichtbare Seitenleiste, das
+Inhaltsminimum und die Auswahl aller Navigationsbereiche. Er zählt
+Root-Wechsel der Seiten und des Sortierknopfs, öffnet und schließt das
+Sortiermenü und beobachtet einen Eventloop-Heartbeat. Er prüft Original
+und Classic, normale und kompakte Dichte, Farbschemata und wechselnde
+Coverakzente. Der Displaytest lässt sich mit echtem AT-SPI-Bus ausführen.
+Er prüft dann auch den AT-SPI-Kontext von Sortierknopf und Menü.
+
+F11 und Esc sind als Beschleuniger an die bestehenden Fensteraktionen
+gebunden. Der Displaytest prüft den Wechsel in beide Richtungen, wenn
+der Window-Manager Vollbild unterstützt. Die Abnahme am realen Desktop
+umfasst zusätzlich das Ziehen der Fensterkante unter KWin bei
+Wiedergabe und bei 100, 125 und 150 Prozent Skalierung. Die Seitenleiste
+muss beim Ziehen sichtbar bleiben. Nach dem Verkleinern Bibliotheksbereiche
+wechseln, zum Detail navigieren, zurückkehren und das Sortiermenü bedienen.
+[Zweite Nachbesserung zu Phase 4A.1](../docs/PHASE-4A1.md#zweite-nachbesserung-stabile-navigation)
+
+
+### Profilauswahl
+
+Der Displaytest schaltet Original und Classic über die Profilauswahl
+mehrfach bei simulierter Wiedergabe um. Er prüft verfügbare Einstellfelder,
+erhaltene individuelle Werte, Titel, Zeitleiste, Lautstärke, ausbleibende
+Playerbefehle und das erneute Laden des gespeicherten Profils.
+[Phase 4A.2a](../docs/PHASE-4A2A.md)
+
+
+### Navigation und Suche
+
+Die Display-Fixture wechselt Standard und Kompakt mit Original und Classic
+und prüft die dauerhaft eingehängte Navigation bei getrennten Änderungen
+von Fensterbreite und -höhe, den fokussierbaren letzten Eintrag, Icons,
+Tooltips, Auswahl und zugängliche Namen. Sie prüft Größenwechsel bei
+geöffnetem Sortiermenü sowie die Rückkehr aus Suche und Ergebnisdetails.
+Der Playlist-Filter testet unveränderte Titelindizes. Der Neustarttest
+lädt die gespeicherte Navigationsdarstellung erneut.
+[Phase 4A.2b](../docs/PHASE-4A2B.md)
+
+
+### Playergröße
+
+Unter **Preferences → Appearance → Player size** während der
+Wiedergabe mehrfach zwischen Standard und Compact wechseln. In beiden
+Profilen auf kleinere Cover und vertikale Abstände, lesbare Titel,
+vollständige Tooltips und erreichbare Transport- und Ausgabeaktionen
+achten. Die Bibliotheksdichte unabhängig umstellen. Einen langen Titel
+bei geringer Fensterbreite sowie F11 und Esc prüfen. Nach Profilwechsel,
+Neustart und Flatpak-Update sollten die gespeicherte Playergröße und das
+geschützte Profil verfügbar sein.
+
+Die Display-Fixture prüft Standard und Compact in beiden Profilen,
+die GTK-Mindesthöhe, Widget-Rooting, Play/Pause-Zustand und Fokus.
+Sie berücksichtigt schmale und niedrige Fenster, laufende synthetische
+Positionsupdates, Suche und Filter. Der Konfigurationstest lädt eine
+ältere Datei ohne `player-size` sowie einen ungültigen Wert.
+[Phase 4A.2c.1](../docs/PHASE-4A2C1.md)
+
+
+### Now Playing
+
+In Original und Classic einen Titel abspielen. Now Playing über die
+Playerleiste und F11 öffnen, per Rücktaste und Esc zur vorherigen Ansicht
+zurückkehren. Titel, Wiedergabestatus, Position und Lautstärke beobachten.
+Mit Tab die Steuerung erreichen, die Warteschlange öffnen und einen Titel
+wählen. Einen Favoriten hinzufügen und wieder entfernen. Bei langer
+Metadatenanzeige die Tooltips, Anordnungen bei kleinen Fenstern und die
+Lesbarkeit bei hoher Skalierung prüfen. Im Kompaktmodus die reale Höhe
+mit Standard vergleichen. Abmeldung aus Now Playing muss den Player und
+seine kontobezogenen Inhalte zurücksetzen.
+[Phase 4A.2c.2](../docs/PHASE-4A2C2.md)
+
+
+### Vollständige Playlists und Wiedergabemodi
+
+Eine lange Playlist mit doppelten Einträgen über **Shuffle Play** starten.
+Die Warteschlange mit der Quellreihenfolge vergleichen und den Durchlauf
+ohne Repeat verfolgen. Eine leere Playlist und einen abgebrochenen bzw.
+fehlgeschlagenen Abruf bei laufender Musik prüfen. Der laufende Titel
+soll bei einem Ladefehler weiterlaufen.
+
+Shuffle an und aus sowie Repeat Off, All und One über **Playback modes**
+in Original, Classic, Compact, Now Playing und MPRIS prüfen. Position
+und Titel müssen beim bloßen Moduswechsel erhalten bleiben. Bei Repeat
+One einen Titel manuell überspringen, bei Repeat All die Queue-Grenzen
+in beide Richtungen prüfen. Beim Wiederöffnen einer geschützten Sitzung
+müssen Reihenfolge und Modi verfügbar sein. Abmeldung muss beides leeren.
+Bei Connect oder entferntem Disconnect bleiben die lokalen Modi als
+nicht verfügbar gekennzeichnet.
+
+Die Display-Fixture läuft mit echtem AT-SPI unter X11 und headless
+Wayland. Native Abnahme erfolgt unter KDE Plasma/Wayland. Die regulären
+GitHub-Prüfungen decken Linux x86_64 und aarch64 sowie Flatpak ab.
+[Phase 4A.3](../docs/PHASE-4A3.md)
+
+
+### Search My Music
+
+Ctrl+Shift+F und den sichtbaren My-Music-Einstieg prüfen. Zwischen
+Katalogsuche, My Music und Ansichtsfilter wechseln. Beim Öffnen eines
+Trefferdetails und Zurücknavigieren müssen Suchbegriff, Kategorie und
+Ergebnisse verfügbar bleiben. Einen Titel suchen, der nur in einem
+gespeicherten Album oder einer Playlist vorkommt. Mehrere Fundstellen
+öffnen und gleichnamige Aufnahmen unterscheiden.
+
+Eine Aktualisierung bei gültigen Treffern starten, dann während eines
+Abrufs abmelden und mit einer anderen Testbibliothek neu anmelden.
+Vorübergehend Netzwerkverbindungen trennen und die Anzeige unvollständiger
+bzw. älterer Daten prüfen. Lokale Playliständerungen und manuelle
+Aktualisierung nach einer externen Qobuz-Änderung testen. Bei großen
+Bibliotheken CPU und Speicher auf der Zielplattform beobachten.
+[Phase 4A.4](../docs/PHASE-4A4.md)
+
+
+### Bedienung, persönliche Maße und Reshuffle
+
+Die Abnahme von 4A.5 umfasst das Suchfeld im Hauptfenster, die Bereichsauswahl
+mit einer beibehaltenen Anfrage, den lokalen Filter, Sortierzustände,
+Tastenkürzel, Profile und Größenvarianten. Die Resize-Suite misst
+x-Koordinaten und Breiten der Player-Steuerung bei stark wechselnden
+Metadaten und prüft Fokus, AT-SPI und Root-Signale. Lautstärkeregler
+verwenden dieselbe Einstellung und senden keine Rückkopplung bei
+Backend-Updates. Testfälle prüfen vollständiges Reshuffle mit Duplikaten,
+SQLite-Wiederherstellung, Repeat und Abmeldung.
+[Praktischer Testplan und Ergebnisse](../docs/PHASE-4A5.md#prüfung)
+
+
+### Gerenderte GTK-Oberfläche von 4A.5
+
+Die Display-Suite prüft zusätzlich gemappte und allokierte
+Navigationsüberschriften, das direkt nutzbare Kopf-Suchfeld, sichtbare
+Suchoptionen und lokale Filter. Sie misst quadratische Cover sowie
+sichtbare Spalten in Small und Large. Das schmale Suchfenster muss den
+ersten Treffer oberhalb der Playerleiste zeigen. Mit aktivem AT-SPI
+bleiben die vorhandenen X11- und Wayland-Resize-Prüfungen erhalten.
+
+Für reproduzierbare PNG-Aufnahmen `QOBINE_UI_SCREENSHOTS` auf ein
+existierendes Ausgabeverzeichnis im GTK-Testprozess setzen und
+`cargo test -p gtk-module --lib -- --include-ignored` unter einem
+Display ausführen. Bilder verwenden ausschließlich synthetische Daten.
+[Ergebnisse und offene praktische Abnahme](../docs/PHASE-4A5.md#nachbesserung-der-sichtbaren-benutzeroberfläche)
+
+### Mindestfenster und Artwork nach der Plasma-Abnahme
+
+Der Displaytest startet mit einer Größenvorgabe unter 640 × 500 logischen
+Pixeln, prüft die tatsächliche Hauptfläche und fordert während simulierter
+Wiedergabe erneut kleinere Maße an. Er vermisst Suche, Filter und Player
+in den Bibliotheksansichten und kontrolliert die Erreichbarkeit von Queue.
+Der Discover-Test verwendet ein Banner, ein quadratisches Bild und zwei
+Ersatzfälle. Der Albumtest vergleicht quadratische Cover sowie die
+Ausrichtung der Beschriftungen bei kurzen und langen Metadaten.
+[Ergebnisse der Abschlussprüfung](../docs/PHASE-4A5.md#abschluss-nach-der-plasma-abnahme)
+
+### Frosted und Floating Glass
+
+Die Display-Suite prüft Profilauswahl und Effektpräferenz, normale und
+kompakte Wiedergabe, die Suchfeldübergabe aus Detailseiten sowie die
+Bildtönung und den zwischengespeicherten GSK-Hintergrund. Standard und
+Kompakt bleiben bis zum Bedienminimum geprüft. Der PNG-Ausgabepfad
+`QOBINE_UI_SCREENSHOTS` erfasst die produktive Hierarchie mit synthetischen
+Daten. `QOBINE_FROSTED_BENCH=1` ergänzt den Vergleich mit Classic anhand
+von Profilanwendung, Resize, Scrollen, Coverwechseln und simuliertem
+Wiedergabefortschritt. Hardware- und KWin-Prüfungen stehen im Phasenbericht.
+[Phase 5A](../docs/PHASE-5A.md)
+
+Die erweiterten Frosted-Anzeigeprüfungen vermessen Dock, Porträts,
+Playlistkarten und die begrenzte Playerbreite. Sie prüfen die tatsächliche
+Playlistaktion, die Filterung der Galerie, die Markierung der Wiedergabe,
+die Alpha-Ränder der maskierten Covertextur und deren Wiederverwendung.
+Der Test rendert Fenster- und Vollbildansichten mit synthetischen
+hellen, dunklen und kontrastreichen Covern.
+[Gestalterische Nachbesserung](../docs/PHASE-5A.md#gestalterische-nachbesserung)
+
+### Material und Mikroanimationen
+
+Die GTK-Suite prüft den Glas-Schalter, den Altwertimport, getrennte
+Animations- und Materialeinstellungen sowie die Profilsymbole. Die
+Anzeigetests schalten zwischen Off, Reduced, Normal und Enhanced und
+testen beide systemseitigen Varianten für reduzierte Bewegung. Sie
+prüfen den Stillstand nach einem Übergang, den Renderer-Fallback und
+die Freigabe der Covertextur beim Ausblenden. Für Now Playing werden
+lange Metadaten einschließlich der sichtbaren Elternallokation geprüft.
+
+Der Test prüft gerenderte Glasflächen, ihre Ersatzdarstellung, Light,
+Dark, AMOLED und die GTK-Backdrop-Farben im inaktiven Fensterzustand.
+`QOBINE_FROSTED_BENCH=1` protokolliert Frame-Intervalle
+im kombinierten Scroll- und Coverwechseltest sowie Prozess-Ticks
+beim Wechsel des Wiedergabesymbols.
+[Material und Mikroanimationen](../docs/PHASE-5A.md#materialgestaltung-und-mikroanimationen)
+
+### Abschlussnachbesserung
+
+Der Frosted-Anzeigetest prüft Scroll-Endabstände am produktiven GridView,
+die Glasüberlagerung und die Erreichbarkeit von Preferences und App-Menü.
+Ein kontrastreiches Testcover liegt unter den tatsächlichen Glasflächen.
+Der Test vergleicht die lokalen Pixelkanten unter Kopfbereich, lokaler
+Werkzeugleiste und Player im nativen Renderer mit der Materialdarstellung
+ohne Filter. Er prüft die gerundeten Clipkanten und den unteren Fensterrand.
+Die Bewegungstests prüfen die Geometrie beim Hover und Drücken, Profilwechsel,
+Systemvorrang und Stillstand nach den Übergängen.
+
+Die x86_64-GitHub-Action lädt unter `qobine-frosted-ui-x86_64` gerenderte
+PNG-Dateien und WebM-Sequenzen aus headless Weston mit AT-SPI hoch. Das
+Artefakt verwendet eine separat ausgeführte GTK-Testbinärdatei mit
+synthetischen Inhalten. Diese Binärdatei gehört zum Test und fehlt im
+installierbaren Paket. `QOBINE_UI_CAPTURE` beschränkt bei gesetztem
+`QOBINE_UI_SCREENSHOTS` die Ausgaben auf kommagetrennte Namen. Die
+visuellen Nachweise umfassen wenige repräsentative Aufnahmen der
+geänderten Bereiche und bei Bedarf einen kurzen Animationsclip.
+Weitere Bilder dienen konkreten technischen Prüfungen. Die vollständigen
+automatisierten Funktions-, Sicherheits- und Regressionstests laufen
+bei jeder Auswahl.
+[Glaskanten und Bedienelemente](../docs/PHASE-5A.md#glaskanten-und-bedienelemente)
+
+### Gestalterischer Feinschliff
+
+Der Pixeltest prüft die eigenständigen Glasgrenzen von globaler Leiste,
+Bibliothekswerkzeugen und Player. Im Now-Playing-Test behalten die
+sichtbaren Kopf- und Wiedergabeaktionen beim Hover und Drücken ihre
+Klickflächen. Die Aufnahmen zeigen repräsentative Seitenwerkzeuge und
+die getönten Playeraktionen mit synthetischen Metadaten.
+[Gestalterischer Feinschliff](../docs/PHASE-5A.md#gestalterischer-feinschliff)
+
+### Stabilisierung vor 5B
+
+Der GTK-Test vermisst Backdrop-Blur und Clipkanten getrennt an der Suche,
+den Seitenwerkzeugen und dem Player. Der Lauftexttest prüft Titel,
+Album und Interpret, unveränderte Transportpositionen, Fortschritts-
+und Queue-Updates, Hover, Systemvorrang, Reduced und Wechsel zu Now
+Playing. Kürzere Texte bleiben unbewegt. Die CI selektiert drei
+Screenshots und einen kurzen Lauftextclip. Die übrigen Prüfungen
+verwenden denselben vollständigen Umfang.
+[Zwischenprüfung und Stabilisierung](../docs/PHASE-5A-STABILITY.md)
+
+### Gemeinsamer Frosted-Header
+
+Der Pixeltest isoliert den Blur auf der gemeinsamen Fläche. Er prüft
+auch den freien Raum zwischen Titel und Suche und die zweite Zeile.
+Der deckende Renderer-Fallback, Glass Off und die Scroll-Endpunkte
+werden separat geprüft. GTK-Tests decken alle Hauptansichten und lange
+Detailtitel bei kleiner Fensterbreite ab. Der Lauftexttest misst die
+Lesepause, eine Zwischenposition beim Rücklauf und den Stillstand.
+Die CI erfasst die scrollende Albumübersicht, Suche und Playlistdetail
+bei kleinem Fenster und einen kurzen Rücklaufclip.
+[Frosted-Header und Lauftext](../docs/PHASE-5A.md#gemeinsamer-frosted-header-und-lauftext)

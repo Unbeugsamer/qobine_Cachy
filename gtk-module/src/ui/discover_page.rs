@@ -11,8 +11,8 @@ use controls_module::models::{AlbumSimple, Genre, PlaylistSimple, PlaylistTag};
 use player_module::client::{GenrePlaylistSlug, StreamClient};
 
 use crate::ui::{
-    album_detail_page::AlbumHeaderInfo, album_scroller, playlist_detail_page::PlaylistHeaderInfo,
-    playlist_scroller,
+    album_detail_page::AlbumHeaderInfo, album_scroller, build_editorial_playlist_tile,
+    playlist_detail_page::PlaylistHeaderInfo, playlist_scroller,
 };
 
 const LOAD_TIMEOUT_SECONDS: u32 = 10;
@@ -69,14 +69,15 @@ impl DiscoverPage {
     ) -> Self {
         let root = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
-            .spacing(24)
-            .margin_top(24)
-            .margin_bottom(24)
-            .margin_start(24)
-            .margin_end(24)
+            .spacing(16)
+            .margin_top(14)
+            .margin_bottom(14)
+            .margin_start(12)
+            .margin_end(12)
             .build();
 
         let scroller = gtk::ScrolledWindow::builder()
+            .css_classes(["glass-scroll"])
             .vexpand(true)
             .hexpand(true)
             .hscrollbar_policy(gtk::PolicyType::Never)
@@ -147,32 +148,7 @@ impl DiscoverPage {
 
             page.clear();
 
-            let header = gtk::Box::builder()
-                .orientation(gtk::Orientation::Horizontal)
-                .spacing(12)
-                .build();
-
-            let title = gtk::Label::builder()
-                .label("Discover")
-                .xalign(0.0)
-                .hexpand(true)
-                .css_classes(["title-1"])
-                .build();
-
-            header.append(&title);
-
-            let genre_button = page.genre_selector_button(&genres);
-            header.append(&genre_button);
-
-            page.root.append(&header);
-
-            add_album_section(
-                &page.root,
-                "New releases",
-                &discover_data.new_releases,
-                &page.on_open_album,
-            );
-
+            page.show_new_releases(&genres, &discover_data.new_releases);
             page.add_playlist_section(&discover_data.playlists_tags, &playlists);
 
             add_album_section(
@@ -210,6 +186,57 @@ impl DiscoverPage {
                 &page.on_open_album,
             );
         });
+    }
+
+    #[cfg(test)]
+    pub(super) fn fixture_sections(&self, albums: &[AlbumSimple], playlists: &[PlaylistSimple]) {
+        self.clear();
+        self.show_new_releases(&[], albums);
+        self.add_playlist_section(&[], playlists);
+    }
+
+    fn show_new_releases(&self, genres: &[Genre], albums: &[AlbumSimple]) {
+        let title = gtk::Label::builder()
+            .label("Discover")
+            .xalign(0.0)
+            .hexpand(true)
+            .css_classes(["title-1"])
+            .build();
+        let genre_button = self.genre_selector_button(genres);
+        let header = gtk::Box::builder()
+            .orientation(gtk::Orientation::Horizontal)
+            .spacing(12)
+            .css_classes(["design-control-group", "discover-tools"])
+            .build();
+        header.append(&title);
+        header.append(&genre_button);
+        self.root.append(&header);
+
+        let releases = gtk::Label::builder()
+            .label("New releases")
+            .xalign(0.0)
+            .css_classes(["title-2"])
+            .build();
+        let have_releases = !albums.is_empty();
+        if have_releases {
+            let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
+            section.append(&releases);
+            section.append(&album_scroller(albums, &self.on_open_album));
+            self.root.append(&section);
+        }
+        super::frosted::observe_window(
+            &header,
+            glib::clone!(
+                #[weak]
+                title,
+                move |window| {
+                    let floating = window.has_css_class("frosted-style");
+                    title.set_label(if floating { "New releases" } else { "Discover" });
+                    title.set_visible(!floating || have_releases);
+                    releases.set_visible(!floating && have_releases);
+                }
+            ),
+        );
     }
 
     fn clear(&self) {
@@ -443,7 +470,11 @@ impl DiscoverPage {
 
         section.append(&header);
 
-        let playlist_row = playlist_scroller(playlists, &self.on_open_playlist);
+        let playlist_row = playlist_scroller(
+            playlists,
+            &self.on_open_playlist,
+            build_editorial_playlist_tile,
+        );
         section.append(&playlist_row);
     }
 

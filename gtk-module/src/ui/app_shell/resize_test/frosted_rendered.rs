@@ -1,0 +1,1666 @@
+use controls_module::models::{PlaylistSimple, Track};
+
+use super::{rendered::*, *};
+use crate::ui::{
+    DetailPage,
+    album_detail_page::AlbumDetailPage,
+    appearance::{
+        set_fixture_accent, set_fixture_colors, set_fixture_layout, set_fixture_material,
+        set_fixture_metadata_scroll,
+    },
+    artist_detail_page::ArtistDetailPage,
+    design::{
+        EffectStrength, FROSTED_ID, GLASS_HIGH, GLASS_MAX, GLASS_MIN, MetadataScroll, Motion,
+    },
+    now_playing_bar::{
+        check_frosted_metadata, fixture_metadata, show_windowed_fixture, transport_geometry,
+    },
+    playlist_detail_page::PlaylistDetailPage,
+};
+
+pub(super) fn exercise(
+    window: &adw::ApplicationWindow,
+    navigation: &adw::NavigationView,
+    appearance: &Appearance,
+    shell: &AppShell,
+    player: &NowPlayingBar,
+    opened_playlist: &Cell<Option<u32>>,
+) {
+    let save = |name: &str| {
+        if let Some(output) = capture_directory(name) {
+            pump_for(Duration::from_millis(100));
+            save_window_capture(window, &output.join(format!("{name}.png")));
+        }
+    };
+    resize_fixture(window, 1120, 710);
+    set_fixture_metadata_scroll(appearance, MetadataScroll::Off);
+    let fixture_albums = fixture_albums();
+    shell.albums_page.borrow_mut().load(fixture_albums.clone());
+
+    let mut tracks = Tracklist::default();
+    for (index, track) in fixture_tracks().into_iter().enumerate() {
+        tracks.push_track(Track {
+            title: if index == 0 {
+                "Blue Horizon".into()
+            } else {
+                track.title
+            },
+            artist_name: Some("Northern Lights".into()),
+            album_title: Some("North Sea Tapes".into()),
+            duration_seconds: 238,
+            bit_depth: Some(24),
+            sampling_rate: Some(48.0),
+            ..track
+        });
+    }
+    tracks.skip_to_track(0);
+    shell.favorite_tracks_page.load(
+        tracks
+            .queue()
+            .into_iter()
+            .map(|item| item.track.clone())
+            .collect(),
+        &[],
+    );
+    player.update(&tracks);
+    shell.tracklist_updated(&tracks);
+    player.update_progress(&Duration::from_secs(102));
+    let fixture_cover = fixture_art(2);
+    set_fixture_cover(player, &fixture_cover);
+    player.update_progress(&Duration::from_secs(102));
+
+    set_fixture_layout(
+        appearance,
+        CLASSIC_ID,
+        NavigationMode::Compact,
+        PlayerSize::Compact,
+        false,
+    );
+    set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Off);
+    shell.stack.set_visible_child_name("albums");
+    pump_for(Duration::from_millis(100));
+    visible_album_columns(window);
+    save("classic-albums-comparison");
+
+    set_fixture_layout(
+        appearance,
+        FROSTED_ID,
+        NavigationMode::Compact,
+        PlayerSize::Compact,
+        false,
+    );
+    set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Off);
+    pump_for(Duration::from_millis(100));
+    assert!(window.has_css_class("frosted-style"));
+    let theme = gtk4::IconTheme::for_display(&WidgetExt::display(window));
+    for (name, _, _) in navigation::DESTINATIONS {
+        let icon = format!(
+            "qobine-frosted-{}-symbolic",
+            if name == "tracks" { "favorites" } else { name }
+        );
+        assert!(theme.has_icon(&icon), "{icon}");
+    }
+    assert!(visible_album_columns(window) >= 4);
+    check_header(window, "Albums", true);
+    assert!(!shell.content.is_extend_content_to_top_edge());
+    check_dock(shell, window, true);
+    check_steady_transport(player, &tracks, window, FROSTED_ID, PlayerSize::Compact);
+    set_fixture_cover(player, &fixture_cover);
+    player.update_progress(&Duration::from_secs(102));
+    save("frosted-albums-off-comparison");
+    set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Subtle);
+    assert!(window.has_css_class("design-effects-subtle"));
+    save("frosted-albums-dark-subtle");
+    set_fixture_material(appearance, GLASS_MIN, Motion::Off);
+    save("frosted-albums-glass-min");
+    set_fixture_material(appearance, GLASS_MAX, Motion::Off);
+    save("frosted-albums-glass-max");
+    let native = window.has_css_class("native-glass");
+    window.remove_css_class("native-glass");
+    save("frosted-glass-renderer-fallback");
+    if native {
+        window.add_css_class("native-glass");
+    }
+    check_player_accent(window, appearance);
+    set_fixture_accent(appearance, Some(gdk::RGBA::parse("#69d6db").unwrap()));
+    check_scroll_under_glass(window, shell, &fixture_albums, &save);
+    check_preferences(window, shell, &save);
+    let inactive = window.state_flags().contains(gtk4::StateFlags::BACKDROP);
+    window.set_state_flags(gtk4::StateFlags::BACKDROP, false);
+    save("frosted-glass-inactive");
+    if !inactive {
+        window.unset_state_flags(gtk4::StateFlags::BACKDROP);
+    }
+    check_motion(window, appearance, shell, player);
+    check_collection_views(window, shell, &fixture_albums, &|view| {
+        save(&view.replace("classic-", "frosted-"));
+        let (heading, tools) = match view {
+            "classic-discover" => ("Discover", false),
+            "classic-artists" => ("Artists", true),
+            "classic-playlists" => ("Playlists", true),
+            _ => unreachable!(),
+        };
+        check_header(window, heading, tools);
+        if view == "classic-discover" {
+            let scroller = shell
+                .stack
+                .visible_child()
+                .and_downcast::<gtk4::ScrolledWindow>();
+            if let Some(scroller) = scroller {
+                let scroll = scroller.vadjustment();
+                scroll.set_value((scroll.upper() - scroll.page_size()) * 0.55);
+                save("frosted-discover-scrolled");
+                scroll.set_value(scroll.lower());
+            }
+        }
+    });
+    collection_variants(window, shell, opened_playlist, &save);
+
+    set_fixture_layout(
+        appearance,
+        FROSTED_ID,
+        NavigationMode::Standard,
+        PlayerSize::Standard,
+        false,
+    );
+    set_fixture_colors(appearance, ColorMode::Light, EffectStrength::Off);
+    shell.stack.set_visible_child_name("tracks");
+    wait_for("floating library layout is allocated", || {
+        is_mapped_in(&shell.filter_entry, window)
+    });
+    pump_for(Duration::from_millis(150));
+    check_dock(shell, window, false);
+    check_header(window, "Favorite Tracks", true);
+    check_steady_transport(player, &tracks, window, FROSTED_ID, PlayerSize::Standard);
+    set_fixture_cover(player, &fixture_cover);
+    player.update_progress(&Duration::from_secs(102));
+    paint_track_rows(window);
+    save("frosted-favorites-light-off");
+    shell.stack.set_visible_child_name("albums");
+    visible_album_columns(window);
+    set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Off);
+    save("frosted-albums-off-standard");
+    resize_fixture(window, 1240, 740);
+    check_floating_player(window);
+    save("frosted-player-bounded-wide");
+    resize_fixture(window, 1120, 710);
+    set_fixture_colors(appearance, ColorMode::Light, EffectStrength::Off);
+    shell.stack.set_visible_child_name("queue");
+    wait_for("queue renders in Frosted", || {
+        shell.queue_page.rendered_rows() == 8
+    });
+    check_header(window, "Queue", false);
+    paint_track_rows(window);
+    save("frosted-queue-light-off");
+
+    set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Strong);
+    detail_views(window, navigation, shell, &tracks, &save);
+
+    let root_switches = Rc::new(Cell::new(0_u32));
+    let active_header = visible_header(window);
+    for widget in [
+        shell.sidebar.upcast_ref::<gtk4::Widget>(),
+        shell.header_search.upcast_ref(),
+        &active_header,
+    ] {
+        let changes = root_switches.clone();
+        widget.connect_root_notify(move |_| changes.set(changes.get().saturating_add(1)));
+    }
+    shell.stack.set_visible_child_name("albums");
+    settle_narrow_resize(window, player.widget(), 340);
+    assert!(shell.header_search.is_mapped());
+    assert_mapped_in(&shell.header_search, window);
+    assert_mapped_in(&shell.filter_entry, window);
+    assert_mapped_in(&player.revealer, window);
+    check_dock_scroll(shell);
+    assert_eq!(root_switches.get(), 0);
+    assert!(!shell.root.is_collapsed());
+    check_steady_transport(player, &tracks, window, FROSTED_ID, PlayerSize::Standard);
+    set_fixture_cover(player, &fixture_cover);
+    player.update_progress(&Duration::from_secs(102));
+    save("frosted-albums-minimum-standard");
+
+    assert!(WidgetExt::activate_action(window, "win.catalog-search", None).is_ok());
+    shell.search_page.set_query("Horizon");
+    shell
+        .search_page
+        .fixture_results(controls_module::models::SearchResults {
+            tracks: fixture_tracks(),
+            ..Default::default()
+        });
+    wait_for("Frosted search fits at minimum", || {
+        is_mapped_in(shell.search_page.search_entry(), window)
+    });
+    pump_for(Duration::from_millis(350));
+    check_header(window, "Search", true);
+    save("frosted-search-minimum");
+    assert!(WidgetExt::activate_action(window, "win.library-search", None).is_ok());
+    wait_for("personal search with the same header", || {
+        is_mapped_in(shell.library_search.search_entry(), window)
+    });
+    pump_for(Duration::from_millis(350));
+    check_header(window, "My Music", true);
+    navigation.pop();
+    wait_for("return from search", || shell.header_search.is_mapped());
+    set_fixture_layout(
+        appearance,
+        FROSTED_ID,
+        NavigationMode::Compact,
+        PlayerSize::Compact,
+        false,
+    );
+    set_fixture_colors(appearance, ColorMode::Amoled, EffectStrength::Off);
+    pump_for(Duration::from_millis(150));
+    check_steady_transport(player, &tracks, window, FROSTED_ID, PlayerSize::Compact);
+    set_fixture_cover(player, &fixture_cover);
+    player.update_progress(&Duration::from_secs(102));
+    save("frosted-albums-minimum-compact");
+    resize_fixture(window, 1120, 710);
+    set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Strong);
+    set_fixture_accent(appearance, Some(gdk::RGBA::parse("#db99ee").unwrap()));
+
+    show_windowed_fixture(player);
+    let layer = artwork_layer(window);
+    set_fixture_cover(player, &cover_motif(0));
+    wait_for("windowed Frosted artwork appears", || {
+        layer.paintable().is_some()
+    });
+    let windowed_cover = fixture_cover_width(player);
+    save("frosted-now-playing-windowed-dark");
+    let mut long_title = Tracklist::default();
+    long_title.push_track(Track {
+        title:
+            "Twilight on the Water Between the Harbors and the Long Way Back to the Northern Coast"
+                .into(),
+        artist_name: Some("Northern Lights with the Uninterrupted Horizon Chamber Ensemble".into()),
+        album_title: Some("Field Sessions from the North Sea Coast · Extended Edition".into()),
+        ..fixture_tracks().remove(0)
+    });
+    long_title.skip_to_track(0);
+    player.update(&long_title);
+    set_fixture_cover(player, &cover_motif(0));
+    pump_for(Duration::from_millis(220));
+    check_frosted_metadata(player);
+    save("frosted-now-playing-long-metadata");
+    check_now_playing_motion(window, player);
+    player.update(&tracks);
+    set_fixture_cover(player, &cover_motif(0));
+    resize_fixture(window, 640, 500);
+    save("frosted-now-playing-minimum");
+    assert!(WidgetExt::activate_action(window, "win.leave-player-fullscreen", None).is_ok());
+    resize_fixture(window, 1120, 710);
+    assert!(WidgetExt::activate_action(window, "win.player-fullscreen", None).is_ok());
+    wait_for("Frosted Now Playing enters fullscreen", || {
+        window.is_fullscreen()
+    });
+    let layer = artwork_layer(window);
+    wait_for("cached blur available", || layer.paintable().is_some());
+    assert!(fixture_cover_width(player) >= windowed_cover);
+    assert!(!layer.can_target());
+    eprintln!(
+        "Frosted mask renderer {}",
+        window.renderer().unwrap().type_().name()
+    );
+    check_mask(&layer);
+    let first = layer.paintable();
+    player.update_progress(&Duration::from_secs(103));
+    pump_for(Duration::from_millis(100));
+    assert_eq!(layer.paintable(), first);
+    for index in 0..5 {
+        set_fixture_cover(player, &fixture_art(index));
+    }
+    assert_ne!(layer.paintable(), first);
+    set_fixture_cover(player, &cover_motif(0));
+    record_motion(window, "cover", || {
+        set_fixture_cover(player, &cover_motif(2))
+    });
+    set_fixture_cover(player, &cover_motif(0));
+    pump_for(Duration::from_millis(280));
+    save("frosted-now-playing-dark-strong");
+    set_fixture_cover(player, &cover_motif(1));
+    set_fixture_colors(appearance, ColorMode::Light, EffectStrength::Strong);
+    save("frosted-now-playing-light-strong");
+    set_fixture_cover(player, &cover_motif(2));
+    save("frosted-now-playing-contrasting-strong");
+    set_fixture_colors(appearance, ColorMode::Amoled, EffectStrength::Off);
+    assert!(layer.paintable().is_none());
+    save("frosted-now-playing-amoled-off");
+    set_fixture_colors(appearance, ColorMode::Amoled, EffectStrength::Strong);
+    assert!(layer.paintable().is_some());
+    save("frosted-now-playing-amoled-strong");
+    assert!(WidgetExt::activate_action(window, "win.leave-player-fullscreen", None).is_ok());
+    wait_for("return to the library", || {
+        !window.is_fullscreen() && shell.header_search.is_mapped()
+    });
+    assert!(layer.paintable().is_none());
+
+    if std::env::var_os("QOBINE_FROSTED_BENCH").is_some() {
+        benchmark(window, appearance, shell, player, &fixture_albums);
+    }
+    check_metadata_scroll(window, appearance, player, &save);
+}
+
+fn check_metadata_scroll(
+    window: &adw::ApplicationWindow,
+    appearance: &Appearance,
+    player: &NowPlayingBar,
+    save: &impl Fn(&str),
+) {
+    set_fixture_layout(
+        appearance,
+        FROSTED_ID,
+        NavigationMode::Compact,
+        PlayerSize::Standard,
+        false,
+    );
+    set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Strong);
+    set_fixture_material(appearance, GLASS_HIGH, Motion::Normal);
+    resize_fixture(window, 1000, 660);
+    let mut tracks = Tracklist::default();
+    tracks.push_track(Track {
+        title: "Twilight on the Water Between the Harbors and the Long Way Back".into(),
+        artist_name: Some("The Uninterrupted Horizon Chamber Ensemble".into()),
+        artist_id: Some(51),
+        album_title: Some("Field Sessions from the North Sea Coast · Extended Edition".into()),
+        album_id: Some("fixture-album".into()),
+        ..fixture_tracks().remove(0)
+    });
+    tracks.skip_to_track(0);
+    player.update(&tracks);
+    set_fixture_cover(player, &cover_motif(0));
+    player.update_progress(&Duration::from_secs(24));
+    pump_for(Duration::from_millis(100));
+    let labels = fixture_metadata(player);
+    assert_eq!(labels.len(), 3);
+    for label in &labels {
+        assert_mapped_in(label, window);
+        assert!(
+            label
+                .first_child()
+                .and_downcast::<gtk4::Label>()
+                .unwrap()
+                .layout()
+                .is_ellipsized()
+        );
+        assert!(label.fixture_offset().is_none());
+    }
+    save("frosted-metadata-idle");
+    let initial = transport_geometry(player);
+    set_fixture_metadata_scroll(appearance, MetadataScroll::Once);
+    wait_for("long metadata starts after its pause", || {
+        labels
+            .iter()
+            .all(|label| label.fixture_offset().is_some_and(|offset| offset < -4.0))
+    });
+    let title = &labels[0];
+    let offset = title.fixture_offset().unwrap();
+    player.update_progress(&Duration::from_secs(25));
+    player.update(&tracks);
+    pump_for(Duration::from_millis(130));
+    assert!(
+        title
+            .fixture_offset()
+            .is_some_and(|position| position < offset)
+    );
+    assert_eq!(fixture_metadata(player), labels);
+    assert_eq!(transport_geometry(player), initial);
+    let settings = gtk4::Settings::for_display(&WidgetExt::display(window));
+    let system_motion = settings.is_gtk_enable_animations();
+    settings.set_gtk_enable_animations(false);
+    assert!(labels.iter().all(|label| label.fixture_offset().is_none()));
+    settings.set_gtk_enable_animations(system_motion);
+    set_fixture_metadata_scroll(appearance, MetadataScroll::Repeat);
+    title.hover();
+    wait_for("hover starts long metadata", || {
+        title.fixture_offset().is_some_and(|offset| offset < -2.0)
+    });
+    show_windowed_fixture(player);
+    assert!(labels.iter().all(|label| label.fixture_offset().is_none()));
+    assert!(WidgetExt::activate_action(window, "win.leave-player-fullscreen", None).is_ok());
+    set_fixture_material(appearance, GLASS_HIGH, Motion::Reduced);
+    title.hover();
+    pump_for(Duration::from_millis(230));
+    assert!(title.fixture_offset().is_none());
+
+    let mut short = Tracklist::default();
+    short.push_track(Track {
+        title: "Home".into(),
+        ..fixture_tracks().remove(1)
+    });
+    short.skip_to_track(0);
+    player.update(&short);
+    set_fixture_material(appearance, GLASS_HIGH, Motion::Normal);
+    title.hover();
+    pump_for(Duration::from_millis(230));
+    assert!(title.fixture_offset().is_none());
+
+    // Generate a small overflow to check the actual endpoint and reset
+    // without waiting for the whole long-title capture to finish.
+    let label = title.first_child().and_downcast::<gtk4::Label>().unwrap();
+    let mut text = String::new();
+    for word in "Field Sessions from the North Sea Coast and Beyond the Highland Harbors"
+        .split_whitespace()
+        .cycle()
+        .take(30)
+    {
+        if !text.is_empty() {
+            text.push(' ');
+        }
+        text.push_str(word);
+        if label.create_pango_layout(Some(&text)).pixel_size().0 >= label.width() + 43 {
+            break;
+        }
+    }
+    let mut tracks = Tracklist::default();
+    tracks.push_track(Track {
+        title: text,
+        ..fixture_tracks().remove(0)
+    });
+    tracks.skip_to_track(0);
+    set_fixture_metadata_scroll(appearance, MetadataScroll::Once);
+    player.update(&tracks);
+    pump_for(Duration::from_millis(100));
+    let full = label.layout().copy();
+    full.set_width(-1);
+    let overflow: f32 = num_traits::cast(full.pixel_size().0 - title.width()).unwrap();
+    assert!(overflow > 0.0);
+    title.hover();
+    wait_for("the end of the short overflow is visible", || {
+        title
+            .fixture_offset()
+            .is_some_and(|offset| (offset + overflow).abs() < 0.1)
+    });
+    pump_for(Duration::from_millis(200));
+    assert!(
+        title
+            .fixture_offset()
+            .is_some_and(|offset| (offset + overflow).abs() < 0.1)
+    );
+    wait_for("text moves back through an intermediate position", || {
+        title
+            .fixture_offset()
+            .is_some_and(|offset| offset > -overflow + 0.5 && offset < -2.0)
+    });
+    record_motion_steps(window, "metadata-motion", |_| {
+        pump_for(Duration::from_millis(65));
+    });
+    wait_for("once returns to its static position", || {
+        title.fixture_offset().is_none()
+    });
+    pump_for(Duration::from_millis(200));
+    assert!(title.fixture_offset().is_none());
+}
+
+fn check_motion(
+    window: &adw::ApplicationWindow,
+    appearance: &Appearance,
+    shell: &AppShell,
+    player: &NowPlayingBar,
+) {
+    let settings = gtk4::Settings::for_display(&WidgetExt::display(window));
+    let originally_allowed = settings.is_gtk_enable_animations();
+    let previous_reduced_motion = settings.gtk_interface_reduced_motion();
+    settings.set_gtk_enable_animations(true);
+    settings.set_gtk_interface_reduced_motion(gtk4::ReducedMotion::NoPreference);
+    for (level, class) in [
+        (Motion::Reduced, "motion-reduced"),
+        (Motion::Normal, "motion-normal"),
+        (Motion::Enhanced, "motion-enhanced"),
+    ] {
+        set_fixture_material(appearance, GLASS_HIGH, level);
+        assert!(window.has_css_class(class));
+    }
+    for system_disables in [false, true] {
+        settings.set_gtk_enable_animations(!system_disables);
+        settings.set_gtk_interface_reduced_motion(if system_disables {
+            gtk4::ReducedMotion::NoPreference
+        } else {
+            gtk4::ReducedMotion::Reduce
+        });
+        assert!(!window.has_css_class("motion-enhanced"));
+        shell.stack.set_visible_child_name("queue");
+        assert_eq!(shell.stack.opacity().to_bits(), 1_f64.to_bits());
+        shell.stack.set_visible_child_name("albums");
+    }
+    settings.set_gtk_enable_animations(true);
+    settings.set_gtk_interface_reduced_motion(gtk4::ReducedMotion::NoPreference);
+    set_fixture_material(appearance, GLASS_HIGH, Motion::Normal);
+    check_control_motion(window, player);
+    let albums = navigation::destination_row(&shell.sidebar, "albums").unwrap();
+    let card = widgets_with_class(window, "library-cover")[0].clone();
+    let mut tile = card.parent().unwrap();
+    while tile.css_name() != "child" {
+        tile = tile.parent().unwrap();
+    }
+    for (motion, name) in [
+        (Motion::Off, "off"),
+        (Motion::Reduced, "reduced"),
+        (Motion::Normal, "normal"),
+        (Motion::Enhanced, "enhanced"),
+    ] {
+        set_fixture_material(appearance, GLASS_HIGH, motion);
+        record_motion_steps(window, &format!("hover-and-press-{name}"), |frame| {
+            if frame == 1 {
+                albums.set_state_flags(gtk4::StateFlags::PRELIGHT, false);
+                tile.set_state_flags(gtk4::StateFlags::PRELIGHT, false);
+            } else if frame == 7 {
+                albums.set_state_flags(gtk4::StateFlags::ACTIVE, false);
+            }
+        });
+        albums.unset_state_flags(gtk4::StateFlags::PRELIGHT | gtk4::StateFlags::ACTIVE);
+        tile.unset_state_flags(gtk4::StateFlags::PRELIGHT);
+        pump_for(Duration::from_millis(220));
+        record_motion(window, &format!("page-and-play-{name}"), || {
+            shell.stack.set_visible_child_name("queue");
+            player.update_now_playing_button_icon(Status::Paused);
+        });
+        if motion != Motion::Enhanced {
+            shell.stack.set_visible_child_name("albums");
+            player.update_now_playing_button_icon(Status::Playing);
+            pump_for(Duration::from_millis(240));
+        }
+    }
+    shell.stack.set_visible_child_name("albums");
+    assert!(shell.stack.opacity() < 1.0);
+    player.update_now_playing_button_icon(Status::Playing);
+    set_fixture_material(appearance, GLASS_HIGH, Motion::Off);
+    assert_eq!(shell.stack.opacity().to_bits(), 1_f64.to_bits());
+    pump_for(Duration::from_millis(320));
+    let frame = window.frame_clock().unwrap();
+    let paints = Rc::new(Cell::new(0_u32));
+    let observer = frame.connect_after_paint({
+        let paints = paints.clone();
+        move |_| paints.set(paints.get().saturating_add(1))
+    });
+    wait_for("the completed transition leaves no paint loop", || {
+        let before = paints.get();
+        pump_for(Duration::from_millis(350));
+        paints.get() == before
+    });
+    frame.disconnect(observer);
+    set_fixture_material(appearance, GLASS_HIGH, Motion::Normal);
+    settings.set_gtk_interface_reduced_motion(previous_reduced_motion);
+    settings.set_gtk_enable_animations(originally_allowed);
+}
+
+fn check_control_motion(window: &adw::ApplicationWindow, player: &NowPlayingBar) {
+    let preferences = widgets_with_class(window, "preferences-trigger").remove(0);
+    let play_button = widgets_with_class(window, "player-primary")
+        .into_iter()
+        .find(|button| button.is_mapped())
+        .unwrap();
+    check_button_motion(
+        window,
+        player,
+        "header-and-player-motion",
+        &[preferences, play_button],
+    );
+}
+
+fn check_player_accent(window: &adw::ApplicationWindow, appearance: &Appearance) {
+    let primary = widgets_with_class(window, "player-primary")
+        .into_iter()
+        .find(|button| button.is_mapped())
+        .unwrap();
+    let fill = || {
+        pump_for(Duration::from_millis(220));
+        let bounds = primary.compute_bounds(window).unwrap();
+        let x: usize = num_traits::cast(bounds.x() + 8.0).unwrap();
+        let y: usize = num_traits::cast(bounds.y() + bounds.height() / 2.0).unwrap();
+        let (pixels, stride) = rgba_pixels(&capture_window(window));
+        let offset = y * stride + x * 4;
+        std::array::from_fn::<_, 3, _>(|channel| f64::from(pixels[offset + channel]) / 255.0)
+    };
+    for mode in [ColorMode::Light, ColorMode::Dark] {
+        set_fixture_colors(appearance, mode, EffectStrength::Strong);
+        let mut fills = Vec::new();
+        for accent in ["#ffdf1c", "#140742"] {
+            set_fixture_accent(appearance, Some(gdk::RGBA::parse(accent).unwrap()));
+            let ink = primary.color();
+            let foreground = luminance([ink.red(), ink.green(), ink.blue()].map(f64::from));
+            let background = fill();
+            let bg = luminance(background);
+            let contrast = (foreground.max(bg) + 0.05) / (foreground.min(bg) + 0.05);
+            assert!(contrast >= 3.0, "{mode:?} accent {accent}: {contrast:.2}");
+            fills.push(background);
+        }
+        assert!(
+            fills[0]
+                .iter()
+                .zip(fills[1])
+                .any(|(before, after)| (before - after).abs() > 0.08),
+            "The rendered transport material must react to the accent"
+        );
+    }
+}
+
+fn luminance(rgb: [f64; 3]) -> f64 {
+    let [red, green, blue] = rgb.map(|channel| {
+        if channel <= 0.04045 {
+            channel / 12.92
+        } else {
+            ((channel + 0.055) / 1.055).powf(2.4)
+        }
+    });
+    0.2126 * red + 0.7152 * green + 0.0722 * blue
+}
+
+fn check_now_playing_motion(window: &adw::ApplicationWindow, player: &NowPlayingBar) {
+    let view = widgets_with_class(window, "now-playing-view").remove(0);
+    player.update_favorites(&std::collections::HashSet::from([fixture_tracks()[0].id]));
+    let buttons: Vec<_> = descendants(&view)
+        .into_iter()
+        .filter(|widget| widget.is::<gtk4::Button>() && widget.is_mapped() && widget.is_sensitive())
+        .collect();
+    for class in ["now-playing-back", "player-selected", "player-primary"] {
+        assert!(buttons.iter().any(|button| button.has_css_class(class)));
+    }
+    check_button_motion(window, player, "now-playing-controls-motion", &buttons);
+}
+
+fn check_button_motion(
+    window: &adw::ApplicationWindow,
+    player: &NowPlayingBar,
+    name: &str,
+    controls: &[gtk4::Widget],
+) {
+    let hit_regions = || {
+        controls
+            .iter()
+            .map(|button| {
+                let bounds = button.compute_bounds(window).unwrap();
+                (bounds.x(), bounds.y(), bounds.width(), bounds.height())
+            })
+            .collect::<Vec<_>>()
+    };
+    let initial = hit_regions();
+    let change_state = |frame| {
+        for button in controls {
+            match frame {
+                1 => button.set_state_flags(gtk4::StateFlags::PRELIGHT, false),
+                5 => button.set_state_flags(gtk4::StateFlags::ACTIVE, false),
+                8 => {
+                    button.unset_state_flags(gtk4::StateFlags::ACTIVE | gtk4::StateFlags::PRELIGHT)
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(hit_regions(), initial);
+        if frame == 8 {
+            player.update_now_playing_button_icon(Status::Paused);
+        }
+    };
+    if capture_directory(name).is_some() {
+        record_motion_steps(window, name, change_state);
+    } else {
+        for frame in [1, 5, 8] {
+            change_state(frame);
+            pump_for(Duration::from_millis(50));
+        }
+    }
+    for button in controls {
+        button.unset_state_flags(gtk4::StateFlags::PRELIGHT | gtk4::StateFlags::ACTIVE);
+    }
+    assert_eq!(hit_regions(), initial);
+    player.update_now_playing_button_icon(Status::Playing);
+}
+
+fn record_motion(window: &adw::ApplicationWindow, name: &str, advance: impl FnOnce()) {
+    let mut advance = Some(advance);
+    record_motion_steps(window, name, |_| {
+        if let Some(advance) = advance.take() {
+            advance();
+        }
+    });
+}
+
+fn record_motion_steps(window: &adw::ApplicationWindow, name: &str, mut advance: impl FnMut(u32)) {
+    let Some(output) = capture_directory(name) else {
+        advance(1);
+        return;
+    };
+    let folder = output.join("motion");
+    std::fs::create_dir_all(&folder).unwrap();
+    pump_for(Duration::from_millis(55));
+    let mut frames = vec![capture_window(window)];
+    for frame in 1..=12 {
+        advance(frame);
+        pump_for(Duration::from_millis(12));
+        frames.push(capture_window(window));
+    }
+    for (frame, texture) in frames.iter().enumerate() {
+        texture
+            .save_to_png(folder.join(format!("{name}-{frame:02}.png")))
+            .unwrap();
+    }
+}
+
+fn check_scroll_under_glass(
+    window: &adw::ApplicationWindow,
+    shell: &AppShell,
+    albums: &[AlbumSimple],
+    save: &impl Fn(&str),
+) {
+    shell.albums_page.borrow_mut().load(
+        (0..5)
+            .flat_map(|group| {
+                albums.iter().cloned().map(move |mut album| {
+                    album.id = format!("{group}-{}", album.id);
+                    album.title = format!("{} · {}", album.title, group + 1);
+                    album
+                })
+            })
+            .collect(),
+    );
+    pump_for(Duration::from_millis(100));
+    let toolbar = shell
+        .header_search
+        .ancestor(adw::ToolbarView::static_type());
+    let toolbar = toolbar.and_downcast::<adw::ToolbarView>().unwrap();
+    let grid = descendants(shell.stack.upcast_ref())
+        .into_iter()
+        .find(|widget| widget.is_mapped() && widget.is::<gtk4::GridView>())
+        .and_downcast::<gtk4::GridView>()
+        .unwrap();
+    assert!(toolbar.is_extend_content_to_top_edge());
+    let bounds = grid.compute_bounds(window).unwrap();
+    let header = shell.header_search.compute_bounds(window).unwrap();
+    assert!(
+        bounds.y() < header.y() + header.height(),
+        "{bounds:?} vs {header:?}"
+    );
+    #[allow(deprecated)]
+    let padding = grid.style_context().padding();
+    assert!(
+        i32::from(padding.top()) >= toolbar.top_bar_height(),
+        "{padding:?}"
+    );
+    assert!(padding.bottom() > 0, "{padding:?}");
+
+    let scroll = grid.vadjustment().unwrap();
+    scroll.set_value(scroll.lower());
+    pump_for(Duration::from_millis(60));
+    let last = scroll.upper() - scroll.page_size();
+    assert!(
+        last > 400.0,
+        "fixture must have more than one view of albums"
+    );
+    let player = widgets_with_class(window, "player-bar").remove(0);
+    let header_glass = visible_header(window);
+    let header_title = widgets_with_class(window, "design-header-title")
+        .into_iter()
+        .find(gtk4::prelude::WidgetExt::is_mapped)
+        .unwrap();
+    let heading = widgets_with_class(window, "library-heading-bar").remove(0);
+    let title_end = header_title.compute_bounds(window).unwrap();
+    let gap_start = title_end.x() + title_end.width();
+    let gap = gtk4::graphene::Rect::new(
+        gap_start,
+        header.y(),
+        header.x() - gap_start,
+        header.height(),
+    );
+    let player_bounds = player.compute_bounds(window).unwrap();
+    assert!(player_bounds.y() < bounds.y() + bounds.height());
+    let covers = || widgets_with_class(window, "library-cover");
+    let first = covers()[0].compute_bounds(window).unwrap();
+    let top = bounds.y() + f32::from(padding.top());
+    assert!(first.y() >= top - 1.0, "{first:?} above scroll start {top}");
+    visible_album_columns(window);
+    save("frosted-scroll-start");
+    record_motion_steps(window, "scroll-under-glass", |frame| {
+        scroll.set_value(f64::from(frame) * 17.0);
+        pump_for(Duration::from_millis(10));
+        visible_album_columns(window);
+    });
+    let heading_bounds = heading.compute_bounds(window).unwrap();
+    // Sample the part of the player above the edge fade, where a cover must
+    // still contribute to the backdrop instead of only crossing the veil.
+    let player_sample = gtk4::graphene::Rect::new(
+        player_bounds.x(),
+        player_bounds.y(),
+        player_bounds.width(),
+        player_bounds.height() * 0.48,
+    );
+    let find_probe = |surface| {
+        (-80..=240).step_by(10).find_map(|shift| {
+            scroll.set_value(f64::from(first.y() - header.y()) + f64::from(shift));
+            pump_for(Duration::from_millis(32));
+            let covers = covers();
+            let regions = probe_regions(window, surface, &covers);
+            (!regions.is_empty()).then_some((covers, regions))
+        })
+    };
+    assert!(find_probe(gap).is_some());
+    visible_album_columns(window);
+    save("frosted-scroll-overlapping-glass");
+    for (name, surface, sample) in [
+        ("between heading and search", &header_glass, gap),
+        ("library tools", &header_glass, heading_bounds),
+        ("player", &player, player_sample),
+    ] {
+        let (covers, regions) =
+            find_probe(sample).unwrap_or_else(|| panic!("a visible cover must intersect {name}"));
+        check_live_blur(window, &covers, &regions, surface, name);
+    }
+    scroll.set_value(last);
+    pump_for(Duration::from_millis(60));
+    visible_album_columns(window);
+    let bottom = covers()
+        .iter()
+        .filter_map(|cover| cover.next_sibling()?.next_sibling()?.compute_bounds(window))
+        .map(|bounds| bounds.y() + bounds.height())
+        .filter(|bottom| *bottom > top)
+        .max_by(f32::total_cmp)
+        .unwrap();
+    assert!(
+        bottom <= player_bounds.y() + 1.0,
+        "{bottom} at {player_bounds:?}"
+    );
+    save("frosted-scroll-end");
+    shell.albums_page.borrow_mut().load(albums.to_vec());
+    pump_for(Duration::from_millis(60));
+    visible_album_columns(window);
+}
+
+fn probe_regions(
+    window: &adw::ApplicationWindow,
+    surface: gtk4::graphene::Rect,
+    covers: &[gtk4::Widget],
+) -> Vec<(f32, f32, f32, f32)> {
+    covers
+        .iter()
+        .filter_map(|cover| {
+            let cover = cover.compute_bounds(window)?;
+            let left = cover.x().max(surface.x() + 16.0) + 2.0;
+            let right = (cover.x() + cover.width()).min(surface.x() + surface.width() - 16.0) - 2.0;
+            let top = cover.y().max(surface.y() + 4.0) + 2.0;
+            let bottom =
+                (cover.y() + cover.height()).min(surface.y() + surface.height() - 4.0) - 2.0;
+            (right - left >= 38.0 && bottom - top >= 7.0).then_some((left, right, top, bottom))
+        })
+        .collect()
+}
+
+fn check_live_blur(
+    window: &adw::ApplicationWindow,
+    covers: &[gtk4::Widget],
+    regions: &[(f32, f32, f32, f32)],
+    surface: &gtk4::Widget,
+    area: &str,
+) {
+    let bounds = surface.compute_bounds(window).unwrap();
+    let header = surface.has_css_class("design-header-surface");
+    let before_artwork = capture_window(window);
+    let stripes = (0..64)
+        .flat_map(|y| {
+            (0..64).flat_map(move |x| {
+                let light = (x / 4) % 2 == 0;
+                let (r, g, b) = match (light, y < 32) {
+                    (true, true) => (252, 245, 111),
+                    (true, false) => (97, 234, 246),
+                    (false, _) => (2, 8, 24),
+                };
+                [r, g, b, 255]
+            })
+        })
+        .collect::<Vec<_>>();
+    let artwork = gdk::MemoryTexture::new(
+        64,
+        64,
+        gdk::MemoryFormat::R8g8b8a8,
+        &glib::Bytes::from_owned(stripes),
+        64 * 4,
+    );
+    for cover in covers {
+        cover
+            .first_child()
+            .unwrap()
+            .last_child()
+            .and_downcast::<gtk4::Picture>()
+            .unwrap()
+            .set_paintable(Some(&artwork));
+    }
+    pump_for(Duration::from_millis(110));
+    let native = window.has_css_class("native-glass");
+    if native {
+        let filtered = capture_window(window);
+        // Keep the material, clip and layout identical while isolating the filter.
+        let comparison = gtk4::CssProvider::new();
+        comparison.load_from_string(".probe-unfiltered { backdrop-filter: none; }");
+        let display = WidgetExt::display(window);
+        gtk4::style_context_add_provider_for_display(
+            &display,
+            &comparison,
+            gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION + 2,
+        );
+        surface.add_css_class("probe-unfiltered");
+        pump_for(Duration::from_millis(100));
+        let fallback = capture_window(window);
+        surface.remove_css_class("probe-unfiltered");
+        gtk4::style_context_remove_provider_for_display(&display, &comparison);
+        check_glass_clip(&filtered, &fallback, bounds, header);
+        check_bottom_edge(&before_artwork, &filtered);
+        if area == "between heading and search" {
+            window.remove_css_class("native-glass");
+            pump_for(Duration::from_millis(100));
+            let opaque = capture_window(window);
+            assert!(stripe_contrast(&opaque, regions) < 0.5);
+            window.add_css_class("native-glass");
+        }
+        let filtered = stripe_contrast(&filtered, regions);
+        let fallback = stripe_contrast(&fallback, regions);
+        eprintln!(
+            "Rendered Frosted {area} stripe contrast, filtered {filtered} versus fallback {fallback}"
+        );
+        assert!(
+            filtered < fallback * if header { 0.80 } else { 0.92 },
+            "{area}: {filtered} vs {fallback}"
+        );
+    }
+}
+
+fn check_glass_clip(
+    filtered: &gdk::Texture,
+    fallback: &gdk::Texture,
+    surface: gtk4::graphene::Rect,
+    top_only: bool,
+) {
+    let (filtered_pixels, filtered_stride) = rgba_pixels(filtered);
+    let (fallback_pixels, fallback_stride) = rgba_pixels(fallback);
+    let corners = [surface.y() + 2.0, surface.y() + surface.height() - 4.0];
+    // The top material meets the content along its full bottom edge.
+    let corners = if top_only {
+        &corners[..1]
+    } else {
+        &corners[..]
+    };
+    for x in [surface.x() + 2.0, surface.x() + surface.width() - 4.0] {
+        for &y in corners {
+            let [x, y] = [x, y].map(|coord| num_traits::cast::<_, usize>(coord).unwrap());
+            for row in y..y + 3 {
+                for column in x..x + 3 {
+                    let before = row * filtered_stride + column * 4;
+                    let after = row * fallback_stride + column * 4;
+                    assert!(
+                        filtered_pixels[before].abs_diff(fallback_pixels[after]) <= 2,
+                        "blur extends outside the rounded corner at ({column}, {row})"
+                    );
+                }
+            }
+        }
+    }
+}
+
+fn check_bottom_edge(before: &gdk::Texture, after: &gdk::Texture) {
+    let (before_pixels, before_stride) = rgba_pixels(before);
+    let (after_pixels, after_stride) = rgba_pixels(after);
+    let width = usize::try_from(after.width()).unwrap();
+    let height = usize::try_from(after.height()).unwrap();
+    // Measure the artwork's influence at the edge, including on renderers
+    // whose dithering produces horizontal differences in a neutral gradient.
+    let left = width / 4;
+    let right = width - left;
+    let mut difference = 0_u32;
+    for row in height - 6..height - 2 {
+        for column in left..right {
+            for channel in 0..3 {
+                let before = before_pixels[row * before_stride + column * 4 + channel];
+                let after = after_pixels[row * after_stride + column * 4 + channel];
+                difference += u32::from(before.abs_diff(after));
+            }
+        }
+    }
+    let samples = 12 * (right - left);
+    assert!(
+        usize::try_from(difference).unwrap() <= samples,
+        "artwork changed the bottom edge ({difference}/{samples})"
+    );
+}
+
+fn rgba_pixels(texture: &gdk::Texture) -> (glib::Bytes, usize) {
+    let mut downloader = gdk::TextureDownloader::new(texture);
+    downloader.set_format(gdk::MemoryFormat::R8g8b8a8);
+    downloader.download_bytes()
+}
+
+fn stripe_contrast(texture: &gdk::Texture, rectangles: &[(f32, f32, f32, f32)]) -> f64 {
+    let (pixels, stride) = rgba_pixels(texture);
+    let pixels = pixels.as_ref();
+    let mut contrast = 0_u64;
+    let mut edges = 0_u32;
+    for &(left, right, top, bottom) in rectangles {
+        let [left, right, top, bottom] =
+            [left, right, top, bottom].map(|coord| num_traits::cast::<_, usize>(coord).unwrap());
+        for y in top..bottom {
+            for x in left..right {
+                let pixel = y * stride + x * 4;
+                contrast += u64::from(pixels[pixel].abs_diff(pixels[pixel + 4]));
+                edges += 1;
+            }
+        }
+    }
+    num_traits::cast::<_, f64>(contrast).unwrap() / f64::from(edges)
+}
+
+fn check_preferences(window: &adw::ApplicationWindow, shell: &AppShell, save: &impl Fn(&str)) {
+    assert!(WidgetExt::activate_action(window, "app.preferences", None).is_ok());
+    let dialog = || {
+        window
+            .visible_dialog()
+            .and_downcast::<adw::PreferencesDialog>()
+    };
+    wait_for("Frosted preferences mapped", || {
+        dialog().is_some_and(|dialog| is_mapped_in(&dialog, window))
+    });
+    let dialog = dialog().unwrap();
+    assert_mapped_in(&dialog, window);
+    pump_for(Duration::from_millis(450));
+    save("frosted-preferences");
+    dialog.close();
+    wait_for("preferences closed", || !dialog.is_mapped());
+
+    let menu = descendants(shell.root.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk4::MenuButton>().ok())
+        .find(|button| {
+            button
+                .popover()
+                .is_some_and(|popover| popover.has_css_class("plasma-app-menu"))
+        })
+        .unwrap();
+    let popover = menu.popover().unwrap();
+    // Headless Wayland has no input serial for the implicit popup grab.
+    // Keep the production menu and styling while capturing without that grab.
+    let autohide = popover.is_autohide();
+    popover.set_autohide(false);
+    menu.popup();
+    wait_for("Frosted menu mapped", || popover.is_mapped());
+    if let Some(output) = capture_directory("frosted-app-menu") {
+        pump_for(Duration::from_millis(350));
+        capture_widget(&popover)
+            .save_to_png(output.join("frosted-app-menu.png"))
+            .unwrap();
+    }
+    menu.popdown();
+    popover.set_autohide(autohide);
+}
+
+fn artwork_layer(window: &adw::ApplicationWindow) -> gtk4::Picture {
+    descendants(window.upcast_ref())
+        .into_iter()
+        .find(|widget| widget.has_css_class("now-playing-artwork-blur"))
+        .and_downcast()
+        .unwrap()
+}
+
+fn check_mask(layer: &gtk4::Picture) {
+    let texture = layer.paintable().and_downcast::<gdk::Texture>().unwrap();
+    assert_eq!((texture.width(), texture.height()), (320, 320));
+    let mut downloader = gdk::TextureDownloader::new(&texture);
+    downloader.set_format(gdk::MemoryFormat::R8g8b8a8);
+    let (pixels, stride) = downloader.download_bytes();
+    let alpha = |x: usize, y: usize| pixels.as_ref()[y * stride + x * 4 + 3];
+    assert_eq!(alpha(0, 0), 0);
+    assert_eq!(alpha(319, 319), 0);
+    assert!(alpha(160, 160) > alpha(280, 160));
+    assert!(alpha(280, 160) > alpha(317, 160));
+}
+
+fn check_dock(shell: &AppShell, window: &adw::ApplicationWindow, compact: bool) {
+    let dock = shell
+        .sidebar
+        .ancestor(adw::ToolbarView::static_type())
+        .unwrap();
+    let bounds = dock.compute_bounds(window).unwrap();
+    let workspace = shell.root.compute_bounds(window).unwrap();
+    assert!(bounds.height() + 80.0 < workspace.height(), "{bounds:?}");
+    assert!(bounds.y() > workspace.y() + 20.0);
+    eprintln!("Frosted dock compact={compact}: {bounds:?} in {workspace:?}");
+    assert_eq!(bounds.width() < 88.0, compact);
+}
+
+fn check_dock_scroll(shell: &AppShell) {
+    let scroller = shell
+        .sidebar
+        .ancestor(gtk4::ScrolledWindow::static_type())
+        .and_downcast::<gtk4::ScrolledWindow>()
+        .unwrap();
+    let queue = navigation::destination_row(&shell.sidebar, "queue").unwrap();
+    let scroll = scroller.vadjustment();
+    scroll.set_value(scroll.upper());
+    pump_for(Duration::from_millis(100));
+    let bounds = queue.compute_bounds(&scroller).unwrap();
+    let height: f32 = num_traits::cast(scroller.height()).unwrap();
+    assert!(bounds.y() >= -1.0 && bounds.y() + bounds.height() <= height + 1.0);
+    scroll.set_value(scroll.lower());
+}
+
+fn check_floating_player(window: &adw::ApplicationWindow) {
+    let bar = descendants(window.upcast_ref())
+        .into_iter()
+        .find(|widget| widget.has_css_class("player-bar"))
+        .unwrap();
+    let bounds = bar.compute_bounds(window).unwrap();
+    let width: f32 = num_traits::cast(window.width()).unwrap();
+    assert!(bounds.x() >= 48.0, "{bounds:?}");
+    assert!((width - bounds.width() - 2.0 * bounds.x()).abs() < 5.0);
+}
+
+fn paint_track_rows(window: &adw::ApplicationWindow) {
+    let rows = widgets_with_class(window, "current-track");
+    assert_eq!(rows.len(), 1);
+    let list = rows[0]
+        .ancestor(gtk4::ScrolledWindow::static_type())
+        .and_downcast::<gtk4::ScrolledWindow>()
+        .unwrap();
+    list.vadjustment().set_value(list.vadjustment().lower());
+    pump_for(Duration::from_millis(100));
+    for (index, artwork) in widgets_with_class(window, "track-list-cover")
+        .iter()
+        .enumerate()
+    {
+        artwork
+            .last_child()
+            .and_downcast::<gtk4::Picture>()
+            .unwrap()
+            .set_paintable(Some(&fixture_art(index)));
+    }
+}
+
+fn collection_variants(
+    window: &adw::ApplicationWindow,
+    shell: &AppShell,
+    opened_playlist: &Cell<Option<u32>>,
+    save: &impl Fn(&str),
+) {
+    let artists = [
+        "Northline",
+        "The Quiet Hours",
+        "Wild Coast",
+        "Hinterland",
+        "Open Water",
+        "Narrow Sound",
+        "Night Transit",
+        "Aurora Club",
+    ];
+    shell.artists_page.borrow_mut().load(
+        artists
+            .into_iter()
+            .zip(21..)
+            .map(|(name, id)| Artist {
+                id,
+                name: name.into(),
+                ..Default::default()
+            })
+            .collect(),
+    );
+    shell.stack.set_visible_child_name("artists");
+    pump_for(Duration::from_millis(100));
+    let portraits = widgets_with_class(window, "gallery-portrait");
+    assert_eq!(portraits.len(), artists.len());
+    let first_y = portraits[0].compute_bounds(window).unwrap().y();
+    assert!(
+        portraits
+            .iter()
+            .filter(|portrait| {
+                (portrait.compute_bounds(window).unwrap().y() - first_y).abs() <= 1.0
+            })
+            .count()
+            >= 5
+    );
+    for (index, portrait) in portraits.iter().enumerate() {
+        assert_eq!(portrait.width(), portrait.height());
+        if index != 2 {
+            let picture = portrait
+                .first_child()
+                .unwrap()
+                .last_child()
+                .and_downcast::<gtk4::Picture>()
+                .unwrap();
+            picture.set_paintable(Some(&fixture_art_sized(index, 146, 104)));
+        }
+    }
+    save("frosted-artists-gallery");
+    shell.filter_entry.set_text("wild");
+    wait_for("filtered artist portrait", || {
+        widgets_with_class(window, "gallery-portrait").len() == 1
+    });
+    shell.filter_entry.set_text("");
+
+    let playlists = [
+        "Slow Mornings",
+        "Late Train Home",
+        "Day Shapes",
+        "Harbor Radio",
+        "Blue Hour",
+        "After the Tide",
+        "Evening Light",
+        "Field Notes",
+    ];
+    shell.playlists_page.borrow_mut().load(
+        playlists
+            .into_iter()
+            .enumerate()
+            .map(|(index, title)| PlaylistSimple {
+                id: u32::try_from(index).unwrap() + 24,
+                title: title.into(),
+                tracks_count: 7 + index * 6,
+                is_owned: true,
+                ..Default::default()
+            })
+            .collect(),
+    );
+    shell.stack.set_visible_child_name("playlists");
+    pump_for(Duration::from_millis(100));
+    let cards = widgets_with_class(window, "gallery-playlist");
+    assert_eq!(cards.len(), playlists.len());
+    for (index, card) in cards.iter().enumerate() {
+        assert!(card.width() > 2 * card.height());
+        let cover = card.first_child().unwrap();
+        let picture = cover
+            .first_child()
+            .unwrap()
+            .last_child()
+            .and_downcast::<gtk4::Picture>()
+            .unwrap();
+        if index != 2 {
+            picture.set_paintable(Some(&fixture_art(index)));
+        }
+    }
+    let slow_mornings = cards
+        .iter()
+        .find(|card| {
+            descendants(card)
+                .iter()
+                .filter_map(|widget| widget.downcast_ref::<gtk4::Label>())
+                .any(|label| label.label() == "Slow Mornings")
+        })
+        .unwrap();
+    let button = slow_mornings
+        .last_child()
+        .and_downcast::<gtk4::Button>()
+        .unwrap();
+    assert_mapped_in(&button, window);
+    assert!(button.is_focusable());
+    button.emit_clicked();
+    assert_eq!(opened_playlist.get(), Some(24));
+    save("frosted-playlists-gallery");
+}
+
+fn visible_header(window: &adw::ApplicationWindow) -> gtk4::Widget {
+    widgets_with_class(window, "design-header-surface")
+        .into_iter()
+        .find(gtk4::prelude::WidgetExt::is_mapped)
+        .unwrap()
+}
+
+fn check_header(window: &adw::ApplicationWindow, title: &str, has_tools: bool) {
+    let header = visible_header(window);
+    let children = descendants(&header);
+    let heading = children
+        .iter()
+        .find(|widget| widget.has_css_class("design-header-title"))
+        .and_then(|widget| widget.downcast_ref::<gtk4::Label>())
+        .unwrap();
+    assert_eq!(heading.label(), title);
+    assert_mapped_in(heading, window);
+    let entry = children
+        .iter()
+        .find(|widget| widget.is::<gtk4::SearchEntry>() && widget.is_mapped())
+        .unwrap();
+    assert_mapped_in(entry, window);
+    let title_bounds = heading.compute_bounds(window).unwrap();
+    let entry_bounds = entry.compute_bounds(window).unwrap();
+    assert!(title_bounds.x() + title_bounds.width() <= entry_bounds.x() + 1.0);
+    assert_eq!(
+        children
+            .iter()
+            .any(|widget| widget.has_css_class("design-header-tools") && widget.is_mapped()),
+        has_tools
+    );
+    assert!(
+        children
+            .iter()
+            .any(|widget| widget.has_css_class("design-toolbar-actions") && widget.is_mapped())
+    );
+}
+
+fn widgets_with_class(window: &adw::ApplicationWindow, class: &str) -> Vec<gtk4::Widget> {
+    descendants(window.upcast_ref())
+        .into_iter()
+        .filter(|widget| widget.has_css_class(class))
+        .collect()
+}
+
+fn cover_motif(variant: usize) -> gdk::MemoryTexture {
+    const SIZE: usize = 192;
+    let palette = [
+        [
+            [14, 43, 74],
+            [36, 98, 132],
+            [113, 181, 190],
+            [235, 205, 137],
+        ],
+        [
+            [212, 233, 239],
+            [156, 196, 212],
+            [249, 218, 183],
+            [255, 249, 224],
+        ],
+        [[20, 23, 49], [152, 62, 70], [238, 126, 62], [253, 229, 176]],
+    ][variant];
+    let pixels = (0..SIZE)
+        .flat_map(|y| {
+            (0..SIZE).flat_map(move |x| {
+                let sun = x.abs_diff(126).pow(2) + y.abs_diff(67).pow(2) < 33 * 33;
+                let color = if sun {
+                    palette[3]
+                } else if y > 114 + x.abs_diff(62) / 3 {
+                    palette[0]
+                } else if y > 80 + x.abs_diff(35) / 4 {
+                    palette[1]
+                } else {
+                    palette[2]
+                };
+                [color[0], color[1], color[2], 255]
+            })
+        })
+        .collect::<Vec<_>>();
+    gdk::MemoryTexture::new(
+        192,
+        192,
+        gdk::MemoryFormat::R8g8b8a8,
+        &glib::Bytes::from_owned(pixels),
+        SIZE * 4,
+    )
+}
+
+fn detail_views(
+    window: &adw::ApplicationWindow,
+    navigation: &adw::NavigationView,
+    shell: &AppShell,
+    tracks: &Tracklist,
+    save: &impl Fn(&str),
+) {
+    let controls = Controls::new();
+    let (events_tx, _events_rx) = mpsc::unbounded_channel();
+    let (_state, playback) = tokio::sync::watch::channel(tracks.clone());
+    let album = AlbumDetailPage::new(
+        "fixture".into(),
+        controls.clone(),
+        shell.client.clone(),
+        playback.clone(),
+        events_tx.clone(),
+        Rc::new(|_| {}),
+        Rc::new(|_| {}),
+    );
+    let playlist = PlaylistDetailPage::new(
+        71,
+        controls.clone(),
+        shell.client.clone(),
+        playback.clone(),
+        events_tx.clone(),
+    );
+    let artist = ArtistDetailPage::new(
+        22,
+        controls.clone(),
+        shell.client.clone(),
+        playback,
+        Rc::new(|_| {}),
+        Rc::new(|_| {}),
+        events_tx.clone(),
+    );
+    album.fixture_render(fixture_art_sized(0, 180, 180).upcast_ref());
+    playlist.fixture_render(fixture_art_sized(3, 180, 180).upcast_ref());
+    artist.fixture_render(fixture_art_sized(4, 180, 180).upcast_ref());
+    for (name, collection, page) in [
+        ("album", "albums", album.page()),
+        ("playlist", "playlists", playlist.page()),
+        ("artist", "artists", artist.page()),
+    ] {
+        shell.stack.set_visible_child_name(collection);
+        let shown = Rc::new(Cell::new(false));
+        let handler = page.connect_shown({
+            let shown = shown.clone();
+            move |_| shown.set(true)
+        });
+        navigation.push(page);
+        wait_for("detail navigation animates in", || shown.get());
+        page.disconnect(handler);
+        let widgets = descendants(page.upcast_ref());
+        let hero = widgets
+            .iter()
+            .find(|widget| widget.has_css_class("design-detail-hero"))
+            .unwrap();
+        wait_for("detail header is fully allocated", || {
+            is_mapped_in(hero, window)
+        });
+        check_header(
+            window,
+            match name {
+                "album" => "Blue Horizon",
+                "playlist" => "Sea Glass Sessions",
+                _ => "Northern Lights",
+            },
+            name == "playlist",
+        );
+        let metadata = widgets
+            .iter()
+            .find(|widget| widget.has_css_class("design-detail-metadata"))
+            .unwrap();
+        let cover = widgets
+            .iter()
+            .find(|widget| widget.has_css_class("design-detail-cover"))
+            .unwrap();
+        for component in [metadata, cover] {
+            let bounds = component.compute_bounds(hero).unwrap();
+            assert!(
+                bounds.y() >= 0.0
+                    && bounds.y() + bounds.height()
+                        <= num_traits::cast::<_, f32>(hero.height()).unwrap()
+            );
+        }
+        assert!(hero.has_css_class("has-detail-tint"));
+        let search = widgets
+            .iter()
+            .find_map(|widget| widget.downcast_ref::<gtk4::SearchEntry>().cloned())
+            .unwrap();
+        assert_mapped_in(&search, window);
+        let list = widgets
+            .into_iter()
+            .find(|widget| widget.is::<gtk4::ListBox>())
+            .and_downcast::<gtk4::ListBox>()
+            .unwrap();
+        for (index, mut track) in fixture_tracks().into_iter().take(6).enumerate() {
+            track.number = u32::try_from(index + 1).unwrap();
+            list.append(&crate::ui::build_track_row(
+                &track,
+                false,
+                true,
+                false,
+                controls.clone(),
+                shell.client.clone(),
+                events_tx.clone(),
+                &Default::default(),
+                &Default::default(),
+            ));
+        }
+        save(&format!("frosted-{name}-detail"));
+        if name == "playlist" {
+            resize_fixture(window, 650, 510);
+            let heading = descendants(&visible_header(window))
+                .into_iter()
+                .find(|widget| widget.has_css_class("design-header-title"))
+                .and_downcast::<gtk4::Label>()
+                .unwrap();
+            let long =
+                "Sea Glass Sessions from the North Sea Coast and Beyond the Highland Harbors";
+            heading.set_label(long);
+            pump_for(Duration::from_millis(100));
+            assert!(heading.layout().is_ellipsized());
+            assert_eq!(heading.tooltip_text().as_deref(), Some(long));
+            check_header(window, long, true);
+            let action = descendants(page.upcast_ref())
+                .into_iter()
+                .filter_map(|widget| widget.downcast::<gtk4::Button>().ok())
+                .find(|button| button.label().as_deref() == Some("Shuffle Play"))
+                .unwrap();
+            assert_mapped_in(&action, window);
+            assert_mapped_in(&search, window);
+            save("frosted-playlist-minimum");
+            resize_fixture(window, 1120, 710);
+        }
+        if name == "album" {
+            search.set_text("Blue Horizon");
+            wait_for("search opens from the detail toolbar", || {
+                navigation
+                    .visible_page()
+                    .and_then(|page| page.tag())
+                    .as_deref()
+                    == Some("search")
+            });
+            assert_eq!(shell.search_page.query(), "Blue Horizon");
+            navigation.pop();
+            wait_for("search returns to the album", || {
+                navigation.visible_page().as_ref() == Some(page)
+            });
+            pump_for(Duration::from_millis(350));
+        }
+        navigation.pop();
+        wait_for("return from detail", || shell.header_search.is_mapped());
+        pump_for(Duration::from_millis(350));
+    }
+}
+
+fn benchmark(
+    window: &adw::ApplicationWindow,
+    appearance: &Appearance,
+    shell: &AppShell,
+    player: &NowPlayingBar,
+    albums: &[AlbumSimple],
+) {
+    shell.stack.set_visible_child_name("albums");
+    shell
+        .albums_page
+        .borrow_mut()
+        .load(albums.iter().cycle().take(1200).cloned().collect());
+    resize_fixture(window, 1040, 680);
+    for (id, effect) in [
+        (CLASSIC_ID, EffectStrength::Off),
+        (FROSTED_ID, EffectStrength::Off),
+        (FROSTED_ID, EffectStrength::Subtle),
+        (FROSTED_ID, EffectStrength::Strong),
+    ] {
+        let start = Instant::now();
+        set_fixture_layout(
+            appearance,
+            id,
+            NavigationMode::Standard,
+            PlayerSize::Standard,
+            false,
+        );
+        set_fixture_colors(appearance, ColorMode::Dark, effect);
+        let applied = start.elapsed();
+        pump_for(Duration::from_millis(250));
+        let cpu = cpu_ticks("/proc/self/stat");
+        let benchmark = Instant::now();
+        let scroll = shell.albums_page.borrow().widget().vadjustment();
+        let p95 = frame_interval_p95(window, || {
+            for index in 0..24 {
+                scroll.set_value(scroll.upper() * f64::from(index) / 24.0);
+                window.set_default_size(850 + index % 6 * 30, 620 + index % 4 * 25);
+                set_fixture_cover(player, &fixture_art(index.try_into().unwrap()));
+                pump_for(Duration::from_millis(38));
+            }
+        });
+        let worked = cpu_ticks("/proc/self/stat");
+        let elapsed = benchmark.elapsed();
+        for second in 0..8 {
+            player.update_progress(&Duration::from_secs(102 + second));
+            pump_for(Duration::from_secs(1));
+        }
+        let resting = cpu_ticks("/proc/self/stat");
+        let frame = window.frame_clock().map(|clock| clock.frame_counter());
+        pump_for(Duration::from_secs(2));
+        let idle = cpu_ticks("/proc/self/stat");
+        let frames = window
+            .frame_clock()
+            .map(|clock| clock.frame_counter())
+            .zip(frame)
+            .map(|(end, start)| end.saturating_sub(start));
+        let rss = std::fs::read_to_string("/proc/self/status")
+            .ok()
+            .and_then(|status| {
+                status
+                    .lines()
+                    .find(|line| line.starts_with("VmRSS:"))
+                    .map(str::to_owned)
+            });
+        eprintln!(
+            "5A benchmark {id} {effect:?}: apply {applied:?}, workload {elapsed:?}, p95 frame interval {p95:?} ms, CPU ticks {:?}, 8s playback CPU ticks {:?}, 2s static CPU ticks {:?}, frames {frames:?}, {rss:?}",
+            worked
+                .zip(cpu)
+                .map(|(end, start)| end.saturating_sub(start)),
+            resting
+                .zip(worked)
+                .map(|(end, start)| end.saturating_sub(start)),
+            idle.zip(resting)
+                .map(|(end, start)| end.saturating_sub(start))
+        );
+        let scroll_p95 = frame_interval_p95(window, || {
+            for index in 0..48 {
+                scroll.set_value(scroll.upper() * f64::from(index) / 52.0);
+                pump_for(Duration::from_millis(18));
+            }
+        });
+        eprintln!("5A scroll-only benchmark {id} {effect:?}: p95 frame interval {scroll_p95:?} ms");
+    }
+    for (profile, motion) in [
+        (CLASSIC_ID, Motion::Off),
+        (FROSTED_ID, Motion::Off),
+        (FROSTED_ID, Motion::Normal),
+        (FROSTED_ID, Motion::Enhanced),
+    ] {
+        set_fixture_layout(
+            appearance,
+            profile,
+            NavigationMode::Standard,
+            PlayerSize::Standard,
+            false,
+        );
+        set_fixture_material(appearance, GLASS_HIGH, motion);
+        pump_for(Duration::from_millis(250));
+        let before = cpu_ticks("/proc/self/stat");
+        for _ in 0..5 {
+            player.update_now_playing_button_icon(Status::Paused);
+            pump_for(Duration::from_millis(250));
+            player.update_now_playing_button_icon(Status::Playing);
+            pump_for(Duration::from_millis(250));
+        }
+        let elapsed = cpu_ticks("/proc/self/stat")
+            .zip(before)
+            .map(|(last, first)| last - first);
+        eprintln!(
+            "5A animation benchmark {profile} {motion:?}: ten icon changes, CPU ticks {elapsed:?}"
+        );
+    }
+}
+
+fn frame_interval_p95(window: &adw::ApplicationWindow, work: impl FnOnce()) -> Option<i64> {
+    let frame_clock = window.frame_clock().unwrap();
+    let samples = Rc::new(RefCell::new(Vec::new()));
+    let record = frame_clock.connect_after_paint({
+        let samples = samples.clone();
+        move |clock| samples.borrow_mut().push(clock.frame_time())
+    });
+    work();
+    frame_clock.disconnect(record);
+    let mut intervals: Vec<_> = samples
+        .borrow()
+        .windows(2)
+        .map(|pair| (pair[1] - pair[0]) / 1000)
+        .collect();
+    intervals.sort_unstable();
+    intervals.get(intervals.len() * 95 / 100).copied()
+}
