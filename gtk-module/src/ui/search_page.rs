@@ -35,12 +35,12 @@ pub(super) fn search_button() -> gtk::Button {
 
 pub(super) fn launcher() -> (adw::Clamp, gtk::SearchEntry) {
     let entry = gtk::SearchEntry::builder()
-        .placeholder_text("Search music…")
+        .placeholder_text("Search Qobuz…")
         .width_chars(6)
         .max_width_chars(40)
         .hexpand(true)
         .build();
-    entry.update_property(&[gtk::accessible::Property::Label("Search music")]);
+    entry.update_property(&[gtk::accessible::Property::Label("Search Qobuz")]);
     entry.connect_changed(|entry| {
         let query = entry.text();
         if !query.trim().is_empty()
@@ -63,19 +63,31 @@ pub(super) fn launcher() -> (adw::Clamp, gtk::SearchEntry) {
     (clamp, entry)
 }
 
-pub(super) fn detail_headerbar() -> adw::HeaderBar {
+pub(super) fn detail_headerbar(kind: &'static str, loaded_title: &gtk::Label) -> adw::HeaderBar {
     let (search, _) = launcher();
+    search.set_maximum_size(360);
+    search.set_tightening_threshold(245);
+    let heading = super::header::heading(kind);
+    loaded_title.connect_label_notify(glib::clone!(
+        #[weak]
+        heading,
+        move |title| {
+            let title = title.label();
+            heading.set_label(if title.is_empty() {
+                kind
+            } else {
+                title.as_str()
+            });
+        }
+    ));
     search.set_visible(false);
     let button = search_button();
     let header = adw::HeaderBar::builder()
         .title_widget(&search)
-        .css_classes([
-            "design-toolbar",
-            "design-global-header",
-            "design-control-group",
-        ])
+        .css_classes(["design-toolbar"])
         .build();
     header.pack_end(&button);
+    super::header::pack_context(&header, &heading);
     super::frosted::observe_window(&header, move |window| {
         let floating = window.has_css_class("frosted-style");
         search.set_visible(floating);
@@ -191,6 +203,10 @@ pub struct SearchPage {
     library: Option<LibraryState>,
     root: gtk::Box,
     entry: gtk::SearchEntry,
+    search_tools: gtk::Box,
+    scope: adw::WrapBox,
+    description: gtk::Label,
+    categories: adw::WrapBox,
     category: Cell<Category>,
     #[cfg(test)]
     category_buttons: [gtk::ToggleButton; 5],
@@ -380,6 +396,10 @@ impl SearchPage {
             library,
             root,
             entry,
+            search_tools,
+            scope,
+            description,
+            categories,
             category: Cell::new(Category::All),
             #[cfg(test)]
             category_buttons: category_buttons.clone(),
@@ -475,18 +495,69 @@ impl SearchPage {
             .action_name("win.close-catalog-search")
             .build();
         close.update_property(&[gtk::accessible::Property::Label("Close search")]);
+        let search = adw::Clamp::builder()
+            .maximum_size(360)
+            .tightening_threshold(245)
+            .child(&self.entry)
+            .build();
         let header = adw::HeaderBar::builder()
             .show_back_button(false)
-            .title_widget(&self.entry)
-            .css_classes([
-                "design-toolbar",
-                "design-global-header",
-                "design-control-group",
-            ])
+            .title_widget(&search)
+            .css_classes(["design-toolbar"])
             .build();
         header.pack_start(&close);
+        let heading = super::header::heading(if self.library.is_some() {
+            "My Music"
+        } else {
+            "Search"
+        });
+        super::header::pack_context(&header, &heading);
+        let surface = super::header::surface(&header);
+        let choices = adw::WrapBox::builder()
+            .child_spacing(12)
+            .line_spacing(4)
+            .margin_start(12)
+            .margin_end(12)
+            .margin_bottom(8)
+            .css_classes(["design-header-tools"])
+            .visible(false)
+            .build();
+        surface.append(&choices);
+        super::frosted::observe_window(
+            &surface,
+            glib::clone!(
+                #[weak(rename_to = tools)]
+                self.search_tools,
+                #[weak(rename_to = scope)]
+                self.scope,
+                #[weak(rename_to = categories)]
+                self.categories,
+                #[weak(rename_to = description)]
+                self.description,
+                #[weak]
+                choices,
+                move |window| {
+                    let floating = window.has_css_class("frosted-style");
+                    // Reparent only on a profile transition. The two WrapBoxes adapt in place.
+                    if floating && !choices.is_visible() {
+                        tools.remove(&scope);
+                        tools.remove(&categories);
+                        choices.append(&scope);
+                        choices.append(&categories);
+                    } else if !floating && choices.is_visible() {
+                        choices.remove(&scope);
+                        choices.remove(&categories);
+                        tools.prepend(&scope);
+                        tools.insert_child_after(&categories, Some(&description));
+                    }
+                    choices.set_visible(floating);
+                    search.set_maximum_size(if floating { 360 } else { i32::MAX });
+                    search.set_tightening_threshold(if floating { 245 } else { i32::MAX });
+                }
+            ),
+        );
         let toolbar = adw::ToolbarView::new();
-        toolbar.add_top_bar(&header);
+        toolbar.add_top_bar(&surface);
         toolbar.set_content(Some(self.widget()));
         super::frosted::underlay_toolbar(&toolbar, self.widget(), true);
         let keys = gtk::EventControllerKey::new();

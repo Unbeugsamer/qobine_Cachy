@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht · Phase 5A
 
+- Frosted gruppiert Seitentitel, Search Qobuz, Fensteraktionen und
+  Seitenwerkzeuge in einer durchgehenden Glasfläche. Der Lauftext hält
+  am Ende inne und fährt sanft zur Ausgangsposition zurück.
+  [Frosted-Header und Lauftext](docs/PHASE-5A.md#gemeinsamer-frosted-header-und-lauftext)
 - Frosted glättet den unteren Übergang und gruppiert Suche, Kopfaktionen
   und Fenstersteuerung in einzelnen Glasflächen. Album- und Interpretenlinks
   sind rahmenlos. Abgeschnittene Metadaten können einmalig, wiederholt

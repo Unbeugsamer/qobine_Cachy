@@ -65,8 +65,6 @@ impl PlaylistDetailPage {
         tracklist_receiver: TracklistReceiver,
         ui_event_sender: UiEventSender,
     ) -> Self {
-        let nav_bar = super::search_page::detail_headerbar();
-
         let title = gtk::Label::builder()
             .wrap(true)
             .wrap_mode(gtk::pango::WrapMode::WordChar)
@@ -194,11 +192,14 @@ impl PlaylistDetailPage {
         let favorite_button = header.favorite_button;
 
         let toolbar = adw::ToolbarView::new();
-        toolbar.add_top_bar(&nav_bar);
+        let nav_bar = super::search_page::detail_headerbar("Playlist", &title);
+        let header_surface = super::header::surface(&nav_bar);
+        toolbar.add_top_bar(&header_surface);
         toolbar.set_content(Some(&stack));
         super::frosted::underlay_toolbar(&toolbar, &stack, true);
         let tracks = Rc::default();
-        let (filter_entry, filter_actions) = playlist_filter(&toolbar, &tracks_list, &tracks);
+        let (filter_entry, filter_actions) =
+            playlist_filter(&header_surface, &tracks_list, &tracks);
 
         let page = adw::NavigationPage::builder()
             .title("Playlist")
@@ -372,7 +373,7 @@ impl PlaylistDetailPage {
 }
 
 fn playlist_filter(
-    toolbar: &adw::ToolbarView,
+    header: &gtk::Box,
     list: &gtk::ListBox,
     tracks: &Rc<RefCell<Vec<Track>>>,
 ) -> (gtk::SearchEntry, gio::SimpleActionGroup) {
@@ -391,10 +392,10 @@ fn playlist_filter(
         .margin_end(12)
         .margin_top(4)
         .margin_bottom(4)
-        .css_classes(["design-page-tools", "playlist-tools"])
+        .css_classes(["design-header-tools", "playlist-tools"])
         .child(&entry)
         .build();
-    toolbar.add_top_bar(&row);
+    header.append(&row);
 
     let filter = gio::SimpleAction::new("filter", None);
     filter.connect_activate({
@@ -428,7 +429,8 @@ fn apply_playlist_filter(list: &gtk::ListBox, tracks: &[Track], query: &str) {
 pub(super) fn check_playlist_filter() {
     let header = adw::HeaderBar::new();
     let toolbar = adw::ToolbarView::new();
-    toolbar.add_top_bar(&header);
+    let surface = super::header::surface(&header);
+    toolbar.add_top_bar(&surface);
     let list = gtk::ListBox::new();
     toolbar.set_content(Some(&list));
     let tracks = Rc::new(RefCell::new(vec![
@@ -445,7 +447,7 @@ pub(super) fn check_playlist_filter() {
     for track in tracks.borrow().iter() {
         list.append(&gtk::Label::new(Some(&track.title)));
     }
-    let (entry, actions) = playlist_filter(&toolbar, &list, &tracks);
+    let (entry, actions) = playlist_filter(&surface, &list, &tracks);
     toolbar.insert_action_group("view", Some(&actions));
     toolbar.activate_action("view.filter", None).unwrap();
     assert!(entry.parent().unwrap().is_visible());

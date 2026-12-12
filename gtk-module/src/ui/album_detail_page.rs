@@ -68,8 +68,6 @@ impl AlbumDetailPage {
         on_open_artist: Rc<dyn Fn(ArtistHeaderInfo)>,
         on_open_album: Rc<dyn Fn(AlbumHeaderInfo)>,
     ) -> Self {
-        let nav_bar = super::search_page::detail_headerbar();
-
         let title = gtk::Label::builder()
             .wrap(true)
             .wrap_mode(gtk::pango::WrapMode::WordChar)
@@ -133,7 +131,9 @@ impl AlbumDetailPage {
         let menu = header.playlist_menu;
 
         let toolbar = adw::ToolbarView::new();
-        toolbar.add_top_bar(&nav_bar);
+        let nav_bar = super::search_page::detail_headerbar("Album", &title);
+        let header_surface = super::header::surface(&nav_bar);
+        toolbar.add_top_bar(&header_surface);
         toolbar.set_content(Some(&stack));
         super::frosted::underlay_toolbar(&toolbar, &stack, true);
 

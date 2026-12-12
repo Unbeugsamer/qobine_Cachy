@@ -261,12 +261,13 @@ abschaltbare Glas- und Bewegungseffekte bieten sparsame Optionen.
   Vorrang. Frosted bezieht seine Navigations- und Transportsymbole aus
   lokal eingebetteten SVG-Ressourcen.
 - Bibliotheks- und Kataloginhalte können hinter Suche und Player scrollen.
-  Kompakte globale und seitenbezogene Werkzeuggruppen schaffen getrennte
-  Glasflächen. Ihre gerundeten Grenzen begrenzen die GTK-Weichzeichnung. Randverläufe
-  dämpfen Inhalte an den Fensterrändern. Die Scroll-Endabstände halten
+  Der gemeinsame Frosted-Kopfbereich bündelt Seitentitel, Suche, globale
+  Aktionen und bedarfsgerechte Seitenwerkzeuge in einer Glasfläche.
+  GTK begrenzt die Weichzeichnung an der gemeinsamen Außenkante. Die Scroll-Endabstände halten
   die ersten und letzten Einträge frei. Kopfaktionen und Player reagieren
   mit kurzen Hover- und Druckanimationen. Der Player übernimmt die wirksame
-  Akzentfarbe in getönten Flächen, Lichtkanten und Reglerständen.
+  Akzentfarbe in getönten Flächen, Lichtkanten und Reglerständen. Optionaler
+  Lauftext für abgeschnittene Metadaten hat einen sanften Rücklauf.
   Native GTK-/Libadwaita-Preferences gruppieren Darstellung, Farben,
   Navigation und Player, Bibliothek sowie Glas und Bewegung.
 

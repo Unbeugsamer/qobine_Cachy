@@ -252,7 +252,7 @@ jobs:
           done
           test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
           phase='rendering the GTK fixture in the installed app runtime'
-          views=(frosted-scroll-overlapping-glass frosted-scroll-end frosted-metadata-idle)
+          views=(frosted-scroll-overlapping-glass frosted-search-minimum frosted-playlist-minimum)
           motion=metadata-motion
           capture=$(IFS=,; echo "${views[*]},$motion")
           flatpak run --user --command=sh --socket=wayland --share=ipc \

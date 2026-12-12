@@ -153,15 +153,11 @@ impl AppShell {
             .build();
 
         let content_header = adw::HeaderBar::new();
-        content_header.set_css_classes(&[
-            "design-toolbar",
-            "design-global-header",
-            "design-control-group",
-            "main-toolbar",
-        ]);
-
+        content_header.set_css_classes(&["design-toolbar", "main-toolbar"]);
         let (search_clamp, header_search) = super::search_page::launcher();
         content_header.set_title_widget(Some(&search_clamp));
+        let header_title = super::header::heading("Albums");
+        content_header.pack_start(&header_title);
 
         let content_title = gtk4::Label::builder()
             .label("Albums")
@@ -185,26 +181,7 @@ impl AppShell {
             }
         });
 
-        let preferences = gtk4::Button::builder()
-            .icon_name("emblem-system-symbolic")
-            .css_classes(["preferences-trigger"])
-            .tooltip_text("Preferences (Ctrl+,)")
-            .action_name("app.preferences")
-            .build();
-        preferences.update_property(&[gtk4::accessible::Property::Label("Preferences")]);
-        let header_account = gtk4::Button::builder()
-            .icon_name("avatar-default-symbolic")
-            .tooltip_text("Qobuz Account")
-            .action_name("app.account")
-            .build();
-        header_account.update_property(&[gtk4::accessible::Property::Label("Qobuz Account")]);
-        let account_actions = gtk4::Box::builder()
-            .orientation(gtk4::Orientation::Horizontal)
-            .spacing(4)
-            .css_classes(["design-toolbar-actions"])
-            .build();
-        account_actions.append(&header_account);
-        account_actions.append(&preferences);
+        let (account_actions, header_account) = super::header::account_actions();
         content_header.pack_end(&account_actions);
 
         let sort_order = gio::SimpleAction::new_stateful(
@@ -380,15 +357,12 @@ impl AppShell {
         let library_header = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
         library_header.set_css_classes(&[
             "library-heading-bar",
-            "design-page-tools",
+            "design-header-tools",
             "design-control-group",
         ]);
         library_header.append(&library_tools);
-        let header_surface = gtk4::Box::builder()
-            .orientation(gtk4::Orientation::Vertical)
-            .css_classes(["library-header-surface"])
-            .build();
-        header_surface.append(&content_header);
+        let header_surface = super::header::surface(&content_header);
+        header_surface.add_css_class("library-header-surface");
         header_surface.append(&library_header);
         content_toolbar.add_top_bar(&header_surface);
 
@@ -417,6 +391,8 @@ impl AppShell {
             let library_header = library_header.downgrade();
             let sort_button = sort_button.downgrade();
             let filter_entry = filter_entry.clone();
+            let header_title = header_title.clone();
+            let content_title = content_title.clone();
 
             move |stack| {
                 transition();
@@ -434,12 +410,13 @@ impl AppShell {
                     return;
                 };
                 let library = is_library_view(name.as_str());
-                tools.set_visible(name != "discover");
+                tools.set_visible(library || (!header_title.is_visible() && name == "queue"));
                 filter_entry.set_visible(library);
                 sort.set_visible(library);
                 favorite_actions.set_visible(name == "tracks");
                 create_playlist_button.set_visible(name == "playlists");
                 content_title.set_label(title);
+                header_title.set_label(title);
 
                 if library {
                     let query = queries
@@ -458,6 +435,32 @@ impl AppShell {
                 }
             }
         });
+
+        super::frosted::observe_window(
+            &header_surface,
+            glib::clone!(
+                #[weak]
+                stack,
+                #[weak]
+                header_title,
+                #[weak]
+                content_title,
+                #[weak]
+                search_clamp,
+                #[weak]
+                library_header,
+                move |window| {
+                    let floating = window.has_css_class("frosted-style");
+                    header_title.set_visible(floating);
+                    content_title.set_visible(!floating);
+                    search_clamp.set_maximum_size(if floating { 360 } else { 480 });
+                    search_clamp.set_tightening_threshold(if floating { 245 } else { 360 });
+                    library_header.set_visible(stack.visible_child_name().is_some_and(|name| {
+                        is_library_view(&name) || (!floating && name == "queue")
+                    }));
+                }
+            ),
+        );
 
         stack.set_visible_child_name("albums");
 

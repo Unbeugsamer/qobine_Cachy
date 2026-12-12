@@ -56,29 +56,38 @@
   background-image: radial-gradient(ellipse at 38% 4%, color-mix(in srgb, var(--frost-wash) 20%, transparent), transparent 63%);
 }
 
-/* The backdrops use the rounded border boxes of the actual surfaces. */
-.frosted-style.glass-on.native-glass .design-global-header entry.search,
-.frosted-style.glass-on.native-glass .design-global-header .design-toolbar-actions,
-.frosted-style.glass-on.native-glass .design-global-header windowcontrols,
-.frosted-style.glass-on.native-glass .glass-top-toolbar .design-page-tools.library-heading-bar,
-.frosted-style.glass-on.native-glass .glass-top-toolbar .playlist-tools,
-.frosted-style.glass-on.native-glass .player-bar {
-  backdrop-filter: blur(8px);
+/* One filtered plane spans the actual header, including the space between
+   controls. The ToolbarView clips the scroll layer at the same top corners. */
+.frosted-style .glass-top-toolbar {
+  border-radius: 18px 18px 0 0;
 }
 
-.frosted-style.glass-on .glass-top-toolbar > .top-bar,
+.frosted-style .glass-top-toolbar > .top-bar,
 .frosted-style.glass-on .player-toolbar-view > .bottom-bar {
   background: transparent;
   box-shadow: none;
 }
 
-/* Suppress artwork at the window edges, including around the glass corners. */
-.frosted-style.glass-on .glass-top-toolbar > .top-bar {
-  border-radius: 18px 18px 0 0;
-  background-image: linear-gradient(to bottom,
-    color-mix(in srgb, var(--frost-base) 96%, transparent),
-    color-mix(in srgb, var(--frost-base) 85%, transparent) 20%,
-    color-mix(in srgb, var(--frost-base) 42%, transparent) 64%, transparent);
+.frosted-style .design-header-surface {
+  background-color: var(--frost-surface);
+  color: var(--frost-ink);
+  border-radius: 18px 18px 12px 12px;
+  padding-bottom: 5px;
+  box-shadow: inset 0 1px var(--frost-glint);
+}
+
+.frosted-style.glass-on.native-glass .design-header-surface {
+  backdrop-filter: blur(12px);
+  background-color: transparent;
+  background-image: linear-gradient(to bottom, var(--frost-glint), transparent 22px),
+    linear-gradient(to bottom,
+    color-mix(in srgb, var(--frost-surface) 70%, transparent),
+    var(--frost-material) calc(100% - 12px),
+    transparent);
+}
+
+.frosted-style.glass-on.native-glass .player-bar {
+  backdrop-filter: blur(8px);
 }
 
 .frosted-style.glass-on .player-toolbar-view > .bottom-bar {
@@ -185,26 +194,21 @@
 }
 
 .frosted-style .design-toolbar.design-global-header {
-  margin: 8px 12px 4px;
+  margin: 0;
+  padding: 3px 6px;
   background: transparent;
   border: none;
 }
 
-.frosted-style .design-toolbar.design-global-header.main-toolbar {
-  margin: 0 0 2px;
+.frosted-style .design-header-title {
+  margin: 0 4px;
+  font-weight: 750;
 }
 
-.frosted-style .library-heading-bar {
-  margin-bottom: 4px;
-}
-
-.frosted-style .search-tools,
-.frosted-style .discover-tools {
-  padding: 5px 9px;
-}
-
-.frosted-style .discover-tools .title-1 {
-  font-size: 1.2em;
+.frosted-style .search-tools {
+  padding: 0 3px;
+  background: transparent;
+  box-shadow: none;
 }
 
 .frosted-style .design-toolbar entry.search {
@@ -216,14 +220,13 @@
   padding: 2px 4px;
 }
 
-.frosted-style .design-global-header entry.search,
-.frosted-style .design-global-header .design-toolbar-actions,
-.frosted-style .design-global-header windowcontrols {
+.frosted-style .design-header-surface entry.search,
+.frosted-style .design-header-surface .design-toolbar-actions,
+.frosted-style .design-header-surface windowcontrols {
   border-radius: 999px;
-  background-color: var(--frost-material);
-  background-image: var(--frost-reflection);
+  background: var(--frost-hover);
   border: none;
-  box-shadow: inset 0 0 0 1px var(--frost-line), inset 0 1px var(--frost-glint);
+  box-shadow: inset 0 0 0 1px var(--frost-line);
 }
 
 .frosted-style .main-toolbar windowcontrols {

@@ -196,31 +196,47 @@ impl DiscoverPage {
     }
 
     fn show_new_releases(&self, genres: &[Genre], albums: &[AlbumSimple]) {
-        let header = gtk::Box::builder()
-            .orientation(gtk::Orientation::Horizontal)
-            .spacing(12)
-            .css_classes([
-                "design-page-tools",
-                "design-control-group",
-                "discover-tools",
-            ])
-            .build();
-
         let title = gtk::Label::builder()
             .label("Discover")
             .xalign(0.0)
             .hexpand(true)
             .css_classes(["title-1"])
             .build();
-
-        header.append(&title);
-
         let genre_button = self.genre_selector_button(genres);
+        let header = gtk::Box::builder()
+            .orientation(gtk::Orientation::Horizontal)
+            .spacing(12)
+            .css_classes(["design-control-group", "discover-tools"])
+            .build();
+        header.append(&title);
         header.append(&genre_button);
-
         self.root.append(&header);
 
-        add_album_section(&self.root, "New releases", albums, &self.on_open_album);
+        let releases = gtk::Label::builder()
+            .label("New releases")
+            .xalign(0.0)
+            .css_classes(["title-2"])
+            .build();
+        let have_releases = !albums.is_empty();
+        if have_releases {
+            let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
+            section.append(&releases);
+            section.append(&album_scroller(albums, &self.on_open_album));
+            self.root.append(&section);
+        }
+        super::frosted::observe_window(
+            &header,
+            glib::clone!(
+                #[weak]
+                title,
+                move |window| {
+                    let floating = window.has_css_class("frosted-style");
+                    title.set_label(if floating { "New releases" } else { "Discover" });
+                    title.set_visible(!floating || have_releases);
+                    releases.set_visible(!floating && have_releases);
+                }
+            ),
+        );
     }
 
     fn clear(&self) {

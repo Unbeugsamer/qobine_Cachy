@@ -4,17 +4,70 @@
 
 Frosted verwendet einen Glasschalter, Intensität 20–80 und eine unabhängige
 Animationsstufe. Aktiviertes Glas überlagert scrollende Inhalte in Bibliothek
-und Katalog. GTK 4.22 filtert den Hintergrund innerhalb der gerundeten
-Such- und Kopfgruppen, der festen Seitenwerkzeuge und des Players. Die
+und Katalog. GTK 4.22 filtert den Hintergrund innerhalb einer gemeinsamen
+Kopffläche und des Players. Die
 Playeraktionen verwenden abgestufte Tönungen der wirksamen Akzentfarbe.
 In Now Playing bleibt die 320-Pixel-Covermaske erhalten. In der regulären
-Playerleiste gibt es optionalen Lauftext für abgeschnittene Metadaten.
+Playerleiste gibt es optionalen Lauftext für abgeschnittene Metadaten
+mit animiertem Rücklauf.
+[Gemeinsamer Frosted-Header und Lauftext](#gemeinsamer-frosted-header-und-lauftext)
 [Zwischenprüfung und Stabilisierung](PHASE-5A-STABILITY.md)
 [Gestalterischer Feinschliff](#gestalterischer-feinschliff)
 
 Classic bleibt der Standard. Frosted ist als zukünftiger Standard für
 Neuinstallationen nach ausdrücklicher Freigabe vorgesehen. Gespeicherte
 Profil- und Darstellungspräferenzen behalten Vorrang.
+
+## Gemeinsamer Frosted-Header und Lauftext
+
+Nach dem Praxistest von `8d1c0e5` ersetzt Frosted die isolierten
+Blur-Flächen und den dunklen oberen Randverlauf durch einen gemeinsamen
+Toolbar-Container. Ein GTK-Backdrop-Filter zeichnet auf dessen gesamter
+Fläche. Die erste Zeile enthält links den Seitentitel, in der Mitte
+**Search Qobuz** und rechts Konto, Einstellungen und native
+Fenstersteuerung. Die Suche ist auf 360 logische Pixel begrenzt.
+Lange Detailtitel werden gekürzt und bleiben im Tooltip lesbar.
+
+Bibliotheksfilter, Sortierung und Ansichtsaktionen nutzen bei Bedarf
+eine zweite Zeile. Dort sitzen auch die Auswahlgruppen der Katalogsuche
+und von My Music sowie der Filter in Playlistdetails. Discover und Queue
+kommen mit einer Zeile aus. Genre- und Playlist-Auswahl stehen in ihrem
+jeweiligen Discover-Abschnitt. Wiedergabeaktionen in den Detailköpfen
+bleiben beim Cover. Das native `AdwHeaderBar` behält seine Zugfläche und
+die Fensterknöpfe. Ein Größenwechsel passt nur die Allokation an.
+
+`AdwToolbarView` begrenzt den scrollenden Inhalt an denselben gerundeten
+oberen Ecken wie das Material. Die Materialtönung läuft an der gerundeten
+Unterkante aus. GTK begrenzt die Unschärfe an der Außenkante. Die
+gemessene Höhe des gesamten Kopfbereichs hält den Scrollanfang
+frei. Am unteren Rand der Bibliothek gilt weiterhin der Abstand zum
+Floating Player. Der Renderer-Fallback und Glass Off verwenden eine
+deckende Kopfoberfläche. Now Playing bleibt eine separate Ansicht.
+
+Nach der Lesepause am Ende scrollen lange Metadaten zur Ausgangsposition
+zurück. Die durchschnittliche Rücklaufgeschwindigkeit beträgt das
+1,4-Fache der Hinlaufgeschwindigkeit. Eine kubische Kurve beschleunigt und bremst
+den Rücklauf sanft. Während der Lesepausen und nach dem Durchlauf in
+Once bleiben die Frame-Callbacks aus. Repeat, Hover, Reduced Motion
+und Abbruch bei Titelwechsel oder Ausblenden gelten weiterhin.
+
+Der gerenderte Test vergleicht dieselbe Materialfläche bei unveränderter
+Anordnung mit und ohne Backdrop-Filter. Unter headless Wayland mit
+Software-Vulkan sank der mittlere Streifenkontrast zwischen Titel und Suche
+von 13,05 auf 0,26, in den Seitenwerkzeugen von 15,35 auf 0,59 und im
+Player von 12,50 auf 2,37. Der Resize-Test registrierte null Root-Wechsel.
+Ergänzende Prüfungen decken den ersten und letzten Eintrag, Glass Off,
+die deckende Ersatzdarstellung und den Lauftext nach der Lesepause ab.
+Lokal bestanden 67 Workspace-Tests, zwölf Qobuz-Unit-Tests und jeweils
+26 GTK-Tests unter headless Wayland mit Software-Vulkan sowie X11 mit
+Software-Vulkan und Cairo. AT-SPI war in den GTK-Suiten aktiv.
+Formatprüfung und Clippy waren erfolgreich. Ein lokales x86_64-Testpaket
+meldete SQLite 3.54.0 und startete offline mit frischem und aktualisiertem
+geschütztem Testprofil. Integrität, Einstellungen und beide verschlüsselten
+Datensätze blieben beim Update erhalten. Drei Szenen wurden visuell
+geprüft, der Lauftextrücklauf liegt als kurzer WebM-Clip bei.
+Die Praxisabnahme der Fenster-Zugfläche, der fraktionalen Skalierung und
+der Darstellung mit Hardwarebeschleunigung unter KWin steht aus.
 
 ## Erster Implementierungsstand bis `10c910a`
 

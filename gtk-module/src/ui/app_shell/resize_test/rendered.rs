@@ -313,7 +313,7 @@ pub(super) fn check_collection_views(
         let titles: Vec<_> = descendants(shell.content.upcast_ref())
             .into_iter()
             .filter_map(|widget| widget.downcast::<gtk4::Label>().ok())
-            .filter(|label| label.label() == title)
+            .filter(|label| label.is_mapped() && label.label() == title)
             .collect();
         assert_eq!(titles.len(), 1, "{title} heading must be visible once");
         assert_mapped_in(titles.first().unwrap(), window);

@@ -310,3 +310,15 @@ Playing. Kürzere Texte bleiben unbewegt. Die CI selektiert drei
 Screenshots und einen kurzen Lauftextclip. Die übrigen Prüfungen
 verwenden denselben vollständigen Umfang.
 [Zwischenprüfung und Stabilisierung](../docs/PHASE-5A-STABILITY.md)
+
+### Gemeinsamer Frosted-Header
+
+Der Pixeltest isoliert den Blur auf der gemeinsamen Fläche. Er prüft
+auch den freien Raum zwischen Titel und Suche und die zweite Zeile.
+Der deckende Renderer-Fallback, Glass Off und die Scroll-Endpunkte
+werden separat geprüft. GTK-Tests decken alle Hauptansichten und lange
+Detailtitel bei kleiner Fensterbreite ab. Der Lauftexttest misst die
+Lesepause, eine Zwischenposition beim Rücklauf und den Stillstand.
+Die CI erfasst die scrollende Albumübersicht, Suche und Playlistdetail
+bei kleinem Fenster und einen kurzen Rücklaufclip.
+[Frosted-Header und Lauftext](../docs/PHASE-5A.md#gemeinsamer-frosted-header-und-lauftext)

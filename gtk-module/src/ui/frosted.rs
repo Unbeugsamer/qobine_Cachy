@@ -52,6 +52,14 @@ pub(super) fn underlay_toolbar(
             if let Some(toolbar) = toolbar.upgrade() {
                 let underlay = window.has_css_class("glass-on");
                 if top {
+                    let overflow = if window.has_css_class("frosted-style") {
+                        gtk::Overflow::Hidden
+                    } else {
+                        gtk::Overflow::Visible
+                    };
+                    if toolbar.overflow() != overflow {
+                        toolbar.set_overflow(overflow);
+                    }
                     toolbar.set_extend_content_to_top_edge(underlay);
                 } else {
                     toolbar.set_extend_content_to_bottom_edge(underlay);

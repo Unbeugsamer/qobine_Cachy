@@ -150,8 +150,8 @@ vorhandene Cover-Farbprobe bleiben erhalten.
 | `CollectionLayout` | `Tiles` verwendet die gemeinsamen Kacheln. `Gallery` schaltet die sichtbaren GridView-Zellen der Künstler- und Playlistbibliothek auf Porträts bzw. horizontale Karten um. Filter-, Sortier- und Aktivierungsmodelle bleiben beim Profilwechsel eingebunden. Albumgrößen gelten in beiden Varianten, Discover-Banner haben einen eigenen Darstellungsvertrag. |
 | `PlayerLayout` | Die Zeitleiste kann inline, unter der kompletten Leiste oder innerhalb der zentralen Transportgruppe liegen. Floating begrenzt die Playerbreite und gruppiert Ausgabeaktionen. In Now Playing teilen sich Cover und Text mit GTK-Umbruch den Platz. Ein expliziter Ansichtswechsel kann gemeinsame Bedienelemente umhängen. Beim Resize bleiben sie eingebunden. |
 | `IconSet` | Die Workspace- und Playerdeskriptoren wählen symbolische Icons passend zur Rolle. Frosted verwendet ein in GResource eingebettetes Set und für weitere Aktionen die GTK-Icons. |
-| `.design-global-header`, `.design-page-tools`, `.design-control-group` | Gemeinsame Rollen für globale Suche und Fensteraktionen, seitenbezogene Werkzeuge und interaktive Bedienelemente. Die Ansichten gruppieren ihre vorhandenen Aktionen passend zum jeweiligen Inhalt. |
-| `.glass-scroll`, `.glass-top-toolbar`, `.player-toolbar-view`, `.player-bar` | Frosted erweitert die native Scrollfläche unter die Bedienelemente. Gemessene Leistenhöhen halten die Scroll-Endpunkte frei. Suche und Kopfaktionen, feste Seitenwerkzeuge sowie Player begrenzen den Backdrop-Filter auf ihre jeweilige gerundete Fläche. |
+| `.design-header-surface`, `.design-global-header`, `.design-header-title`, `.design-header-tools` | Gemeinsamer Materialcontainer, erste Zeile mit nativer Fenstersteuerung, Seitentitel und optionale Werkzeugzeile. Die Klassen adressieren vorhandene Bedienelemente und definieren Anknüpfungspunkte für den späteren Editor. |
+| `.glass-scroll`, `.glass-top-toolbar`, `.player-toolbar-view`, `.player-bar` | Frosted erweitert die native Scrollfläche unter den gemeinsamen Kopfbereich und den Player. Gemessene Leistenhöhen halten die Scroll-Endpunkte frei. Kopfbereich und Player begrenzen den Backdrop-Filter auf ihre jeweiligen Materialflächen. |
 | `.player-controls`, `.player-primary`, `.player-selected`, `.player-metadata-link` | Playerleiste und Now Playing mischen die wirksame Akzentfarbe in dasselbe abgestufte Material. Aktive Schaltflächen, Regler und Fokusindikatoren verwenden eigene Mischungen mit der Material- bzw. Vordergrundfarbe. Metadatenlinks bilden einen eigenen typografischen Bereich. |
 | `.appearance-preferences`, `.plasma-preferences`, `.plasma-app-menu` | Material für die vorhandenen GTK-/Libadwaita-Preferences und App-Menüs. Einstellungsmodell, Aktionen und Fokus bleiben in den nativen Steuerelementen. |
 
@@ -168,19 +168,24 @@ schalten Frosteds zusätzliche Animationen vollständig ab. Zeitgesteuerte
 Einstellungen bleiben gespeichert. Material, Bewegung und Icons sind
 Anknüpfungspunkte für den späteren Layout-Editor.
 
-Bei Glass On filtern die einzelnen Gruppen der globalen Kopfzeile, die festen Seitenwerkzeuge
-der Bibliothek und Playlistdetails sowie der Player den bereits gezeichneten
-Fensterinhalt. Die Suchbereichs- und Kategoriewahl sowie Discover-Werkzeuge
-scrollen mit dem Inhalt und verwenden dieselbe Materialgestaltung.
-GTK schneidet den Backdrop-Filter an den gerundeten Außenkanten ab. Lineare
-Randverläufe reduzieren durchlaufende Inhalte um die Glasflächen und lassen
-sie an den Fensterrändern auslaufen. Steuerelemente liegen vor dem Material. Ohne
-unterstützten Renderer bleibt die Materialüberblendung aktiv. Dock,
+Bei Glass On filtert der gemeinsame Kopfcontainer den bereits gezeichneten
+Fensterinhalt einschließlich der Zwischenräume der Bedienelemente.
+Suchbereich und Ergebniskategorien nutzen in Frosted die Werkzeugzeile.
+Discover behält seine Filter bei den Inhaltsabschnitten. GTK clippt
+Kopffläche und scrollenden Inhalt an den gemeinsamen oberen Ecken.
+Die Materialtönung läuft zum Inhalt hin aus. Der Renderer-Fallback
+verwendet im Kopfbereich eine deckende Fläche. Dock,
 Bibliothekskarten, Detailköpfe und Dialoge verwenden die Materialfarben
 ohne eigenen Backdrop-Filter. Now Playing verwendet die begrenzte,
 maskierte Textur des aktuellen Covers. Glass Off verwendet regulär
 getrennte Scroll- und Bedienbereiche mit der Frosted-Geometrie. Leistenhöhe
 und Rendererwahl sind Laufzeitwerte und keine gespeicherten Designparameter.
+
+Lauftext bewegt sich nach der Lesepause mit sanftem Rücklauf zur
+Ausgangsposition. Das Tempo von 34 logischen Pixeln pro Sekunde für den
+Hinlauf, der Faktor 1,4 für die durchschnittliche Rücklaufgeschwindigkeit
+und die Pausen sind Laufzeitparameter. Die Einstellung `metadata-scroll`
+bleibt kompatibel.
 
 Stabile Bereichs-IDs für die spätere Vorschau sind die Klassen
 `design-workspace` für die Hauptfläche, `design-navigation` und

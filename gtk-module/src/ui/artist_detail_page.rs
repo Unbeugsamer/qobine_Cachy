@@ -64,8 +64,6 @@ impl ArtistDetailPage {
         on_open_artist: Rc<dyn Fn(ArtistHeaderInfo)>,
         ui_event_sender: UiEventSender,
     ) -> Self {
-        let nav_bar = super::search_page::detail_headerbar();
-
         let name = gtk::Label::builder()
             .css_classes(["title-1"])
             .wrap(true)
@@ -107,7 +105,9 @@ impl ArtistDetailPage {
         let menu = header.playlist_menu;
 
         let toolbar = adw::ToolbarView::new();
-        toolbar.add_top_bar(&nav_bar);
+        let nav_bar = super::search_page::detail_headerbar("Artist", &name);
+        let header_surface = super::header::surface(&nav_bar);
+        toolbar.add_top_bar(&header_surface);
         toolbar.set_content(Some(&stack));
         super::frosted::underlay_toolbar(&toolbar, &stack, true);
 

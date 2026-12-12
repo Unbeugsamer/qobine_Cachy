@@ -11,6 +11,29 @@ const START_PAUSE: Duration = Duration::from_millis(1400);
 const END_PAUSE: Duration = Duration::from_millis(1500);
 const REPEAT_PAUSE: Duration = Duration::from_secs(10);
 const PIXELS_PER_SECOND: f64 = 34.0;
+const RETURN_SPEED: f64 = 1.4;
+
+#[derive(Clone, Copy)]
+enum Leg {
+    Forward,
+    Return,
+}
+
+impl Leg {
+    fn position(self, progress: f64) -> f64 {
+        match self {
+            Self::Forward => progress,
+            Self::Return => 1.0 - progress * progress * (3.0 - 2.0 * progress),
+        }
+    }
+
+    fn speed(self) -> f64 {
+        match self {
+            Self::Forward => PIXELS_PER_SECOND,
+            Self::Return => PIXELS_PER_SECOND * RETURN_SPEED,
+        }
+    }
+}
 
 mod imp {
     use super::{Cell, MetadataScroll, OnceCell, RefCell, glib, graphene, gtk, pango, pixels};
@@ -202,8 +225,25 @@ impl MetadataLabel {
         let layout = layout.copy();
         layout.set_single_paragraph_mode(true);
         layout.set_width(-1);
+        self.animate(layout, Leg::Forward);
+    }
+
+    fn return_to_start(&self) {
+        let layout = self
+            .imp()
+            .frame
+            .borrow()
+            .as_ref()
+            .map(|(layout, _)| layout.clone());
+        if let Some(layout) = layout {
+            self.animate(layout, Leg::Return);
+        }
+    }
+
+    fn animate(&self, layout: pango::Layout, leg: Leg) {
         let distance = layout.pixel_size().0.saturating_sub(self.width());
         if distance <= 0 {
+            self.reset_position();
             return;
         }
         let distance = f64::from(distance);
@@ -215,24 +255,27 @@ impl MetadataLabel {
                 first.set(Some(time));
                 time
             });
-            let travelled = num_traits::cast::<_, f64>(time.saturating_sub(start))
+            let progress = num_traits::cast::<_, f64>(time.saturating_sub(start))
                 .unwrap_or_default()
-                * (PIXELS_PER_SECOND / 1_000_000.0);
-            let position = travelled.min(distance);
+                * (leg.speed() / (1_000_000.0 * distance));
+            let position = distance * leg.position(progress.min(1.0));
             let x = if rtl { position - distance } else { -position };
             widget.imp().frame.replace(Some((
                 layout.clone(),
                 num_traits::cast(x).unwrap_or_default(),
             )));
             widget.queue_draw();
-            if travelled >= distance {
+            if progress >= 1.0 {
                 widget.imp().tick.take();
-                widget.schedule(END_PAUSE, |widget| {
-                    widget.reset_position();
-                    if widget.imp().policy.get() == MetadataScroll::Repeat {
-                        widget.schedule(REPEAT_PAUSE, Self::start);
+                match leg {
+                    Leg::Forward => widget.schedule(END_PAUSE, Self::return_to_start),
+                    Leg::Return => {
+                        widget.reset_position();
+                        if widget.imp().policy.get() == MetadataScroll::Repeat {
+                            widget.schedule(REPEAT_PAUSE, Self::start);
+                        }
                     }
-                });
+                }
                 glib::ControlFlow::Break
             } else {
                 glib::ControlFlow::Continue

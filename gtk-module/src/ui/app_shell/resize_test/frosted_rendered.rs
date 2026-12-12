@@ -101,6 +101,8 @@ pub(super) fn exercise(
         assert!(theme.has_icon(&icon), "{icon}");
     }
     assert!(visible_album_columns(window) >= 4);
+    check_header(window, "Albums", true);
+    assert!(!shell.content.is_extend_content_to_top_edge());
     check_dock(shell, window, true);
     check_steady_transport(player, &tracks, window, FROSTED_ID, PlayerSize::Compact);
     set_fixture_cover(player, &fixture_cover);
@@ -132,6 +134,13 @@ pub(super) fn exercise(
     check_motion(window, appearance, shell, player);
     check_collection_views(window, shell, &fixture_albums, &|view| {
         save(&view.replace("classic-", "frosted-"));
+        let (heading, tools) = match view {
+            "classic-discover" => ("Discover", false),
+            "classic-artists" => ("Artists", true),
+            "classic-playlists" => ("Playlists", true),
+            _ => unreachable!(),
+        };
+        check_header(window, heading, tools);
         if view == "classic-discover" {
             let scroller = shell
                 .stack
@@ -161,6 +170,7 @@ pub(super) fn exercise(
     });
     pump_for(Duration::from_millis(150));
     check_dock(shell, window, false);
+    check_header(window, "Favorite Tracks", true);
     check_steady_transport(player, &tracks, window, FROSTED_ID, PlayerSize::Standard);
     set_fixture_cover(player, &fixture_cover);
     player.update_progress(&Duration::from_secs(102));
@@ -179,6 +189,7 @@ pub(super) fn exercise(
     wait_for("queue renders in Frosted", || {
         shell.queue_page.rendered_rows() == 8
     });
+    check_header(window, "Queue", false);
     paint_track_rows(window);
     save("frosted-queue-light-off");
 
@@ -186,9 +197,11 @@ pub(super) fn exercise(
     detail_views(window, navigation, shell, &tracks, &save);
 
     let root_switches = Rc::new(Cell::new(0_u32));
+    let active_header = visible_header(window);
     for widget in [
         shell.sidebar.upcast_ref::<gtk4::Widget>(),
         shell.header_search.upcast_ref(),
+        &active_header,
     ] {
         let changes = root_switches.clone();
         widget.connect_root_notify(move |_| changes.set(changes.get().saturating_add(1)));
@@ -219,7 +232,14 @@ pub(super) fn exercise(
         is_mapped_in(shell.search_page.search_entry(), window)
     });
     pump_for(Duration::from_millis(350));
+    check_header(window, "Search", true);
     save("frosted-search-minimum");
+    assert!(WidgetExt::activate_action(window, "win.library-search", None).is_ok());
+    wait_for("personal search with the same header", || {
+        is_mapped_in(shell.library_search.search_entry(), window)
+    });
+    pump_for(Duration::from_millis(350));
+    check_header(window, "My Music", true);
     navigation.pop();
     wait_for("return from search", || shell.header_search.is_mapped());
     set_fixture_layout(
@@ -384,10 +404,6 @@ fn check_metadata_scroll(
     );
     assert_eq!(fixture_metadata(player), labels);
     assert_eq!(transport_geometry(player), initial);
-    record_motion_steps(window, "metadata-motion", |_| {
-        pump_for(Duration::from_millis(65))
-    });
-
     let settings = gtk4::Settings::for_display(&WidgetExt::display(window));
     let system_motion = settings.is_gtk_enable_animations();
     settings.set_gtk_enable_animations(false);
@@ -421,10 +437,20 @@ fn check_metadata_scroll(
     // Generate a small overflow to check the actual endpoint and reset
     // without waiting for the whole long-title capture to finish.
     let label = title.first_child().and_downcast::<gtk4::Label>().unwrap();
-    let letter = label.create_pango_layout(Some("W")).pixel_size().0;
-    assert!(letter > 0);
-    let count = usize::try_from(label.width() / letter + 3).unwrap();
-    let text = "W".repeat(count);
+    let mut text = String::new();
+    for word in "Field Sessions from the North Sea Coast and Beyond the Highland Harbors"
+        .split_whitespace()
+        .cycle()
+        .take(30)
+    {
+        if !text.is_empty() {
+            text.push(' ');
+        }
+        text.push_str(word);
+        if label.create_pango_layout(Some(&text)).pixel_size().0 >= label.width() + 43 {
+            break;
+        }
+    }
     let mut tracks = Tracklist::default();
     tracks.push_track(Track {
         title: text,
@@ -444,9 +470,25 @@ fn check_metadata_scroll(
             .fixture_offset()
             .is_some_and(|offset| (offset + overflow).abs() < 0.1)
     });
+    pump_for(Duration::from_millis(200));
+    assert!(
+        title
+            .fixture_offset()
+            .is_some_and(|offset| (offset + overflow).abs() < 0.1)
+    );
+    wait_for("text moves back through an intermediate position", || {
+        title
+            .fixture_offset()
+            .is_some_and(|offset| offset > -overflow + 0.5 && offset < -2.0)
+    });
+    record_motion_steps(window, "metadata-motion", |_| {
+        pump_for(Duration::from_millis(65));
+    });
     wait_for("once returns to its static position", || {
         title.fixture_offset().is_none()
     });
+    pump_for(Duration::from_millis(200));
+    assert!(title.fixture_offset().is_none());
 }
 
 fn check_motion(
@@ -744,8 +786,20 @@ fn check_scroll_under_glass(
         "fixture must have more than one view of albums"
     );
     let player = widgets_with_class(window, "player-bar").remove(0);
-    let header_glass = &shell.header_search;
+    let header_glass = visible_header(window);
+    let header_title = widgets_with_class(window, "design-header-title")
+        .into_iter()
+        .find(gtk4::prelude::WidgetExt::is_mapped)
+        .unwrap();
     let heading = widgets_with_class(window, "library-heading-bar").remove(0);
+    let title_end = header_title.compute_bounds(window).unwrap();
+    let gap_start = title_end.x() + title_end.width();
+    let gap = gtk4::graphene::Rect::new(
+        gap_start,
+        header.y(),
+        header.x() - gap_start,
+        header.height(),
+    );
     let player_bounds = player.compute_bounds(window).unwrap();
     assert!(player_bounds.y() < bounds.y() + bounds.height());
     let covers = || widgets_with_class(window, "library-cover");
@@ -759,7 +813,6 @@ fn check_scroll_under_glass(
         pump_for(Duration::from_millis(10));
         visible_album_columns(window);
     });
-    let header_bounds = header_glass.compute_bounds(window).unwrap();
     let heading_bounds = heading.compute_bounds(window).unwrap();
     // Sample the part of the player above the edge fade, where a cover must
     // still contribute to the backdrop instead of only crossing the veil.
@@ -778,13 +831,13 @@ fn check_scroll_under_glass(
             (!regions.is_empty()).then_some((covers, regions))
         })
     };
-    assert!(find_probe(heading_bounds).is_some());
+    assert!(find_probe(gap).is_some());
     visible_album_columns(window);
     save("frosted-scroll-overlapping-glass");
     for (name, surface, sample) in [
-        ("search", header_bounds, header_bounds),
-        ("library tools", heading_bounds, heading_bounds),
-        ("player", player_bounds, player_sample),
+        ("between heading and search", &header_glass, gap),
+        ("library tools", &header_glass, heading_bounds),
+        ("player", &player, player_sample),
     ] {
         let (covers, regions) =
             find_probe(sample).unwrap_or_else(|| panic!("a visible cover must intersect {name}"));
@@ -833,9 +886,11 @@ fn check_live_blur(
     window: &adw::ApplicationWindow,
     covers: &[gtk4::Widget],
     regions: &[(f32, f32, f32, f32)],
-    bounds: gtk4::graphene::Rect,
+    surface: &gtk4::Widget,
     area: &str,
 ) {
+    let bounds = surface.compute_bounds(window).unwrap();
+    let header = surface.has_css_class("design-header-surface");
     let before_artwork = capture_window(window);
     let stripes = (0..64)
         .flat_map(|y| {
@@ -870,19 +925,36 @@ fn check_live_blur(
     let native = window.has_css_class("native-glass");
     if native {
         let filtered = capture_window(window);
-        window.remove_css_class("native-glass");
+        // Keep the material, clip and layout identical while isolating the filter.
+        let comparison = gtk4::CssProvider::new();
+        comparison.load_from_string(".probe-unfiltered { backdrop-filter: none; }");
+        let display = WidgetExt::display(window);
+        gtk4::style_context_add_provider_for_display(
+            &display,
+            &comparison,
+            gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION + 2,
+        );
+        surface.add_css_class("probe-unfiltered");
         pump_for(Duration::from_millis(100));
         let fallback = capture_window(window);
-        window.add_css_class("native-glass");
-        check_glass_clip(&filtered, &fallback, &[bounds]);
+        surface.remove_css_class("probe-unfiltered");
+        gtk4::style_context_remove_provider_for_display(&display, &comparison);
+        check_glass_clip(&filtered, &fallback, bounds, header);
         check_bottom_edge(&before_artwork, &filtered);
+        if area == "between heading and search" {
+            window.remove_css_class("native-glass");
+            pump_for(Duration::from_millis(100));
+            let opaque = capture_window(window);
+            assert!(stripe_contrast(&opaque, regions) < 0.5);
+            window.add_css_class("native-glass");
+        }
         let filtered = stripe_contrast(&filtered, regions);
         let fallback = stripe_contrast(&fallback, regions);
         eprintln!(
             "Rendered Frosted {area} stripe contrast, filtered {filtered} versus fallback {fallback}"
         );
         assert!(
-            filtered < fallback * 0.92,
+            filtered < fallback * if header { 0.80 } else { 0.92 },
             "{area}: {filtered} vs {fallback}"
         );
     }
@@ -891,24 +963,29 @@ fn check_live_blur(
 fn check_glass_clip(
     filtered: &gdk::Texture,
     fallback: &gdk::Texture,
-    glass_bounds: &[gtk4::graphene::Rect],
+    surface: gtk4::graphene::Rect,
+    top_only: bool,
 ) {
     let (filtered_pixels, filtered_stride) = rgba_pixels(filtered);
     let (fallback_pixels, fallback_stride) = rgba_pixels(fallback);
-    for surface in glass_bounds {
-        // Stay in the part of the border box cut away by the 18/24 px radii.
-        for x in [surface.x() + 2.0, surface.x() + surface.width() - 4.0] {
-            for y in [surface.y() + 2.0, surface.y() + surface.height() - 4.0] {
-                let [x, y] = [x, y].map(|coord| num_traits::cast::<_, usize>(coord).unwrap());
-                for row in y..y + 3 {
-                    for column in x..x + 3 {
-                        let before = row * filtered_stride + column * 4;
-                        let after = row * fallback_stride + column * 4;
-                        assert!(
-                            filtered_pixels[before].abs_diff(fallback_pixels[after]) <= 2,
-                            "blur extends outside the rounded corner at ({column}, {row})"
-                        );
-                    }
+    let corners = [surface.y() + 2.0, surface.y() + surface.height() - 4.0];
+    // The top material meets the content along its full bottom edge.
+    let corners = if top_only {
+        &corners[..1]
+    } else {
+        &corners[..]
+    };
+    for x in [surface.x() + 2.0, surface.x() + surface.width() - 4.0] {
+        for &y in corners {
+            let [x, y] = [x, y].map(|coord| num_traits::cast::<_, usize>(coord).unwrap());
+            for row in y..y + 3 {
+                for column in x..x + 3 {
+                    let before = row * filtered_stride + column * 4;
+                    let after = row * fallback_stride + column * 4;
+                    assert!(
+                        filtered_pixels[before].abs_diff(fallback_pixels[after]) <= 2,
+                        "blur extends outside the rounded corner at ({column}, {row})"
+                    );
                 }
             }
         }
@@ -1211,6 +1288,44 @@ fn collection_variants(
     save("frosted-playlists-gallery");
 }
 
+fn visible_header(window: &adw::ApplicationWindow) -> gtk4::Widget {
+    widgets_with_class(window, "design-header-surface")
+        .into_iter()
+        .find(gtk4::prelude::WidgetExt::is_mapped)
+        .unwrap()
+}
+
+fn check_header(window: &adw::ApplicationWindow, title: &str, has_tools: bool) {
+    let header = visible_header(window);
+    let children = descendants(&header);
+    let heading = children
+        .iter()
+        .find(|widget| widget.has_css_class("design-header-title"))
+        .and_then(|widget| widget.downcast_ref::<gtk4::Label>())
+        .unwrap();
+    assert_eq!(heading.label(), title);
+    assert_mapped_in(heading, window);
+    let entry = children
+        .iter()
+        .find(|widget| widget.is::<gtk4::SearchEntry>() && widget.is_mapped())
+        .unwrap();
+    assert_mapped_in(entry, window);
+    let title_bounds = heading.compute_bounds(window).unwrap();
+    let entry_bounds = entry.compute_bounds(window).unwrap();
+    assert!(title_bounds.x() + title_bounds.width() <= entry_bounds.x() + 1.0);
+    assert_eq!(
+        children
+            .iter()
+            .any(|widget| widget.has_css_class("design-header-tools") && widget.is_mapped()),
+        has_tools
+    );
+    assert!(
+        children
+            .iter()
+            .any(|widget| widget.has_css_class("design-toolbar-actions") && widget.is_mapped())
+    );
+}
+
 fn widgets_with_class(window: &adw::ApplicationWindow, class: &str) -> Vec<gtk4::Widget> {
     descendants(window.upcast_ref())
         .into_iter()
@@ -1321,6 +1436,15 @@ fn detail_views(
         wait_for("detail header is fully allocated", || {
             is_mapped_in(hero, window)
         });
+        check_header(
+            window,
+            match name {
+                "album" => "Blue Horizon",
+                "playlist" => "Sea Glass Sessions",
+                _ => "Northern Lights",
+            },
+            name == "playlist",
+        );
         let metadata = widgets
             .iter()
             .find(|widget| widget.has_css_class("design-detail-metadata"))
@@ -1365,6 +1489,18 @@ fn detail_views(
         save(&format!("frosted-{name}-detail"));
         if name == "playlist" {
             resize_fixture(window, 650, 510);
+            let heading = descendants(&visible_header(window))
+                .into_iter()
+                .find(|widget| widget.has_css_class("design-header-title"))
+                .and_downcast::<gtk4::Label>()
+                .unwrap();
+            let long =
+                "Sea Glass Sessions from the North Sea Coast and Beyond the Highland Harbors";
+            heading.set_label(long);
+            pump_for(Duration::from_millis(100));
+            assert!(heading.layout().is_ellipsized());
+            assert_eq!(heading.tooltip_text().as_deref(), Some(long));
+            check_header(window, long, true);
             let action = descendants(page.upcast_ref())
                 .into_iter()
                 .filter_map(|widget| widget.downcast::<gtk4::Button>().ok())

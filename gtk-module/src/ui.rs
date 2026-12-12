@@ -34,6 +34,7 @@ pub mod discover_page;
 pub mod favorite_tracks_page;
 mod frosted;
 pub mod grid_page;
+mod header;
 mod navigation;
 pub mod now_playing_bar;
 pub mod playlist_detail_page;
