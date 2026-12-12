@@ -857,20 +857,29 @@ fn check_scroll_under_glass(
             find_probe(sample).unwrap_or_else(|| panic!("a visible cover must intersect {name}"));
         check_live_blur(window, &covers, &regions, surface, name);
     }
-    scroll.set_value(last);
-    pump_for(Duration::from_millis(60));
+    let last_title = format!("{} · 5", albums.last().unwrap().title);
+    wait_for("last album is visible above the floating player", || {
+        // GridView can revise its estimated scroll extent after rebinding tiles.
+        let end = scroll.upper() - scroll.page_size();
+        if (scroll.value() - end).abs() > 0.5 {
+            scroll.set_value(end);
+            return false;
+        }
+        let player_top = player.compute_bounds(window).unwrap().y();
+        covers().iter().any(|cover| {
+            cover
+                .next_sibling()
+                .and_downcast::<gtk4::Label>()
+                .filter(|title| title.label() == last_title.as_str())
+                .and_then(|title| title.next_sibling()?.compute_bounds(window))
+                .is_some_and(|bounds| {
+                    bounds.height() > 0.0
+                        && bounds.y() >= top
+                        && bounds.y() + bounds.height() <= player_top + 1.0
+                })
+        })
+    });
     visible_album_columns(window);
-    let bottom = covers()
-        .iter()
-        .filter_map(|cover| cover.next_sibling()?.next_sibling()?.compute_bounds(window))
-        .map(|bounds| bounds.y() + bounds.height())
-        .filter(|bottom| *bottom > top)
-        .max_by(f32::total_cmp)
-        .unwrap();
-    assert!(
-        bottom <= player_bounds.y() + 1.0,
-        "{bottom} at {player_bounds:?}"
-    );
     save("frosted-scroll-end");
     shell.albums_page.borrow_mut().load(albums.to_vec());
     pump_for(Duration::from_millis(60));

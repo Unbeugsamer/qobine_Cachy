@@ -161,6 +161,12 @@ Der GTK-Test prüft das wiederholte Öffnen des Titelmenüs, das richtige
 Playlistziel und die Freigabe des Popovers. In headless Wayland gibt es
 für das programmatische Öffnen keine Eingabeseriennummer für den
 Popup-Grab. Die Testvorrichtung verwendet deshalb dasselbe synthetische
-Öffnen wie der bestehende App-Menü-Test. Die Produktion behält ihr
-normales Fensterverhalten. Frühe X11-Läufe mit parallelem Speicherprofiling
-erreichten beim Animationsübergang einer Detailseite das Zeitlimit.
+Öffnen wie der bestehende App-Menü-Test. Im Produktivbetrieb verwendet
+GTK den normalen Popup-Grab. Frühe X11-Läufe mit parallelem Speicherprofiling
+erreichten beim Animationsübergang einer Detailseite das Zeitlimit. Der
+Scrolltest prüft inzwischen den tatsächlich letzten Albumeintrag bei der
+jeweils aktuellen Scrollgrenze. GTK kann die geschätzte Scrollhöhe beim
+erneuten Binden von Rasterzellen korrigieren. Unter X11/Xvfb bestanden
+danach alle 27 GTK-Tests mit aktivem AT-SPI. Das Resize meldete null
+Root-Wechsel. Die GTK-Suite unter headless Wayland bestand mit dem
+optimierten Anwendungscode ebenfalls alle 27 Fälle.
