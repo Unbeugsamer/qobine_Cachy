@@ -32,6 +32,11 @@ keine Änderung an der geschützten Speicherung.
 
 ## Prüfung in Phase 3F.2
 
+Die Zwischenprüfung in Phase 5A aktualisiert den RustSec-Abgleich. Drei
+neue Befunde für `serde_json` 1.0.154 wurden mit 1.0.157 korrigiert.
+Die bestehende Speicher- und Netzwerkarchitektur gilt weiter.
+[Sicherheitsbefunde der Zwischenprüfung](PHASE-5A-STABILITY.md#abhängigkeiten-und-systemgrenzen)
+
 Der [Prüfbericht](PHASE-3F2.md) beschreibt die implementierten Grenzen
 und Ergebnisse. Authentifizierte Qobuz-Anfragen und der Codeaustausch
 verwenden HTTPS ohne Weiterleitung. Medien und Cover werden getrennt

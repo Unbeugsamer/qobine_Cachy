@@ -5,9 +5,11 @@
 Frosted verwendet einen Glasschalter, Intensität 20–80 und eine unabhängige
 Animationsstufe. Aktiviertes Glas überlagert scrollende Inhalte in Bibliothek
 und Katalog. GTK 4.22 filtert den Hintergrund innerhalb der gerundeten
-globalen Kopfzeile, der festen Seitenwerkzeuge und des Players. Die
+Such- und Kopfgruppen, der festen Seitenwerkzeuge und des Players. Die
 Playeraktionen verwenden abgestufte Tönungen der wirksamen Akzentfarbe.
-In Now Playing bleibt die 320-Pixel-Covermaske erhalten.
+In Now Playing bleibt die 320-Pixel-Covermaske erhalten. In der regulären
+Playerleiste gibt es optionalen Lauftext für abgeschnittene Metadaten.
+[Zwischenprüfung und Stabilisierung](PHASE-5A-STABILITY.md)
 [Gestalterischer Feinschliff](#gestalterischer-feinschliff)
 
 Classic bleibt der Standard. Frosted ist als zukünftiger Standard für

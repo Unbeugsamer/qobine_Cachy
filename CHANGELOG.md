@@ -2,6 +2,14 @@
 
 ## Unveröffentlicht · Phase 5A
 
+- Frosted glättet den unteren Übergang und gruppiert Suche, Kopfaktionen
+  und Fenstersteuerung in einzelnen Glasflächen. Album- und Interpretenlinks
+  sind rahmenlos. Abgeschnittene Metadaten können einmalig, wiederholt
+  oder auf Hover laufen. Reduced Motion hat Vorrang.
+- MPRIS prüft Positionsanfragen gegen den aktuellen Titel und validiert
+  die Lautstärke. GTK beendet überholte Bibliotheksabrufe.
+- `serde_json` 1.0.157 behebt drei seit dem vorherigen Audit gemeldete
+  RustSec-Befunde. [Zwischenprüfung und Stabilisierung](docs/PHASE-5A-STABILITY.md)
 - Frosted gruppiert globale Suche und Seitenwerkzeuge in kompakteren
   Glasflächen. Player und Now Playing verwenden die gewählte Akzentfarbe
   für abgestufte Materialtönung, Lichtkanten und Regler. Now Playing

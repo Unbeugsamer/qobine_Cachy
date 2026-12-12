@@ -68,6 +68,7 @@ kompatiblen Profil wieder wirksam.
 | Glaseffekte | `glass-enabled` | Boolescher Schalter. In Frosted bei frischem Profil aktiv. |
 | Glasintensität | `glass-intensity` | Ganzzahl von 20 bis 80, Standard 55. Sie steuert Materialien und Hintergrund, auch den Anteil der maskierten Covertextur in Now Playing. |
 | Animationsstärke | `motion` | `off`, `reduced`, `normal`, `enhanced`. Frosted verwendet Normal. Original und Classic lösen eigene Mikroanimationen als Off auf. |
+| Lange Metadaten scrollen | `metadata-scroll` | `off`, `once` (Standard), `repeat`. Gilt für abgeschnittenen Text in der regulären Frosted-Playerleiste bei Normal und Enhanced und aktiver Systemanimation. Hover startet einen Durchlauf. |
 
 Frosted liest bei fehlenden neuen Einträgen die bisherigen Effektwerte.
 Off bleibt deaktiviert. Subtle wird zu On mit Intensität 35, Strong zu
@@ -150,8 +151,8 @@ vorhandene Cover-Farbprobe bleiben erhalten.
 | `PlayerLayout` | Die Zeitleiste kann inline, unter der kompletten Leiste oder innerhalb der zentralen Transportgruppe liegen. Floating begrenzt die Playerbreite und gruppiert Ausgabeaktionen. In Now Playing teilen sich Cover und Text mit GTK-Umbruch den Platz. Ein expliziter Ansichtswechsel kann gemeinsame Bedienelemente umhängen. Beim Resize bleiben sie eingebunden. |
 | `IconSet` | Die Workspace- und Playerdeskriptoren wählen symbolische Icons passend zur Rolle. Frosted verwendet ein in GResource eingebettetes Set und für weitere Aktionen die GTK-Icons. |
 | `.design-global-header`, `.design-page-tools`, `.design-control-group` | Gemeinsame Rollen für globale Suche und Fensteraktionen, seitenbezogene Werkzeuge und interaktive Bedienelemente. Die Ansichten gruppieren ihre vorhandenen Aktionen passend zum jeweiligen Inhalt. |
-| `.glass-scroll`, `.glass-top-toolbar`, `.player-toolbar-view`, `.player-bar` | Frosted erweitert die native Scrollfläche unter die Bedienelemente. Gemessene Leistenhöhen halten die Scroll-Endpunkte frei. Globale Leiste, feste Seitenwerkzeuge und Player begrenzen den Backdrop-Filter auf ihre jeweilige gerundete Fläche. |
-| `.player-controls`, `.player-primary`, `.player-selected` | Playerleiste und Now Playing mischen die wirksame Akzentfarbe in dasselbe abgestufte Material. Play/Pause hebt sich von sekundären Aktionen ab. Aktive Schaltflächen, Regler und Fokusindikatoren verwenden eigene Mischungen mit der Material- bzw. Vordergrundfarbe. |
+| `.glass-scroll`, `.glass-top-toolbar`, `.player-toolbar-view`, `.player-bar` | Frosted erweitert die native Scrollfläche unter die Bedienelemente. Gemessene Leistenhöhen halten die Scroll-Endpunkte frei. Suche und Kopfaktionen, feste Seitenwerkzeuge sowie Player begrenzen den Backdrop-Filter auf ihre jeweilige gerundete Fläche. |
+| `.player-controls`, `.player-primary`, `.player-selected`, `.player-metadata-link` | Playerleiste und Now Playing mischen die wirksame Akzentfarbe in dasselbe abgestufte Material. Aktive Schaltflächen, Regler und Fokusindikatoren verwenden eigene Mischungen mit der Material- bzw. Vordergrundfarbe. Metadatenlinks bilden einen eigenen typografischen Bereich. |
 | `.appearance-preferences`, `.plasma-preferences`, `.plasma-app-menu` | Material für die vorhandenen GTK-/Libadwaita-Preferences und App-Menüs. Einstellungsmodell, Aktionen und Fokus bleiben in den nativen Steuerelementen. |
 
 Reduced animiert Materialänderungen in 110 ms. Normal und Enhanced
@@ -167,7 +168,7 @@ schalten Frosteds zusätzliche Animationen vollständig ab. Zeitgesteuerte
 Einstellungen bleiben gespeichert. Material, Bewegung und Icons sind
 Anknüpfungspunkte für den späteren Layout-Editor.
 
-Bei Glass On filtern die globale Kopfzeile, die festen Seitenwerkzeuge
+Bei Glass On filtern die einzelnen Gruppen der globalen Kopfzeile, die festen Seitenwerkzeuge
 der Bibliothek und Playlistdetails sowie der Player den bereits gezeichneten
 Fensterinhalt. Die Suchbereichs- und Kategoriewahl sowie Discover-Werkzeuge
 scrollen mit dem Inhalt und verwenden dieselbe Materialgestaltung.

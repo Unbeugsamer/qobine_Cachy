@@ -228,6 +228,12 @@ Community-Designs bleiben separat geplant. Gespeicherte Präferenzen
 haben auch bei einem späteren Wechsel der Standardvorgabe Vorrang.
 [Phasenbericht](docs/PHASE-5A.md)
 
+Die Zwischenprüfung vor 5B umfasst die weicheren Fensterränder, die
+getrennten Kopfgruppen, rahmenlose Player-Metadaten und optionalen
+Lauftext. Sie dokumentiert zusätzlich die Korrekturen an Rust-Abhängigkeiten,
+MPRIS und Bibliotheksabrufen sowie die verbleibenden Prüfpunkte.
+[Zwischenprüfung](docs/PHASE-5A-STABILITY.md)
+
 Ein zeitgemäßer Mittelklasse-PC mit Hardwarebeschleunigung bildet die
 Referenz für Frosted und vergleichbar aufwendige Profile. Hochwertige
 Glasmaterialien, Hintergrundunschärfe und kurzzeitige Animationen dürfen

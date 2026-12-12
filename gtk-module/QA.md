@@ -299,3 +299,14 @@ sichtbaren Kopf- und Wiedergabeaktionen beim Hover und Drücken ihre
 Klickflächen. Die Aufnahmen zeigen repräsentative Seitenwerkzeuge und
 die getönten Playeraktionen mit synthetischen Metadaten.
 [Gestalterischer Feinschliff](../docs/PHASE-5A.md#gestalterischer-feinschliff)
+
+### Stabilisierung vor 5B
+
+Der GTK-Test vermisst Backdrop-Blur und Clipkanten getrennt an der Suche,
+den Seitenwerkzeugen und dem Player. Der Lauftexttest prüft Titel,
+Album und Interpret, unveränderte Transportpositionen, Fortschritts-
+und Queue-Updates, Hover, Systemvorrang, Reduced und Wechsel zu Now
+Playing. Kürzere Texte bleiben unbewegt. Die CI selektiert drei
+Screenshots und einen kurzen Lauftextclip. Die übrigen Prüfungen
+verwenden denselben vollständigen Umfang.
+[Zwischenprüfung und Stabilisierung](../docs/PHASE-5A-STABILITY.md)
