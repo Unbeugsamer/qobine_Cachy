@@ -227,17 +227,18 @@ impl PlayerInterface for MprisPlayer {
     }
 
     #[allow(clippy::unused_async_trait_impl)]
-    async fn set_position(&self, _track_id: TrackId, position: Time) -> fdo::Result<()> {
-        let millis: u64 = position
-            .as_millis()
-            .abs()
-            .try_into()
-            .map_err(|e| fdo::Error::InvalidArgs(format!("{e}")))?;
-
-        let position = Duration::from_millis(millis);
-
-        self.controls.seek(position);
-
+    async fn set_position(&self, target: TrackId, position: Time) -> fdo::Result<()> {
+        let Ok(micros) = u64::try_from(position.as_micros()) else {
+            return Ok(());
+        };
+        let position = Duration::from_micros(micros);
+        let current = self.tracklist_receiver.borrow();
+        if current.current_track().is_some_and(|track| {
+            track_id(track.id).as_ref() == Some(&target)
+                && position <= Duration::from_secs(u64::from(track.duration_seconds))
+        }) {
+            self.controls.seek(position);
+        }
         Ok(())
     }
 
@@ -312,8 +313,13 @@ impl PlayerInterface for MprisPlayer {
 
     #[allow(clippy::unused_async_trait_impl)]
     async fn set_volume(&self, volume: Volume) -> zbus::Result<()> {
-        let volume = volume.to_f32().ok_or(zbus::Error::ExcessData)?;
-
+        if !volume.is_finite() {
+            return Err(zbus::Error::ExcessData);
+        }
+        let volume = volume
+            .clamp(0.0, 1.0)
+            .to_f32()
+            .ok_or(zbus::Error::ExcessData)?;
         self.controls.set_volume(volume);
         Ok(())
     }
@@ -514,13 +520,16 @@ mod tests {
         queue.push_track(Track {
             id: 42,
             title: "Synthetic playback".into(),
+            duration_seconds: 30,
             status: controls_module::models::TrackStatus::Playing,
             ..Track::default()
         });
         let (tracklist, tracklist_receiver) = watch::channel(queue);
         let (position, position_receiver) = watch::channel(Duration::from_secs(7));
+        let controls = Controls::new();
+        let mut commands = controls.subscribe();
         let player = MprisPlayer {
-            controls: Controls::new(),
+            controls,
             active: watch::channel(true).1,
             position_receiver,
             tracklist_receiver,
@@ -536,6 +545,26 @@ mod tests {
             player.metadata().await?.title().as_deref(),
             Some("Synthetic playback")
         );
+        let current = track_id(42).ok_or("missing fixture track id")?;
+        let previous = track_id(41).ok_or("missing fixture track id")?;
+        player.set_position(previous, Time::from_secs(10)).await?;
+        player
+            .set_position(current.clone(), Time::from_secs(-1))
+            .await?;
+        player
+            .set_position(current.clone(), Time::from_secs(31))
+            .await?;
+        assert!(commands.try_recv().is_err());
+        player
+            .set_position(current, Time::from_micros(1_234_567))
+            .await?;
+        assert!(matches!(
+            commands.try_recv()?,
+            controls_module::controls::ControlCommand::Seek { time }
+                if time == Duration::from_micros(1_234_567)
+        ));
+        assert!(player.set_volume(f64::NAN).await.is_err());
+        assert!(commands.try_recv().is_err());
 
         tracklist.send_replace(controls_module::tracklist::Tracklist::default());
         position.send_replace(Duration::ZERO);

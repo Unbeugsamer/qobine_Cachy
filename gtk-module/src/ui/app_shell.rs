@@ -51,6 +51,7 @@ pub struct AppShell {
     client: Arc<StreamClient>,
     spinner: gtk4::Spinner,
     waiting_label: gtk4::Label,
+    library_refresh: Rc<RefCell<Option<glib::JoinHandle<()>>>>,
     discover_page: DiscoverPage,
     albums_page: Rc<RefCell<AlbumsPage>>,
     artists_page: Rc<RefCell<ArtistsPage>>,
@@ -476,6 +477,7 @@ impl AppShell {
             client,
             spinner,
             waiting_label,
+            library_refresh: Rc::default(),
             discover_page,
             albums_page,
             artists_page,
@@ -711,6 +713,11 @@ impl AppShell {
     }
 
     pub fn reset_library_search(&self) {
+        if let Some(task) = self.library_refresh.take() {
+            task.abort();
+        }
+        self.spinner.stop();
+        self.spinner.set_visible(false);
         self.show_account_status("Qobuz Account · signed out");
         self.favorite_tracks_page.set_current_track(None);
         self.library_search.reset_library(false);
@@ -734,7 +741,10 @@ impl AppShell {
     }
 
     pub fn reload(&self, on_track_favorites: impl FnOnce(&HashSet<u32>) + 'static) {
-        reload_favorites(
+        if let Some(task) = self.library_refresh.take() {
+            task.abort();
+        }
+        let task = reload_favorites(
             self.client.clone(),
             &self.spinner,
             &self.waiting_label,
@@ -746,6 +756,7 @@ impl AppShell {
             &self.search_page,
             on_track_favorites,
         );
+        self.library_refresh.replace(Some(task));
     }
 
     pub fn tracklist_updated(&self, tracklist: &Tracklist) {
@@ -793,7 +804,7 @@ fn reload_favorites(
     queue_page: &Rc<QueuePage>,
     search_page: &Rc<SearchPage>,
     on_track_favorites: impl FnOnce(&HashSet<u32>) + 'static,
-) {
+) -> glib::JoinHandle<()> {
     let search_page = search_page.clone();
     let albums_page = albums_page.clone();
     let artists_page = artists_page.clone();
@@ -809,44 +820,40 @@ fn reload_favorites(
     spinner.start();
 
     glib::MainContext::default().spawn_local(async move {
-        match client.favorites().await {
-            Ok(favorites) => {
-                spinner.set_visible(false);
-                spinner.stop();
+        let result = client.favorites().await;
+        spinner.set_visible(false);
+        spinner.stop();
+        let Ok(favorites) = result else {
+            tracing::warn!("Could not refresh the Qobuz library");
+            return;
+        };
 
-                albums_page.borrow_mut().load(favorites.albums);
-                artists_page.borrow_mut().load(favorites.artists);
+        albums_page.borrow_mut().load(favorites.albums);
+        artists_page.borrow_mut().load(favorites.artists);
 
-                let favorite_playlists: Vec<PlaylistSimple> = favorites
-                    .playlists
-                    .into_iter()
-                    .map(std::convert::Into::into)
-                    .collect();
+        let favorite_playlists: Vec<PlaylistSimple> = favorites
+            .playlists
+            .into_iter()
+            .map(std::convert::Into::into)
+            .collect();
 
-                let favorite_tracks: HashSet<_> = favorites.tracks.iter().map(|x| x.id).collect();
+        let favorite_tracks: HashSet<_> = favorites.tracks.iter().map(|x| x.id).collect();
 
-                let owned_playlists: Vec<_> = favorite_playlists
-                    .iter()
-                    .filter(|x| x.is_owned)
-                    .cloned()
-                    .collect();
+        let owned_playlists: Vec<_> = favorite_playlists
+            .iter()
+            .filter(|x| x.is_owned)
+            .cloned()
+            .collect();
 
-                favorite_tracks_page.load(favorites.tracks, &owned_playlists);
+        favorite_tracks_page.load(favorites.tracks, &owned_playlists);
 
-                playlists_page.borrow_mut().load(favorite_playlists);
+        playlists_page.borrow_mut().load(favorite_playlists);
 
-                on_track_favorites(&favorite_tracks);
-                search_page.update_track_actions(favorite_tracks.clone(), owned_playlists.clone());
-                queue_page.favorite_tracks_changed(favorite_tracks);
-                queue_page.owned_playlists_changed(owned_playlists);
-            }
-            Err(err) => {
-                spinner.set_visible(false);
-                spinner.stop();
-                tracing::error!("{err}");
-            }
-        }
-    });
+        on_track_favorites(&favorite_tracks);
+        search_page.update_track_actions(favorite_tracks.clone(), owned_playlists.clone());
+        queue_page.favorite_tracks_changed(favorite_tracks);
+        queue_page.owned_playlists_changed(owned_playlists);
+    })
 }
 
 fn show_create_playlist_dialog(
