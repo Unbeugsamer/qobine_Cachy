@@ -22,7 +22,7 @@ pub struct QueuePage {
     client: Arc<StreamClient>,
     ui_event_sender: UiEventSender,
     favorite_tracks: Rc<RefCell<HashSet<u32>>>,
-    owned_playlists: Rc<RefCell<Vec<PlaylistSimple>>>,
+    owned_playlists: Rc<RefCell<gtk::gio::Menu>>,
 
     listbox: gtk::ListBox,
     pending: RefCell<Option<Vec<QueueItem>>>,
@@ -95,7 +95,7 @@ impl QueuePage {
             rows_by_queue_id,
             ui_event_sender,
             favorite_tracks: Rc::default(),
-            owned_playlists: Rc::default(),
+            owned_playlists: Rc::new(RefCell::new(super::playlist_submenu(&[]))),
             pending: RefCell::default(),
             refresh_actions: Cell::new(false),
         });
@@ -121,8 +121,9 @@ impl QueuePage {
 
     pub fn load(&self, tracklist: &Tracklist) {
         let items: Vec<_> = tracklist.queue().into_iter().cloned().collect();
+        let empty = items.is_empty();
         self.pending.replace(Some(items));
-        if self.root.is_mapped() {
+        if empty || self.root.is_mapped() {
             self.flush();
         }
     }
@@ -156,10 +157,10 @@ impl QueuePage {
         *favorite_tracks = tracks;
     }
 
-    pub fn owned_playlists_changed(&self, playlists: Vec<PlaylistSimple>) {
+    pub fn owned_playlists_changed(&self, playlists: &[PlaylistSimple]) {
         {
             let mut owned_playlists = self.owned_playlists.borrow_mut();
-            *owned_playlists = playlists;
+            *owned_playlists = super::playlist_submenu(playlists);
         }
 
         self.refresh_actions.set(true);
@@ -178,7 +179,7 @@ fn sync_queue_list(
     ui_event_sender: &UiEventSender,
     new_queue_items: Vec<QueueItem>,
     favorite_tracks: &Rc<RefCell<HashSet<u32>>>,
-    owned_playlists: &Rc<RefCell<Vec<PlaylistSimple>>>,
+    owned_playlists: &Rc<RefCell<gtk::gio::Menu>>,
 ) {
     let old_track_by_queue_id: HashMap<u64, u32> = queue_items
         .borrow()
@@ -291,7 +292,7 @@ fn build_queue_row(
     client: Arc<StreamClient>,
     ui_event_sender: UiEventSender,
     favorite_tracks: &RefCell<HashSet<u32>>,
-    owned_playlists: &RefCell<Vec<PlaylistSimple>>,
+    owned_playlists: &RefCell<gtk::gio::Menu>,
 ) -> gtk::ListBoxRow {
     let row = build_track_row(
         &item.track,
@@ -353,7 +354,7 @@ fn install_row_behaviors(
     client: Arc<StreamClient>,
     ui_event_sender: UiEventSender,
     favorite_tracks: Rc<RefCell<HashSet<u32>>>,
-    owned_playlists: Rc<RefCell<Vec<PlaylistSimple>>>,
+    owned_playlists: Rc<RefCell<gtk::gio::Menu>>,
 ) {
     if let Some(child) = row.child()
         && let Ok(hbox) = child.downcast::<gtk::Box>()

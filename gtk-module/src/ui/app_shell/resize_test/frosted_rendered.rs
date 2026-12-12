@@ -60,7 +60,12 @@ pub(super) fn exercise(
             .into_iter()
             .map(|item| item.track.clone())
             .collect(),
-        &[],
+        &[PlaylistSimple {
+            id: 73,
+            title: "Synthetic collection".into(),
+            is_owned: true,
+            ..PlaylistSimple::default()
+        }],
     );
     player.update(&tracks);
     shell.tracklist_updated(&tracks);
@@ -324,6 +329,7 @@ pub(super) fn exercise(
     save("frosted-now-playing-contrasting-strong");
     set_fixture_colors(appearance, ColorMode::Amoled, EffectStrength::Off);
     assert!(layer.paintable().is_none());
+
     save("frosted-now-playing-amoled-off");
     set_fixture_colors(appearance, ColorMode::Amoled, EffectStrength::Strong);
     assert!(layer.paintable().is_some());
@@ -333,6 +339,14 @@ pub(super) fn exercise(
         !window.is_fullscreen() && shell.header_search.is_mapped()
     });
     assert!(layer.paintable().is_none());
+
+    // Exercise menu focus separately from the navigation and fullscreen scenarios.
+    shell.stack.set_visible_child_name("tracks");
+    wait_for("favorite tracks are mapped for menu testing", || {
+        shell.favorite_tracks_page.widget().is_mapped()
+    });
+    check_lazy_track_menu(window);
+    shell.stack.set_visible_child_name("albums");
 
     if std::env::var_os("QOBINE_FROSTED_BENCH").is_some() {
         benchmark(window, appearance, shell, player, &fixture_albums);
@@ -1295,6 +1309,49 @@ fn visible_header(window: &adw::ApplicationWindow) -> gtk4::Widget {
         .unwrap()
 }
 
+fn check_lazy_track_menu(window: &adw::ApplicationWindow) {
+    let rows = widgets_with_class(window, "media-track-row");
+    let button = rows
+        .iter()
+        .find(|row| row.is_mapped())
+        .into_iter()
+        .flat_map(descendants)
+        .find_map(|widget| widget.downcast::<gtk4::MenuButton>().ok())
+        .unwrap();
+    // The headless compositor has no input serial for the implicit popup grab.
+    let synthetic_open = button.connect_popover_notify(|button| {
+        if let Some(popover) = button.popover() {
+            popover.set_autohide(false);
+        }
+    });
+    for _ in 0..2 {
+        assert!(button.popover().is_none());
+        button.popup();
+        wait_for("track menu opens on request", || {
+            button.popover().is_some_and(|p| p.is_mapped())
+        });
+        let menu = button
+            .popover()
+            .and_downcast::<gtk4::PopoverMenu>()
+            .unwrap()
+            .menu_model()
+            .unwrap();
+        let section = menu.item_link(2, "section").unwrap();
+        let playlists = section.item_link(1, "submenu").unwrap();
+        assert_eq!(
+            playlists
+                .item_attribute_value(0, "target", None)
+                .and_then(|v| v.get::<u32>()),
+            Some(73)
+        );
+        button.popdown();
+        wait_for("closed track menu is released", || {
+            button.popover().is_none()
+        });
+    }
+    button.disconnect(synthetic_open);
+}
+
 fn check_header(window: &adw::ApplicationWindow, title: &str, has_tools: bool) {
     let header = visible_header(window);
     let children = descendants(&header);
@@ -1426,7 +1483,9 @@ fn detail_views(
             move |_| shown.set(true)
         });
         navigation.push(page);
-        wait_for("detail navigation animates in", || shown.get());
+        wait_for(&format!("{name} detail navigation animates in"), || {
+            shown.get()
+        });
         page.disconnect(handler);
         let widgets = descendants(page.upcast_ref());
         let hero = widgets
@@ -1483,7 +1542,7 @@ fn detail_views(
                 shell.client.clone(),
                 events_tx.clone(),
                 &Default::default(),
-                &Default::default(),
+                &crate::ui::playlist_submenu(&[]),
             ));
         }
         save(&format!("frosted-{name}-detail"));

@@ -256,7 +256,7 @@ impl AlbumDetailPage {
 
                     meta.set_label(&meta_info_label);
 
-                    set_picture_from_url(Some(&album.image), &cover);
+                    set_picture_from_url(Some(&album.image), &cover, super::ArtworkSize::Full);
 
                     clear_listbox(&tracks_list);
 
@@ -264,12 +264,13 @@ impl AlbumDetailPage {
 
                     let favorite_tracks = favorites.tracks.into_iter().map(|x| x.id).collect();
 
-                    let owned_playlists = favorites
+                    let owned_playlists: Vec<_> = favorites
                         .playlists
                         .into_iter()
                         .filter(|x| x.is_owned)
                         .map(std::convert::Into::into)
                         .collect();
+                    let playlists = super::playlist_submenu(&owned_playlists);
 
                     for track in &album.tracks {
                         let row = build_track_row(
@@ -281,7 +282,7 @@ impl AlbumDetailPage {
                             client.clone(),
                             ui_event_sender.clone(),
                             &favorite_tracks,
-                            &owned_playlists,
+                            &playlists,
                         );
 
                         let weak = glib::WeakRef::new();

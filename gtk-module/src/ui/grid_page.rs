@@ -1,4 +1,4 @@
-use std::cell::{Ref, RefCell};
+use std::cell::{Cell, Ref, RefCell};
 use std::cmp::Ordering;
 use std::marker::PhantomData;
 use std::rc::Rc;
@@ -20,7 +20,7 @@ pub enum FavoriteSort {
 pub struct GridPage<T: 'static> {
     widget: gtk::ScrolledWindow,
     tiles: gtk::SignalListItemFactory,
-    gallery: Option<gtk::SignalListItemFactory>,
+    gallery: Option<(gtk::SignalListItemFactory, Rc<Cell<CollectionLayout>>)>,
     store: gio::ListStore,
     sorter: gtk::CustomSorter,
     sort: Rc<RefCell<FavoriteSort>>,
@@ -165,33 +165,35 @@ impl<T: 'static> GridPage<T> {
     }
 
     pub(super) fn with_gallery(mut self, build: impl Fn(&T) -> gtk::Widget + 'static) -> Self {
-        self.gallery = Some(tile_factory(gtk::Align::Fill, gtk::Align::Start, build));
+        let gallery = tile_factory(gtk::Align::Fill, gtk::Align::Start, build);
+        let layout = Rc::new(Cell::new(CollectionLayout::Tiles));
+        if let Some(grid) = self.widget.child().and_downcast::<gtk::GridView>() {
+            let tiles = self.tiles.clone();
+            let gallery = gallery.clone();
+            let layout = layout.clone();
+            grid.connect_map(move |grid| apply_layout(grid, layout.get(), &tiles, &gallery));
+        }
+        self.gallery = Some((gallery, layout));
         self
     }
 
     pub(super) fn set_layout(&self, layout: CollectionLayout) {
-        let Some(gallery) = &self.gallery else {
+        let Some((gallery, requested)) = &self.gallery else {
             return;
         };
-        let factory = match layout {
-            CollectionLayout::Tiles => &self.tiles,
-            CollectionLayout::Gallery => gallery,
-        };
+        // A hidden grid can stay on its current factory until the next map.
+        // Repeated profile changes then avoid rebuilding undisplayed tiles.
+        requested.set(layout);
         if let Some(grid) = self.widget.child().and_downcast::<gtk::GridView>()
-            && grid.factory().as_ref() != Some(factory.upcast_ref())
+            && grid.is_mapped()
         {
-            grid.set_factory(Some(factory));
+            apply_layout(&grid, layout, &self.tiles, gallery);
         }
     }
 
     pub fn load(&mut self, items: Vec<T>) {
-        self.store.remove_all();
-
-        for item in items {
-            self.store.append(&BoxedAnyObject::new(item));
-        }
-
-        self.filter.changed(gtk::FilterChange::Different);
+        let items: Vec<_> = items.into_iter().map(BoxedAnyObject::new).collect();
+        self.store.splice(0, self.store.n_items(), &items);
     }
 
     pub fn set_sort(&self, sort: FavoriteSort) {
@@ -210,6 +212,21 @@ impl<T: 'static> GridPage<T> {
         }
         self.query.replace(normalized);
         self.filter.changed(gtk::FilterChange::Different);
+    }
+}
+
+fn apply_layout(
+    grid: &gtk::GridView,
+    layout: CollectionLayout,
+    tiles: &gtk::SignalListItemFactory,
+    gallery: &gtk::SignalListItemFactory,
+) {
+    let factory = match layout {
+        CollectionLayout::Tiles => tiles,
+        CollectionLayout::Gallery => gallery,
+    };
+    if grid.factory().as_ref() != Some(factory.upcast_ref()) {
+        grid.set_factory(Some(factory));
     }
 }
 

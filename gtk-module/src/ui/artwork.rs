@@ -2,7 +2,7 @@ use std::{
     fs::{self, File},
     io::{Cursor, Read, Write},
     path::{Path, PathBuf},
-    sync::{Arc, LazyLock, Mutex},
+    sync::{Arc, LazyLock, Mutex, OnceLock},
     time::Duration,
 };
 
@@ -16,11 +16,63 @@ const MAX_TRANSFER: u32 = 8 * 1024 * 1024;
 const MEMORY_CACHE: u64 = 48 * 1024 * 1024;
 const DISK_CACHE: u64 = 96 * 1024 * 1024;
 const MAX_DISK_ENTRIES: usize = 1024;
+const MAX_EDGE: u32 = 1024;
+
+#[derive(Clone, Copy)]
+pub(super) enum ArtworkSize {
+    Track,
+    Tile,
+    Full,
+}
+
+impl ArtworkSize {
+    fn target(self, picture: &gtk4::Picture) -> u32 {
+        let logical_size: u32 = match self {
+            Self::Track => 64,
+            Self::Tile => 240,
+            Self::Full => return MAX_EDGE,
+        };
+        // Grid factories bind before the picture is rooted. Reserve at least
+        // 2x and account for high-density monitors already on this display.
+        let monitors = gtk4::prelude::WidgetExt::display(picture).monitors();
+        let scale = monitors
+            .iter::<gdk::Monitor>()
+            .filter_map(Result::ok)
+            .map(|monitor| monitor.scale_factor())
+            .max()
+            .unwrap_or(2)
+            .max(picture.scale_factor())
+            .max(2);
+        logical_size
+            .saturating_mul(u32::try_from(scale).unwrap_or(2))
+            .min(MAX_EDGE)
+    }
+}
 
 struct Artwork {
     width: i32,
     height: i32,
     pixels: glib::Bytes,
+    texture: OnceLock<gdk::MemoryTexture>,
+}
+
+impl Artwork {
+    // GTK constructs the texture on its main thread. All pictures sharing
+    // these decoded pixels also share the texture and its render-cache key.
+    fn texture(&self) -> &gdk::MemoryTexture {
+        self.texture.get_or_init(|| {
+            let stride = usize::try_from(self.width)
+                .unwrap_or_default()
+                .saturating_mul(4);
+            gdk::MemoryTexture::new(
+                self.width,
+                self.height,
+                gdk::MemoryFormat::R8g8b8a8,
+                &self.pixels,
+                stride,
+            )
+        })
+    }
 }
 
 // This client has no cookies, account headers or referer, even on redirects.
@@ -38,15 +90,17 @@ static CLIENT: LazyLock<Result<Client, reqwest::Error>> = LazyLock::new(|| {
         }))
         .build()
 });
-static MEMORY: LazyLock<Cache<String, Arc<Artwork>>> = LazyLock::new(|| {
+static MEMORY: LazyLock<Cache<(String, u32), Arc<Artwork>>> = LazyLock::new(|| {
     Cache::builder()
-        .weigher(|_: &String, artwork: &Arc<Artwork>| {
+        .weigher(|_: &(String, u32), artwork: &Arc<Artwork>| {
             u32::try_from(artwork.pixels.len()).unwrap_or(u32::MAX)
         })
         .max_capacity(MEMORY_CACHE)
         .build()
 });
 static SLOTS: Semaphore = Semaphore::const_new(4);
+static SOURCE_LOCKS: [tokio::sync::Mutex<()>; 16] =
+    [const { tokio::sync::Mutex::const_new(()) }; 16];
 static DISK_LOCK: Mutex<()> = Mutex::new(());
 
 fn secure(url: &Url) -> bool {
@@ -68,7 +122,12 @@ fn artwork_url(value: &str) -> Option<Url> {
     Some(url)
 }
 
-pub(super) fn load_picture(url: &str, picture: &gtk4::Picture, request: &gio::Cancellable) {
+pub(super) fn load_picture(
+    url: &str,
+    picture: &gtk4::Picture,
+    request: &gio::Cancellable,
+    size: ArtworkSize,
+) {
     let (Some(url), Ok(runtime)) = (artwork_url(url), tokio::runtime::Handle::try_current()) else {
         request.cancel();
         return;
@@ -76,12 +135,13 @@ pub(super) fn load_picture(url: &str, picture: &gtk4::Picture, request: &gio::Ca
     let directory = glib::user_cache_dir()
         .join(crate::PROFILE_NAME)
         .join("artwork-v1");
+    let target = size.target(picture);
     let task = runtime.spawn(async move {
         let key =
             glib::compute_checksum_for_data(glib::ChecksumType::Sha256, url.as_str().as_bytes())?
                 .to_string();
         MEMORY
-            .try_get_with(key.clone(), fetch(url, directory, key))
+            .try_get_with((key.clone(), target), fetch(url, directory, key, target))
             .await
             .ok()
     });
@@ -107,17 +167,7 @@ pub(super) fn load_picture(url: &str, picture: &gtk4::Picture, request: &gio::Ca
             return;
         }
         if let Some(artwork) = artwork {
-            let stride = usize::try_from(artwork.width)
-                .unwrap_or_default()
-                .saturating_mul(4);
-            let texture = gdk::MemoryTexture::new(
-                artwork.width,
-                artwork.height,
-                gdk::MemoryFormat::R8g8b8a8,
-                &artwork.pixels,
-                stride,
-            );
-            picture.set_paintable(Some(&texture));
+            picture.set_paintable(Some(artwork.texture()));
         } else {
             // Failed requests remain eligible for retry by the caller.
             request.cancel();
@@ -125,13 +175,17 @@ pub(super) fn load_picture(url: &str, picture: &gtk4::Picture, request: &gio::Ca
     });
 }
 
-async fn fetch(url: Url, directory: PathBuf, key: String) -> Result<Arc<Artwork>, ()> {
+async fn fetch(url: Url, directory: PathBuf, key: String, target: u32) -> Result<Arc<Artwork>, ()> {
+    // The disk entry is shared by all sizes. Serialize misses for the same
+    // source without keeping compressed copies in a second RAM cache.
+    let shard = usize::from_str_radix(key.get(..1).ok_or(())?, 16).map_err(|_| ())?;
+    let source = SOURCE_LOCKS.get(shard).ok_or(())?.lock().await;
     let permit = SLOTS.acquire().await.map_err(|_| ())?;
     let path = directory.join(key);
     let (permit, cached) = tokio::task::spawn_blocking({
         let path = path.clone();
         move || {
-            let result = read_cached(&path);
+            let result = read_cached(&path, target);
             (permit, result)
         }
     })
@@ -143,8 +197,8 @@ async fn fetch(url: Url, directory: PathBuf, key: String) -> Result<Arc<Artwork>
 
     let bytes = download(CLIENT.as_ref().map_err(|_| ())?, url).await?;
     tokio::task::spawn_blocking(move || {
-        let _permit = permit;
-        let artwork = decode(&bytes).ok_or(())?;
+        let _guards = (permit, source);
+        let artwork = decode(&bytes, target).ok_or(())?;
         write_cached(&path, &bytes);
         Ok(Arc::new(artwork))
     })
@@ -172,7 +226,7 @@ async fn download(client: &Client, url: Url) -> Result<Vec<u8>, ()> {
     Ok(bytes)
 }
 
-fn decode(bytes: &[u8]) -> Option<Artwork> {
+fn decode(bytes: &[u8], target: u32) -> Option<Artwork> {
     let mut reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .ok()?;
@@ -194,8 +248,19 @@ fn decode(bytes: &[u8]) -> Option<Artwork> {
         return None;
     }
     let image = reader.decode().ok()?;
-    let image = if image.width() > 1024 || image.height() > 1024 {
-        image.thumbnail(1024, 1024)
+    let shorter = image.width().min(image.height());
+    if shorter == 0 {
+        return None;
+    }
+    let longer = image.width().max(image.height());
+    // Preserve resolution on the short side for ContentFit::Cover and keep
+    // the existing hard limit for unusually wide or tall source images.
+    let edge = longer
+        .saturating_mul(target)
+        .div_ceil(shorter)
+        .min(MAX_EDGE);
+    let image = if longer > edge {
+        image.thumbnail(edge, edge)
     } else {
         image
     }
@@ -209,10 +274,11 @@ fn decode(bytes: &[u8]) -> Option<Artwork> {
         width,
         height,
         pixels: glib::Bytes::from_owned(image.into_raw()),
+        texture: OnceLock::new(),
     })
 }
 
-fn read_cached(path: &Path) -> Option<Artwork> {
+fn read_cached(path: &Path, target: u32) -> Option<Artwork> {
     if !path.symlink_metadata().ok()?.is_file() {
         return None;
     }
@@ -223,7 +289,7 @@ fn read_cached(path: &Path) -> Option<Artwork> {
         .read_to_end(&mut bytes)
         .ok()?;
     if u32::try_from(bytes.len()).ok()? <= MAX_TRANSFER {
-        return decode(&bytes);
+        return decode(&bytes, target);
     }
     None
 }
@@ -334,12 +400,26 @@ mod tests {
                 .write_to(&mut bytes, image::ImageFormat::Png)?;
             Ok::<_, image::ImageError>(bytes.into_inner())
         };
-        assert!(decode(b"this is not an image").is_none());
-        assert!(decode(&bytes(4097)?).is_none());
+        assert!(decode(b"this is not an image", MAX_EDGE).is_none());
+        assert!(decode(&bytes(4097)?, MAX_EDGE).is_none());
         assert_eq!(
-            decode(&bytes(2048)?).map(|artwork| artwork.width),
+            decode(&bytes(2048)?, MAX_EDGE).map(|artwork| artwork.width),
             Some(1024)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn smaller_artwork_preserves_aspect_ratio_and_does_not_replace_the_full_size()
+    -> Result<(), image::ImageError> {
+        let mut bytes = Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(600, 300).write_to(&mut bytes, image::ImageFormat::Png)?;
+        let dimensions = |target| {
+            decode(bytes.get_ref(), target).map(|art| (art.width, art.height, art.pixels.len()))
+        };
+        assert_eq!(dimensions(128), Some((256, 128, 256 * 128 * 4)));
+        assert_eq!(dimensions(480), Some((600, 300, 600 * 300 * 4)));
+        assert_eq!(dimensions(MAX_EDGE), dimensions(480));
         Ok(())
     }
 
@@ -353,7 +433,10 @@ mod tests {
         let mut png = Cursor::new(Vec::new());
         image::DynamicImage::new_rgba8(2, 1).write_to(&mut png, image::ImageFormat::Png)?;
         write_cached(&entry, png.get_ref());
-        assert_eq!(read_cached(&entry).map(|artwork| artwork.width), Some(2));
+        assert_eq!(
+            read_cached(&entry, MAX_EDGE).map(|artwork| artwork.width),
+            Some(2)
+        );
         fs::write(&orphan, b"partial data")?;
         fs::write(&unrelated, b"not an artwork file")?;
         assert!(prune(directory, 0));

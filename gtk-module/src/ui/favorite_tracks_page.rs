@@ -28,7 +28,7 @@ pub struct FavoriteTracksPage {
     tracks: Rc<RefCell<Vec<Track>>>,
     track_rows: Rc<RefCell<HashMap<u32, gtk::glib::WeakRef<gtk::ListBoxRow>>>>,
     current: Rc<Cell<Option<u32>>>,
-    owned_playlists: Rc<RefCell<Vec<PlaylistSimple>>>,
+    playlists: Rc<RefCell<gtk::gio::Menu>>,
     query: Rc<RefCell<String>>,
     actions: gtk::Box,
     sort: Rc<RefCell<FavoriteSort>>,
@@ -147,7 +147,7 @@ impl FavoriteTracksPage {
         root.append(&empty_label);
 
         let original_tracks = Rc::new(RefCell::new(Vec::new()));
-        let owned_playlists = Rc::new(RefCell::new(Vec::new()));
+        let playlists = Rc::new(RefCell::new(super::playlist_submenu(&[])));
         let sort = Rc::new(RefCell::new(FavoriteSort::DateAdded));
 
         Self {
@@ -162,7 +162,7 @@ impl FavoriteTracksPage {
             tracks,
             track_rows: Rc::default(),
             current: Rc::default(),
-            owned_playlists,
+            playlists,
             query,
             actions,
             sort,
@@ -180,7 +180,8 @@ impl FavoriteTracksPage {
 
     pub fn load(&self, tracks: Vec<Track>, owned_playlists: &[PlaylistSimple]) {
         *self.original_tracks.borrow_mut() = tracks;
-        *self.owned_playlists.borrow_mut() = owned_playlists.to_vec();
+        self.playlists
+            .replace(super::playlist_submenu(owned_playlists));
         self.rebuild();
     }
 
@@ -250,7 +251,7 @@ impl FavoriteTracksPage {
 
         *self.tracks.borrow_mut() = tracks;
 
-        let owned_playlists = self.owned_playlists.borrow();
+        let playlists = self.playlists.borrow();
         let mut rows = self.track_rows.borrow_mut();
         rows.clear();
 
@@ -264,7 +265,7 @@ impl FavoriteTracksPage {
                 self.client.clone(),
                 self.ui_event_sender.clone(),
                 &favorite_track_ids,
-                &owned_playlists,
+                &playlists,
             );
 
             if self.current.get() == Some(track.id) {

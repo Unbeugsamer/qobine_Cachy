@@ -1252,7 +1252,7 @@ impl NowPlayingBar {
         self.cover.set_paintable(None::<&gdk::Paintable>);
         if let Some(url) = url {
             let request = gio::Cancellable::new();
-            load_picture(url, &self.cover, &request);
+            load_picture(url, &self.cover, &request, super::ArtworkSize::Full);
             *pending = Some((url.to_owned(), request));
         }
     }

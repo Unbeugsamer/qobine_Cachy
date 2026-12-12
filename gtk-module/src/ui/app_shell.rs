@@ -855,7 +855,7 @@ fn reload_favorites(
         on_track_favorites(&favorite_tracks);
         search_page.update_track_actions(favorite_tracks.clone(), owned_playlists.clone());
         queue_page.favorite_tracks_changed(favorite_tracks);
-        queue_page.owned_playlists_changed(owned_playlists);
+        queue_page.owned_playlists_changed(&owned_playlists);
     })
 }
 

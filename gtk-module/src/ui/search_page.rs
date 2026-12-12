@@ -920,6 +920,7 @@ impl SearchPage {
             .build();
         let actions = self.actions.borrow();
         let locations = self.library.as_ref().map(|state| state.locations.borrow());
+        let playlists = super::playlist_submenu(&actions.playlists);
         for track in &results.tracks {
             let row = build_track_row(
                 track,
@@ -930,7 +931,7 @@ impl SearchPage {
                 self.client.clone(),
                 self.ui_event_sender.clone(),
                 &actions.favorites,
-                &actions.playlists,
+                &playlists,
             );
             if let Some(locations) = locations
                 .as_ref()

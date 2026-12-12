@@ -1,4 +1,4 @@
-use std::{collections::HashSet, rc::Rc, sync::Arc};
+use std::{cell::RefCell, collections::HashSet, rc::Rc, sync::Arc};
 
 use gtk4 as gtk;
 use libadwaita as adw;
@@ -25,7 +25,7 @@ pub mod albums_page;
 pub mod app_shell;
 pub mod appearance;
 mod artwork;
-use artwork::load_picture;
+use artwork::{ArtworkSize, load_picture};
 pub mod artist_detail_page;
 pub mod artists_page;
 mod design;
@@ -43,9 +43,9 @@ pub mod preferences;
 pub mod queue;
 pub mod search_page;
 
-pub fn set_picture_from_url(url: Option<&str>, picture: &gtk::Picture) {
+fn set_picture_from_url(url: Option<&str>, picture: &gtk::Picture, size: ArtworkSize) {
     if let Some(url) = url.filter(|url| !url.is_empty()) {
-        load_picture(url, picture, &gio::Cancellable::new());
+        load_picture(url, picture, &gio::Cancellable::new(), size);
     }
 }
 
@@ -60,7 +60,7 @@ pub fn build_album_tile(album: &AlbumSimple) -> adw::Bin {
         .content_fit(gtk::ContentFit::Cover)
         .build();
 
-    set_picture_from_url(Some(&album.image), &cover);
+    set_picture_from_url(Some(&album.image), &cover, ArtworkSize::Tile);
     let placeholder = gtk::Image::from_icon_name("media-optical-symbolic");
     placeholder.set_pixel_size(32);
     placeholder.add_css_class("dim-label");
@@ -115,7 +115,7 @@ pub fn build_playlist_tile(playlist: &PlaylistSimple) -> adw::Bin {
         .child(&cover)
         .build();
 
-    set_picture_from_url(playlist.image.as_deref(), &cover);
+    set_picture_from_url(playlist.image.as_deref(), &cover, ArtworkSize::Tile);
     let cover_frame = gtk::Frame::builder().child(&aspect).build();
     playlist_tile(playlist, &cover_frame)
 }
@@ -146,7 +146,7 @@ fn build_editorial_playlist_tile(playlist: &PlaylistSimple) -> adw::Bin {
         placeholder.set_visible(!show_cover);
         cover.set_visible(show_cover);
     });
-    set_picture_from_url(playlist.image.as_deref(), &cover);
+    set_picture_from_url(playlist.image.as_deref(), &cover, ArtworkSize::Tile);
     playlist_tile(playlist, &artwork)
 }
 
@@ -198,7 +198,7 @@ pub fn build_artist_tile(artist: &Artist) -> adw::Bin {
         .child(&cover)
         .build();
 
-    set_picture_from_url(artist.image.as_deref(), &cover);
+    set_picture_from_url(artist.image.as_deref(), &cover, ArtworkSize::Tile);
     let cover_frame = gtk::Frame::builder().child(&aspect).build();
 
     let title = gtk::Label::builder()
@@ -297,6 +297,23 @@ pub trait DetailPage {
     fn detail_type(&self) -> DetailPageType;
 }
 
+pub(super) fn playlist_submenu(playlists: &[PlaylistSimple]) -> gio::Menu {
+    let menu = gio::Menu::new();
+    if playlists.is_empty() {
+        menu.append(Some("No playlists"), None);
+    }
+    for playlist in playlists {
+        let item = gio::MenuItem::new(Some(&playlist.title), None);
+        item.set_action_and_target_value(
+            Some("track.add-to-playlist"),
+            Some(&playlist.id.to_variant()),
+        );
+        menu.append_item(&item);
+    }
+    menu.freeze();
+    menu
+}
+
 pub fn build_track_row(
     track: &Track,
     show_cover: bool,
@@ -306,8 +323,9 @@ pub fn build_track_row(
     client: Arc<StreamClient>,
     ui_event_sender: UiEventSender,
     favorite_tracks: &HashSet<u32>,
-    owned_playlists: &Vec<PlaylistSimple>,
+    playlists: &gio::Menu,
 ) -> gtk::ListBoxRow {
+    let queued_track = Rc::new(track.clone());
     let track_row_box = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
         .spacing(12)
@@ -328,7 +346,31 @@ pub fn build_track_row(
             .valign(gtk::Align::Center)
             .build();
         artwork.add_overlay(&cover);
-        set_picture_from_url(track.image.as_deref(), &cover);
+        if track.image.as_ref().is_some_and(|url| !url.is_empty()) {
+            let request = Rc::new(RefCell::new(None::<gio::Cancellable>));
+            cover.connect_map({
+                let track = queued_track.clone();
+                let request = request.clone();
+                move |cover| {
+                    if let Some(url) = track
+                        .image
+                        .as_deref()
+                        .filter(|_| cover.paintable().is_none())
+                    {
+                        let pending = gio::Cancellable::new();
+                        if let Some(previous) = request.replace(Some(pending.clone())) {
+                            previous.cancel();
+                        }
+                        load_picture(url, cover, &pending, ArtworkSize::Track);
+                    }
+                }
+            });
+            cover.connect_unmap(move |_| {
+                if let Some(pending) = request.take() {
+                    pending.cancel();
+                }
+            });
+        }
         track_row_box.append(&artwork);
     } else {
         let number_label = gtk::Label::builder()
@@ -404,32 +446,6 @@ pub fn build_track_row(
         "Add to favorites"
     };
 
-    let menu = gio::Menu::new();
-    menu.append(Some("Play next"), Some("track.play-next"));
-    menu.append(Some("Add to queue"), Some("track.add-to-queue"));
-    let collection = gio::Menu::new();
-    collection.append(Some(favorite_label), Some("track.toggle-favorite"));
-
-    let playlist_section = gio::Menu::new();
-
-    if owned_playlists.is_empty() {
-        playlist_section.append(Some("No playlists"), None);
-    } else {
-        for playlist in owned_playlists {
-            let item = gio::MenuItem::new(Some(&playlist.title), None);
-
-            item.set_action_and_target_value(
-                Some("track.add-to-playlist"),
-                Some(&playlist.id.to_variant()),
-            );
-
-            playlist_section.append_item(&item);
-        }
-    }
-
-    collection.append_submenu(Some("Add to playlist"), &playlist_section);
-    menu.append_section(None, &collection);
-
     let action_group = gio::SimpleActionGroup::new();
 
     let add_to_playlist_action =
@@ -473,12 +489,8 @@ pub fn build_track_row(
 
     add_to_queue_action.connect_activate({
         let controls = controls.clone();
-        let track = track.clone();
-
-        move |_, _| {
-            let track = track.clone();
-            controls.add_tracks_to_queue(vec![track]);
-        }
+        let track = queued_track.clone();
+        move |_, _| controls.add_tracks_to_queue(vec![(*track).clone()])
     });
 
     action_group.add_action(&add_to_queue_action);
@@ -503,22 +515,14 @@ pub fn build_track_row(
 
     play_next_action.connect_activate({
         let controls = controls;
-        let track = track.clone();
-
-        move |_, _| {
-            let track = track.clone();
-            controls.play_tracks_next(vec![track]);
-        }
+        move |_, _| controls.play_tracks_next(vec![(*queued_track).clone()])
     });
 
     action_group.add_action(&play_next_action);
 
-    let popover_menu = gtk::PopoverMenu::from_model(Some(&menu));
-
     let menu_button = gtk::MenuButton::builder()
         .icon_name("view-more-symbolic")
         .tooltip_text("Track options")
-        .popover(&popover_menu)
         .valign(gtk::Align::Center)
         .css_classes(vec!["flat"])
         .build();
@@ -527,6 +531,33 @@ pub fn build_track_row(
         menu_button.set_label("Options");
     }
     menu_button.insert_action_group("track", Some(&action_group));
+    menu_button.set_create_popup_func({
+        let playlists = playlists.clone();
+        move |button| {
+            let menu = gio::Menu::new();
+            menu.append(Some("Play next"), Some("track.play-next"));
+            menu.append(Some("Add to queue"), Some("track.add-to-queue"));
+            let collection = gio::Menu::new();
+            collection.append(Some(favorite_label), Some("track.toggle-favorite"));
+            collection.append_submenu(Some("Add to playlist"), &playlists);
+            menu.append_section(None, &collection);
+            let popover = gtk::PopoverMenu::from_model(Some(&menu));
+            let button_ref = button.downgrade();
+            popover.connect_closed(move |popover| {
+                let button = button_ref.clone();
+                let popover = popover.downgrade();
+                glib::idle_add_local_once(move || {
+                    if let (Some(button), Some(popover)) = (button.upgrade(), popover.upgrade())
+                        && !popover.is_visible()
+                        && button.popover().as_ref() == Some(popover.upcast_ref())
+                    {
+                        button.set_popover(None::<&gtk::Popover>);
+                    }
+                });
+            });
+            button.set_popover(Some(&popover));
+        }
+    });
 
     track_row_box.append(&menu_button);
 

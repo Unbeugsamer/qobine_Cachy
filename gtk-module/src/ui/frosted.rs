@@ -302,7 +302,7 @@ fn gallery_artwork(url: Option<&str>, icon: &str, class: &str) -> (gtk::AspectFr
     placeholder.add_css_class("dim-label");
     let artwork = gtk::Overlay::builder().child(&placeholder).build();
     artwork.add_overlay(&picture);
-    super::set_picture_from_url(url, &picture);
+    super::set_picture_from_url(url, &picture, super::ArtworkSize::Tile);
     let frame = gtk::AspectFrame::builder()
         .ratio(1.0)
         .obey_child(false)

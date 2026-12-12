@@ -286,7 +286,11 @@ impl PlaylistDetailPage {
                     }
                     owner.set_label(&format!("By {}", playlist.owner.name));
 
-                    set_picture_from_url(playlist.image.as_deref(), &cover);
+                    set_picture_from_url(
+                        playlist.image.as_deref(),
+                        &cover,
+                        super::ArtworkSize::Full,
+                    );
 
                     delete_button.set_visible(playlist.is_owned);
                     favorite_button.set_visible(!playlist.is_owned);
@@ -295,12 +299,13 @@ impl PlaylistDetailPage {
 
                     let favorites = client.favorites().await.unwrap_or_default();
                     let favorite_tracks = favorites.tracks.into_iter().map(|x| x.id).collect();
-                    let owned_playlists = favorites
+                    let owned_playlists: Vec<_> = favorites
                         .playlists
                         .into_iter()
                         .filter(|x| x.is_owned)
                         .map(std::convert::Into::into)
                         .collect();
+                    let playlists = super::playlist_submenu(&owned_playlists);
 
                     for track in &playlist.tracks {
                         let row = build_track_row(
@@ -312,7 +317,7 @@ impl PlaylistDetailPage {
                             client.clone(),
                             ui_event_sender.clone(),
                             &favorite_tracks,
-                            &owned_playlists,
+                            &playlists,
                         );
 
                         if playlist.is_owned {

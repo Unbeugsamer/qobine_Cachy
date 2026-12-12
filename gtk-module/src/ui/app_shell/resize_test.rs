@@ -8,6 +8,7 @@ use gtk4::gdk;
 use super::*;
 
 mod frosted_rendered;
+mod memory;
 mod rendered;
 use crate::ui::{
     design::{AccentMode, CLASSIC_ID, ColorMode, Density, NavigationMode, ORIGINAL_ID, PlayerSize},
@@ -100,6 +101,17 @@ pub(in crate::ui) fn exercise(
     overlay.set_child(Some(content));
     window.set_content(Some(&overlay));
 
+    if let Ok(count) = std::env::var("QOBINE_MEMORY_LIBRARY") {
+        memory::measure(
+            &window,
+            &appearance,
+            &shell,
+            &player,
+            count.parse().unwrap(),
+        );
+        return;
+    }
+
     let name = "Lange untrennbare Zeichen: ".to_owned() + &"W".repeat(160);
     let albums = (0..240)
         .map(|id| AlbumSimple {
@@ -184,6 +196,15 @@ pub(in crate::ui) fn exercise(
     assert_eq!(shell.queue_page.rendered_rows(), 0);
     shell.stack.set_visible_child_name("queue");
     wait_for("deferred queue renders when selected", || {
+        shell.queue_page.rendered_rows() == 2
+    });
+    shell.stack.set_visible_child_name("tracks");
+    wait_for("queue is hidden", || !shell.queue_page.widget().is_mapped());
+    shell.queue_page.load(&Tracklist::default());
+    assert_eq!(shell.queue_page.rendered_rows(), 0);
+    shell.tracklist_updated(&tracks);
+    shell.stack.set_visible_child_name("queue");
+    wait_for("deferred queue rebuilds", || {
         shell.queue_page.rendered_rows() == 2
     });
     let heartbeat = Rc::new(Cell::new(0_u32));
