@@ -189,7 +189,7 @@ fn build_ui(
         &app_nav,
         controls,
         client.clone(),
-        detail_pages.clone(),
+        &detail_pages,
         &tracklist_receiver,
         ui_sender,
     ));

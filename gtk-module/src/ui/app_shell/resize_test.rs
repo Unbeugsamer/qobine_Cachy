@@ -117,6 +117,8 @@ pub(in crate::ui) fn exercise(
         return;
     }
 
+    memory::check_lifetimes(&shell.client, &events);
+
     let name = "Lange untrennbare Zeichen: ".to_owned() + &"W".repeat(160);
     let albums = (0..240)
         .map(|id| AlbumSimple {

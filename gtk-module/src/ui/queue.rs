@@ -226,7 +226,7 @@ fn sync_queue_list(
                 listbox,
                 &row,
                 queue_items.clone(),
-                rows_by_queue_id.clone(),
+                rows_by_queue_id,
                 controls.clone(),
                 client.clone(),
                 ui_event_sender.clone(),
@@ -349,7 +349,7 @@ fn install_row_behaviors(
     listbox: &gtk::ListBox,
     row: &gtk::ListBoxRow,
     queue_items: Rc<RefCell<Vec<QueueItem>>>,
-    rows_by_queue_id: Rc<RefCell<HashMap<u64, gtk::ListBoxRow>>>,
+    rows_by_queue_id: &Rc<RefCell<HashMap<u64, gtk::ListBoxRow>>>,
     controls: Controls,
     client: Arc<StreamClient>,
     ui_event_sender: UiEventSender,
@@ -364,7 +364,7 @@ fn install_row_behaviors(
         let listbox_weak = listbox.downgrade();
         let row_weak = row.downgrade();
         let queue_items_clone = queue_items.clone();
-        let rows_by_queue_id_clone = rows_by_queue_id.clone();
+        let rows_by_queue_id = Rc::downgrade(rows_by_queue_id);
         let favorite_tracks = favorite_tracks.clone();
         let owned_playlists = owned_playlists.clone();
 
@@ -378,7 +378,9 @@ fn install_row_behaviors(
                     return;
                 };
 
-                let Some(row) = row_weak.upgrade() else {
+                let (Some(row), Some(rows_by_queue_id)) =
+                    (row_weak.upgrade(), rows_by_queue_id.upgrade())
+                else {
                     return;
                 };
 
@@ -407,7 +409,7 @@ fn install_row_behaviors(
                 sync_queue_list(
                     &listbox,
                     &queue_items_clone,
-                    &rows_by_queue_id_clone,
+                    &rows_by_queue_id,
                     &controls,
                     &client,
                     &ui_event_sender,
@@ -444,14 +446,16 @@ fn install_row_behaviors(
         let listbox_weak = listbox.downgrade();
         let row_weak = row.downgrade();
         let queue_items_clone = queue_items;
-        let rows_by_queue_id_clone = rows_by_queue_id;
+        let rows_by_queue_id = Rc::downgrade(rows_by_queue_id);
 
         move |_target, value, _x, _y| {
             let Some(listbox) = listbox_weak.upgrade() else {
                 return false;
             };
 
-            let Some(row) = row_weak.upgrade() else {
+            let (Some(row), Some(rows_by_queue_id)) =
+                (row_weak.upgrade(), rows_by_queue_id.upgrade())
+            else {
                 return false;
             };
 
@@ -498,7 +502,7 @@ fn install_row_behaviors(
             sync_queue_list(
                 &listbox,
                 &queue_items_clone,
-                &rows_by_queue_id_clone,
+                &rows_by_queue_id,
                 &controls,
                 &client,
                 &ui_event_sender,
@@ -522,4 +526,24 @@ fn move_index(vec: &mut Vec<usize>, from: usize, mut to: usize) {
     let value = vec.remove(from);
     to = to.min(vec.len());
     vec.insert(to, value);
+}
+
+#[cfg(test)]
+pub(super) fn check_row_release(
+    controls: Controls,
+    client: Arc<StreamClient>,
+    events: UiEventSender,
+) {
+    let row = {
+        let page = QueuePage::new(controls, client, events);
+        let mut tracklist = Tracklist::default();
+        tracklist.push_track(Track::default());
+        page.load(&tracklist);
+        page.flush();
+        page.listbox.row_at_index(0).unwrap().downgrade()
+    };
+    assert!(
+        row.upgrade().is_none(),
+        "a queue controller retained the row registry"
+    );
 }

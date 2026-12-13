@@ -1,23 +1,114 @@
-use std::{cell::Cell, rc::Rc, sync::Arc};
+use std::{
+    cell::{Cell, OnceCell},
+    future::Future,
+    rc::Rc,
+    sync::Arc,
+};
 
 use gtk4 as gtk;
 use libadwaita as adw;
 
 use adw::prelude::*;
-use controls_module::{controls::Controls, models::Track};
+use controls_module::{
+    controls::Controls,
+    models::{Favorites, Track},
+};
 use gtk::gio;
 use player_module::{AppResult, client::StreamClient};
 
 use crate::{UiEvent, UiEventSender};
 
-pub struct DetailHeaderParts {
+pub(super) struct DetailHeaderParts {
     pub header_section: gtk::Box,
     pub cover: gtk::Picture,
-    pub playlist_menu: gio::Menu,
-    pub favorite_button: gtk::Button,
+    pub(super) actions: DetailActions,
 }
 
-pub fn build_detail_header(
+/// Owned by the detail page while it belongs to the navigation stack.
+#[derive(Default)]
+pub(super) struct DetailLoad {
+    task: OnceCell<glib::JoinHandle<()>>,
+}
+
+impl DetailLoad {
+    pub(super) fn started(&self) -> bool {
+        self.task.get().is_some()
+    }
+
+    pub(super) fn start(&self, future: impl Future<Output = ()> + 'static) {
+        self.task
+            .get_or_init(|| glib::MainContext::default().spawn_local(future));
+    }
+}
+
+impl Drop for DetailLoad {
+    fn drop(&mut self) {
+        if let Some(task) = self.task.take() {
+            task.abort();
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(super) struct DetailActions {
+    playlist_menu: gio::Menu,
+    favorite_button: gtk::Button,
+    is_favorite: Rc<Cell<bool>>,
+    kind: DetailType,
+}
+
+impl DetailActions {
+    pub(super) fn set_favorite_visible(&self, visible: bool) {
+        self.favorite_button.set_visible(visible);
+    }
+
+    // One library snapshot supplies the header favorite, the playlist menu
+    // and the per-track actions built by the caller.
+    pub(super) async fn favorites(&self, client: &StreamClient) -> Favorites {
+        let favorites = match client.favorites().await {
+            Ok(favorites) => favorites,
+            Err(err) => {
+                tracing::warn!("Failed to fetch playlists: {err}");
+                self.playlist_menu
+                    .append(Some("Failed to load playlists"), None);
+                return Favorites::default();
+            }
+        };
+        let favorite = match &self.kind {
+            DetailType::Album(id) => favorites.albums.iter().any(|album| album.id == *id),
+            DetailType::Artist(id) => favorites.artists.iter().any(|artist| artist.id == *id),
+            DetailType::Playlist(id) => favorites
+                .playlists
+                .iter()
+                .any(|playlist| playlist.id == *id),
+        };
+        self.is_favorite.set(favorite);
+        self.favorite_button.set_icon_name(if favorite {
+            "starred-symbolic"
+        } else {
+            "non-starred-symbolic"
+        });
+
+        for playlist in favorites
+            .playlists
+            .iter()
+            .filter(|playlist| playlist.is_owned)
+        {
+            let item = gio::MenuItem::new(Some(&playlist.title), None);
+            item.set_action_and_target_value(
+                Some("tracks.add-to-playlist"),
+                Some(&playlist.id.to_variant()),
+            );
+            self.playlist_menu.append_item(&item);
+        }
+        if self.playlist_menu.n_items() == 0 {
+            self.playlist_menu.append(Some("No playlists"), None);
+        }
+        favorites
+    }
+}
+
+pub(super) fn build_detail_header(
     client: Arc<StreamClient>,
     controls: Controls,
     ui_event_sender: UiEventSender,
@@ -67,7 +158,7 @@ pub fn build_detail_header(
     for button in buttons {
         button_box.append(&button);
     }
-    let favorite_button = new_favorite_button(
+    let (favorite_button, is_favorite) = new_favorite_button(
         client.clone(),
         favorite_button_type.clone(),
         ui_event_sender.clone(),
@@ -147,7 +238,7 @@ pub fn build_detail_header(
 
     add_to_playlist_action.connect_activate({
         let client = client;
-        let detail_type = favorite_button_type;
+        let detail_type = favorite_button_type.clone();
 
         move |_, parameter| {
             let Some(playlist_id) = parameter.and_then(glib::Variant::get::<u32>) else {
@@ -233,43 +324,13 @@ pub fn build_detail_header(
     DetailHeaderParts {
         header_section,
         cover,
-        playlist_menu: playlist_section,
-        favorite_button,
+        actions: DetailActions {
+            playlist_menu: playlist_section,
+            favorite_button,
+            is_favorite,
+            kind: favorite_button_type,
+        },
     }
-}
-
-pub fn populate_playlist_menu(playlist_menu: gio::Menu, client: Arc<StreamClient>) {
-    glib::MainContext::default().spawn_local(async move {
-        match client.favorites().await {
-            Ok(favorites) => {
-                let playlists: Vec<_> = favorites
-                    .playlists
-                    .into_iter()
-                    .filter(|x| x.is_owned)
-                    .collect();
-
-                if playlists.is_empty() {
-                    playlist_menu.append(Some("No playlists"), None);
-                    return;
-                }
-
-                for playlist in playlists {
-                    let item = gio::MenuItem::new(Some(&playlist.title), None);
-
-                    item.set_action_and_target_value(
-                        Some("tracks.add-to-playlist"),
-                        Some(&playlist.id.to_variant()),
-                    );
-
-                    playlist_menu.append_item(&item);
-                }
-            }
-            Err(err) => {
-                tracing::warn!("Failed to fetch playlists: {err}");
-                playlist_menu.append(Some("Failed to load playlists"), None);
-            }
-        }
-    });
 }
 
 pub struct DetailScaffoldParts {
@@ -378,7 +439,7 @@ fn new_favorite_button(
     client: Arc<StreamClient>,
     button_type: DetailType,
     ui_event_sender: UiEventSender,
-) -> gtk4::Button {
+) -> (gtk4::Button, Rc<Cell<bool>>) {
     let is_favorite = Rc::new(Cell::new(false));
 
     let favorites_button = gtk4::Button::builder()
@@ -387,47 +448,10 @@ fn new_favorite_button(
         .css_classes(["pill"])
         .build();
 
-    // Load the initial favorite state.
-    {
-        let client = Arc::clone(&client);
-        let button_type = button_type.clone();
-        let is_favorite = Rc::clone(&is_favorite);
-        let weak_button = favorites_button.downgrade();
-
-        glib::MainContext::default().spawn_local(async move {
-            let Ok(favorites) = client.favorites().await else {
-                return;
-            };
-
-            let favorite = match &button_type {
-                DetailType::Album(album_id) => {
-                    favorites.albums.iter().any(|album| album.id == *album_id)
-                }
-                DetailType::Artist(artist_id) => favorites
-                    .artists
-                    .iter()
-                    .any(|artist| artist.id == *artist_id),
-                DetailType::Playlist(playlist_id) => favorites
-                    .playlists
-                    .iter()
-                    .any(|playlist| playlist.id == *playlist_id),
-            };
-
-            is_favorite.set(favorite);
-
-            if let Some(button) = weak_button.upgrade() {
-                button.set_icon_name(if favorite {
-                    "starred-symbolic"
-                } else {
-                    "non-starred-symbolic"
-                });
-            }
-        });
-    }
-
     // Handle subsequent button clicks.
     {
         let weak_button = favorites_button.downgrade();
+        let is_favorite = is_favorite.clone();
 
         favorites_button.connect_clicked(move |_| {
             // The signal handler is reusable, so every future needs owned handles.
@@ -483,5 +507,5 @@ fn new_favorite_button(
         });
     }
 
-    favorites_button
+    (favorites_button, is_favorite)
 }

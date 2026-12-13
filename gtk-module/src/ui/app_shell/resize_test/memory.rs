@@ -10,7 +10,7 @@ use crate::ui::{
 };
 
 mod navigation;
-pub(super) use navigation::measure_navigation;
+pub(super) use navigation::{check_lifetimes, measure_navigation};
 
 pub(super) fn measure(
     window: &adw::ApplicationWindow,

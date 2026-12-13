@@ -2,7 +2,7 @@ use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
 
 use glib::WeakRef;
 use gtk4 as gtk;
-use gtk4::{gio, prelude::*};
+use gtk4::prelude::*;
 use libadwaita as adw;
 
 use controls_module::{TracklistReceiver, controls::Controls, tracklist::PlayingEntity};
@@ -16,7 +16,7 @@ use crate::{
         album_detail_page::AlbumHeaderInfo,
         album_scroller, artist_scroller, build_track_row,
         detail_page::{
-            DetailType, build_detail_header, build_detail_scaffold, populate_playlist_menu,
+            DetailActions, DetailLoad, DetailType, build_detail_header, build_detail_scaffold,
         },
         section,
     },
@@ -42,7 +42,7 @@ pub struct ArtistDetailPage {
 
     cover: gtk::Picture,
     name: gtk::Label,
-    playlist_menu: gio::Menu,
+    actions: DetailActions,
 
     content: gtk::Box,
     tracks_list: gtk::ListBox,
@@ -50,7 +50,7 @@ pub struct ArtistDetailPage {
     track_rows: Rc<RefCell<HashMap<u32, WeakRef<gtk::ListBoxRow>>>>,
     current_selected_id: Rc<RefCell<Option<u32>>>,
 
-    loaded: RefCell<bool>,
+    load: DetailLoad,
     ui_event_sender: UiEventSender,
 }
 
@@ -102,7 +102,6 @@ impl ArtistDetailPage {
         let stack = scaffold.stack;
         let content = scaffold.content;
         let tracks_list = scaffold.tracks_list;
-        let menu = header.playlist_menu;
 
         let toolbar = adw::ToolbarView::new();
         let nav_bar = super::search_page::detail_headerbar("Artist", &name);
@@ -128,9 +127,9 @@ impl ArtistDetailPage {
             content,
             cover,
             name,
-            playlist_menu: menu,
+            actions: header.actions,
             tracks_list,
-            loaded: RefCell::new(false),
+            load: DetailLoad::default(),
             track_rows: Rc::new(RefCell::new(HashMap::new())),
             current_selected_id: Rc::new(RefCell::new(None)),
             ui_event_sender,
@@ -145,10 +144,9 @@ impl ArtistDetailPage {
     }
 
     pub(crate) fn load_artist(&self) {
-        if *self.loaded.borrow() {
+        if self.load.started() {
             return;
         }
-        *self.loaded.borrow_mut() = true;
 
         let client = self.client.clone();
         let ui_event_sender = self.ui_event_sender.clone();
@@ -170,17 +168,19 @@ impl ArtistDetailPage {
         let content = self.content.clone();
 
         stack.set_visible_child_name("loading");
-        populate_playlist_menu(self.playlist_menu.clone(), client.clone());
+        let actions = self.actions.clone();
 
-        glib::MainContext::default().spawn_local(async move {
-            match client.artist_page(artist_id).await {
-                Ok(artist) => {
+        self.load.start(async move {
+            match tokio::try_join!(client.artist_page(artist_id), async {
+                Ok(actions.favorites(&client).await)
+            },)
+            {
+                Ok((artist, favorites)) => {
                     name.set_label(&artist.name);
                     set_picture_from_url(artist.image.as_deref(), &cover, super::ArtworkSize::Full);
 
                     clear_listbox(&tracks_list);
 
-                    let favorites = client.favorites().await.unwrap_or_default();
                     let favorite_tracks = favorites.tracks.into_iter().map(|x| x.id).collect();
                     let owned_playlists: Vec<_> = favorites
                         .playlists
@@ -204,8 +204,6 @@ impl ArtistDetailPage {
                         );
 
                         let weak = glib::WeakRef::new();
-                        weak.set(Some(&row));
-
                         weak.set(Some(&row));
                         track_rows.borrow_mut().insert(track.id, weak);
 

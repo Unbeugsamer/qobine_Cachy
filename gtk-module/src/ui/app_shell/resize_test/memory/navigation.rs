@@ -293,3 +293,87 @@ fn visit_menu(list: &gtk4::ListBox, visits: &mut Visits) {
     drop(popover);
     wait_for("the track menu is detached", || button.popover().is_none());
 }
+
+pub(in super::super) fn check_lifetimes(client: &Arc<StreamClient>, events: &UiEventSender) {
+    use crate::{callbacks::build_callbacks, ui::detail_page::DetailLoad};
+
+    let controls = Controls::new();
+    let (_sender, playback) = tokio::sync::watch::channel(Tracklist::default());
+    let nav = {
+        let nav = adw::NavigationView::new();
+        let pages = Rc::default();
+        let handles = build_callbacks(&nav, &controls, client.clone(), &pages, &playback, events);
+        let button = gtk4::Button::new();
+        let open = handles.album.clone();
+        button.connect_clicked(move |_| {
+            open(AlbumHeaderInfo {
+                id: "fixture".into(),
+            })
+        });
+        nav.add(&adw::NavigationPage::new(&button, "Library"));
+        nav.downgrade()
+    };
+    assert!(
+        nav.upgrade().is_none(),
+        "a child action retained its navigation view"
+    );
+
+    let (list_ref, row_ref) = {
+        let list = gtk4::ListBox::new();
+        let track = Track {
+            playlist_track_id: Some(23),
+            ..Track::default()
+        };
+        let row = build_track_row(
+            &track,
+            true,
+            true,
+            false,
+            controls.clone(),
+            client.clone(),
+            events.clone(),
+            &HashSet::new(),
+            &playlist_submenu(&[]),
+        );
+        add_owned_playlist_track_controls(
+            42,
+            &row,
+            &list,
+            client.clone(),
+            Rc::new(RefCell::new(vec![track.clone()])),
+            Rc::default(),
+            events,
+        );
+        list.append(&row);
+        (list.downgrade(), row.downgrade())
+    };
+    assert!(
+        list_ref.upgrade().is_none(),
+        "an owned playlist row retained its list"
+    );
+    assert!(
+        row_ref.upgrade().is_none(),
+        "an owned playlist row retained itself"
+    );
+    crate::ui::queue::check_row_release(controls, client.clone(), events.clone());
+
+    let load = DetailLoad::default();
+    let label = gtk4::Label::new(None);
+    let retained = label.downgrade();
+    let polled = Rc::new(Cell::new(false));
+    load.start({
+        let polled = polled.clone();
+        async move {
+            polled.set(true);
+            std::future::pending::<()>().await;
+            drop(label);
+        }
+    });
+    wait_for("the detail load owns its pending UI data", || polled.get());
+    assert!(retained.upgrade().is_some());
+    drop(load);
+    wait_for(
+        "dropping a detail load releases the pending UI data",
+        || retained.upgrade().is_none(),
+    );
+}

@@ -2,7 +2,6 @@ use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
 
 use adw::prelude::*;
 use glib::WeakRef;
-use gtk::gio;
 use gtk4::{self as gtk, pango};
 use libadwaita as adw;
 
@@ -16,7 +15,7 @@ use crate::{
         artist_detail_page::ArtistHeaderInfo,
         build_track_row, clickable_tile,
         detail_page::{
-            DetailType, build_detail_header, build_detail_scaffold, populate_playlist_menu,
+            DetailActions, DetailLoad, DetailType, build_detail_header, build_detail_scaffold,
         },
         format_time, section, set_picture_from_url,
     },
@@ -42,7 +41,7 @@ pub struct AlbumDetailPage {
     title: gtk::Label,
     artist_box: gtk::Box,
     meta: gtk::Label,
-    playlist_menu: gio::Menu,
+    actions: DetailActions,
 
     content: gtk::Box,
     tracks_list: gtk::ListBox,
@@ -54,7 +53,7 @@ pub struct AlbumDetailPage {
 
     on_open_artist: Rc<dyn Fn(ArtistHeaderInfo)>,
     on_open_album: Rc<dyn Fn(AlbumHeaderInfo)>,
-    loaded: RefCell<bool>,
+    load: DetailLoad,
     ui_event_sender: UiEventSender,
 }
 
@@ -128,7 +127,6 @@ impl AlbumDetailPage {
         let cover = header.cover;
         let stack = scaffold.stack;
         let tracks_list = scaffold.tracks_list;
-        let menu = header.playlist_menu;
 
         let toolbar = adw::ToolbarView::new();
         let nav_bar = super::search_page::detail_headerbar("Album", &title);
@@ -155,14 +153,14 @@ impl AlbumDetailPage {
             artist_box,
             meta,
             tracks_list,
-            loaded: RefCell::new(false),
+            load: DetailLoad::default(),
             track_rows: Rc::new(RefCell::new(HashMap::new())),
             current_selected_id: Rc::new(RefCell::new(None)),
             info_button,
             on_open_artist,
             on_open_album,
             ui_event_sender,
-            playlist_menu: menu,
+            actions: header.actions,
         }
     }
 
@@ -177,11 +175,9 @@ impl AlbumDetailPage {
     }
 
     pub(crate) fn load_album(&self) {
-        if *self.loaded.borrow() {
+        if self.load.started() {
             return;
         }
-
-        *self.loaded.borrow_mut() = true;
 
         let client = self.client.clone();
         let ui_event_sender = self.ui_event_sender.clone();
@@ -204,11 +200,16 @@ impl AlbumDetailPage {
 
         stack.set_visible_child_name("loading");
 
-        populate_playlist_menu(self.playlist_menu.clone(), client.clone());
+        let actions = self.actions.clone();
 
-        glib::MainContext::default().spawn_local(async move {
-            match tokio::try_join!(client.album(&album_id), client.suggested_albums(&album_id)) {
-                Ok((album, suggestions)) => {
+        self.load.start(async move {
+            match tokio::try_join!(
+                async {
+                    tokio::try_join!(client.album(&album_id), client.suggested_albums(&album_id))
+                },
+                async { Ok(actions.favorites(&client).await) },
+            ) {
+                Ok(((album, suggestions), favorites)) => {
                     title.set_label(&album.title);
 
                     while let Some(child) = artist_box.first_child() {
@@ -260,8 +261,6 @@ impl AlbumDetailPage {
 
                     clear_listbox(&tracks_list);
 
-                    let favorites = client.favorites().await.unwrap_or_default();
-
                     let favorite_tracks = favorites.tracks.into_iter().map(|x| x.id).collect();
 
                     let owned_playlists: Vec<_> = favorites
@@ -293,7 +292,7 @@ impl AlbumDetailPage {
                         tracks_list.append(&row);
                     }
 
-                    let dialog_album = album.clone();
+                    let dialog_album = album;
 
                     info_button.connect_clicked(move |button| {
                         let dialog = adw::Dialog::builder()
