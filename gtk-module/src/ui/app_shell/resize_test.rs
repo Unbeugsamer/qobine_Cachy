@@ -101,6 +101,11 @@ pub(in crate::ui) fn exercise(
     overlay.set_child(Some(content));
     window.set_content(Some(&overlay));
 
+    if let Ok(profile) = std::env::var("QOBINE_MEMORY_NAVIGATION") {
+        memory::measure_navigation(&window, &navigation, &appearance, &shell, &player, &profile);
+        return;
+    }
+
     if let Ok(count) = std::env::var("QOBINE_MEMORY_LIBRARY") {
         memory::measure(
             &window,

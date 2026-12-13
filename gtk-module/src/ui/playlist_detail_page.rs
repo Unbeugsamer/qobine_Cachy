@@ -519,7 +519,7 @@ fn clear_listbox(list: &gtk::ListBox) {
     }
 }
 
-fn add_owned_playlist_track_controls(
+pub(super) fn add_owned_playlist_track_controls(
     playlist_id: u32,
     row: &impl IsA<gtk::ListBoxRow>,
     tracks_list: &gtk::ListBox,

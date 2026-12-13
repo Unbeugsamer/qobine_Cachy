@@ -9,6 +9,9 @@ use crate::ui::{
     design::{EffectStrength, FROSTED_ID, Motion},
 };
 
+mod navigation;
+pub(super) use navigation::measure_navigation;
+
 pub(super) fn measure(
     window: &adw::ApplicationWindow,
     appearance: &Appearance,
@@ -28,66 +31,12 @@ pub(super) fn measure(
     pump_for(Duration::from_secs(2));
     sample(window, "startup");
 
-    let playlists: Vec<_> = (0..60)
-        .map(|id| PlaylistSimple {
-            id,
-            title: format!("Synthetische Sammlung {id:02}"),
-            image: Some(url(id % count.div_ceil(2))),
-            is_owned: true,
-            ..PlaylistSimple::default()
-        })
-        .collect();
-    shell.waiting_label.set_visible(false);
-    shell.albums_page.borrow_mut().load(
-        (0..count.div_ceil(2))
-            .map(|id| AlbumSimple {
-                id: id.to_string(),
-                title: format!("Archiv {id:04}"),
-                artist: Artist {
-                    id: id / 5,
-                    name: format!("Ensemble {}", id / 5),
-                    ..Artist::default()
-                },
-                image: url(id),
-                ..AlbumSimple::default()
-            })
-            .collect(),
-    );
-    shell.artists_page.borrow_mut().load(
-        (0..count.div_ceil(10))
-            .map(|id| Artist {
-                id,
-                name: format!("Ensemble {id}"),
-                image: Some(url(id)),
-                ..Artist::default()
-            })
-            .collect(),
-    );
-    shell.playlists_page.borrow_mut().load(playlists.clone());
-    let tracks: Vec<_> = (0..count)
-        .map(|id| Track {
-            id,
-            title: format!("Aufnahme {id:04}"),
-            artist_name: Some(format!("Ensemble {}", id / 25)),
-            album_title: Some(format!("Archiv {:04}", id / 5)),
-            image: Some(url(id / 5)),
-            duration_seconds: 240,
-            available: true,
-            ..Track::default()
-        })
-        .collect();
-    shell.favorite_tracks_page.load(tracks.clone(), &playlists);
+    let tracks = seed_library(shell, count);
     sample(window, "library-built");
     pump_for(Duration::from_secs(10));
     sample(window, "library-settled");
 
-    let mut queue = Tracklist::default();
-    for track in tracks.into_iter().take(24) {
-        queue.push_track(track);
-    }
-    queue.skip_to_track(0);
-    shell.tracklist_updated(&queue);
-    player.update(&queue);
+    seed_playback(shell, player, tracks);
     player.update_now_playing_button_icon(Status::Playing);
     for pass in 1..=3 {
         for page in [
@@ -147,6 +96,69 @@ pub(super) fn measure(
     pump_for(Duration::from_secs(5));
     sample(window, "cleared-5s");
     window.close();
+}
+
+fn seed_library(shell: &AppShell, count: u32) -> Vec<Track> {
+    let playlists: Vec<_> = (0..60)
+        .map(|id| PlaylistSimple {
+            id,
+            title: format!("Synthetische Sammlung {id:02}"),
+            image: Some(url(id % count.div_ceil(2))),
+            is_owned: true,
+            ..PlaylistSimple::default()
+        })
+        .collect();
+    shell.waiting_label.set_visible(false);
+    shell.albums_page.borrow_mut().load(
+        (0..count.div_ceil(2))
+            .map(|id| AlbumSimple {
+                id: id.to_string(),
+                title: format!("Archiv {id:04}"),
+                artist: Artist {
+                    id: id / 5,
+                    name: format!("Ensemble {}", id / 5),
+                    ..Artist::default()
+                },
+                image: url(id),
+                ..AlbumSimple::default()
+            })
+            .collect(),
+    );
+    shell.artists_page.borrow_mut().load(
+        (0..count.div_ceil(10))
+            .map(|id| Artist {
+                id,
+                name: format!("Ensemble {id}"),
+                image: Some(url(id)),
+                ..Artist::default()
+            })
+            .collect(),
+    );
+    shell.playlists_page.borrow_mut().load(playlists.clone());
+    let tracks: Vec<_> = (0..count)
+        .map(|id| Track {
+            id,
+            title: format!("Aufnahme {id:04}"),
+            artist_name: Some(format!("Ensemble {}", id / 25)),
+            album_title: Some(format!("Archiv {:04}", id / 5)),
+            image: Some(url(id / 5)),
+            duration_seconds: 240,
+            available: true,
+            ..Track::default()
+        })
+        .collect();
+    shell.favorite_tracks_page.load(tracks.clone(), &playlists);
+    tracks
+}
+
+fn seed_playback(shell: &AppShell, player: &NowPlayingBar, tracks: Vec<Track>) {
+    let mut queue = Tracklist::default();
+    for track in tracks.into_iter().take(24) {
+        queue.push_track(track);
+    }
+    queue.skip_to_track(0);
+    shell.tracklist_updated(&queue);
+    player.update(&queue);
 }
 
 fn url(id: u32) -> String {
