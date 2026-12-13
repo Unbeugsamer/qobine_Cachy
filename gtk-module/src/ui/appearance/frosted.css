@@ -103,6 +103,7 @@
 }
 
 .frosted-style.glass-on .glass-scroll > gridview,
+.frosted-style.glass-on .glass-scroll > listview,
 .frosted-style.glass-on .glass-scroll > viewport {
   padding-top: var(--glass-scroll-top, 0px);
   padding-bottom: var(--glass-scroll-bottom, 0px);
@@ -332,14 +333,16 @@
   border-radius: 10px;
 }
 
-.frosted-style list > row.media-track-row {
+.frosted-style list > row.media-track-row,
+.frosted-style .favorite-track-list > row {
   margin: 2px 0;
   border: none;
   border-radius: 10px;
   background-color: color-mix(in srgb, var(--frost-ink) 3%, transparent);
 }
 
-.frosted-style list > row.media-track-row:hover {
+.frosted-style list > row.media-track-row:hover,
+.frosted-style .favorite-track-list > row:hover {
   background-color: var(--frost-hover);
 }
 
@@ -348,7 +351,9 @@
 }
 
 .frosted-style list > row.media-track-row.current-track,
-.frosted-style list > row.media-track-row:selected {
+.frosted-style list > row.media-track-row:selected,
+.frosted-style .favorite-track-list .media-track-row.current-track,
+.frosted-style .favorite-track-list > row:selected {
   color: var(--frost-ink);
   background-color: color-mix(in srgb, var(--accent-bg-color) 19%, var(--frost-control));
   box-shadow: inset 2px 0 var(--accent-bg-color);

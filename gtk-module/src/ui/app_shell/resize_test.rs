@@ -672,6 +672,7 @@ pub(in crate::ui) fn exercise(
         commands.try_recv().is_err(),
         "search or layout changed playback"
     );
+    check_virtual_favorites(&shell, &mut commands);
     assert!(
         gtk4::prelude::WidgetExt::activate_action(&window, "win.player-fullscreen", None).is_ok()
     );
@@ -696,6 +697,116 @@ pub(in crate::ui) fn exercise(
             .map(|(end, start)| end.saturating_sub(start)),
     );
     window.close();
+}
+
+fn check_virtual_favorites(
+    shell: &AppShell,
+    commands: &mut tokio::sync::broadcast::Receiver<controls_module::controls::ControlCommand>,
+) {
+    use controls_module::controls::ControlCommand;
+    use gtk4::{ListScrollFlags, ListView, ScrolledWindow};
+
+    let page = &shell.favorite_tracks_page;
+    let tracks: Vec<_> = (0..1200)
+        .rev()
+        .map(|id| Track {
+            id,
+            title: format!("Fixture {id:04}"),
+            artist_name: Some("Synthetic artist".into()),
+            album_title: Some(
+                if id % 2 == 0 {
+                    "Even album"
+                } else {
+                    "Odd album"
+                }
+                .into(),
+            ),
+            available: true,
+            ..Track::default()
+        })
+        .collect();
+    page.load(tracks, &[]);
+    shell.stack.set_visible_child_name("tracks");
+    let list = page
+        .widget()
+        .first_child()
+        .and_downcast::<ScrolledWindow>()
+        .unwrap()
+        .child()
+        .and_downcast::<ListView>()
+        .unwrap();
+    wait_for("virtual favorites mapped", || list.is_mapped());
+    let model = list.model().unwrap();
+    assert_eq!(model.n_items(), 1200);
+    let materialized = || {
+        let mut count = 0;
+        let mut child = list.first_child();
+        while let Some(row) = child {
+            count += usize::from(row.first_child().is_some());
+            child = row.next_sibling();
+        }
+        count
+    };
+    assert!(materialized() < 500, "GTK built too many favorite rows");
+    page.set_sort(FavoriteSort::Alphabetical);
+    page.filter("EVEN ALBUM");
+    assert_eq!(model.n_items(), 600);
+    page.set_current_track(Some(1198));
+    list.scroll_to(599, ListScrollFlags::FOCUS | ListScrollFlags::SELECT, None);
+    let current = || {
+        let mut child = list.first_child();
+        while let Some(list_row) = child {
+            child = list_row.next_sibling();
+            if let Some(row) = list_row.first_child()
+                && row.has_css_class("current-track")
+                && row.is_mapped()
+            {
+                return row.last_child().and_downcast::<gtk4::MenuButton>();
+            }
+        }
+        None
+    };
+    wait_for("last filtered favorite is materialized", || {
+        current().is_some()
+    });
+    assert!(model.is_selected(599));
+    assert!(materialized() < 500);
+    gtk4::prelude::WidgetExt::activate_action(&current().unwrap(), "track.play-next", None)
+        .unwrap();
+    let Ok(ControlCommand::PlayTracksNext { tracks }) = commands.try_recv() else {
+        panic!("recycled row has no play-next action");
+    };
+    assert_eq!(tracks[0].id, 1198);
+    list.emit_by_name::<()>("activate", &[&599_u32]);
+    let Ok(ControlCommand::Tracks {
+        tracks,
+        shuffle: false,
+        index: 599,
+    }) = commands.try_recv()
+    else {
+        panic!("activating a filtered favorite did not preserve its position");
+    };
+    assert_eq!(
+        tracks.iter().map(|track| track.id).collect::<Vec<_>>(),
+        (0..1200).step_by(2).collect::<Vec<_>>()
+    );
+    page.filter("no match");
+    assert_eq!(model.n_items(), 0);
+    page.filter("");
+    page.set_sort(FavoriteSort::DateAdded);
+    list.emit_by_name::<()>("activate", &[&0_u32]);
+    let Ok(ControlCommand::Tracks {
+        tracks,
+        shuffle: false,
+        index: 0,
+    }) = commands.try_recv()
+    else {
+        panic!("unfiltered favorites are not playable");
+    };
+    assert_eq!(tracks.first().map(|track| track.id), Some(1199));
+    assert_eq!(tracks.last().map(|track| track.id), Some(0));
+    page.load(Vec::new(), &[]);
+    page.set_current_track(None);
 }
 
 fn check_steady_transport(

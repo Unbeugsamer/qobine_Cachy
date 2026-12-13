@@ -76,8 +76,15 @@ impl AppShell {
         let albums_page = Rc::new(RefCell::new(new_albums_page(on_open_album.clone())));
         let artists_page = Rc::new(RefCell::new(new_artists_page(on_open_artist.clone())));
         let playlists_page = Rc::new(RefCell::new(new_playlists_page(on_open_playlist.clone())));
-        let favorite_tracks_page =
-            FavoriteTracksPage::new(controls.clone(), client.clone(), ui_event_sender.clone());
+        let favorite_tracks_page = FavoriteTracksPage::new(
+            controls.clone(),
+            client.clone(),
+            ui_event_sender.clone(),
+            super::track_row::DetailLinks {
+                album: on_open_album.clone(),
+                artist: on_open_artist.clone(),
+            },
+        );
         let queue_page = QueuePage::new(controls.clone(), client.clone(), ui_event_sender.clone());
         let discover_page = DiscoverPage::new(
             client.clone(),

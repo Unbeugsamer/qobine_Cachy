@@ -33,6 +33,11 @@
   opacity: 0.45;
 }
 
+.favorite-track-list .media-track-row.current-track {
+  border-radius: 8px;
+  box-shadow: inset 2px 0 var(--accent-bg-color);
+}
+
 
 .library-grid > child {
   padding: 3px;
