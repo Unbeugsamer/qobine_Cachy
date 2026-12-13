@@ -44,7 +44,7 @@ impl From<Track> for FavoriteTrack {
     }
 }
 
-type LiveRows = Rc<RefCell<HashMap<usize, Rc<TrackRow>>>>;
+type LiveRows = Rc<RefCell<HashMap<*mut gtk::ffi::GtkListItem, Rc<TrackRow>>>>;
 
 #[derive(Clone)]
 pub struct FavoriteTracksPage {
@@ -73,9 +73,9 @@ impl FavoriteTracksPage {
         let filter = gtk::CustomFilter::new({
             let query = query.clone();
             move |item| {
-                let item = item
-                    .downcast_ref::<glib::BoxedAnyObject>()
-                    .expect("favorite item type");
+                let Some(item) = item.downcast_ref::<glib::BoxedAnyObject>() else {
+                    return false;
+                };
                 let track = item.borrow::<FavoriteTrack>();
                 let query = query.borrow();
                 query.is_empty()
@@ -86,14 +86,14 @@ impl FavoriteTracksPage {
         });
         let filtered = gtk::FilterListModel::new(Some(source.clone()), Some(filter.clone()));
         let sorter = gtk::CustomSorter::new(|a, b| {
-            let a = a
-                .downcast_ref::<glib::BoxedAnyObject>()
-                .expect("favorite item type")
-                .borrow::<FavoriteTrack>();
-            let b = b
-                .downcast_ref::<glib::BoxedAnyObject>()
-                .expect("favorite item type")
-                .borrow::<FavoriteTrack>();
+            let (Some(a), Some(b)) = (
+                a.downcast_ref::<glib::BoxedAnyObject>(),
+                b.downcast_ref::<glib::BoxedAnyObject>(),
+            ) else {
+                return gtk::Ordering::Equal;
+            };
+            let a = a.borrow::<FavoriteTrack>();
+            let b = b.borrow::<FavoriteTrack>();
             a.title
                 .cmp(&b.title)
                 .then_with(|| a.artist.cmp(&b.artist))
@@ -270,6 +270,7 @@ impl FavoriteTracksPage {
 fn play(controls: &Controls, model: &impl IsA<gio::ListModel>, shuffle: bool, position: u32) {
     let count = model.n_items();
     if position < count
+        && let Ok(index) = usize::try_from(position)
         && let Some(tracks) = (0..count)
             .map(|index| {
                 let item = model.item(index).and_downcast::<glib::BoxedAnyObject>()?;
@@ -280,7 +281,7 @@ fn play(controls: &Controls, model: &impl IsA<gio::ListModel>, shuffle: bool, po
         controls.send(ControlCommand::Tracks {
             tracks,
             shuffle,
-            index: position as usize,
+            index,
         });
     }
 }
@@ -298,9 +299,9 @@ fn make_factory(
     factory.connect_setup({
         let rows = rows.clone();
         move |_, object| {
-            let item = object
-                .downcast_ref::<gtk::ListItem>()
-                .expect("list view item");
+            let Some(item) = object.downcast_ref::<gtk::ListItem>() else {
+                return;
+            };
             let row = Rc::new(TrackRow::new(
                 true,
                 true,
@@ -313,16 +314,16 @@ fn make_factory(
             ));
             row.widget().add_css_class("media-track-row");
             item.set_child(Some(row.widget()));
-            rows.borrow_mut().insert(item.as_ptr() as usize, row);
+            rows.borrow_mut().insert(item.as_ptr(), row);
         }
     });
     factory.connect_bind({
         let rows = rows.clone();
         move |_, object| {
-            let item = object
-                .downcast_ref::<gtk::ListItem>()
-                .expect("list view item");
-            let row = rows.borrow().get(&(item.as_ptr() as usize)).cloned();
+            let Some(item) = object.downcast_ref::<gtk::ListItem>() else {
+                return;
+            };
+            let row = rows.borrow().get(&item.as_ptr()).cloned();
             if let (Some(row), Some(model)) =
                 (row, item.item().and_downcast::<glib::BoxedAnyObject>())
             {
@@ -340,10 +341,10 @@ fn make_factory(
     factory.connect_unbind({
         let rows = rows.clone();
         move |_, object| {
-            let item = object
-                .downcast_ref::<gtk::ListItem>()
-                .expect("list view item");
-            let row = rows.borrow().get(&(item.as_ptr() as usize)).cloned();
+            let Some(item) = object.downcast_ref::<gtk::ListItem>() else {
+                return;
+            };
+            let row = rows.borrow().get(&item.as_ptr()).cloned();
             if let Some(row) = row {
                 row.unbind();
             }
@@ -351,10 +352,10 @@ fn make_factory(
         }
     });
     factory.connect_teardown(move |_, object| {
-        let item = object
-            .downcast_ref::<gtk::ListItem>()
-            .expect("list view item");
-        rows.borrow_mut().remove(&(item.as_ptr() as usize));
+        let Some(item) = object.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        rows.borrow_mut().remove(&item.as_ptr());
         item.set_child(None::<&gtk::Widget>);
     });
     factory

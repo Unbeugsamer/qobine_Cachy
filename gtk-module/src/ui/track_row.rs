@@ -332,17 +332,14 @@ fn track_actions(
     });
     group.add_action(&favorite);
 
-    for (name, action) in [
-        (
-            "play-next",
-            Controls::play_tracks_next as fn(&Controls, Vec<Track>),
-        ),
-        ("add-to-queue", Controls::add_tracks_to_queue),
-    ] {
+    let queue_actions: [(&str, fn(&Controls, Vec<Track>), Controls); 2] = [
+        ("play-next", Controls::play_tracks_next, controls.clone()),
+        ("add-to-queue", Controls::add_tracks_to_queue, controls),
+    ];
+    for (name, action, controls) in queue_actions {
         let queue = gio::SimpleAction::new(name, None);
         queue.connect_activate({
             let bound = bound.clone();
-            let controls = controls.clone();
             move |_, _| {
                 if let Some(binding) = bound.borrow().as_ref() {
                     action(&controls, vec![(*binding.track).clone()]);

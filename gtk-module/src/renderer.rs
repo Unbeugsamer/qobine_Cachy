@@ -94,6 +94,7 @@ pub(crate) fn preferences(
 ) -> libadwaita::PreferencesGroup {
     use libadwaita::prelude::*;
 
+    const RESTART: &str = "Takes effect after quitting and reopening Qobine Plasma.";
     let path = appearance_path.with_file_name(FILE_NAME);
     let model = gtk4::StringList::new(&RendererChoice::CHOICES.map(|(_, _, title)| title));
     let selected = match RendererChoice::load(&path) {
@@ -101,7 +102,6 @@ pub(crate) fn preferences(
         RendererChoice::OpenGl => 1,
         RendererChoice::Vulkan => 2,
     };
-    const RESTART: &str = "Takes effect after quitting and reopening Qobine Plasma.";
     let row = libadwaita::ComboRow::builder()
         .title("Graphics renderer")
         .subtitle(RESTART)
@@ -114,7 +114,9 @@ pub(crate) fn preferences(
         if index == saved.get() {
             return;
         }
-        if let Some(&(choice, _, _)) = RendererChoice::CHOICES.get(index as usize)
+        if let Some(&(choice, _, _)) = usize::try_from(index)
+            .ok()
+            .and_then(|index| RendererChoice::CHOICES.get(index))
             && choice.save(&path).is_ok()
         {
             saved.set(index);

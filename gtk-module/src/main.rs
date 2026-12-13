@@ -14,15 +14,12 @@ use player_module::{
 fn main() -> std::process::ExitCode {
     let argument = std::env::args_os().nth(1);
     if argument.as_deref() == Some(std::ffi::OsStr::new("--reset-renderer")) {
-        return match gtk_module::renderer::reset() {
-            Ok(()) => {
-                println!("Graphics renderer reset to Automatic.");
-                std::process::ExitCode::SUCCESS
-            }
-            Err(_) => {
-                eprintln!("Could not reset the graphics renderer preference.");
-                std::process::ExitCode::FAILURE
-            }
+        return if gtk_module::renderer::reset().is_ok() {
+            println!("Graphics renderer reset to Automatic.");
+            std::process::ExitCode::SUCCESS
+        } else {
+            eprintln!("Could not reset the graphics renderer preference.");
+            std::process::ExitCode::FAILURE
         };
     }
     let sqlite_version = argument.as_deref() == Some(std::ffi::OsStr::new("--sqlite-version"));
