@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht · Phase 5A
 
+- Der GTK-Renderer lässt sich anwendungsweit wählen und nach einem Neustart
+  prüfen. Die Kommandozeile kann die Auswahl bei Startproblemen zurücksetzen.
+- Favorite Tracks verwendet wiederverwendbare GTK-Listenzeilen. Wiedergabe
+  und Shuffle verwenden weiterhin die gesamte gefilterte Reihenfolge.
+- Vier Metadaten-Caches begrenzen den geschätzten Speicherbedarf. Neu
+  besuchte Seiten bleiben für die Rücknavigation verfügbar.
+  [Renderer, Favoriten und Cache](docs/PHASE-5A-RENDERER-LISTS-CACHE.md)
 - Zurücknavigation gibt Zeilen und Cover aus verlassenen Playlists frei.
   Entfernte Detailseiten beenden offene Lesevorgänge.
   [Analyse der Detailnavigation](docs/PHASE-5A-NAVIGATION-MEMORY.md)

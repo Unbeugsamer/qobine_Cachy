@@ -325,6 +325,22 @@ bei kleinem Fenster und einen kurzen Rücklaufclip.
 
 ### Speicher und Ressourcen
 
+Für **Preferences → Appearance → Graphics** Automatic, OpenGL und Vulkan
+jeweils nach vollständigem Beenden und erneutem Start prüfen. Die gespeicherte
+Wahl und der Renderer des aktuellen Fensters dürfen sich vor dem Neustart
+unterscheiden. Eine externe `GSK_RENDERER`-Vorgabe hat Vorrang. Der installierte
+x86_64-Build prüft die CLI-Wiederherstellung mit isolierter Konfiguration.
+[Wiederherstellung und Messanleitung](../docs/PHASE-5A-RENDERER-LISTS-CACHE.md)
+
+Der Display-Test lädt 1.200 Favoriten, prüft die begrenzte Widgetzahl, springt
+mit Fokus und Auswahl zum letzten gefilterten Eintrag und vergleicht die
+Kontextaktion sowie den Wiedergabeindex mit den tatsächlichen Modell-IDs.
+Nach Entfernen des Filters muss die Reihenfolge nach Hinzufügedatum vollständig
+wiederhergestellt sein. Beim manuellen Test schnell scrollen, Titelmenüs nach
+Wiederverwendung öffnen und den ausgewählten Titel per Tastatur aktivieren.
+AT-SPI bleibt aktiv. Screenreader-Sprachausgabe auf der Zielplattform separat
+prüfen.
+
 Der GTK-Test öffnet ein Titelmenü bei Bedarf, prüft das Playlistziel
 und kontrolliert die Freigabe nach dem Schließen. Eine ausgeblendete,
 geleerte Queue gibt ihre Titelzeilen sofort frei. Der Bildtest prüft

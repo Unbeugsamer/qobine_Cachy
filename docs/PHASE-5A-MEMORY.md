@@ -1,6 +1,7 @@
 # Speicheranalyse vor Phase 5B
 
-[Fortsetzung zur Detailnavigation](PHASE-5A-NAVIGATION-MEMORY.md)
+[Fortsetzung zur Detailnavigation](PHASE-5A-NAVIGATION-MEMORY.md) ·
+[Renderer, Favoriten und Cache](PHASE-5A-RENDERER-LISTS-CACHE.md)
 
 Die Zwischenprüfung vergleicht den Stand `300d86c` mit der Optimierung auf
 demselben GTK-Testpfad. Die Messungen unter CachyOS mit KDE Plasma und

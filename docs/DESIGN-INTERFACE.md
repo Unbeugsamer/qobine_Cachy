@@ -108,6 +108,15 @@ Mindestmaße der sichtbaren Inhalte. Der Grenzwert gilt unabhängig von
 Profil, Navigation und Playergröße. Now Playing hat seine eigene
 Größenberechnung. Seitenleiste und Inhaltslisten behalten ihre Scrollflächen.
 
+**Preferences → Appearance → Graphics** speichert den GTK-Renderer
+anwendungsweit im geschützten XDG-Profil. Der Neustart übernimmt die Wahl,
+und die Zeile **Active renderer** zeigt den Renderer des aktuellen Fensters.
+Parameter und Version des Designvertrags bleiben davon unabhängig.
+Favorite Tracks verwendet ein gemeinsames virtualisiertes Listenmodell.
+Profile gestalten dessen wiederverwendbare Zeilen und behalten die gemeinsamen
+Aktionen, Größenparameter und Scrollabstände.
+[Rendererwahl und Listeneigenschaften](PHASE-5A-RENDERER-LISTS-CACHE.md)
+
 **Preferences → Appearance → Player size** gilt in allen Profilen und bleibt
 bei Profilwechseln erhalten. Die Einstellung wirkt auf Cover und Abstände der
 Playerleiste und verwendet dieselben Widgets und Aktionen. Compact

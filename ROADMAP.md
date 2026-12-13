@@ -244,6 +244,12 @@ und Texturen über wiederholte Navigationsrunden. Sie behebt Haltezyklen
 und bewertet die mögliche Virtualisierung der Titellisten.
 [Detailnavigation und Ressourcenlebenszyklen](docs/PHASE-5A-NAVIGATION-MEMORY.md)
 
+Die anschließende Optimierung ergänzt eine profilunabhängige Rendererwahl,
+virtualisiert Favorite Tracks als Pilot und begrenzt die Speichergewichte
+der Katalog-Caches. Weitere Titellisten folgen nach der praktischen Abnahme
+des Favoriten-Piloten und gesonderter Freigabe.
+[Renderer, Favoriten und Cache](docs/PHASE-5A-RENDERER-LISTS-CACHE.md)
+
 Ein zeitgemäßer Mittelklasse-PC mit Hardwarebeschleunigung bildet die
 Referenz für Frosted und vergleichbar aufwendige Profile. Hochwertige
 Glasmaterialien, Hintergrundunschärfe und kurzzeitige Animationen dürfen

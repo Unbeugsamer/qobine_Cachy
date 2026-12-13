@@ -1634,7 +1634,7 @@ fn benchmark(
         let cpu = cpu_ticks("/proc/self/stat");
         let benchmark = Instant::now();
         let scroll = shell.albums_page.borrow().widget().vadjustment();
-        let p95 = frame_interval_p95(window, || {
+        let frame_times = frame_intervals(window, || {
             for index in 0..24 {
                 scroll.set_value(scroll.upper() * f64::from(index) / 24.0);
                 window.set_default_size(850 + index % 6 * 30, 620 + index % 4 * 25);
@@ -1666,7 +1666,7 @@ fn benchmark(
                     .map(str::to_owned)
             });
         eprintln!(
-            "5A benchmark {id} {effect:?}: apply {applied:?}, workload {elapsed:?}, p95 frame interval {p95:?} ms, CPU ticks {:?}, 8s playback CPU ticks {:?}, 2s static CPU ticks {:?}, frames {frames:?}, {rss:?}",
+            "5A benchmark {id} {effect:?}: apply {applied:?}, workload {elapsed:?}, {frame_times}, CPU ticks {:?}, 8s playback CPU ticks {:?}, 2s static CPU ticks {:?}, frames {frames:?}, {rss:?}",
             worked
                 .zip(cpu)
                 .map(|(end, start)| end.saturating_sub(start)),
@@ -1676,13 +1676,13 @@ fn benchmark(
             idle.zip(resting)
                 .map(|(end, start)| end.saturating_sub(start))
         );
-        let scroll_p95 = frame_interval_p95(window, || {
+        let scroll_times = frame_intervals(window, || {
             for index in 0..48 {
                 scroll.set_value(scroll.upper() * f64::from(index) / 52.0);
                 pump_for(Duration::from_millis(18));
             }
         });
-        eprintln!("5A scroll-only benchmark {id} {effect:?}: p95 frame interval {scroll_p95:?} ms");
+        eprintln!("5A scroll-only benchmark {id} {effect:?}: {scroll_times}");
     }
     for (profile, motion) in [
         (CLASSIC_ID, Motion::Off),
@@ -1715,7 +1715,7 @@ fn benchmark(
     }
 }
 
-fn frame_interval_p95(window: &adw::ApplicationWindow, work: impl FnOnce()) -> Option<i64> {
+fn frame_intervals(window: &adw::ApplicationWindow, work: impl FnOnce()) -> String {
     let frame_clock = window.frame_clock().unwrap();
     let samples = Rc::new(RefCell::new(Vec::new()));
     let record = frame_clock.connect_after_paint({
@@ -1727,8 +1727,22 @@ fn frame_interval_p95(window: &adw::ApplicationWindow, work: impl FnOnce()) -> O
     let mut intervals: Vec<_> = samples
         .borrow()
         .windows(2)
-        .map(|pair| (pair[1] - pair[0]) / 1000)
+        .map(|pair| pair[1] - pair[0])
         .collect();
     intervals.sort_unstable();
-    intervals.get(intervals.len() * 95 / 100).copied()
+    let percentile = |p| {
+        intervals
+            .get(intervals.len() * p / 100)
+            .copied()
+            .unwrap_or(0)
+    };
+    format!(
+        "{} intervals, p50/p95/max {}/{}/{} µs, >16.7 ms {}, >8.4 ms {}",
+        intervals.len(),
+        percentile(50),
+        percentile(95),
+        intervals.last().copied().unwrap_or(0),
+        intervals.iter().filter(|&&us| us > 16_700).count(),
+        intervals.iter().filter(|&&us| us > 8_400).count(),
+    )
 }

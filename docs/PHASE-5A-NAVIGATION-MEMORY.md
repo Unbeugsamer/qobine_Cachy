@@ -178,6 +178,10 @@ Wiedergabe hinzu. Die umfassende Migration erfordert eine separate
 Freigabe. Die aktuellen Korrekturen beheben die Haltezyklen unabhängig
 von einer späteren Virtualisierung.
 
+Die separat freigegebene Umsetzung startet mit Favorite Tracks. Der
+Folgebericht erfasst den Favoriten-Piloten und misst die zuvor ausgeklammerte
+Metadaten-Cache-Verwaltung. [Renderer, Favoriten und Cache](PHASE-5A-RENDERER-LISTS-CACHE.md)
+
 ## Prüfungen und offene Plattformmessung
 
 Vier Navigationsmessungen liefen bis zum Ende. Die Prüfungen der
