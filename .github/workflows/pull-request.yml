@@ -210,6 +210,23 @@ jobs:
           print("Bundled SQLite", sys.argv[1])
           PYTHON
 
+      - name: Verify headless renderer recovery in the installed Flatpak
+        if: steps.plasma_x86.outcome == 'success'
+        shell: bash
+        run: |
+          flatpak run --user --unshare=network --command=sh io.github.unbeugsamer.QobinePlasma//test -ec '
+            export XDG_CONFIG_HOME="$(mktemp -d)"
+            trap '\''rm -rf "$XDG_CONFIG_HOME"'\'' EXIT
+            profile="$XDG_CONFIG_HOME/qobine-plasma-protected"
+            mkdir -p "$profile"
+            printf "invalid-renderer\n" >"$profile/renderer"
+            printf "synthetic settings\n" >"$profile/appearance.ini"
+            /app/bin/qobine-plasma --reset-renderer
+            /app/bin/qobine-plasma --reset-renderer
+            test ! -e "$profile/renderer"
+            test "$(cat "$profile/appearance.ini")" = "synthetic settings"
+          '
+
       - name: Upload Qobine Plasma x86_64
         if: matrix.variant.arch == 'x86_64'
         uses: actions/upload-artifact@v4

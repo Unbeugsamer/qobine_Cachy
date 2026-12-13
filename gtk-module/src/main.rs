@@ -11,12 +11,35 @@ use player_module::{
     AppResult, client::StreamClient, database::Database, notification::NotificationBroadcast,
 };
 
+fn main() -> std::process::ExitCode {
+    let argument = std::env::args_os().nth(1);
+    if argument.as_deref() == Some(std::ffi::OsStr::new("--reset-renderer")) {
+        return match gtk_module::renderer::reset() {
+            Ok(()) => {
+                println!("Graphics renderer reset to Automatic.");
+                std::process::ExitCode::SUCCESS
+            }
+            Err(_) => {
+                eprintln!("Could not reset the graphics renderer preference.");
+                std::process::ExitCode::FAILURE
+            }
+        };
+    }
+    let sqlite_version = argument.as_deref() == Some(std::ffi::OsStr::new("--sqlite-version"));
+    #[cfg(target_os = "linux")]
+    if !sqlite_version && let Err(error) = gtk_module::renderer::apply_at_startup() {
+        eprintln!(
+            "Could not start with the configured graphics renderer ({:?}). Try --reset-renderer.",
+            error.kind()
+        );
+        return std::process::ExitCode::FAILURE;
+    }
+    async_main(sqlite_version)
+}
+
 #[tokio::main]
-async fn main() -> std::process::ExitCode {
-    if std::env::args_os()
-        .nth(1)
-        .is_some_and(|arg| arg == "--sqlite-version")
-    {
+async fn async_main(sqlite_version: bool) -> std::process::ExitCode {
+    if sqlite_version {
         return match Database::sqlite_version().await {
             Ok(version) => {
                 println!("{version}");

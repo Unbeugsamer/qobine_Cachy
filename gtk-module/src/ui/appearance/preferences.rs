@@ -99,6 +99,14 @@ impl Appearance {
         let layout = group("Navigation and player");
         let library = group("Library");
         let materials = group("Glass and motion");
+        #[cfg(target_os = "linux")]
+        page.add(&crate::renderer::preferences(
+            &self.path,
+            self.window
+                .upgrade()
+                .and_then(|window| window.renderer())
+                .as_ref(),
+        ));
         let profile = adw::ComboRow::builder()
             .title("Design profile")
             .use_markup(false)

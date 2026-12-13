@@ -34,6 +34,7 @@ mod callbacks;
 pub mod credential_store;
 #[cfg(target_os = "linux")]
 mod playback_inhibit;
+pub mod renderer;
 mod ui;
 
 pub fn init(
