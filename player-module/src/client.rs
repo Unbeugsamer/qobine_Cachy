@@ -4,6 +4,8 @@ use std::{
 };
 
 use crate::database::{Credentials, Database};
+
+mod metadata_cache;
 use controls_module::models::{
     Album, AlbumSimple, Artist, ArtistPage, DiscoverPage, Favorites, Genre, Playlist,
     PlaylistSimple, SearchResults, Track,
@@ -13,6 +15,7 @@ use controls_module::models::{
         parse_search_results, parse_track,
     },
 };
+use metadata_cache::MetadataCaches;
 use moka::future::Cache;
 use qobuz_client::{
     client::{
@@ -48,10 +51,7 @@ pub struct StreamClient {
     favorites_cache: SimpleCache<Favorites>,
     genres_cache: SimpleCache<Vec<Genre>>,
     genre_playlists_cache: Cache<GenrePlaylistSlug, Vec<PlaylistSimple>>,
-    album_cache: Cache<String, Album>,
-    artist_cache: Cache<u32, ArtistPage>,
-    playlist_cache: Cache<u32, Playlist>,
-    suggested_albums_cache: Cache<String, Vec<AlbumSimple>>,
+    metadata: MetadataCaches,
     search_cache: Cache<String, SearchResults>,
     discover_cache: Cache<Option<u32>, DiscoverPage>,
     stream_tokens: Cache<u32, StreamToken>,
@@ -156,22 +156,6 @@ impl StreamClient {
         file_based_streaming: bool,
         database: Arc<Database>,
     ) -> Self {
-        let album_cache = moka::future::CacheBuilder::new(1000)
-            .time_to_live(std::time::Duration::from_hours(24 * 7))
-            .build();
-
-        let artist_cache = moka::future::CacheBuilder::new(1000)
-            .time_to_live(std::time::Duration::from_hours(24))
-            .build();
-
-        let playlist_cache = moka::future::CacheBuilder::new(1000)
-            .time_to_live(std::time::Duration::from_hours(24))
-            .build();
-
-        let suggested_albums_cache = moka::future::CacheBuilder::new(1000)
-            .time_to_live(std::time::Duration::from_hours(24 * 7))
-            .build();
-
         let search_cache = moka::future::CacheBuilder::new(1000)
             .time_to_live(std::time::Duration::from_hours(24))
             .build();
@@ -202,10 +186,7 @@ impl StreamClient {
             favorites_cache: SimpleCache::new(Duration::days(1)),
             genres_cache: SimpleCache::new(Duration::days(7)),
             genre_playlists_cache,
-            album_cache,
-            artist_cache,
-            playlist_cache,
-            suggested_albums_cache,
+            metadata: MetadataCaches::new(),
             search_cache,
             discover_cache,
             stream_tokens,
@@ -334,7 +315,7 @@ impl StreamClient {
     }
 
     pub async fn album(&self, id: &str) -> AppResult<Album> {
-        if let Some(cache) = self.album_cache.get(id).await {
+        if let Some(cache) = self.metadata.albums.get(id).await {
             return Ok(cache);
         }
 
@@ -342,7 +323,10 @@ impl StreamClient {
         let album = client.album(id).await?;
         let album = parse_album(album, &*self.max_audio_quality.read().await);
 
-        self.album_cache.insert(id.to_string(), album.clone()).await;
+        self.metadata
+            .albums
+            .insert(id.to_string(), album.clone())
+            .await;
 
         Ok(album)
     }
@@ -364,7 +348,7 @@ impl StreamClient {
     }
 
     pub async fn artist_page(&self, id: u32) -> AppResult<ArtistPage> {
-        if let Some(cache) = self.artist_cache.get(&id).await {
+        if let Some(cache) = self.metadata.artists.get(&id).await {
             return Ok(cache);
         }
 
@@ -460,7 +444,7 @@ impl StreamClient {
                 .collect(),
         );
 
-        self.artist_cache.insert(id, artist.clone()).await;
+        self.metadata.artists.insert(id, artist.clone()).await;
         Ok(artist)
     }
 
@@ -482,7 +466,7 @@ impl StreamClient {
     }
 
     pub async fn suggested_albums(&self, id: &str) -> AppResult<Vec<AlbumSimple>> {
-        if let Some(cache) = self.suggested_albums_cache.get(id).await {
+        if let Some(cache) = self.metadata.suggestions.get(id).await {
             return Ok(cache);
         }
 
@@ -496,7 +480,8 @@ impl StreamClient {
             .map(|x| parse_album_simple(x, &audio_quality))
             .collect();
 
-        self.suggested_albums_cache
+        self.metadata
+            .suggestions
             .insert(id.to_string(), suggested_albums.clone())
             .await;
 
@@ -512,7 +497,7 @@ impl StreamClient {
     }
 
     pub async fn playlist(&self, id: u32) -> AppResult<Playlist> {
-        if let Some(cache) = self.playlist_cache.get(&id).await {
+        if let Some(cache) = self.metadata.playlists.get(&id).await {
             return Ok(cache);
         }
 
@@ -524,7 +509,7 @@ impl StreamClient {
             &*self.max_audio_quality.read().await,
         );
 
-        self.playlist_cache.insert(id, playlist.clone()).await;
+        self.metadata.playlists.insert(id, playlist.clone()).await;
         Ok(playlist)
     }
 
@@ -653,7 +638,10 @@ impl StreamClient {
             });
         }
         let album = parse_album(album, &*self.max_audio_quality.read().await);
-        self.album_cache.insert(id.to_owned(), album.clone()).await;
+        self.metadata
+            .albums
+            .insert(id.to_owned(), album.clone())
+            .await;
         Ok(album.tracks)
     }
 
@@ -742,6 +730,7 @@ impl StreamClient {
     pub async fn delete_playlist(&self, playlist_id: u32) -> AppResult<()> {
         let client = self.get_client().await?;
         client.delete_playlist(playlist_id).await?;
+        self.metadata.playlists.invalidate(&playlist_id).await;
         self.favorites_cache.clear().await;
         Ok(())
     }
@@ -754,7 +743,7 @@ impl StreamClient {
         let client = self.get_client().await?;
         client.playlist_add_track(playlist_id, track_ids).await?;
         drop(client);
-        self.playlist_cache.invalidate(&playlist_id).await;
+        self.metadata.playlists.invalidate(&playlist_id).await;
         self.playlist(playlist_id).await
     }
 
@@ -768,7 +757,7 @@ impl StreamClient {
             .playlist_delete_track(playlist_id, playlist_track_ids)
             .await?;
         drop(client);
-        self.playlist_cache.invalidate(&playlist_id).await;
+        self.metadata.playlists.invalidate(&playlist_id).await;
         self.playlist(playlist_id).await
     }
 
@@ -783,7 +772,7 @@ impl StreamClient {
             .update_playlist_track_position(index.saturating_add(1), playlist_id, playlist_track_id)
             .await?;
         drop(client);
-        self.playlist_cache.invalidate(&playlist_id).await;
+        self.metadata.playlists.invalidate(&playlist_id).await;
         self.playlist(playlist_id).await
     }
 
