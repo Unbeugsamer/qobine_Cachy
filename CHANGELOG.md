@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht · Phase 5A
 
+- Zurücknavigation gibt Zeilen und Cover aus verlassenen Playlists frei.
+  Entfernte Detailseiten beenden offene Lesevorgänge.
+  [Analyse der Detailnavigation](docs/PHASE-5A-NAVIGATION-MEMORY.md)
 - Titelzeilen öffnen ihre Kontextmenüs bei Bedarf. Kleine Cover nutzen
   skalierte, wiederverwendbare Texturen und ausgeblendete Galerien holen
   Profilwechsel erst beim Anzeigen nach.

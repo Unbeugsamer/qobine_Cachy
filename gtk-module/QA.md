@@ -332,3 +332,13 @@ auflösungsabhängige Dekodierung, Seitenverhältnis und unveränderte
 Auflösung für Detail- und Playercover. Der opt-in Speichertest erfasst
 den GTK-Prozess über `smaps_rollup` mit einem isolierten synthetischen
 Profil. [Messanleitung und Ergebnisse](../docs/PHASE-5A-MEMORY.md)
+
+Die GTK-Suite prüft zusätzlich die Freigabe von NavigationView,
+Playlistzeilen und Queue-Zeilen sowie den Abbruch eines länger laufenden
+Detail-Ladetasks. Die opt-in Navigationsmessung wiederholt eine Route mit
+60 unterschiedlichen Album-, Künstler- und Playlistdetails und zählt
+über schwache Referenzen die verbliebenen Objekte. [Navigationsmessung](../docs/PHASE-5A-NAVIGATION-MEMORY.md)
+
+Der x86_64-Workflow führt den GTK-Test im installierten Laufzeitprofil
+aus. Für visuelle Prüfungen lässt sich beim manuellen Start zusätzlich
+`capture_visuals` aktivieren.

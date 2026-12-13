@@ -239,6 +239,11 @@ getrennt. Sie reduziert den Speicherbedarf von Titelmenüs und Covertexturen
 und prüft die Freigabe von Ressourcen bei ausgeblendeten Ansichten.
 [Speicheranalyse](docs/PHASE-5A-MEMORY.md)
 
+Die anschließende Ressourcenprüfung verfolgt Detailseiten, Titelzeilen
+und Texturen über wiederholte Navigationsrunden. Sie behebt Haltezyklen
+und bewertet die mögliche Virtualisierung der Titellisten.
+[Detailnavigation und Ressourcenlebenszyklen](docs/PHASE-5A-NAVIGATION-MEMORY.md)
+
 Ein zeitgemäßer Mittelklasse-PC mit Hardwarebeschleunigung bildet die
 Referenz für Frosted und vergleichbar aufwendige Profile. Hochwertige
 Glasmaterialien, Hintergrundunschärfe und kurzzeitige Animationen dürfen

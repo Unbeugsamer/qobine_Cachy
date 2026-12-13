@@ -1,5 +1,7 @@
 # Speicheranalyse vor Phase 5B
 
+[Fortsetzung zur Detailnavigation](PHASE-5A-NAVIGATION-MEMORY.md)
+
 Die Zwischenprüfung vergleicht den Stand `300d86c` mit der Optimierung auf
 demselben GTK-Testpfad. Die Messungen unter CachyOS mit KDE Plasma und
 NVIDIA sind der Ausgangspunkt. Dort stieg PSS beim Bibliotheksaufbau von
