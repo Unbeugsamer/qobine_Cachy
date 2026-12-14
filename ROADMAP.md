@@ -289,10 +289,13 @@ abschaltbare Glas- und Bewegungseffekte bieten sparsame Optionen.
   Native GTK-/Libadwaita-Preferences gruppieren Darstellung, Farben,
   Navigation und Player, Bibliothek sowie Glas und Bewegung.
 
-Frosted verwendet ein inhaltsbegrenztes, bei Bedarf scrollbares Dock,
-eine getrennte Such- und Aktionsgruppe, Galerievarianten, eine zentrierte
-Playerleiste und eine maskierte Covertextur in Now Playing. Die Effekte
-bleiben anwendungsintern.
+Frosted verwendet ein oben ausgerichtetes, bei Bedarf scrollbares Dock.
+Die Strukturen des Editorial-Entwurfs prägen die fensterbreite Kopfzeile,
+die Bibliotheksüberschriften, die adaptive Albumspalte und die breite
+Playerleiste mit Transport in der Mitte. Now Playing verwendet die
+maskierte Covertextur und eine gemeinsame untere Steuerfläche. Allgemeine
+Aktionen und Schließverhalten stehen unter Preferences → General.
+Die Effekte bleiben anwendungsintern.
 
 ### 5B · Visueller Layout-Editor
 

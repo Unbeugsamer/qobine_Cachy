@@ -311,6 +311,24 @@ Rücklauf und Stillstand.
 
 ### Frosted Fusion
 
+- Das Frosted-Dock beginnt unter der globalen Leiste. Es enthält die
+  Musikbereiche ohne App-Menü. Die native Dekorationsreihenfolge kann
+  links oder rechts festgelegt sein. Ein zusätzlicher icon/menu-Slot
+  darf im Frosted-Header kein zweites Anwendungssymbol anzeigen.
+- In Preferences → General Shortcuts, About und Quit aufrufen.
+  Beide Schließoptionen mit Neustart, Ctrl+Q und erneuter Anzeige über
+  Desktop-Aktivierung oder MPRIS Raise prüfen. Die automatisierte
+  Variante verwendet einen synthetischen Profileintrag und die echte
+  Close-Request-Verbindung mit Exit-Ereignis.
+- Die Albumspalte ist in Frosted ab 890 sp **Inhaltsbreite** gemappt.
+  Darunter die vorhandenen Daten über More info aufrufen. Bei
+  Größenwechsel bleiben Titelliste, Metadaten und Player im Baum.
+- Die Fokuszustände getrennt prüfen. Der GTK-Test setzt das Backdrop-Flag
+  und prüft Header, Player und Filterzustand. Auf KWin zusätzlich das
+  aktive Fenster, tatsächlichen Fokusverlust und den Einfluss von
+  Spectacle vergleichen. Die Rendererprüfung mit Software-GL, Vulkan
+  und Cairo deckt die Anwendungskomposition ab.
+
 - Die GTK-Prüfung misst die gemappte globale Leiste über beiden Spalten,
   die Suchbreite, lokale Überschriften und Werkzeuge in den Hauptansichten
   sowie die Rückkehr aus Suche und Details. Die dynamischen Pixelproben

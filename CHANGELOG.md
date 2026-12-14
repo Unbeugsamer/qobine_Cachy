@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht · Phase 5A
 
+- Frosted Fusion richtet das Dock oben aus, staffelt Überschriften und
+  Werkzeuge und zeigt auf breiten Albumseiten eine Metadatenspalte.
+  Floating Player und Now Playing verwenden eine breite untere
+  Steuerfläche. Unter General lässt sich festlegen, ob das Schließen des
+  Fensters die Anwendung beendet oder die Wiedergabe im Hintergrund lässt.
+  [Layoutüberarbeitung](docs/PHASE-5A.md#layoutüberarbeitung-nach-da020ea)
+
 - Frosted trennt die fensterbreite Suche und Fensteraktionen von den
   lokalen Werkzeugen. Detailseiten gewichten Cover, Titel und Aktionen
   nach verfügbarer Breite. Dock, Player und Now Playing verwenden eine

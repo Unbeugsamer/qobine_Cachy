@@ -155,14 +155,15 @@ vorhandene Cover-Farbprobe bleiben erhalten.
 | `.library-tile`, `.library-cover`, `.now-playing-view`, `.player-bar`, `.player-cover`, `.player-primary`, `.player-quality`, `.player-timeline` | Definierte Gestaltungsbereiche vorhandener Widgets. |
 | `.discover-playlist-artwork` | Gleich große Fläche für redaktionelle Playlistbilder in Discover. Die Bilddarstellung erhält das Seitenverhältnis. |
 | `.compact`, `.amoled`, `.glass-on`, `.native-glass`, `.motion-*` | Wirksame Optionen am Fenster. Glass On ohne Native Glass verwendet die Materialüberblendung als Fallback. |
-| `NavigationLayout` | `Sidebar` verwendet die reguläre Seitenleiste. `Dock` begrenzt die Höhe auf den natürlichen Bedarf, zentriert die Fläche und nutzt bei knappem Platz dieselbe Scrollfläche. Standard und Compact regeln davon unabhängig die Beschriftung. |
+| `NavigationLayout` | `Sidebar` verwendet die reguläre Seitenleiste. `Dock` begrenzt die Höhe auf den natürlichen Bedarf, richtet die Fläche am oberen Inhaltsrand aus und nutzt bei knappem Platz dieselbe Scrollfläche. In Frosted liegen die allgemeinen Aktionen in Preferences. Standard und Compact regeln davon unabhängig die Beschriftung. |
 | `CollectionLayout` | `Tiles` verwendet die gemeinsamen Kacheln. `Gallery` schaltet die sichtbaren GridView-Zellen der Künstler- und Playlistbibliothek auf Porträts bzw. horizontale Karten um. Filter-, Sortier- und Aktivierungsmodelle bleiben beim Profilwechsel eingebunden. Albumgrößen gelten in beiden Varianten, Discover-Banner haben einen eigenen Darstellungsvertrag. |
-| `PlayerLayout` | Die Zeitleiste kann inline, unter der kompletten Leiste oder innerhalb der zentralen Transportgruppe liegen. Floating begrenzt die Playerbreite und gruppiert Ausgabeaktionen. In Now Playing teilen sich Cover und Text mit GTK-Umbruch den Platz. Ein expliziter Ansichtswechsel kann gemeinsame Bedienelemente umhängen. Beim Resize bleiben sie eingebunden. |
+| `PlayerLayout` | Die Zeitleiste kann inline, unter der kompletten Leiste oder innerhalb der zentralen Transportgruppe liegen. Floating verwendet die verfügbare Breite mit Seitenabstand und ausgeglichenen Seitengruppen für den Standardtransport. In Now Playing teilen sich Cover und Text mit GTK-Umbruch den Platz. Ein expliziter Ansichtswechsel kann gemeinsame Bedienelemente umhängen. Beim Resize bleiben sie eingebunden. |
 | `IconSet` | Die Workspace- und Playerdeskriptoren wählen symbolische Icons passend zur Rolle. Frosted verwendet ein in GResource eingebettetes Set und für weitere Aktionen die GTK-Icons. |
-| `WorkspaceLayout.header` | `HeaderLayout::Page` ist der Standard für Original und Classic. `Editorial` wählt in Frosted eine fensterbreite `.editorial-header` mit nativer Fenstersteuerung oberhalb beider Spalten. Beim Profilwechsel wechseln nur die vorhandenen Suchfelder ihren Platz zwischen Seitenkopf und globalem Stack. |
+| `WorkspaceLayout.header` | `HeaderLayout::Page` ist der Standard für Original und Classic. `Editorial` wählt in Frosted eine fensterbreite `.editorial-header` mit nativer Fenstersteuerung oberhalb beider Spalten. Die vorhandenen Suchfelder wechseln zwischen Seitenkopf und globalem Stack. Die Bibliotheksüberschrift wechselt zwischen der Werkzeuggruppe und der eigenen Zeile. |
 | `.design-page-title`, `.design-header-tools`, `.search-tools` | Seitentitel und lokale Werkzeuge im Inhaltsbereich. Suchbereich, Erklärung und Kategorien bleiben beim Suchergebnis. |
-| `.design-detail-hero`, `.design-detail-cover`, `.design-detail-metadata`, `.detail-wide` | Objektart, Cover, Metadaten und Aktionen bilden eine Einheit. Ab 680 sp **Inhaltsbreite** erhält der Kopf mehr Platz für Motiv und Typografie. Der lokale Breakpoint ändert nur eine CSS-Klasse. |
+| `.design-detail-hero`, `.design-detail-cover`, `.design-detail-metadata`, `.detail-wide` | Objektart, Cover, Metadaten und Aktionen bilden eine Einheit. Ab 680 sp **Inhaltsbreite** erhält der Kopf mehr Platz für Motiv und Typografie. Der lokale Breakpoint ändert eine CSS-Klasse. Ab 890 sp kann die Albummetadatenspalte mit vorhandenen Werten sichtbar werden. Beide Spalten teilen sich die Scrollfläche. |
 | `.glass-scroll`, `.glass-top-toolbar`, `.design-header-surface`, `.player-toolbar-view`, `.player-bar` | Gemessene Leistenhöhen halten die Scroll-Endpunkte frei. Der Filter liegt auf der lokalen Materialfläche und dem Player. |
+| `.album-facts`, `.detail-columns`, `.now-playing-footer` | Metadaten und Titelliste nebeneinander sowie eine gemeinsame untere Steuerfläche für Now Playing. Der reguläre Player und Now Playing verwenden dieselben Transport-, Zeitleisten- und Ausgabe-Widgets. |
 | `.player-controls`, `.player-primary`, `.player-selected`, `.player-metadata-link` | Playerleiste und Now Playing mischen die wirksame Akzentfarbe in dasselbe abgestufte Material. Aktive Schaltflächen, Regler und Fokusindikatoren verwenden eigene Mischungen mit der Material- bzw. Vordergrundfarbe. Metadatenlinks bilden einen eigenen typografischen Bereich. |
 | `.appearance-preferences`, `.plasma-preferences`, `.plasma-app-menu` | Material für die vorhandenen GTK-/Libadwaita-Preferences und App-Menüs. Einstellungsmodell, Aktionen und Fokus bleiben in den nativen Steuerelementen. |
 
@@ -180,7 +181,8 @@ Einstellungen bleiben gespeichert. Material, Bewegung und Icons sind
 Anknüpfungspunkte für den späteren Layout-Editor.
 
 Die Schnittstelle bleibt bei v1. Die typisierte Kopfanordnung gehört zum
-Profil. Sie erzeugt keinen neuen Eintrag in `appearance.ini`. Beim
+Profil. Die profilübergreifende Schließoption steht separat als optionaler
+Schlüssel `[General] quit-on-close` in `appearance.ini`. Beim
 Navigieren wechselt der Stack zwischen Sucheinstieg, Katalog und My Music.
 Die globale Suche ist auf 410 logische Pixel begrenzt. Die Fensterleiste
 liegt außerhalb der Scrollfläche und braucht keinen eigenen Blur.

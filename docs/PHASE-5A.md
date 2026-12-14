@@ -1,8 +1,54 @@
 # Phase 5A · Frosted / Floating Glass
 
-## Aktueller Stand
-
 ## Frosted Fusion
+
+### Layoutüberarbeitung nach `da020ea`
+
+Die Nutzerprüfung bestätigte Unschärfe am aktiven Fenster. Aufnahmen mit
+Spectacle zeigten teilweise deutlichere Motive hinter Glas. Das Handyfoto
+des aktiven Fensters erlaubt daraus keinen Rückschluss auf einen
+Layoutfehler. Der automatisierte Test vergleicht den Clientbereich mit
+aktivem GTK-Backdrop-Filter und mit abgeschaltetem Filter. Er prüft auch
+den gemappten Kopf, die Playerfläche und den wirksamen Rendererzustand
+mit gesetztem GTK-Backdrop-Flag. Das Verhalten von Spectacle und KWin bei
+echtem Fokuswechsel gehört zur praktischen Abnahme.
+
+| Konzeptmerkmal | Umsetzung und Abweichung |
+| --- | --- |
+| Editorial · Fensterkopf und Dock | Flache native Kopfzeile mit Wellensymbol, differenziertem Schriftgewicht für Qobine und Plasma, zentrierter Suche und zurückhaltenden Aktionen. Der Header filtert `menu` und `icon` aus seinem nativen Layout und belässt die übrigen Fensteraktionen in der Systemreihenfolge. Das Dock steht nun am Anfang der Inhaltsfläche und enthält die sechs Musikbereiche, mit demselben Auswahlmodell und bei Bedarf scrollbar. |
+| Editorial · Bibliothek | Eigene Titelzeile über Filter, Sortierung und Aktionen. Discover behält die redaktionellen Abschnitte. Porträts, Cover und Playlistkarten verwenden dieselben Größenoptionen. Dezente Trennlinien und dichteres automatisches Zeilenmaß unterstützen die Inhaltspriorität. |
+| Editorial · Albumdetail | Cover und Metadaten stehen auf einer gemeinsamen Zeile mit größerer Titeltypografie. Albumdaten stehen ab 890 sp Inhaltsbreite neben den Titeln. Aus dem vorhandenen Modell stammen Veröffentlichungsjahr, Label und Katalogqualität. Leere Felder entfallen. Auf engem Raum zeigt More info dieselben Daten. Künstler und Playlist verwenden den gemeinsamen Detailkopf. |
+| Editorial · Floating Player | Die Leiste läuft bis auf den umlaufenden Rand über die Fensterbreite. Gleich breit bemessene Seiten halten den Transport im breiten Standardlayout mittig. Rechts stehen Katalogqualität, Lautstärke und Aktionen. Die Zeitleiste sitzt unter dem Transport. Bei wenig Platz kann die Bediengruppe umbrechen. Compact verwendet kleinere Elemente. |
+| Bühne · Now Playing | Größeres Cover, Titel und Künstler bilden die Bühne. Die weich maskierte Covertextur bleibt erkennbar. Transport, Zeitleiste und Ausgabeaktionen sitzen zusammen in einer unteren Glasleiste. Die View nutzt die vorhandenen Player-Widgets. Der Queue-Popover bleibt der Einstieg zur Warteschlange. Eine zusätzliche Spalte würde die Bühne am Bedienminimum weiter einengen und mehr Fokuspfade benötigen. |
+
+Die sechs CI-Motive zeigen Discover, Alben, Favoriten in Light ohne Glas,
+Albumdetails mit der Zusatzspalte, Now Playing und die Suche bei
+640 × 500. Das synthetische Cover der Editorial- und Bühne-Entwürfe
+dient als gemeinsames Vergleichsmotiv. Im direkten visuellen Vergleich
+entsprechen Ausrichtung von Dock, Cover, Metadatenspalte und Player dem
+Editorial-Raster. Detailtitel dürfen je nach Text und Breite in einer
+Zeile bleiben. Now Playing setzt die untere Steuerung aus Bühne um und
+behält den Referenzcharakter durch das scharfe Cover vor der maskierten
+Textur. Materiallichtkanten und der Blur unter Scrollflächen bleiben
+sichtbar. Die große Untergrundfärbung ist schwächer.
+
+**Preferences → General** enthält die bisherigen Aktionen des
+Frosted-Dockmenüs und die Schließoption. Standard bleibt **Keep playing
+in background**. **Quit application** sendet dasselbe Exit-Ereignis wie
+Ctrl+Q. Der optionale Schlüssel `[General] quit-on-close` wird im
+vorhandenen geschützten `appearance.ini` atomar gespeichert. Beide
+Wege behalten gespeicherte Anmeldedaten. Sammlung bleibt eine mögliche
+spätere Layoutvariante.
+
+**Nachweis.** Der GTK-Test prüft das Weglassen des nativen Icons bei
+synthetischer KDE-Dekorationsreihenfolge, Position und Scrollbarkeit des
+Docks, die sichtbare Albumspalte beim Größenwechsel, die Preferences-Aktionen
+und beide Schließpfade. Die CI baut die Pakete für beide Linux-Architekturen.
+Die sechs Aufnahmen werden im getrennten Artefakt des installierten
+x86_64-Testpakets erzeugt. Software-Fallback und KWin-Hardwareprüfung
+sind in der [GTK-QA](../gtk-module/QA.md#frosted-fusion) beschrieben.
+
+## Frosted Fusion vor der Layoutüberarbeitung
 
 Auf Basis von `f0f0395` führt das bestehende Profil `frosted` die
 [Designstudie](design-concepts/frosted-fusion/) fort. Fusion ist der
