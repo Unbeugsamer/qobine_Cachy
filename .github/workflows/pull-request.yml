@@ -23,6 +23,7 @@ on:
       - ".github/**"
       - "gtk-module/**/*.css"
       - "gtk-module/resources/**"
+      - "gtk-module/qa/fusion/**"
       - "flatpak/**"
       - "README.md"
       - "ROADMAP.md"
@@ -46,6 +47,7 @@ on:
       - ".github/**"
       - "gtk-module/**/*.css"
       - "gtk-module/resources/**"
+      - "gtk-module/qa/fusion/**"
       - "flatpak/**"
       - "README.md"
       - "ROADMAP.md"
@@ -133,6 +135,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
       - name: Validate Flatpak metadata
         run: |
@@ -275,12 +279,22 @@ jobs:
           done
           test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
           phase='rendering the GTK fixture in the installed app runtime'
-          views=(frosted-scroll-overlapping-glass frosted-search-minimum frosted-playlist-minimum)
+          # A standalone [ui-capture] line on the PR head opts in to stills
+          # from this very build. Never evaluate commit text as shell code.
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
+              git -c safe.directory="$GITHUB_WORKSPACE" log -1 --format=%B HEAD^2 | grep -Fx '[ui-capture]' >/dev/null; then
+            CAPTURE_VISUALS=stills
+          fi
+          views=(frosted-discover frosted-playlists-gallery frosted-album-detail
+                 frosted-favorites-light-off frosted-search-minimum frosted-now-playing-dark-strong)
           motion=metadata-motion
           capture_options=()
-          if [[ "$CAPTURE_VISUALS" == true ]]; then
+          if [[ "$CAPTURE_VISUALS" != false ]]; then
             mkdir -p "$output"
-            capture=$(IFS=,; echo "${views[*]},$motion")
+            capture=$(IFS=,; echo "${views[*]}")
+            if [[ "$CAPTURE_VISUALS" == true ]]; then
+              capture+=",$motion"
+            fi
             capture_options=(--env=QOBINE_UI_CAPTURE="$capture" --env=QOBINE_UI_SCREENSHOTS="$output")
           fi
           flatpak run --user --command=sh --socket=wayland --share=ipc \
@@ -293,11 +307,14 @@ jobs:
               '\'' sh "$1"
             ' sh "$PWD/out/gtk-fixture" >out/ui-capture.log 2>&1
           cat out/ui-capture.log
-          if [[ "$CAPTURE_VISUALS" == true ]]; then
+          if [[ "$CAPTURE_VISUALS" != false ]]; then
             for view in "${views[@]}"; do
               test -s "$output/$view.png"
             done
-            test -s "$output/motion/$motion-00.png"
+            if [[ "$CAPTURE_VISUALS" == true ]]; then
+              test -s "$output/motion/$motion-00.png"
+            fi
+            echo "captured=true" >>"$GITHUB_OUTPUT"
           fi
 
       - name: Encode Frosted animation captures
@@ -313,7 +330,7 @@ jobs:
           rm "$output"/motion/*.png
 
       - name: Upload Frosted screenshots and animations
-        if: ${{ !cancelled() && inputs.capture_visuals == true && steps.gtk_fixture.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.gtk_fixture.outputs.captured == 'true' && steps.gtk_fixture.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: qobine-frosted-ui-x86_64

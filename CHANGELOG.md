@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht · Phase 5A
 
+- Frosted trennt die fensterbreite Suche und Fensteraktionen von den
+  lokalen Werkzeugen. Detailseiten gewichten Cover, Titel und Aktionen
+  nach verfügbarer Breite. Dock, Player und Now Playing verwenden eine
+  ruhigere Flächengestaltung. Die Profilwahl und Classic als Standard
+  bleiben erhalten. [Frosted Fusion](docs/PHASE-5A.md#frosted-fusion)
+
 - Der GTK-Renderer lässt sich anwendungsweit wählen und nach einem Neustart
   prüfen. Die Kommandozeile kann die Auswahl bei Startproblemen zurücksetzen.
 - Favorite Tracks verwendet wiederverwendbare GTK-Listenzeilen. Wiedergabe
@@ -16,8 +22,7 @@
   skalierte, wiederverwendbare Texturen und ausgeblendete Galerien holen
   Profilwechsel erst beim Anzeigen nach.
   [Speicheranalyse](docs/PHASE-5A-MEMORY.md)
-- Frosted gruppiert Seitentitel, Search Qobuz, Fensteraktionen und
-  Seitenwerkzeuge in einer durchgehenden Glasfläche. Der Lauftext hält
+- Der Lauftext von Frosted hält
   am Ende inne und fährt sanft zur Ausgangsposition zurück.
   [Frosted-Header und Lauftext](docs/PHASE-5A.md#gemeinsamer-frosted-header-und-lauftext)
 - Frosted glättet den unteren Übergang und gruppiert Suche, Kopfaktionen

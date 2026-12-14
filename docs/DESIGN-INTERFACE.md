@@ -159,8 +159,10 @@ vorhandene Cover-Farbprobe bleiben erhalten.
 | `CollectionLayout` | `Tiles` verwendet die gemeinsamen Kacheln. `Gallery` schaltet die sichtbaren GridView-Zellen der Künstler- und Playlistbibliothek auf Porträts bzw. horizontale Karten um. Filter-, Sortier- und Aktivierungsmodelle bleiben beim Profilwechsel eingebunden. Albumgrößen gelten in beiden Varianten, Discover-Banner haben einen eigenen Darstellungsvertrag. |
 | `PlayerLayout` | Die Zeitleiste kann inline, unter der kompletten Leiste oder innerhalb der zentralen Transportgruppe liegen. Floating begrenzt die Playerbreite und gruppiert Ausgabeaktionen. In Now Playing teilen sich Cover und Text mit GTK-Umbruch den Platz. Ein expliziter Ansichtswechsel kann gemeinsame Bedienelemente umhängen. Beim Resize bleiben sie eingebunden. |
 | `IconSet` | Die Workspace- und Playerdeskriptoren wählen symbolische Icons passend zur Rolle. Frosted verwendet ein in GResource eingebettetes Set und für weitere Aktionen die GTK-Icons. |
-| `.design-header-surface`, `.design-global-header`, `.design-header-title`, `.design-header-tools` | Gemeinsamer Materialcontainer, erste Zeile mit nativer Fenstersteuerung, Seitentitel und optionale Werkzeugzeile. Die Klassen adressieren vorhandene Bedienelemente und definieren Anknüpfungspunkte für den späteren Editor. |
-| `.glass-scroll`, `.glass-top-toolbar`, `.player-toolbar-view`, `.player-bar` | Frosted erweitert die native Scrollfläche unter den gemeinsamen Kopfbereich und den Player. Gemessene Leistenhöhen halten die Scroll-Endpunkte frei. Kopfbereich und Player begrenzen den Backdrop-Filter auf ihre jeweiligen Materialflächen. |
+| `WorkspaceLayout.header` | `HeaderLayout::Page` ist der Standard für Original und Classic. `Editorial` wählt in Frosted eine fensterbreite `.editorial-header` mit nativer Fenstersteuerung oberhalb beider Spalten. Beim Profilwechsel wechseln nur die vorhandenen Suchfelder ihren Platz zwischen Seitenkopf und globalem Stack. |
+| `.design-page-title`, `.design-header-tools`, `.search-tools` | Seitentitel und lokale Werkzeuge im Inhaltsbereich. Suchbereich, Erklärung und Kategorien bleiben beim Suchergebnis. |
+| `.design-detail-hero`, `.design-detail-cover`, `.design-detail-metadata`, `.detail-wide` | Objektart, Cover, Metadaten und Aktionen bilden eine Einheit. Ab 680 sp **Inhaltsbreite** erhält der Kopf mehr Platz für Motiv und Typografie. Der lokale Breakpoint ändert nur eine CSS-Klasse. |
+| `.glass-scroll`, `.glass-top-toolbar`, `.design-header-surface`, `.player-toolbar-view`, `.player-bar` | Gemessene Leistenhöhen halten die Scroll-Endpunkte frei. Der Filter liegt auf der lokalen Materialfläche und dem Player. |
 | `.player-controls`, `.player-primary`, `.player-selected`, `.player-metadata-link` | Playerleiste und Now Playing mischen die wirksame Akzentfarbe in dasselbe abgestufte Material. Aktive Schaltflächen, Regler und Fokusindikatoren verwenden eigene Mischungen mit der Material- bzw. Vordergrundfarbe. Metadatenlinks bilden einen eigenen typografischen Bereich. |
 | `.appearance-preferences`, `.plasma-preferences`, `.plasma-app-menu` | Material für die vorhandenen GTK-/Libadwaita-Preferences und App-Menüs. Einstellungsmodell, Aktionen und Fokus bleiben in den nativen Steuerelementen. |
 
@@ -177,13 +179,14 @@ schalten Frosteds zusätzliche Animationen vollständig ab. Zeitgesteuerte
 Einstellungen bleiben gespeichert. Material, Bewegung und Icons sind
 Anknüpfungspunkte für den späteren Layout-Editor.
 
-Bei Glass On filtert der gemeinsame Kopfcontainer den bereits gezeichneten
-Fensterinhalt einschließlich der Zwischenräume der Bedienelemente.
-Suchbereich und Ergebniskategorien nutzen in Frosted die Werkzeugzeile.
-Discover behält seine Filter bei den Inhaltsabschnitten. GTK clippt
-Kopffläche und scrollenden Inhalt an den gemeinsamen oberen Ecken.
-Die Materialtönung läuft zum Inhalt hin aus. Der Renderer-Fallback
-verwendet im Kopfbereich eine deckende Fläche. Dock,
+Die Schnittstelle bleibt bei v1. Die typisierte Kopfanordnung gehört zum
+Profil. Sie erzeugt keinen neuen Eintrag in `appearance.ini`. Beim
+Navigieren wechselt der Stack zwischen Sucheinstieg, Katalog und My Music.
+Die globale Suche ist auf 410 logische Pixel begrenzt. Die Fensterleiste
+liegt außerhalb der Scrollfläche und braucht keinen eigenen Blur.
+Bei Glass On filtert GTK innerhalb der lokalen Werkzeugfläche auch die
+Zwischenräume. Discover behält die Filter in seinen Abschnitten. Der
+Renderer-Fallback verwendet eine deckende lokale Fläche. Dock,
 Bibliothekskarten, Detailköpfe und Dialoge verwenden die Materialfarben
 ohne eigenen Backdrop-Filter. Now Playing verwendet die begrenzte,
 maskierte Textur des aktuellen Covers. Glass Off verwendet regulär

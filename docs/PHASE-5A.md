@@ -2,14 +2,63 @@
 
 ## Aktueller Stand
 
-Frosted verwendet einen Glasschalter, Intensität 20–80 und eine unabhängige
-Animationsstufe. Aktiviertes Glas überlagert scrollende Inhalte in Bibliothek
-und Katalog. GTK 4.22 filtert den Hintergrund innerhalb einer gemeinsamen
-Kopffläche und des Players. Die
-Playeraktionen verwenden abgestufte Tönungen der wirksamen Akzentfarbe.
-In Now Playing bleibt die 320-Pixel-Covermaske erhalten. In der regulären
-Playerleiste gibt es optionalen Lauftext für abgeschnittene Metadaten
-mit animiertem Rücklauf.
+## Frosted Fusion
+
+Auf Basis von `f0f0395` führt das bestehende Profil `frosted` die
+[Designstudie](design-concepts/frosted-fusion/) fort. Fusion ist der
+interne Arbeitsname. Classic bleibt Standard. Die praktische Abnahme
+unter KDE Plasma und Wayland steht aus.
+
+**Editorial.** Eine fensterbreite AdwHeaderBar verbindet das eigene
+Wellensymbol und den App-Namen mit Search Qobuz (maximal 410 logische
+Pixel), Konto, Preferences und nativen Fensteraktionen. Beim Navigieren
+wechselt der sichtbare Suchbereich im Stack. Nur der Wechsel zwischen
+Kopflayouts versetzt die Eingabefelder. Filter, Sortierung und
+Wiedergabeaktionen stehen beim jeweiligen Inhalt. Discover und die
+Suchergebnisse tragen ihre Gruppen direkt in der Seite. Das feste Dock
+bleibt scrollbar. Die globale Leiste liegt außerhalb des Scrollbereichs.
+Die lokalen Werkzeuge und der Floating Player filtern den unter ihnen
+scrollenden Inhalt. Das spart eine zusätzliche fensterbreite Filterebene.
+Glass Off und der deckende Fallback bleiben verfügbar.
+
+Cover, Objektart, Titel und Aktionen bilden den Detailkopf. Bei knappem
+Platz verwendet Frosted kleinere Titel und ein Cover mit 108 statt 214
+logischen Pixeln Mindestmaß. Entscheidend sind 680 sp Platz neben dem
+Dock. Ein lokaler AdwBreakpoint ändert nur eine CSS-Klasse. Bei einem
+langen Playlistnamen ragte Shuffle Play im X11-Versuch über den
+Fensterrand. Der Test prüft deshalb Umbruch, Lage der Aktion und
+Widget-Root beim Verkleinern. Albuminformationen bleiben über More info
+erreichbar. Eine dauerhafte Zusatzspalte würde die Titelliste verkürzen.
+
+**Bühne.** Now Playing gewichtet den Titel stärker und reduziert die
+Umrandungen der Steuerung. Die 320-Pixel-Maske, das scharfe Vordergrundcover,
+die getönten Aktionen und der Lauftext mit Rücklauf im regulären Player
+bleiben erhalten. Die Queue öffnet sich weiterhin als Popover. Eine
+zusätzliche Spalte bräuchte eine weitere Einbindung der Liste mit eigener
+Fokus- und Größenlogik. Auch **Sammlung** mit parallelem Inspektor bleibt
+eine Option für eine spätere Freigabe des Layout-Editors.
+
+**Prüfung.** 69 Workspace-Tests und 12 Qobuz-Unit-Tests bestanden.
+Die separate Disconnect-TLS-Umgebung und der optionale Cache-Benchmark
+blieben ausgelassen. Clippy für GTK und den übrigen Workspace sowie der
+isolierte Renderer-Neustart mit Rücksetzung und SQLite 3.54.0 bestanden.
+Die Virtualisierung der Favoriten, Cachegrenzen und die ereignisbasierte
+Coververarbeitung bleiben unverändert. Vier eigene Motive der Studie
+sind ausschließlich im GTK-Testprogramm eingebettet.
+
+Unter headless Weston mit AT-SPI und Software-Vulkan überschritten
+einzelne Übergänge zunächst die dreisekündige Testfrist. Die Detailprüfung
+wartet begrenzt auf das tatsächliche Shown-Signal (Album im Folgelauf
+3,72 s). Die Suche bestand separat mit unveränderter Frist. Beim Resize
+blieben die beobachteten Widgets eingehängt. Der Kontrast der Teststreifen
+sank im lokalen Titelbereich von 18,27 auf 0,52 und im Player von 13,62
+auf 2,72. Das prüft die Weichzeichnung im gerenderten Bild. Fraktionale
+Skalierung, echte Wiedergabe, NVIDIA-Treiber, VRAM und das Verhalten unter
+KWin bleiben praktisch zu prüfen. Die sechs Motive der CI sind in der
+[GTK-QA](../gtk-module/QA.md#frosted-fusion) beschrieben.
+
+### Bisherige Entwicklungsstände
+
 [Gemeinsamer Frosted-Header und Lauftext](#gemeinsamer-frosted-header-und-lauftext)
 [Zwischenprüfung und Stabilisierung](PHASE-5A-STABILITY.md)
 [Speicheranalyse vor Phase 5B](PHASE-5A-MEMORY.md)
@@ -20,6 +69,8 @@ Neuinstallationen nach ausdrücklicher Freigabe vorgesehen. Gespeicherte
 Profil- und Darstellungspräferenzen behalten Vorrang.
 
 ## Gemeinsamer Frosted-Header und Lauftext
+
+Historischer Kopfaufbau vor Fusion. Der Lauftext gilt weiterhin.
 
 Nach dem Praxistest von `8d1c0e5` ersetzt Frosted die isolierten
 Blur-Flächen und den dunklen oberen Randverlauf durch einen gemeinsamen

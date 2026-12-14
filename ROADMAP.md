@@ -218,8 +218,10 @@ bilden die Grundlage für die späteren Teilaufgaben.
 
 ### 5A · Frosted / Floating Glass
 
-**Status:** integriertes Profil mit Glassteuerung, überlagerten
-Scrollflächen und Mikroanimationen. Die gestalterische Abnahme steht aus.
+**Status:** Das bestehende Frosted-Profil verbindet unter dem internen
+Arbeitsnamen [Frosted Fusion](docs/design-concepts/frosted-fusion/) die
+Editorial-Struktur mit dem schwebenden Dock und der atmosphärischen
+Now-Playing-Ansicht. Die praktische und gestalterische Abnahme steht aus.
 Frosted ist als Hauptdesign und als Standard für Neuinstallationen nach
 ausdrücklicher Freigabe vorgesehen. Classic ist der aktuelle Standard
 und bleibt die zurückhaltende Alternative. Original bietet die native
@@ -276,10 +278,10 @@ abschaltbare Glas- und Bewegungseffekte bieten sparsame Optionen.
   und Enhanced. Systemseitig reduzierte oder deaktivierte Bewegung hat
   Vorrang. Frosted bezieht seine Navigations- und Transportsymbole aus
   lokal eingebetteten SVG-Ressourcen.
-- Bibliotheks- und Kataloginhalte können hinter Suche und Player scrollen.
-  Der gemeinsame Frosted-Kopfbereich bündelt Seitentitel, Suche, globale
-  Aktionen und bedarfsgerechte Seitenwerkzeuge in einer Glasfläche.
-  GTK begrenzt die Weichzeichnung an der gemeinsamen Außenkante. Die Scroll-Endabstände halten
+- Die fensterbreite Leiste hält Identität, Suche, Konto, Einstellungen
+  und Fenstersteuerung stabil. Seitentitel und Werkzeuge gehören zum
+  jeweiligen Inhalt. GTK begrenzt die Unschärfe auf die überlagernden
+  Seitenwerkzeuge und den Player. Die gemessenen Scrollabstände halten
   die ersten und letzten Einträge frei. Kopfaktionen und Player reagieren
   mit kurzen Hover- und Druckanimationen. Der Player übernimmt die wirksame
   Akzentfarbe in getönten Flächen, Lichtkanten und Reglerständen. Optionaler
@@ -296,6 +298,10 @@ bleiben anwendungsintern.
 
 **Status:** geplant, separat freizugeben.
 
+- [Sammlung](docs/design-concepts/frosted-fusion/02-sammlung.png) bleibt eine
+  mögliche spätere Layoutvariante mit parallelem Bibliotheksraster und
+  Detailvorschau. Vor einer Umsetzung Fokus, Auswahl, Rücknavigation und
+  Ressourcenbindung prüfen. Eine separate Freigabe ist erforderlich.
 - Der integrierte Editor passt vorhandene Designs innerhalb ihrer
   unterstützten Optionen an. Eine anklickbare Vorschau des aktiven Designs
   öffnet kontextbezogene Einstellungen. Vorschau und laufende Anwendung

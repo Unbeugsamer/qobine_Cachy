@@ -272,8 +272,8 @@ beim Wechsel des Wiedergabesymbols.
 Der Frosted-Anzeigetest prüft Scroll-Endabstände am produktiven GridView,
 die Glasüberlagerung und die Erreichbarkeit von Preferences und App-Menü.
 Ein kontrastreiches Testcover liegt unter den tatsächlichen Glasflächen.
-Der Test vergleicht die lokalen Pixelkanten unter Kopfbereich, lokaler
-Werkzeugleiste und Player im nativen Renderer mit der Materialdarstellung
+Der Test vergleicht die lokalen Pixelkanten unter Seitentitel, lokalen
+Werkzeugen und Player im nativen Renderer mit der Materialdarstellung
 ohne Filter. Er prüft die gerundeten Clipkanten und den unteren Fensterrand.
 Die Bewegungstests prüfen die Geometrie beim Hover und Drücken, Profilwechsel,
 Systemvorrang und Stillstand nach den Übergängen.
@@ -293,8 +293,7 @@ bei jeder Auswahl.
 
 ### Gestalterischer Feinschliff
 
-Der Pixeltest prüft die eigenständigen Glasgrenzen von globaler Leiste,
-Bibliothekswerkzeugen und Player. Im Now-Playing-Test behalten die
+Der Pixeltest prüft die Glasgrenzen von Bibliothekswerkzeugen und Player. Im Now-Playing-Test behalten die
 sichtbaren Kopf- und Wiedergabeaktionen beim Hover und Drücken ihre
 Klickflächen. Die Aufnahmen zeigen repräsentative Seitenwerkzeuge und
 die getönten Playeraktionen mit synthetischen Metadaten.
@@ -306,22 +305,30 @@ Der GTK-Test vermisst Backdrop-Blur und Clipkanten getrennt an der Suche,
 den Seitenwerkzeugen und dem Player. Der Lauftexttest prüft Titel,
 Album und Interpret, unveränderte Transportpositionen, Fortschritts-
 und Queue-Updates, Hover, Systemvorrang, Reduced und Wechsel zu Now
-Playing. Kürzere Texte bleiben unbewegt. Die CI selektiert drei
-Screenshots und einen kurzen Lauftextclip. Die übrigen Prüfungen
-verwenden denselben vollständigen Umfang.
+Playing. Kürzere Texte bleiben unbewegt. Der Lauftexttest misst Lesepause,
+Rücklauf und Stillstand.
 [Zwischenprüfung und Stabilisierung](../docs/PHASE-5A-STABILITY.md)
 
-### Gemeinsamer Frosted-Header
+### Frosted Fusion
 
-Der Pixeltest isoliert den Blur auf der gemeinsamen Fläche. Er prüft
-auch den freien Raum zwischen Titel und Suche und die zweite Zeile.
-Der deckende Renderer-Fallback, Glass Off und die Scroll-Endpunkte
-werden separat geprüft. GTK-Tests decken alle Hauptansichten und lange
-Detailtitel bei kleiner Fensterbreite ab. Der Lauftexttest misst die
-Lesepause, eine Zwischenposition beim Rücklauf und den Stillstand.
-Die CI erfasst die scrollende Albumübersicht, Suche und Playlistdetail
-bei kleinem Fenster und einen kurzen Rücklaufclip.
-[Frosted-Header und Lauftext](../docs/PHASE-5A.md#gemeinsamer-frosted-header-und-lauftext)
+- Die GTK-Prüfung misst die gemappte globale Leiste über beiden Spalten,
+  die Suchbreite, lokale Überschriften und Werkzeuge in den Hauptansichten
+  sowie die Rückkehr aus Suche und Details. Die dynamischen Pixelproben
+  liegen nur unter tatsächlich überlagerten Flächen.
+- Bei 640 × 500 das Dock bis Queue scrollen, Katalog und My Music
+  umschalten und mit Esc zurückkehren. Bei langen Playlisttiteln die
+  Breite des Inhalts über und unter 680 sp ändern. Titelumbruch,
+  Erreichbarkeit von Shuffle Play und unveränderte Widget-Roots prüfen.
+- Auf KDE zusätzlich Fensterziehen, native Fensteraktionen, Tastaturfokus,
+  fraktionale Skalierung, Live-Wiedergabe und Now Playing mit F11/Esc prüfen.
+  Die Software-Renderer der Cloud ersetzen keine NVIDIA-Messung.
+- Die x86_64-Prüfung läuft auch ohne Bildexport. Eine eigene Zeile
+  `[ui-capture]` in der letzten Commitnachricht des PR aktiviert sechs
+  synthetische PNGs aus dessen installierter Laufzeit. Der manuelle
+  Workflow mit `capture_visuals` ergänzt den Lauftextclip. Die vier
+  eigenen JPEG-Motive unter `gtk-module/qa/fusion` sind nur im Testprogramm
+  enthalten. Die Pixelvergleiche verwenden weiterhin das Streifenmuster.
+  [Frosted Fusion](../docs/PHASE-5A.md#frosted-fusion)
 
 ### Speicher und Ressourcen
 
