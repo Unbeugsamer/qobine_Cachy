@@ -25,6 +25,7 @@ pub(super) const THEMES: [(ColorMode, &str); 4] = [
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Settings {
     pub(super) profile_id: String,
+    pub(super) quit_on_close: bool,
     pub(super) color_mode: Option<ColorMode>,
     pub(super) density: Option<Density>,
     pub(super) accent_mode: Option<AccentMode>,
@@ -74,6 +75,7 @@ impl Settings {
         };
         Self {
             profile_id,
+            quit_on_close: file.boolean("General", "quit-on-close").unwrap_or(false),
             color_mode: read_choice(&file, "theme", &THEMES),
             density: file.boolean(GROUP, "compact").ok().map(|compact| {
                 if compact {
@@ -134,6 +136,9 @@ impl Settings {
     pub(super) fn save(&self, path: &Path) -> bool {
         let file = glib::KeyFile::new();
         file.set_string(GROUP, "profile-id", &self.profile_id);
+        if self.quit_on_close {
+            file.set_boolean("General", "quit-on-close", true);
+        }
         file.set_boolean(GROUP, "original", self.profile_id == ORIGINAL_ID);
         if let Some(theme) = self.color_mode {
             file.set_integer(GROUP, "theme", choice_index(&THEMES, theme).cast_signed());

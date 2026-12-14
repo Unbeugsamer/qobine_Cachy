@@ -164,6 +164,22 @@ impl Appearance {
             .push(Box::new(callback));
     }
 
+    pub(crate) fn quits_on_close(&self) -> bool {
+        self.settings.borrow().quit_on_close
+    }
+
+    pub(super) fn set_quit_on_close(&self, quit: bool) -> bool {
+        let mut settings = self.settings.borrow_mut();
+        let mut next = settings.clone();
+        next.quit_on_close = quit;
+        if next.save(&self.path) {
+            *settings = next;
+            true
+        } else {
+            false
+        }
+    }
+
     pub(super) fn bind_workspace(&self, listener: impl Fn(WorkspaceLayout) + 'static) {
         listener(self.workspace_layout.get());
         self.workspace_listeners

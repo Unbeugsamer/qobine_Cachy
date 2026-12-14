@@ -48,6 +48,7 @@ pub(in crate::ui) fn exercise(
         .application(&app)
         .default_width(360)
         .default_height(280)
+        .hide_on_close(true)
         .build();
     let appearance = Appearance::install_at(&window, directory.path().join("appearance.ini"));
     let controls = Controls::new();
@@ -185,6 +186,32 @@ pub(in crate::ui) fn exercise(
     );
     window.set_default_size(980, 640);
     wait_for("initial window allocation", || window.width() >= 900);
+    let (closing, mut closing_events) = mpsc::unbounded_channel();
+    crate::connect_window_close(&window, &appearance, &closing);
+    window.close();
+    assert!(!window.is_visible());
+    assert!(closing_events.try_recv().is_err());
+    window.present();
+    wait_for("backgrounded window is presented again", || {
+        window.is_mapped()
+    });
+    assert!(appearance.set_quit_on_close(true));
+    window.close();
+    assert!(matches!(
+        closing_events.try_recv(),
+        Ok(crate::UiEvent::Exit)
+    ));
+    assert!(window.is_visible());
+    let saved = glib::KeyFile::new();
+    saved
+        .load_from_file(
+            directory.path().join("appearance.ini"),
+            glib::KeyFileFlags::NONE,
+        )
+        .unwrap();
+    assert!(saved.boolean("General", "quit-on-close").unwrap());
+    assert!(appearance.set_quit_on_close(false));
+    assert_eq!(app.accels_for_action("app.exit"), ["<Control>q"]);
     assert_eq!(app.accels_for_action("app.preferences"), ["<Control>comma"]);
     assert!(app.lookup_action("preferences").is_some());
     assert!(app.lookup_action("shortcuts").is_some());

@@ -143,6 +143,29 @@ pub fn init(
     Ok(())
 }
 
+pub(crate) fn connect_window_close(
+    window: &adw::ApplicationWindow,
+    appearance: &Rc<Appearance>,
+    events: &UiEventSender,
+) {
+    window.connect_close_request({
+        let appearance = Rc::downgrade(appearance);
+        let events = events.clone();
+        move |_| {
+            if appearance
+                .upgrade()
+                .is_some_and(|settings| settings.quits_on_close())
+                && events.send(UiEvent::Exit).is_ok()
+            {
+                glib::Propagation::Stop
+            } else {
+                // With hide-on-close the window remains available for Activate/Raise.
+                glib::Propagation::Proceed
+            }
+        }
+    });
+}
+
 fn build_ui(
     app: &Application,
     tracklist_sender: watch::Sender<Tracklist>,
@@ -174,6 +197,7 @@ fn build_ui(
     let account =
         account::Account::install(app, &window, client.clone(), database.clone(), ui_sender);
     let appearance = Appearance::install(&window);
+    connect_window_close(&window, &appearance, ui_sender);
     let app_nav = adw::NavigationView::new();
 
     let detail_pages: Rc<RefCell<Vec<Rc<dyn DetailPage>>>> = Rc::new(RefCell::new(Vec::new()));
@@ -413,7 +437,7 @@ fn setup_listener(
                         app.quit();
                     }
 
-                    window.close();
+                    window.set_visible(false);
                     break;
                 }
                 UiEvent::SharedPlaybackConfig(shared_playback_config) => {

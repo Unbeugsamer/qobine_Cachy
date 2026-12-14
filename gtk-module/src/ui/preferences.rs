@@ -162,7 +162,71 @@ fn preferences_dialog(appearance: &Rc<Appearance>) -> adw::PreferencesDialog {
     let dialog = adw::PreferencesDialog::new();
     dialog.add_css_class("plasma-preferences");
     dialog.add(&appearance.preferences());
+    dialog.add(&general_preferences(appearance));
     dialog
+}
+
+pub(super) fn general_preferences(appearance: &Rc<Appearance>) -> adw::PreferencesPage {
+    let page = adw::PreferencesPage::builder()
+        .title("General")
+        .name("general")
+        .icon_name("emblem-system-symbolic")
+        .build();
+    let window = adw::PreferencesGroup::builder().title("Window").build();
+    let close = adw::ComboRow::builder()
+        .title("When closing the window")
+        .model(&gtk::StringList::new(&[
+            "Quit application",
+            "Keep playing in background",
+        ]))
+        .selected(u32::from(!appearance.quits_on_close()))
+        .build();
+    let failure = adw::ActionRow::builder()
+        .title("Could not save the window preference")
+        .visible(false)
+        .build();
+    close.connect_selected_notify(glib::clone!(
+        #[weak]
+        appearance,
+        #[weak]
+        failure,
+        move |row| {
+            let quit = row.selected() == 0;
+            if quit != appearance.quits_on_close() {
+                let saved = appearance.set_quit_on_close(quit);
+                if !saved {
+                    row.set_selected(u32::from(!appearance.quits_on_close()));
+                }
+                failure.set_visible(!saved);
+            }
+        }
+    ));
+    window.add(&close);
+    window.add(&failure);
+    page.add(&window);
+
+    let application = adw::PreferencesGroup::builder()
+        .title("Application")
+        .build();
+    for (title, action, icon) in [
+        (
+            "Keyboard Shortcuts",
+            "app.shortcuts",
+            "preferences-desktop-keyboard-shortcuts-symbolic",
+        ),
+        ("About Qobine Plasma", "app.about", "help-about-symbolic"),
+        ("Quit", "app.exit", "application-exit-symbolic"),
+    ] {
+        let row = adw::ActionRow::builder()
+            .title(title)
+            .activatable(true)
+            .action_name(action)
+            .build();
+        row.add_prefix(&gtk::Image::from_icon_name(icon));
+        application.add(&row);
+    }
+    page.add(&application);
+    page
 }
 
 fn show_preferences_dialog(
