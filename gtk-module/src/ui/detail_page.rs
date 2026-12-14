@@ -322,7 +322,7 @@ pub(super) fn build_detail_header(
     super::frosted::observe_window(&header_section, move |window| {
         let floating = window.has_css_class("editorial-layout");
         kicker.set_visible(floating);
-        cover_column.set_maximum_size(if floating { 244 } else { 200 });
+        cover_column.set_maximum_size(if floating { 280 } else { 200 });
         if let Some(section) = section.upgrade() {
             section.set_spacing(if floating { 22 } else { 12 });
         }
@@ -359,6 +359,7 @@ pub struct DetailScaffoldParts {
 
 pub fn build_detail_scaffold(
     header_section: &impl IsA<gtk::Widget>,
+    album_info: Option<&gtk::Box>,
     on_track_activated: impl Fn(usize) + 'static,
 ) -> DetailScaffoldParts {
     let spinner = gtk::Spinner::new();
@@ -408,8 +409,35 @@ pub fn build_detail_scaffold(
         .accessible_role(gtk::AccessibleRole::Heading)
         .visible(false)
         .build();
-    content.append(&tracks_title);
-    content.append(&tracks_list);
+    let tracks = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .hexpand(true)
+        .build();
+    tracks.append(&tracks_title);
+    tracks.append(&tracks_list);
+    let columns = gtk::Box::builder().css_classes(["detail-columns"]).build();
+    columns.append(&tracks);
+    content.append(&columns);
+
+    // Independent visibility gates for the profile and pane width. The
+    // metadata widget stays attached and shares the track list's scroller.
+    let info_slot = album_info.map(|info| {
+        let wide_only = gtk::Box::builder().visible(false).build();
+        wide_only.append(info);
+        let editorial_only = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        editorial_only.append(&wide_only);
+        columns.append(&editorial_only);
+        super::frosted::observe_window(&columns, {
+            let slot = editorial_only.downgrade();
+            move |window| {
+                if let Some(slot) = slot.upgrade() {
+                    slot.set_visible(window.has_css_class("editorial-layout"));
+                }
+            }
+        });
+        wide_only
+    });
 
     let clamp = adw::Clamp::builder()
         .maximum_size(900)
@@ -466,6 +494,20 @@ pub fn build_detail_scaffold(
         Some(&["detail-wide"].as_slice().to_value()),
     );
     viewport.add_breakpoint(wide);
+    if let Some(info_slot) = info_slot {
+        let allow_column = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+            adw::BreakpointConditionLengthType::MinWidth,
+            890.0,
+            adw::LengthUnit::Sp,
+        ));
+        allow_column.add_setter(
+            &content,
+            "css-classes",
+            Some(&["detail-wide"].as_slice().to_value()),
+        );
+        allow_column.add_setter(&info_slot, "visible", Some(&true.to_value()));
+        viewport.add_breakpoint(allow_column);
+    }
     stack.add_named(&viewport, Some("content"));
     stack.set_visible_child_name("loading");
 

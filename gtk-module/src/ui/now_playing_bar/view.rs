@@ -14,6 +14,10 @@ pub(super) struct NowPlayingView {
     pub(super) root: gtk::Overlay,
     pub(super) body: gtk::Box,
     pub(super) transport: gtk::Box,
+    pub(super) footer: gtk::CenterBox,
+    pub(super) footer_transport: gtk::Box,
+    pub(super) footer_actions: gtk::Box,
+    pub(super) stage_label: gtk::Label,
     pub(super) actions: gtk::Box,
     pub(super) clamp: adw::Clamp,
     pub(super) details: gtk::Label,
@@ -202,6 +206,29 @@ impl NowPlayingView {
             .build();
         view.append(&header);
         view.append(&scroll);
+        let footer_transport = gtk::Box::builder().width_request(220).hexpand(true).build();
+        let transport_clamp = adw::Clamp::builder()
+            .child(&footer_transport)
+            .maximum_size(480)
+            .tightening_threshold(380)
+            .build();
+        let footer_actions = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let footer = gtk::CenterBox::builder()
+            .center_widget(&transport_clamp)
+            .end_widget(&footer_actions)
+            .margin_start(16)
+            .margin_end(16)
+            .margin_bottom(12)
+            .css_classes(["now-playing-footer"])
+            .visible(false)
+            .build();
+        view.append(&footer);
+        let stage_label = gtk::Label::builder()
+            .label("NOW PLAYING")
+            .xalign(0.0)
+            .css_classes(["detail-kind"])
+            .visible(false)
+            .build();
         let background = super::super::frosted::blurred_layer(cover);
         let root = gtk::Overlay::builder()
             .css_classes([
@@ -218,6 +245,10 @@ impl NowPlayingView {
             root,
             body,
             transport,
+            footer,
+            footer_transport,
+            footer_actions,
+            stage_label,
             actions,
             clamp: content,
             details,

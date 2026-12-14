@@ -50,10 +50,16 @@
   background-image: radial-gradient(ellipse at 18% 24%, color-mix(in srgb, var(--frost-wash) 56%, transparent), transparent 68%),
     radial-gradient(ellipse at 73% 100%, color-mix(in srgb, var(--accent-bg-color) 25%, transparent), transparent 62%),
     linear-gradient(124deg, transparent 12%, rgb(155 206 248 / 0.15) 31%, transparent 49%);
+  /* Leave room for the cover and material to supply the saturated tones. */
+  background-image: radial-gradient(ellipse at 18% 24%,
+    color-mix(in srgb, var(--frost-wash) 42%, transparent), transparent 68%),
+    radial-gradient(ellipse at 84% 90%,
+    color-mix(in srgb, var(--frost-wash) 18%, transparent), transparent 70%);
 }
 
 .frosted-style.amoled.glass-on .design-backdrop {
-  background-image: radial-gradient(ellipse at 38% 4%, color-mix(in srgb, var(--frost-wash) 20%, transparent), transparent 63%);
+  background-image: radial-gradient(ellipse at 38% 4%,
+    color-mix(in srgb, var(--frost-wash) 15%, transparent), transparent 63%);
 }
 
 /* Only the local tools and player overlap scrolling artwork. The global
@@ -144,7 +150,7 @@
 }
 
 .frosted-style .design-navigation {
-  margin: 8px 8px 8px 0;
+  margin: 12px 8px 8px 0;
   padding: 3px;
 }
 
@@ -197,7 +203,7 @@
 
 .frosted-style .design-toolbar.design-global-header {
   margin: 0;
-  padding: 6px 14px;
+  padding: 2px 18px;
   background: transparent;
   border: none;
 }
@@ -205,17 +211,17 @@
 .frosted-style .editorial-header .brand-mark {
   background-color: color-mix(in srgb, var(--accent-bg-color) 17%, transparent);
   color: var(--frost-ink);
-  padding: 7px;
-  border-radius: 9px;
   box-shadow: inset 0 0 0 1px var(--frost-line);
+  padding: 5px;
+  border-radius: 6px;
 }
 
 .frosted-style .editorial-header entry.search {
   background: color-mix(in srgb, var(--frost-control) 56%, transparent);
-  border-radius: 10px;
   box-shadow: inset 0 0 0 1px var(--frost-line), inset 0 1px var(--frost-glint);
   border: none;
-  min-height: 36px;
+  min-height: 31px;
+  border-radius: 7px;
 }
 
 .frosted-style .search-tools {
@@ -231,7 +237,7 @@
 }
 
 .frosted-style .library-tools {
-  padding: 6px 0 10px;
+  padding: 2px 0 5px;
 }
 
 .frosted-style .library-tools entry.search,
@@ -390,13 +396,13 @@
 }
 
 .frosted-style .detail-wide .design-detail-cover {
-  min-width: 214px;
-  min-height: 214px;
+  min-width: 246px;
+  min-height: 246px;
 }
 
 .frosted-style .detail-wide .design-detail-hero .title-1 {
-  font-size: 2.26em;
-  letter-spacing: -0.7px;
+  font-size: 3.13em;
+  letter-spacing: -0.045em;
 }
 
 .frosted-style .detail-kind {
@@ -408,8 +414,9 @@
 
 .frosted-style .design-detail-hero button.pill {
   min-width: 0;
-  min-height: 34px;
   padding: 3px 14px;
+  min-height: 32px;
+  border-radius: 7px;
 }
 
 .frosted-style .player-bar {
@@ -468,6 +475,8 @@
 
 .frosted-style .player-controls {
   --player-control-surface: var(--frost-surface);
+  --player-tint: 0%;
+  --player-light: 0;
   --player-edge: color-mix(in srgb, var(--accent-bg-color) 46%, var(--frost-line));
   --player-stroke: color-mix(in srgb, var(--accent-bg-color) 38%, var(--frost-ink));
 }
@@ -570,9 +579,9 @@
 }
 
 .frosted-style .now-playing-view .title-1 {
-  font-size: 2.68em;
-  letter-spacing: -0.8px;
-  font-weight: 800;
+  font-size: 3.02em;
+  font-weight: 850;
+  letter-spacing: -0.04em;
 }
 
 .frosted-style.dark-scheme.glass-on .now-playing-view .title-1,
@@ -588,7 +597,6 @@
     color-mix(in srgb, var(--detail-cover-tone, transparent) 17%, transparent),
     transparent 70%);
 }
-
 
 .frosted-style.glass-on .gallery-playlist.has-detail-tint {
   background-image: var(--frost-reflection),
@@ -702,4 +710,78 @@
 
 .frosted-style .navigation-sidebar row:active image {
   transform: scale(var(--micro-press, 1));
+}
+
+/* A shared inset connects the navigation, editorial content and player. */
+
+.frosted-style .editorial-brand {
+  font-size: 1.07em;
+}
+
+.frosted-style .editorial-header windowcontrols button,
+.frosted-style .editorial-header .design-toolbar-actions button {
+  background: transparent;
+  box-shadow: none;
+}
+
+.frosted-style .editorial-header windowcontrols button:hover,
+.frosted-style .editorial-header .design-toolbar-actions button:hover {
+  background: var(--frost-hover);
+}
+
+.frosted-style:not(.track-row-size-small):not(.track-row-size-medium):not(.track-row-size-large) {
+  --qobine-track-row-height: 48px;
+  --qobine-track-inset: 4px;
+}
+
+.frosted-style .library-heading-bar > .design-page-title {
+  margin: 11px 12px 0;
+  font-size: 2.24em;
+  letter-spacing: -0.035em;
+}
+
+.frosted-style .library-tools menubutton > button,
+.frosted-style .playlist-tools menubutton > button {
+  background-color: transparent;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--frost-line);
+}
+
+.frosted-style .gallery-playlist {
+  border-radius: 9px;
+  box-shadow: none;
+}
+
+.frosted-style list > row.media-track-row,
+.frosted-style .favorite-track-list > row {
+  border-radius: 4px;
+}
+
+.frosted-style .album-facts {
+  border-left: 1px solid var(--frost-line);
+  padding: 8px 8px 8px 16px;
+  margin: 4px 12px 0 2px;
+}
+
+.frosted-style .now-playing-footer {
+  color: var(--frost-ink);
+  background-color: var(--frost-material);
+  background-image: var(--frost-reflection);
+  border: 1px solid var(--frost-line);
+  border-radius: 14px;
+  box-shadow: inset 0 1px var(--frost-glint);
+  padding: 6px 12px;
+}
+
+.frosted-style .now-playing-footer .design-now-playing-transport,
+.frosted-style .now-playing-footer .design-now-playing-actions {
+  background: transparent;
+  box-shadow: none;
+  border: none;
+  padding: 0;
+}
+
+.frosted-style:backdrop .design-header-surface,
+.frosted-style:backdrop .now-playing-footer {
+  color: var(--frost-ink);
 }

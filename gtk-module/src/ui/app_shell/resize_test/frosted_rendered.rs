@@ -97,6 +97,15 @@ pub(super) fn exercise(
     set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Off);
     pump_for(Duration::from_millis(100));
     assert!(window.has_css_class("frosted-style"));
+    let settings = gtk4::Settings::for_display(&WidgetExt::display(window));
+    let layout = settings.gtk_decoration_layout();
+    settings.set_gtk_decoration_layout(Some("menu,icon:minimize,maximize,close"));
+    let header = visible_header(window).downcast::<adw::HeaderBar>().unwrap();
+    assert_eq!(
+        header.decoration_layout().as_deref(),
+        Some(":minimize,maximize,close")
+    );
+    settings.set_gtk_decoration_layout(layout.as_deref());
     let theme = gtk4::IconTheme::for_display(&WidgetExt::display(window));
     assert!(theme.has_icon("qobine-frosted-wave-symbolic"));
     for (name, _, _) in navigation::DESTINATIONS {
@@ -133,6 +142,10 @@ pub(super) fn exercise(
     check_preferences(window, shell, &save);
     let inactive = window.state_flags().contains(gtk4::StateFlags::BACKDROP);
     window.set_state_flags(gtk4::StateFlags::BACKDROP, false);
+    pump_for(Duration::from_millis(100));
+    assert_eq!(native, window.has_css_class("native-glass"));
+    check_header(window, "Albums", true);
+    assert_mapped_in(&player.revealer, window);
     save("frosted-glass-inactive");
     if !inactive {
         window.unset_state_flags(gtk4::StateFlags::BACKDROP);
@@ -1081,35 +1094,36 @@ fn check_preferences(window: &adw::ApplicationWindow, shell: &AppShell, save: &i
     });
     let dialog = dialog().unwrap();
     assert_mapped_in(&dialog, window);
+    dialog.set_visible_page_name("general");
+    wait_for("general application actions", || {
+        descendants(dialog.upcast_ref()).iter().any(|widget| {
+            widget
+                .downcast_ref::<adw::ActionRow>()
+                .is_some_and(|row| row.title() == "Quit")
+        })
+    });
+    let rows = descendants(dialog.upcast_ref());
+    for (title, action) in [
+        ("About Qobine Plasma", "app.about"),
+        ("Keyboard Shortcuts", "app.shortcuts"),
+        ("Quit", "app.exit"),
+    ] {
+        assert!(rows.iter().any(|widget| {
+            widget.downcast_ref::<adw::ActionRow>().is_some_and(|row| {
+                row.title() == title && row.action_name().as_deref() == Some(action)
+            })
+        }));
+    }
     pump_for(Duration::from_millis(450));
     save("frosted-preferences");
     dialog.close();
     wait_for("preferences closed", || !dialog.is_mapped());
 
-    let menu = descendants(shell.root.upcast_ref())
-        .into_iter()
-        .filter_map(|widget| widget.downcast::<gtk4::MenuButton>().ok())
-        .find(|button| {
-            button
-                .popover()
-                .is_some_and(|popover| popover.has_css_class("plasma-app-menu"))
-        })
-        .unwrap();
-    let popover = menu.popover().unwrap();
-    // Headless Wayland has no input serial for the implicit popup grab.
-    // Keep the production menu and styling while capturing without that grab.
-    let autohide = popover.is_autohide();
-    popover.set_autohide(false);
-    menu.popup();
-    wait_for("Frosted menu mapped", || popover.is_mapped());
-    if let Some(output) = capture_directory("frosted-app-menu") {
-        pump_for(Duration::from_millis(350));
-        capture_widget(&popover)
-            .save_to_png(output.join("frosted-app-menu.png"))
-            .unwrap();
-    }
-    menu.popdown();
-    popover.set_autohide(autohide);
+    assert!(
+        !descendants(shell.root.upcast_ref())
+            .iter()
+            .any(|widget| widget.has_css_class("navigation-menu"))
+    );
 }
 
 fn artwork_layer(window: &adw::ApplicationWindow) -> gtk4::Picture {
@@ -1141,7 +1155,7 @@ fn check_dock(shell: &AppShell, window: &adw::ApplicationWindow, compact: bool) 
     let bounds = dock.compute_bounds(window).unwrap();
     let workspace = shell.root.compute_bounds(window).unwrap();
     assert!(bounds.height() + 80.0 < workspace.height(), "{bounds:?}");
-    assert!(bounds.y() > workspace.y() + 20.0);
+    assert!((bounds.y() - workspace.y() - 12.0).abs() <= 2.0);
     eprintln!("Frosted dock compact={compact}: {bounds:?} in {workspace:?}");
     assert_eq!(bounds.width() < 88.0, compact);
 }
@@ -1169,7 +1183,7 @@ fn check_floating_player(window: &adw::ApplicationWindow) {
         .unwrap();
     let bounds = bar.compute_bounds(window).unwrap();
     let width: f32 = num_traits::cast(window.width()).unwrap();
-    assert!(bounds.x() >= 48.0, "{bounds:?}");
+    assert!((12.0..=20.0).contains(&bounds.x()), "{bounds:?}");
     assert!((width - bounds.width() - 2.0 * bounds.x()).abs() < 5.0);
 }
 
@@ -1372,10 +1386,17 @@ fn check_header(window: &adw::ApplicationWindow, title: &str, has_tools: bool) {
         .find(|widget| {
             widget
                 .downcast_ref::<gtk4::Label>()
-                .is_some_and(|label| label.label() == crate::APP_NAME)
+                .is_some_and(|label| label.text() == crate::APP_NAME)
         })
         .unwrap();
     assert_mapped_in(brand, window);
+    assert_eq!(
+        children
+            .iter()
+            .filter(|widget| widget.has_css_class("brand-mark"))
+            .count(),
+        1
+    );
     let entry = children
         .iter()
         .find(|widget| widget.is::<gtk4::SearchEntry>())
@@ -1536,7 +1557,7 @@ fn detail_views(
         check_header(
             window,
             match name {
-                "album" => "Blue Horizon",
+                "album" => "Beyond the Breakwater",
                 "playlist" => "Sea Glass Sessions",
                 _ => "Northern Lights",
             },
@@ -1581,7 +1602,25 @@ fn detail_views(
                 &crate::ui::playlist_submenu(&[]),
             ));
         }
-        save(&format!("frosted-{name}-detail"));
+        if name == "album" {
+            resize_fixture(window, 1260, 770);
+            let facts = || widgets_with_class(window, "album-facts");
+            wait_for("wide album details mapped", || !facts().is_empty());
+            let panel = facts().remove(0);
+            let roots = Rc::new(Cell::new(0));
+            let count = roots.clone();
+            panel.connect_root_notify(move |_| count.set(count.get() + 1));
+            assert_mapped_in(&panel, window);
+            save("frosted-album-detail");
+            resize_fixture(window, 650, 510);
+            wait_for("album details collapse into More info", || {
+                !panel.is_mapped()
+            });
+            assert_eq!(roots.get(), 0);
+            resize_fixture(window, 1120, 710);
+        } else {
+            save(&format!("frosted-{name}-detail"));
+        }
         if name == "playlist" {
             let changes = Rc::new(Cell::new(0));
             let count = changes.clone();
@@ -1615,7 +1654,7 @@ fn detail_views(
             resize_fixture(window, 1120, 710);
         }
         if name == "album" {
-            search.set_text("Blue Horizon");
+            search.set_text("Beyond the Breakwater");
             wait_for("search opens from the detail toolbar", || {
                 navigation
                     .visible_page()
@@ -1623,7 +1662,7 @@ fn detail_views(
                     .as_deref()
                     == Some("search")
             });
-            assert_eq!(shell.search_page.query(), "Blue Horizon");
+            assert_eq!(shell.search_page.query(), "Beyond the Breakwater");
             navigation.pop();
             wait_for("search returns to the album", || {
                 navigation.visible_page().as_ref() == Some(page)

@@ -354,17 +354,21 @@ impl AppShell {
 
         appearance.bind_workspace({
             let sidebar_toolbar = sidebar_toolbar.downgrade();
+            let sidebar_header = sidebar_header.downgrade();
             let sidebar_scroll = sidebar_scroll.downgrade();
             let artists = Rc::downgrade(&artists_page);
             let playlists = Rc::downgrade(&playlists_page);
             move |layout| {
                 let dock = layout.navigation == super::design::NavigationLayout::Dock;
+                if let Some(header) = sidebar_header.upgrade() {
+                    header.set_visible(!dock);
+                }
                 if let (Some(toolbar), Some(scroll)) =
                     (sidebar_toolbar.upgrade(), sidebar_scroll.upgrade())
                 {
                     scroll.set_propagate_natural_height(dock);
                     toolbar.set_valign(if dock {
-                        gtk4::Align::Center
+                        gtk4::Align::Start
                     } else {
                         gtk4::Align::Fill
                     });
@@ -385,6 +389,27 @@ impl AppShell {
             "design-control-group",
         ]);
         library_header.append(&library_tools);
+        appearance.bind_workspace(glib::clone!(
+            #[weak]
+            library_header,
+            #[weak]
+            library_tools,
+            #[weak]
+            content_title,
+            move |layout| {
+                let editorial = layout.header == super::design::HeaderLayout::Editorial;
+                if editorial && content_title.parent().as_ref() == Some(library_tools.upcast_ref())
+                {
+                    library_tools.remove(&content_title);
+                    library_header.prepend(&content_title);
+                } else if !editorial
+                    && content_title.parent().as_ref() == Some(library_header.upcast_ref())
+                {
+                    library_header.remove(&content_title);
+                    library_tools.prepend(&content_title);
+                }
+            }
+        ));
         let header_surface = super::header::surface(&content_header);
         let search_stack = gtk4::Stack::builder()
             .hhomogeneous(false)

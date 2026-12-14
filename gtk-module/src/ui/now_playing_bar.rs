@@ -521,7 +521,14 @@ impl NowPlayingBar {
 
         content.append(&left_box);
         content.append(&playback_box);
-        content.append(&output);
+        let output_slot = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        output_slot.set_valign(gtk::Align::Center);
+        output.set_hexpand(true);
+        output_slot.append(&output);
+        content.append(&output_slot);
+        let balance = gtk::SizeGroup::new(gtk::SizeGroupMode::None);
+        balance.add_widget(&left_box);
+        balance.add_widget(&output_slot);
 
         let separator = gtk::Separator::builder()
             .orientation(gtk::Orientation::Horizontal)
@@ -581,6 +588,10 @@ impl NowPlayingBar {
             let full_transport = now_playing.transport.clone();
             let full_actions = now_playing.actions.clone();
             let full_clamp = now_playing.clamp.clone();
+            let footer = now_playing.footer.clone();
+            let footer_transport = now_playing.footer_transport.clone();
+            let footer_actions = now_playing.footer_actions.clone();
+            let stage_label = now_playing.stage_label.clone();
             let fullscreen_queue = now_playing.queue_button().clone();
             let details = now_playing.details.clone();
             let cover = cover.clone();
@@ -598,7 +609,7 @@ impl NowPlayingBar {
                 let compact = layout.size == PlayerSize::Compact && !fullscreen;
                 let floating_full = fullscreen && layout.floating;
                 let (cover_min, cover_max, inset, gap) = if floating_full {
-                    (214, 430, 12, 22)
+                    (220, 486, 12, 34)
                 } else if fullscreen {
                     (120, 450, 16, 12)
                 } else if layout.floating && compact {
@@ -624,7 +635,7 @@ impl NowPlayingBar {
                 if into_full {
                     content.remove(&left_box);
                     playback_box.remove(&controls_box);
-                    content.remove(&output);
+                    output_slot.remove(&output);
                     full.prepend(&left_box);
                     full_transport.prepend(&controls_box);
                 } else if into_bar {
@@ -633,7 +644,7 @@ impl NowPlayingBar {
                     full_actions.remove(&output);
                     full_actions.remove(&full_volume);
                     content.prepend(&left_box);
-                    content.append(&output);
+                    output_slot.append(&output);
                     playback_box.prepend(&controls_box);
                 }
                 let artwork_wrapped = artwork_layout.parent().is_some();
@@ -680,13 +691,19 @@ impl NowPlayingBar {
                     full_actions.append(&full_volume);
                     full_actions.append(&output);
                 }
-                let transport_parent = if floating_full { &text_column } else { &full };
+                let transport_parent = if floating_full {
+                    &footer_transport
+                } else {
+                    &full
+                };
+                footer.set_visible(floating_full);
+                full_transport.set_hexpand(floating_full);
                 if full_transport.parent().as_ref() != Some(transport_parent.upcast_ref()) {
                     if let Some(parent) = full_transport.parent().and_downcast::<gtk::Box>() {
                         parent.remove(&full_transport);
                     }
                     if floating_full {
-                        text_column.append(&full_transport);
+                        footer_transport.append(&full_transport);
                     } else {
                         full.insert_child_after(
                             &full_transport,
@@ -694,13 +711,18 @@ impl NowPlayingBar {
                         );
                     }
                 }
-                if full_actions.parent().as_ref() != Some(transport_parent.upcast_ref()) {
+                let actions_parent = if floating_full {
+                    &footer_actions
+                } else {
+                    &full
+                };
+                if full_actions.parent().as_ref() != Some(actions_parent.upcast_ref()) {
                     if let Some(parent) = full_actions.parent().and_downcast::<gtk::Box>() {
                         parent.remove(&full_actions);
                     }
-                    transport_parent.append(&full_actions);
+                    actions_parent.append(&full_actions);
                 }
-                full_clamp.set_maximum_size(if floating_full { 1210 } else { 680 });
+                full_clamp.set_maximum_size(if floating_full { 1270 } else { 680 });
                 full_clamp.set_tightening_threshold(if floating_full { 1080 } else { 500 });
                 full_actions.set_orientation(if floating_full {
                     gtk::Orientation::Horizontal
@@ -720,12 +742,16 @@ impl NowPlayingBar {
                     metadata.set_child(None::<&gtk::Widget>);
                     metadata.set_visible(false);
                     text_column.prepend(&track_info_box);
+                    text_column.prepend(&stage_label);
+                    stage_label.set_visible(true);
                 } else if !floating_full && metadata.child().is_none() {
+                    text_column.remove(&stage_label);
                     text_column.remove(&track_info_box);
                     metadata.set_child(Some(&track_info_box));
                     metadata.set_visible(true);
                 }
-                text_column.set_width_request(if floating_full { 252 } else { -1 });
+                text_column.set_width_request(if floating_full { 280 } else { -1 });
+                text_column.set_spacing(if floating_full { 12 } else { 16 });
                 metadata.set_propagate_natural_width(fullscreen && !floating_full);
                 metadata.set_min_content_width(if floating_full {
                     92
@@ -734,20 +760,33 @@ impl NowPlayingBar {
                 } else {
                     92
                 });
-                player_clamp.set_maximum_size(if layout.floating {
-                    if layout.size == PlayerSize::Compact {
-                        990
-                    } else {
-                        1110
-                    }
+                player_clamp.set_maximum_size(i32::MAX);
+                player_clamp.set_tightening_threshold(i32::MAX);
+                let balanced = layout.floating && !fullscreen && !compact;
+                balance.set_mode(if balanced {
+                    gtk::SizeGroupMode::Horizontal
                 } else {
-                    i32::MAX
+                    gtk::SizeGroupMode::None
                 });
-                player_clamp.set_tightening_threshold(if layout.floating { 900 } else { i32::MAX });
+                output_slot.set_hexpand(balanced);
+                if balanced && quality.parent().as_ref() != Some(output_slot.upcast_ref()) {
+                    track_info_box.remove(&quality);
+                    output_slot.prepend(&quality);
+                } else if !balanced && quality.parent().as_ref() == Some(output_slot.upcast_ref()) {
+                    output_slot.remove(&quality);
+                    track_info_box.append(&quality);
+                }
+                quality.set_halign(if balanced {
+                    gtk::Align::End
+                } else {
+                    gtk::Align::Fill
+                });
+                playback_box.set_width_request(if balanced { 264 } else { -1 });
                 player_clamp.set_margin_top(if layout.floating { 6 } else { 0 });
                 player_clamp.set_margin_bottom(if layout.floating { 13 } else { 0 });
                 bar.set_margin_start(if layout.floating { 16 } else { 0 });
                 bar.set_margin_end(if layout.floating { 16 } else { 0 });
+                output.set_hexpand(!fullscreen);
                 output.set_halign(if fullscreen {
                     gtk::Align::Center
                 } else {

@@ -91,7 +91,7 @@ impl ArtistDetailPage {
             DetailType::Artist(artist_id),
         );
 
-        let scaffold = build_detail_scaffold(&header.header_section, {
+        let scaffold = build_detail_scaffold(&header.header_section, None, {
             let controls = controls.clone();
             move |index| {
                 controls.play_top_tracks(artist_id, index);

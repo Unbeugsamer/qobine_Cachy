@@ -41,6 +41,7 @@ pub struct AlbumDetailPage {
     title: gtk::Label,
     artist_box: gtk::Box,
     meta: gtk::Label,
+    album_info: gtk::Box,
     actions: DetailActions,
 
     content: gtk::Box,
@@ -116,7 +117,15 @@ impl AlbumDetailPage {
             DetailType::Album(album_id.clone()),
         );
 
-        let scaffold = build_detail_scaffold(&header.header_section, {
+        let album_info = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(12)
+            .valign(gtk::Align::Start)
+            .width_request(165)
+            .css_classes(["album-facts"])
+            .visible(false)
+            .build();
+        let scaffold = build_detail_scaffold(&header.header_section, Some(&album_info), {
             let controls = controls.clone();
             let album_id = album_id.clone();
             move |index| {
@@ -151,6 +160,7 @@ impl AlbumDetailPage {
             title,
             artist_box,
             meta,
+            album_info,
             tracks_list,
             load: DetailLoad::default(),
             track_rows: Rc::new(RefCell::new(HashMap::new())),
@@ -165,7 +175,14 @@ impl AlbumDetailPage {
 
     #[cfg(test)]
     pub(crate) fn fixture_render(&self, artwork: &gtk::gdk::Texture) {
-        self.title.set_label("Blue Horizon");
+        self.title.set_label("Beyond the Breakwater");
+        fill_album_facts(
+            &self.album_info,
+            Some(2026),
+            Some("North Current"),
+            Some(24),
+            Some(96.0),
+        );
         self.artist_box
             .append(&gtk::Label::new(Some("Northern Lights")));
         self.meta.set_label("2026 · 48 min · Hi-res");
@@ -190,6 +207,7 @@ impl AlbumDetailPage {
         let title = self.title.clone();
         let artist_box = self.artist_box.clone();
         let meta = self.meta.clone();
+        let album_info = self.album_info.clone();
         let tracks_list = self.tracks_list.clone();
         let track_rows = self.track_rows.clone();
         let current_selected_id = self.current_selected_id.clone();
@@ -210,6 +228,13 @@ impl AlbumDetailPage {
             ) {
                 Ok(((album, suggestions), favorites)) => {
                     title.set_label(&album.title);
+                    fill_album_facts(
+                        &album_info,
+                        album.release_year,
+                        album.label.as_deref(),
+                        album.bit_depth,
+                        album.sampling_rate,
+                    );
 
                     while let Some(child) = artist_box.first_child() {
                         artist_box.remove(&child);
@@ -334,6 +359,17 @@ impl AlbumDetailPage {
                             .selectable(false)
                             .build();
 
+                        let facts = gtk::Box::builder()
+                            .orientation(gtk::Orientation::Vertical)
+                            .spacing(10)
+                            .build();
+                        fill_album_facts(
+                            &facts,
+                            dialog_album.release_year,
+                            dialog_album.label.as_deref(),
+                            dialog_album.bit_depth,
+                            dialog_album.sampling_rate,
+                        );
                         let label_text = dialog_album
                             .label
                             .clone()
@@ -372,6 +408,12 @@ impl AlbumDetailPage {
                         sidebar.append(&artist_label);
                         sidebar.append(&album_label);
                         sidebar.append(&released_label);
+                        if let Some(window) = button.root().and_downcast::<adw::ApplicationWindow>()
+                            && window.has_css_class("editorial-layout")
+                        {
+                            released_label.set_visible(false);
+                            sidebar.append(&facts);
+                        }
                         sidebar.append(&tracks_label);
 
                         if !dialog_album.awards.is_empty() {
@@ -533,5 +575,64 @@ fn update_current_playing(
 fn clear_listbox(list: &gtk::ListBox) {
     while let Some(child) = list.first_child() {
         list.remove(&child);
+    }
+}
+
+fn fill_album_facts(
+    panel: &gtk::Box,
+    released: Option<u32>,
+    label: Option<&str>,
+    bit_depth: Option<u32>,
+    rate: Option<f32>,
+) {
+    while let Some(child) = panel.first_child() {
+        panel.remove(&child);
+    }
+    let rate = rate.filter(|rate| rate.is_finite() && *rate > 0.0);
+    let quality = match (bit_depth.filter(|depth| *depth > 0), rate) {
+        (Some(bits), Some(rate)) => Some(format!("{bits} bit / {rate} kHz")),
+        (Some(bits), None) => Some(format!("{bits} bit")),
+        (None, Some(rate)) => Some(format!("{rate} kHz")),
+        (None, None) => None,
+    };
+    let year = released
+        .filter(|year| *year > 0)
+        .map(|year| year.to_string());
+    let fields = [
+        ("Released", year.as_deref()),
+        ("Label", label.filter(|label| !label.trim().is_empty())),
+        ("Catalog quality", quality.as_deref()),
+    ];
+    let available = fields.iter().any(|(_, value)| value.is_some());
+    panel.set_visible(available);
+    if !available {
+        return;
+    }
+    let heading = gtk::Label::builder()
+        .label("Album details")
+        .xalign(0.0)
+        .css_classes(["heading"])
+        .accessible_role(gtk::AccessibleRole::Heading)
+        .build();
+    panel.append(&heading);
+    for (caption, value) in fields {
+        let Some(value) = value else { continue };
+        let row = gtk::Box::new(gtk::Orientation::Vertical, 3);
+        let caption = gtk::Label::builder()
+            .label(caption)
+            .xalign(0.0)
+            .css_classes(["caption", "dim-label"])
+            .build();
+        let value = gtk::Label::builder()
+            .label(value)
+            .xalign(0.0)
+            .wrap(true)
+            .wrap_mode(pango::WrapMode::WordChar)
+            .max_width_chars(21)
+            .selectable(true)
+            .build();
+        row.append(&caption);
+        row.append(&value);
+        panel.append(&row);
     }
 }

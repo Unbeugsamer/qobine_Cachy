@@ -86,6 +86,7 @@ impl GlobalHeader {
         let bar = adw::HeaderBar::builder()
             .title_widget(&entries)
             .show_back_button(false)
+            .centering_policy(adw::CenteringPolicy::Strict)
             .visible(false)
             .css_classes([
                 "design-global-header",
@@ -95,15 +96,37 @@ impl GlobalHeader {
                 "main-toolbar",
             ])
             .build();
+        // KDE can place a native icon/menu slot in gtk-decoration-layout.
+        // Keep the remaining controls in the desktop's configured order.
+        gtk::Settings::for_display(&bar.display())
+            .bind_property("gtk-decoration-layout", &bar, "decoration-layout")
+            .transform_to(|_, layout: Option<String>| {
+                Some(layout.map(|layout| {
+                    layout
+                        .split(':')
+                        .map(|side| {
+                            side.split(',')
+                                .filter(|item| !matches!(item.trim(), "icon" | "menu"))
+                                .collect::<Vec<_>>()
+                                .join(",")
+                        })
+                        .collect::<Vec<_>>()
+                        .join(":")
+                }))
+            })
+            .sync_create()
+            .build();
         let brand = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let mark = gtk::Image::from_icon_name("qobine-frosted-wave-symbolic");
         mark.add_css_class("brand-mark");
         brand.append(&mark);
         let name = gtk::Label::builder()
-            .label(crate::APP_NAME)
+            .label("<b>Qobine</b> <span weight='normal'>Plasma</span>")
+            .use_markup(true)
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .css_classes(["heading"])
             .build();
+        name.add_css_class("editorial-brand");
         brand.append(&name);
         bar.pack_start(&brand);
         let back = gtk::Button::builder()
