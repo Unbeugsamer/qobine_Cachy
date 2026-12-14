@@ -57,6 +57,25 @@ Skalierung, echte Wiedergabe, NVIDIA-Treiber, VRAM und das Verhalten unter
 KWin bleiben praktisch zu prüfen. Die sechs Motive der CI sind in der
 [GTK-QA](../gtk-module/QA.md#frosted-fusion) beschrieben.
 
+**Messgrenzen und Nachprüfung.** Unter X11 erfasste der Pixeltest mit
+Cairo und OpenGL an einer einzelnen Pixelreihe die Fensterdekoration.
+Der Test zeichnet nun den vollständigen Clientbereich in den Koordinaten
+der gemessenen Widgets auf. Grenzwert und Material sind unverändert.
+Je 28 GTK-Tests bestanden mit Xvfb/Cairo und Weston/Vulkan mit AT-SPI.
+Im separaten OpenGL-Softwaretest mit 1.200 Alben betrugen die
+Scrollintervalle (Median / 95. Perzentil) für Classic 117 / 161 ms,
+Frosted ohne Glas 121 / 167 ms und bei hoher Intensität 167 / 262 ms.
+In zwei Sekunden Stillstand wurden jeweils null Frames gemessen.
+Der Prozess lag bei etwa 511–514 MiB RSS. Diese kurzen Cloud-Messungen
+mit parallelem Paketbau sind kein Leistungsnachweis für Desktop-GPUs.
+
+Ein isoliertes lokales Testpaket mit dem neuen GTK-Binary startete
+offline mit frischem und aktualisiertem synthetischem Profil.
+SQLite-Integrität und Prüfsummen von Einstellungen und beiden
+verschlüsselten Datensätzen blieben erhalten. Der separate Updateversuch
+meldete einen fehlenden Barrierefreiheitsbus im Container. Die
+Displaytests nutzen eine eigene geprüfte AT-SPI-Sitzung.
+
 ### Bisherige Entwicklungsstände
 
 [Gemeinsamer Frosted-Header und Lauftext](#gemeinsamer-frosted-header-und-lauftext)

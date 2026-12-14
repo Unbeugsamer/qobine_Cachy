@@ -910,7 +910,14 @@ fn check_live_blur(
 ) {
     let bounds = surface.compute_bounds(window).unwrap();
     let header = surface.has_css_class("design-header-surface");
-    let before_artwork = capture_window(window);
+    // WidgetPaintable includes the X11 decoration in a window snapshot.
+    // Probe at 1:1 in the client coordinates used by compute_bounds instead.
+    let client = window.content().unwrap();
+    assert_eq!(
+        (client.width(), client.height()),
+        (window.width(), window.height())
+    );
+    let before_artwork = capture_widget(&client);
     let stripes = (0..64)
         .flat_map(|y| {
             (0..64).flat_map(move |x| {
@@ -943,7 +950,7 @@ fn check_live_blur(
     pump_for(Duration::from_millis(110));
     let native = window.has_css_class("native-glass");
     if native {
-        let filtered = capture_window(window);
+        let filtered = capture_widget(&client);
         // Keep the material, clip and layout identical while isolating the filter.
         let comparison = gtk4::CssProvider::new();
         comparison.load_from_string(".probe-unfiltered { backdrop-filter: none; }");
@@ -955,7 +962,7 @@ fn check_live_blur(
         );
         surface.add_css_class("probe-unfiltered");
         pump_for(Duration::from_millis(100));
-        let fallback = capture_window(window);
+        let fallback = capture_widget(&client);
         surface.remove_css_class("probe-unfiltered");
         gtk4::style_context_remove_provider_for_display(&display, &comparison);
         check_glass_clip(&filtered, &fallback, bounds, header);
@@ -963,7 +970,7 @@ fn check_live_blur(
         if area == "local title" {
             window.remove_css_class("native-glass");
             pump_for(Duration::from_millis(100));
-            let opaque = capture_window(window);
+            let opaque = capture_widget(&client);
             assert!(stripe_contrast(&opaque, regions) < 0.5);
             window.add_css_class("native-glass");
         }
