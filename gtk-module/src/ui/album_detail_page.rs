@@ -129,9 +129,8 @@ impl AlbumDetailPage {
         let tracks_list = scaffold.tracks_list;
 
         let toolbar = adw::ToolbarView::new();
-        let nav_bar = super::search_page::detail_headerbar("Album", &title);
-        let header_surface = super::header::surface(&nav_bar);
-        toolbar.add_top_bar(&header_surface);
+        let nav_bar = super::header::detail_bar(&toolbar);
+        toolbar.add_top_bar(&nav_bar);
         toolbar.set_content(Some(&stack));
         super::frosted::underlay_toolbar(&toolbar, &stack, true);
 

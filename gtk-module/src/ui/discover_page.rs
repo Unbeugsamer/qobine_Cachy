@@ -198,6 +198,7 @@ impl DiscoverPage {
     fn show_new_releases(&self, genres: &[Genre], albums: &[AlbumSimple]) {
         let title = gtk::Label::builder()
             .label("Discover")
+            .accessible_role(gtk::AccessibleRole::Heading)
             .xalign(0.0)
             .hexpand(true)
             .css_classes(["title-1"])
@@ -224,19 +225,6 @@ impl DiscoverPage {
             section.append(&album_scroller(albums, &self.on_open_album));
             self.root.append(&section);
         }
-        super::frosted::observe_window(
-            &header,
-            glib::clone!(
-                #[weak]
-                title,
-                move |window| {
-                    let floating = window.has_css_class("frosted-style");
-                    title.set_label(if floating { "New releases" } else { "Discover" });
-                    title.set_visible(!floating || have_releases);
-                    releases.set_visible(!floating && have_releases);
-                }
-            ),
-        );
     }
 
     fn clear(&self) {

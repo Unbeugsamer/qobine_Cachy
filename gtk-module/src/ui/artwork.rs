@@ -278,6 +278,21 @@ fn decode(bytes: &[u8], target: u32) -> Option<Artwork> {
     })
 }
 
+/// Original synthetic cover art from the design study. Only linked into
+/// the GTK test binary, decoded once and only for requested captures.
+#[cfg(test)]
+pub(super) fn study_cover(index: usize) -> gdk::MemoryTexture {
+    thread_local! {
+        static COVERS: [gdk::MemoryTexture; 4] = [
+            include_bytes!("../../qa/fusion/cover0.jpg").as_slice(),
+            include_bytes!("../../qa/fusion/cover1.jpg").as_slice(),
+            include_bytes!("../../qa/fusion/cover2.jpg").as_slice(),
+            include_bytes!("../../qa/fusion/cover3.jpg").as_slice(),
+        ].map(|bytes| decode(bytes, 640).unwrap().texture().clone());
+    }
+    COVERS.with(|covers| covers[index % covers.len()].clone())
+}
+
 fn read_cached(path: &Path, target: u32) -> Option<Artwork> {
     if !path.symlink_metadata().ok()?.is_file() {
         return None;

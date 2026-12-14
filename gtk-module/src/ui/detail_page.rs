@@ -146,6 +146,18 @@ pub(super) fn build_detail_header(
         .css_classes(["design-detail-metadata"])
         .build();
 
+    let kind = match &favorite_button_type {
+        DetailType::Album(_) => "ALBUM",
+        DetailType::Artist(_) => "ARTIST",
+        DetailType::Playlist(_) => "PLAYLIST",
+    };
+    let kicker = gtk::Label::builder()
+        .label(kind)
+        .xalign(0.0)
+        .visible(false)
+        .css_classes(["detail-kind"])
+        .build();
+    header_text.append(&kicker);
     for row in &text_rows {
         header_text.append(row);
     }
@@ -306,8 +318,14 @@ pub(super) fn build_detail_header(
     header_section.append(&cover_column);
     header_section.append(&header_text);
     super::frosted::tint_detail(&header_section, &cover);
+    let section = header_section.downgrade();
     super::frosted::observe_window(&header_section, move |window| {
-        let floating = window.has_css_class("frosted-style");
+        let floating = window.has_css_class("editorial-layout");
+        kicker.set_visible(floating);
+        cover_column.set_maximum_size(if floating { 244 } else { 200 });
+        if let Some(section) = section.upgrade() {
+            section.set_spacing(if floating { 22 } else { 12 });
+        }
         for row in &text_rows {
             if let Some(label) = row.downcast_ref::<gtk::Label>() {
                 label.set_xalign(if floating { 0.0 } else { 0.5 });
@@ -382,6 +400,15 @@ pub fn build_detail_scaffold(
         .build();
 
     content.append(header_section);
+    let tracks_title = gtk::Label::builder()
+        .label("Tracks")
+        .xalign(0.0)
+        .margin_start(12)
+        .css_classes(["title-2"])
+        .accessible_role(gtk::AccessibleRole::Heading)
+        .visible(false)
+        .build();
+    content.append(&tracks_title);
     content.append(&tracks_list);
 
     let clamp = adw::Clamp::builder()
@@ -393,6 +420,21 @@ pub fn build_detail_scaffold(
         .valign(gtk::Align::Start)
         .build();
 
+    super::frosted::observe_window(&content, {
+        let clamp = clamp.downgrade();
+        let list = tracks_list.downgrade();
+        let title = tracks_title.downgrade();
+        move |window| {
+            let editorial = window.has_css_class("editorial-layout");
+            if let Some(clamp) = clamp.upgrade() {
+                clamp.set_maximum_size(if editorial { 1180 } else { 900 });
+                clamp.set_tightening_threshold(if editorial { 1000 } else { 700 });
+            }
+            if let (Some(list), Some(title)) = (list.upgrade(), title.upgrade()) {
+                title.set_visible(editorial && list.is_visible());
+            }
+        }
+    });
     let scroller = gtk::ScrolledWindow::builder()
         .css_classes(["glass-scroll"])
         .vexpand(true)
@@ -405,7 +447,26 @@ pub fn build_detail_scaffold(
         .build();
 
     stack.add_named(&spinner_box, Some("loading"));
-    stack.add_named(&scroller, Some("content"));
+    // Measure the detail pane after the dock, independently of window width.
+    // Only the editorial stylesheet uses this class. Keep the same scroller,
+    // adjustments and action widgets across the threshold.
+    let viewport = adw::BreakpointBin::builder()
+        .width_request(300)
+        .height_request(96)
+        .child(&scroller)
+        .build();
+    let wide = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+        adw::BreakpointConditionLengthType::MinWidth,
+        680.0,
+        adw::LengthUnit::Sp,
+    ));
+    wide.add_setter(
+        &content,
+        "css-classes",
+        Some(&["detail-wide"].as_slice().to_value()),
+    );
+    viewport.add_breakpoint(wide);
+    stack.add_named(&viewport, Some("content"));
     stack.set_visible_child_name("loading");
 
     DetailScaffoldParts {

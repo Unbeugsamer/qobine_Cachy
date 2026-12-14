@@ -76,7 +76,10 @@ impl PlaylistDetailPage {
             .css_classes(vec!["dim-label"])
             .build();
 
-        let owner = gtk::Label::builder().wrap(true).build();
+        let owner = gtk::Label::builder()
+            .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
+            .build();
 
         let play_button = gtk::Button::builder()
             .label("Play")
@@ -194,7 +197,7 @@ impl PlaylistDetailPage {
         let tracks_list = scaffold.tracks_list;
 
         let toolbar = adw::ToolbarView::new();
-        let nav_bar = super::search_page::detail_headerbar("Playlist", &title);
+        let nav_bar = super::header::detail_bar(&toolbar);
         let header_surface = super::header::surface(&nav_bar);
         toolbar.add_top_bar(&header_surface);
         toolbar.set_content(Some(&stack));

@@ -454,7 +454,11 @@ pub(super) fn visible_album_columns(window: &adw::ApplicationWindow) -> usize {
 }
 
 pub(super) fn fixture_art(index: usize) -> gdk::MemoryTexture {
-    fixture_art_sized(index, 64, 64)
+    if std::env::var_os("QOBINE_UI_SCREENSHOTS").is_some() {
+        crate::ui::artwork::study_cover(index)
+    } else {
+        fixture_art_sized(index, 64, 64)
+    }
 }
 
 pub(super) fn fixture_art_sized(index: usize, width: u8, height: u8) -> gdk::MemoryTexture {

@@ -1,5 +1,6 @@
 <gresources>
   <gresource prefix="/io/github/unbeugsamer/QobinePlasma">
+    <file>frosted-icons/scalable/actions/qobine-frosted-wave-symbolic.svg</file>
     <file>frosted-icons/scalable/actions/qobine-frosted-discover-symbolic.svg</file>
     <file>frosted-icons/scalable/actions/qobine-frosted-favorites-symbolic.svg</file>
     <file>frosted-icons/scalable/actions/qobine-frosted-albums-symbolic.svg</file>

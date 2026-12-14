@@ -36,6 +36,9 @@ use crate::{UiEvent, UiEventSender};
 
 #[derive(Clone)]
 pub struct AppShell {
+    workspace: gtk4::Box,
+    global: super::header::GlobalHeader,
+    search_stack: gtk4::Stack,
     root: adw::NavigationSplitView,
     content: adw::ToolbarView,
     sidebar: gtk4::ListBox,
@@ -163,12 +166,10 @@ impl AppShell {
         content_header.set_css_classes(&["design-toolbar", "main-toolbar"]);
         let (search_clamp, header_search) = super::search_page::launcher();
         content_header.set_title_widget(Some(&search_clamp));
-        let header_title = super::header::heading("Albums");
-        content_header.pack_start(&header_title);
 
         let content_title = gtk4::Label::builder()
             .label("Albums")
-            .css_classes(["title-3"])
+            .css_classes(["title-3", "design-page-title"])
             .accessible_role(gtk4::AccessibleRole::Heading)
             .build();
         let create_playlist_button = gtk4::Button::builder()
@@ -248,6 +249,22 @@ impl AppShell {
             .max_width_chars(32)
             .hexpand(true)
             .build();
+        appearance.bind_workspace(glib::clone!(
+            #[weak]
+            content_title,
+            #[weak]
+            filter_entry,
+            move |layout| {
+                let editorial = layout.header == super::design::HeaderLayout::Editorial;
+                content_title.set_hexpand(editorial);
+                content_title.set_xalign(if editorial { 0.0 } else { 0.5 });
+                filter_entry.set_halign(if editorial {
+                    gtk4::Align::End
+                } else {
+                    gtk4::Align::Fill
+                });
+            }
+        ));
         let favorite_actions = favorite_tracks_page.actions();
         let library_tools = adw::WrapBox::builder()
             .css_classes(["library-tools"])
@@ -369,6 +386,23 @@ impl AppShell {
         ]);
         library_header.append(&library_tools);
         let header_surface = super::header::surface(&content_header);
+        let search_stack = gtk4::Stack::builder()
+            .hhomogeneous(false)
+            .vhomogeneous(false)
+            .build();
+        let (catalog, catalog_bar) = search_page.toolbar();
+        let (personal, personal_bar) = library_search.toolbar();
+        search_stack.add_named(&catalog, Some("catalog"));
+        search_stack.add_named(&personal, Some("library"));
+        let global = super::header::GlobalHeader::new(
+            appearance,
+            &header_account,
+            [&content_header, &catalog_bar, &personal_bar],
+        );
+        let workspace = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        workspace.append(&global.bar);
+        workspace.append(&split_view);
+
         header_surface.add_css_class("library-header-surface");
         header_surface.append(&library_header);
         content_toolbar.add_top_bar(&header_surface);
@@ -398,7 +432,7 @@ impl AppShell {
             let library_header = library_header.downgrade();
             let sort_button = sort_button.downgrade();
             let filter_entry = filter_entry.clone();
-            let header_title = header_title.clone();
+
             let content_title = content_title.clone();
 
             move |stack| {
@@ -417,13 +451,12 @@ impl AppShell {
                     return;
                 };
                 let library = is_library_view(name.as_str());
-                tools.set_visible(library || (!header_title.is_visible() && name == "queue"));
+                tools.set_visible(library || name == "queue");
                 filter_entry.set_visible(library);
                 sort.set_visible(library);
                 favorite_actions.set_visible(name == "tracks");
                 create_playlist_button.set_visible(name == "playlists");
                 content_title.set_label(title);
-                header_title.set_label(title);
 
                 if library {
                     let query = queries
@@ -443,35 +476,12 @@ impl AppShell {
             }
         });
 
-        super::frosted::observe_window(
-            &header_surface,
-            glib::clone!(
-                #[weak]
-                stack,
-                #[weak]
-                header_title,
-                #[weak]
-                content_title,
-                #[weak]
-                search_clamp,
-                #[weak]
-                library_header,
-                move |window| {
-                    let floating = window.has_css_class("frosted-style");
-                    header_title.set_visible(floating);
-                    content_title.set_visible(!floating);
-                    search_clamp.set_maximum_size(if floating { 360 } else { 480 });
-                    search_clamp.set_tightening_threshold(if floating { 245 } else { 360 });
-                    library_header.set_visible(stack.visible_child_name().is_some_and(|name| {
-                        is_library_view(&name) || (!floating && name == "queue")
-                    }));
-                }
-            ),
-        );
-
         stack.set_visible_child_name("albums");
 
         Self {
+            workspace,
+            global,
+            search_stack,
             root: split_view,
             content: content_toolbar,
             sidebar,
@@ -497,8 +507,8 @@ impl AppShell {
         }
     }
 
-    pub const fn widget(&self) -> &adw::NavigationSplitView {
-        &self.root
+    pub const fn widget(&self) -> &gtk4::Box {
+        &self.workspace
     }
 
     pub fn attach_navigation(
@@ -554,16 +564,12 @@ impl AppShell {
         });
         window.add_action(&queue);
 
-        let search_stack = gtk4::Stack::builder()
-            .hhomogeneous(false)
-            .vhomogeneous(false)
-            .build();
-        search_stack.add_named(&self.search_page.toolbar(), Some("catalog"));
-        search_stack.add_named(&self.library_search.toolbar(), Some("library"));
+        let search_stack = &self.search_stack;
+        self.global.follow(navigation, &root_page, search_stack);
         let search = adw::NavigationPage::builder()
             .title("Search")
             .tag("search")
-            .child(&search_stack)
+            .child(search_stack)
             .build();
         navigation.add(&search);
         search.connect_shown({
@@ -666,6 +672,11 @@ impl AppShell {
                 ) {
                     let _ = WidgetExt::activate_action(&window, "win.catalog-search", None);
                     page.set_query(&query);
+                    // The editorial entry is already mapped above the navigation
+                    // transition. Keep accepting input until the page is shown.
+                    if page.search_entry().is_mapped() {
+                        page.focus();
+                    }
                 }
             }
         });

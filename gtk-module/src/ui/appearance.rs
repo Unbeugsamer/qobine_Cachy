@@ -274,6 +274,11 @@ impl Appearance {
             return;
         };
         let profile = self.activate_profile(&window, self.registry.resolve(&settings.profile_id));
+        set_class(
+            &window,
+            "editorial-layout",
+            profile.workspace.header == design::HeaderLayout::Editorial,
+        );
         let mode = profile.color_mode.resolve(settings.color_mode);
         let density = profile.density.resolve(settings.density);
         let effects = profile.effects.resolve(settings.effects);

@@ -56,8 +56,8 @@
   background-image: radial-gradient(ellipse at 38% 4%, color-mix(in srgb, var(--frost-wash) 20%, transparent), transparent 63%);
 }
 
-/* One filtered plane spans the actual header, including the space between
-   controls. The ToolbarView clips the scroll layer at the same top corners. */
+/* Only the local tools and player overlap scrolling artwork. The global
+   window handle sits outside the scroll layers and needs no blur pass. */
 .frosted-style .glass-top-toolbar {
   border-radius: 18px 18px 0 0;
 }
@@ -69,21 +69,18 @@
 }
 
 .frosted-style .design-header-surface {
-  background-color: var(--frost-surface);
+  background-color: var(--frost-base);
   color: var(--frost-ink);
   border-radius: 18px 18px 12px 12px;
-  padding-bottom: 5px;
-  box-shadow: inset 0 1px var(--frost-glint);
+  box-shadow: none;
 }
 
 .frosted-style.glass-on.native-glass .design-header-surface {
   backdrop-filter: blur(12px);
   background-color: transparent;
-  background-image: linear-gradient(to bottom, var(--frost-glint), transparent 22px),
-    linear-gradient(to bottom,
-    color-mix(in srgb, var(--frost-surface) 70%, transparent),
-    var(--frost-material) calc(100% - 12px),
-    transparent);
+  background-image: linear-gradient(to bottom,
+    color-mix(in srgb, var(--frost-base) 58%, transparent),
+    var(--frost-material) calc(100% - 10px), transparent);
 }
 
 .frosted-style.glass-on.native-glass .player-bar {
@@ -126,15 +123,13 @@
 }
 
 .frosted-style .design-workspace {
-  margin: 12px 12px 0;
+  margin: 0 14px;
 }
 
 .frosted-style .design-navigation,
 .frosted-style .design-toolbar entry.search,
-.frosted-style .design-toolbar-actions,
 .frosted-style .design-toolbar:not(.design-global-header):not(.now-playing-header),
 .frosted-style .now-playing-back,
-.frosted-style .design-detail-hero,
 .frosted-style .player-bar,
 .frosted-style .gallery-playlist,
 .frosted-style .design-now-playing-transport,
@@ -144,13 +139,19 @@
   color: var(--frost-ink);
   border: 1px solid var(--frost-line);
   border-top-color: color-mix(in srgb, var(--frost-line), var(--frost-glint) 48%);
-  border-radius: 20px;
+  border-radius: 16px;
   box-shadow: 0 3px 8px rgb(3 8 20 / 0.14);
 }
 
 .frosted-style .design-navigation {
   margin: 8px 8px 8px 0;
-  padding: 2px;
+  padding: 3px;
+}
+
+.frosted-style .navigation-heading {
+  font-size: 0.88em;
+  font-weight: 700;
+  color: var(--frost-muted);
 }
 
 .frosted-style .design-navigation .navigation-menu {
@@ -161,7 +162,7 @@
 }
 
 .frosted-style .design-navigation row.activatable {
-  border-radius: 14px;
+  border-radius: 10px;
 }
 
 .frosted-style .design-navigation row.activatable:hover {
@@ -170,7 +171,7 @@
 
 .frosted-style .design-navigation row:selected {
   background-color: color-mix(in srgb, var(--accent-bg-color) 27%, var(--frost-control));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-bg-color) 32%, transparent);
+  box-shadow: inset 2px 0 var(--accent-bg-color);
   color: var(--frost-ink);
 }
 
@@ -196,37 +197,47 @@
 
 .frosted-style .design-toolbar.design-global-header {
   margin: 0;
-  padding: 3px 6px;
+  padding: 6px 14px;
   background: transparent;
   border: none;
 }
 
-.frosted-style .design-header-title {
-  margin: 0 4px;
-  font-weight: 750;
+.frosted-style .editorial-header .brand-mark {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 17%, transparent);
+  color: var(--frost-ink);
+  padding: 7px;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px var(--frost-line);
+}
+
+.frosted-style .editorial-header entry.search {
+  background: color-mix(in srgb, var(--frost-control) 56%, transparent);
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--frost-line), inset 0 1px var(--frost-glint);
+  border: none;
+  min-height: 36px;
 }
 
 .frosted-style .search-tools {
-  padding: 0 3px;
   background: transparent;
   box-shadow: none;
 }
 
-.frosted-style .design-toolbar entry.search {
-  border-radius: 999px;
-  background-color: var(--frost-control);
+.frosted-style .design-page-title,
+.frosted-style .discover-tools .title-1 {
+  font-weight: 800;
+  font-size: 1.95em;
+  letter-spacing: -0.5px;
 }
 
-.frosted-style .design-toolbar-actions {
-  padding: 2px 4px;
+.frosted-style .library-tools {
+  padding: 6px 0 10px;
 }
 
-.frosted-style .design-header-surface entry.search,
-.frosted-style .design-header-surface .design-toolbar-actions,
-.frosted-style .design-header-surface windowcontrols {
-  border-radius: 999px;
+.frosted-style .library-tools entry.search,
+.frosted-style .playlist-tools entry.search {
+  border-radius: 9px;
   background: var(--frost-hover);
-  border: none;
   box-shadow: inset 0 0 0 1px var(--frost-line);
 }
 
@@ -247,11 +258,6 @@
 .frosted-style entry.search text placeholder {
   color: var(--frost-muted);
   opacity: 1;
-}
-
-.frosted-style .library-tools .title-3 {
-  font-weight: 800;
-  font-size: 1.14em;
 }
 
 .frosted-style .library-tile {
@@ -335,10 +341,11 @@
 
 .frosted-style list > row.media-track-row,
 .frosted-style .favorite-track-list > row {
-  margin: 2px 0;
+  margin: 0;
   border: none;
-  border-radius: 10px;
-  background-color: color-mix(in srgb, var(--frost-ink) 3%, transparent);
+  border-radius: 8px;
+  box-shadow: inset 0 -1px color-mix(in srgb, var(--frost-ink) 8%, transparent);
+  background-color: transparent;
 }
 
 .frosted-style list > row.media-track-row:hover,
@@ -364,12 +371,13 @@
 }
 
 .frosted-style .design-detail-hero {
-  padding: 14px;
+  padding: 6px 0;
 }
 
 .frosted-style .design-detail-cover {
-  min-width: 144px;
-  min-height: 144px;
+  min-width: 108px;
+  min-height: 108px;
+  box-shadow: 0 4px 10px rgb(3 8 20 / 0.17);
 }
 
 .frosted-style .design-detail-cover > border {
@@ -378,7 +386,24 @@
 
 .frosted-style .design-detail-hero .title-1 {
   font-weight: 800;
-  font-size: 1.7em;
+  font-size: 1.45em;
+}
+
+.frosted-style .detail-wide .design-detail-cover {
+  min-width: 214px;
+  min-height: 214px;
+}
+
+.frosted-style .detail-wide .design-detail-hero .title-1 {
+  font-size: 2.26em;
+  letter-spacing: -0.7px;
+}
+
+.frosted-style .detail-kind {
+  font-weight: 750;
+  font-size: 0.82em;
+  letter-spacing: 1.4px;
+  color: var(--frost-muted);
 }
 
 .frosted-style .design-detail-hero button.pill {
@@ -388,7 +413,7 @@
 }
 
 .frosted-style .player-bar {
-  border-radius: 24px;
+  border-radius: 17px;
   background-color: var(--frost-control);
   box-shadow: 0 4px 10px rgb(3 8 20 / 0.22);
 }
@@ -455,14 +480,14 @@
   --control-hover-fill: color-mix(in srgb, var(--accent-bg-color) 20%, var(--player-control-surface));
   --control-press-fill: color-mix(in srgb, var(--accent-bg-color) 14%, var(--player-control-surface));
   --control-hover-edge: inset 0 0 0 1px var(--player-edge), inset 0 1px rgb(255 255 255 / 0.14);
-  background-color: color-mix(in srgb, var(--accent-bg-color) var(--player-tint, 6%), var(--player-fill, var(--frost-material)));
+  background-color: color-mix(in srgb, var(--accent-bg-color) var(--player-tint, 3%), var(--player-fill, transparent));
   border-radius: 12px;
   color: var(--frost-ink);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--player-edge) 44%, transparent);
+  box-shadow: none;
 }
 
 .frosted-style.glass-on .player-controls button:not(.player-metadata-link) {
-  background-image: linear-gradient(158deg, rgb(255 255 255 / var(--player-light, 0.035)), transparent 68%);
+  background-image: linear-gradient(158deg, rgb(255 255 255 / var(--player-light, 0.022)), transparent 68%);
 }
 
 .frosted-style .player-controls button.player-primary,
@@ -527,7 +552,7 @@
 .frosted-style .player-output-group {
   padding: 1px 3px;
   border-radius: 999px;
-  background: var(--frost-hover);
+  background: transparent;
 }
 
 .frosted-style .design-now-playing-transport,
@@ -545,7 +570,8 @@
 }
 
 .frosted-style .now-playing-view .title-1 {
-  font-size: 2.45em;
+  font-size: 2.68em;
+  letter-spacing: -0.8px;
   font-weight: 800;
 }
 
@@ -557,13 +583,19 @@
 
 .frosted-style.compact { --qobine-cover-size: 128px; }
 
-.frosted-style.glass-on .design-detail-hero.has-detail-tint,
+.frosted-style.glass-on .design-detail-hero.has-detail-tint {
+  background-image: radial-gradient(ellipse at 21% 50%,
+    color-mix(in srgb, var(--detail-cover-tone, transparent) 17%, transparent),
+    transparent 70%);
+}
+
+
 .frosted-style.glass-on .gallery-playlist.has-detail-tint {
   background-image: var(--frost-reflection),
     linear-gradient(116deg, color-mix(in srgb, var(--detail-cover-tone, transparent) 27%, transparent), transparent 79%);
 }
 
-.frosted-style.amoled.glass-on .has-detail-tint {
+.frosted-style.amoled.glass-on .gallery-playlist.has-detail-tint {
   background-image: var(--frost-reflection),
     linear-gradient(116deg, color-mix(in srgb, var(--detail-cover-tone, transparent) 12%, transparent), transparent 79%);
 }
@@ -575,8 +607,7 @@
 .frosted-style.amoled.glass-on .now-playing-artwork-blur { opacity: 0.19; }
 
 .frosted-style.glass-on .design-navigation,
-.frosted-style.glass-on .player-bar,
-.frosted-style.glass-on .design-detail-hero {
+.frosted-style.glass-on .player-bar {
   border-top-color: rgb(226 242 255 / var(--glass-edge, 0.28));
   box-shadow: inset 0 1px rgb(240 247 255 / 0.17), 0 5px 13px rgb(3 8 20 / 0.25);
 }

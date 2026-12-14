@@ -199,13 +199,22 @@ pub(super) enum CollectionLayout {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum HeaderLayout {
+    #[default]
+    Page,
+    Editorial,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct WorkspaceLayout {
+    pub(super) header: HeaderLayout,
     pub(super) navigation: NavigationLayout,
     pub(super) collection: CollectionLayout,
     pub(super) icons: IconSet,
 }
 
 const INTEGRATED_WORKSPACE: WorkspaceLayout = WorkspaceLayout {
+    header: HeaderLayout::Page,
     navigation: NavigationLayout::Sidebar,
     collection: CollectionLayout::Tiles,
     icons: IconSet::System,
@@ -382,6 +391,7 @@ static FROSTED: DesignProfile = DesignProfile {
         default: Motion::Normal,
     },
     workspace: WorkspaceLayout {
+        header: HeaderLayout::Editorial,
         navigation: NavigationLayout::Dock,
         collection: CollectionLayout::Gallery,
         icons: IconSet::Frosted,

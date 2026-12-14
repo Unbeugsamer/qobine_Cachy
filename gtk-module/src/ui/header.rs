@@ -1,10 +1,11 @@
 use gtk4::{self as gtk, glib, prelude::*};
 use libadwaita as adw;
 
-use super::frosted::observe_window;
+use super::{appearance::Appearance, design::HeaderLayout};
+use adw::prelude::*;
 
-/// The toolbar's first row retains the native window handle and window buttons.
-/// Each view can add its actual tools below it in the same material surface.
+/// Local tools remain with their scroll surface. Non-editorial profiles
+/// also use the page's native window handle here.
 pub(super) fn surface(bar: &adw::HeaderBar) -> gtk::Box {
     bar.add_css_class("design-global-header");
     bar.add_css_class("design-control-group");
@@ -14,23 +15,6 @@ pub(super) fn surface(bar: &adw::HeaderBar) -> gtk::Box {
         .build();
     surface.append(bar);
     surface
-}
-
-pub(super) fn heading(text: &str) -> gtk::Label {
-    let label = gtk::Label::builder()
-        .label(text)
-        .ellipsize(gtk::pango::EllipsizeMode::End)
-        .max_width_chars(17)
-        .xalign(0.0)
-        .accessible_role(gtk::AccessibleRole::Heading)
-        .css_classes(["design-header-title", "title-3"])
-        .visible(false)
-        .build();
-    label
-        .bind_property("label", &label, "tooltip-text")
-        .sync_create()
-        .build();
-    label
 }
 
 pub(super) fn account_actions() -> (gtk::Box, gtk::Button) {
@@ -57,23 +41,179 @@ pub(super) fn account_actions() -> (gtk::Box, gtk::Button) {
     (actions, account)
 }
 
-pub(super) fn pack_context(bar: &adw::HeaderBar, heading: &gtk::Label) {
-    let (actions, _) = account_actions();
-    actions.set_visible(false);
-    bar.pack_start(heading);
-    bar.pack_end(&actions);
-    observe_window(
-        bar,
+pub(super) fn section_title(text: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .label(text)
+        .xalign(0.0)
+        .visible(false)
+        .accessible_role(gtk::AccessibleRole::Heading)
+        .css_classes(["design-page-title"])
+        .build()
+}
+
+pub(super) fn detail_bar(toolbar: &adw::ToolbarView) -> adw::HeaderBar {
+    let bar = adw::HeaderBar::builder()
+        .css_classes(["design-toolbar"])
+        .build();
+    bar.pack_end(&super::search_page::search_button());
+    super::frosted::observe_window(
+        toolbar,
         glib::clone!(
             #[weak]
-            heading,
-            #[weak]
-            actions,
-            move |window| {
-                let enabled = window.has_css_class("frosted-style");
-                heading.set_visible(enabled);
-                actions.set_visible(enabled);
-            }
+            bar,
+            move |window| bar.set_visible(!window.has_css_class("editorial-layout"))
         ),
     );
+    bar
+}
+
+/// A single window handle above both panes. Only a profile change moves
+/// the three existing entry clamps. Navigation just selects a stack child.
+#[derive(Clone)]
+pub(super) struct GlobalHeader {
+    pub bar: adw::HeaderBar,
+    entries: gtk::Stack,
+    back: gtk::Button,
+}
+
+impl GlobalHeader {
+    pub fn new(
+        appearance: &Appearance,
+        account: &gtk::Button,
+        pages: [&adw::HeaderBar; 3],
+    ) -> Self {
+        let entries = gtk::Stack::builder().hexpand(true).build();
+        let bar = adw::HeaderBar::builder()
+            .title_widget(&entries)
+            .show_back_button(false)
+            .visible(false)
+            .css_classes([
+                "design-global-header",
+                "design-toolbar",
+                "design-control-group",
+                "editorial-header",
+                "main-toolbar",
+            ])
+            .build();
+        let brand = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let mark = gtk::Image::from_icon_name("qobine-frosted-wave-symbolic");
+        mark.add_css_class("brand-mark");
+        brand.append(&mark);
+        let name = gtk::Label::builder()
+            .label(crate::APP_NAME)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .css_classes(["heading"])
+            .build();
+        brand.append(&name);
+        bar.pack_start(&brand);
+        let back = gtk::Button::builder()
+            .icon_name("go-previous-symbolic")
+            .tooltip_text("Back")
+            .visible(false)
+            .build();
+        back.add_css_class("editorial-back");
+        bar.pack_start(&back);
+        let (actions, global_account) = account_actions();
+        account
+            .bind_property("tooltip-text", &global_account, "tooltip-text")
+            .sync_create()
+            .build();
+        global_account.connect_tooltip_text_notify(|button| {
+            if let Some(label) = button.tooltip_text() {
+                button.update_property(&[gtk::accessible::Property::Label(&label)]);
+            }
+        });
+        bar.pack_end(&actions);
+        for (page, id) in pages.into_iter().zip(["launcher", "catalog", "library"]) {
+            let slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            entries.add_named(&slot, Some(id));
+            let page = page.downgrade();
+            let slot = slot.downgrade();
+            let bar = bar.downgrade();
+            appearance.bind_workspace(move |layout| {
+                let (Some(page), Some(slot), Some(bar)) =
+                    (page.upgrade(), slot.upgrade(), bar.upgrade())
+                else {
+                    return;
+                };
+                let editorial = layout.header == HeaderLayout::Editorial;
+                if editorial && let Some(clamp) = page.title_widget().and_downcast::<adw::Clamp>() {
+                    page.set_title_widget(gtk::Widget::NONE);
+                    clamp.set_hexpand(true);
+                    clamp.set_maximum_size(410);
+                    clamp.set_tightening_threshold(300);
+                    slot.append(&clamp);
+                } else if !editorial
+                    && let Some(clamp) = slot.first_child().and_downcast::<adw::Clamp>()
+                {
+                    slot.remove(&clamp);
+                    let launcher = id == "launcher";
+                    clamp.set_hexpand(launcher);
+                    clamp.set_maximum_size(if launcher { 480 } else { i32::MAX });
+                    clamp.set_tightening_threshold(if launcher { 360 } else { i32::MAX });
+                    page.set_title_widget(Some(&clamp));
+                }
+                page.set_visible(!editorial);
+                bar.set_visible(editorial);
+            });
+        }
+        Self { bar, entries, back }
+    }
+
+    pub fn follow(
+        &self,
+        navigation: &adw::NavigationView,
+        root: &adw::NavigationPage,
+        scopes: &gtk::Stack,
+    ) {
+        self.back.connect_clicked(glib::clone!(
+            #[weak]
+            navigation,
+            move |_| {
+                navigation.pop();
+            }
+        ));
+        let update = glib::clone!(
+            #[weak]
+            navigation,
+            #[weak]
+            root,
+            #[weak]
+            scopes,
+            #[weak(rename_to = entries)]
+            self.entries,
+            #[weak(rename_to = back)]
+            self.back,
+            move || {
+                let Some(page) = navigation.visible_page() else {
+                    return;
+                };
+                let searching = page.tag().as_deref() == Some("search");
+                let scope = scopes.visible_child_name();
+                entries.set_visible_child_name(if searching {
+                    scope.as_deref().unwrap_or("catalog")
+                } else {
+                    "launcher"
+                });
+                back.set_visible(page != root);
+                back.set_icon_name(if searching {
+                    "window-close-symbolic"
+                } else {
+                    "go-previous-symbolic"
+                });
+                let label = if searching {
+                    "Close search (Esc)"
+                } else {
+                    "Back"
+                };
+                back.set_tooltip_text(Some(label));
+                back.update_property(&[gtk::accessible::Property::Label(label)]);
+            }
+        );
+        navigation.connect_visible_page_notify({
+            let update = update.clone();
+            move |_| update()
+        });
+        scopes.connect_visible_child_notify(move |_| update());
+    }
 }
