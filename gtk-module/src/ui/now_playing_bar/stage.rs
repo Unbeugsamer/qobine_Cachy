@@ -40,11 +40,11 @@ mod metadata_layout {
 
         fn allocate(&self, widget: &gtk::Widget, width: i32, height: i32, _baseline: i32) {
             if let Some(child) = widget.first_child() {
-                let inset = height * 3 / 10;
+                let inset = height.saturating_mul(3) / 10;
                 let y = num_traits::cast(inset).unwrap_or_default();
                 child.allocate(
                     width,
-                    height - inset,
+                    height.saturating_sub(inset),
                     -1,
                     Some(gsk::Transform::new().translate(&graphene::Point::new(0.0, y))),
                 );
