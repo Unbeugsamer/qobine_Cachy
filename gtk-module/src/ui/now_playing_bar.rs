@@ -32,6 +32,7 @@ use crate::ui::{
 
 mod metadata;
 mod modes;
+mod stage;
 mod view;
 use metadata::MetadataLabel;
 use modes::PlaybackModes;
@@ -337,6 +338,8 @@ impl NowPlayingBar {
         output.append(&volume_button);
         output.append(&connect_button);
         let modes = PlaybackModes::new(controls);
+        transport.prepend(&modes.stage_shuffle);
+        transport.append(&modes.stage_repeat);
         output.append(&modes.button);
         let queue_button = gtk::Button::builder()
             .icon_name("view-list-ordered-symbolic")
@@ -560,6 +563,12 @@ impl NowPlayingBar {
 
         let now_playing = NowPlayingView::new(controls, &cover, request_favorite);
         now_playing.root.set_child(Some(&appearance.backdrop()));
+        stage::player_material(
+            &now_playing.footer_shell,
+            &connect_button,
+            &progress_scale,
+            &full_volume,
+        );
         track_info_box.insert_child_after(&now_playing.details, Some(&subtitle_box));
         let workspace_column = adw::ToolbarView::new();
         workspace_column.add_css_class("player-toolbar-view");
@@ -588,9 +597,9 @@ impl NowPlayingBar {
             let full_transport = now_playing.transport.clone();
             let full_actions = now_playing.actions.clone();
             let full_clamp = now_playing.clamp.clone();
-            let footer = now_playing.footer.clone();
-            let stage_header = now_playing.header.clone();
-            let stage_actions = now_playing.contextual_actions.clone();
+            let stage = now_playing.clone();
+            let stage_shuffle = modes.stage_shuffle.clone();
+            let stage_repeat = modes.stage_repeat.clone();
             let footer_transport = now_playing.footer_transport.clone();
             let footer_actions = now_playing.footer_actions.clone();
             let stage_label = now_playing.stage_label.clone();
@@ -644,7 +653,11 @@ impl NowPlayingBar {
                     full.remove(&left_box);
                     full_transport.remove(&controls_box);
                     full_actions.remove(&output);
-                    full_actions.remove(&full_volume);
+                    if full_volume.parent().as_ref() == Some(stage.footer_volume.upcast_ref()) {
+                        stage.footer_volume.remove(&full_volume);
+                    } else {
+                        full_actions.remove(&full_volume);
+                    }
                     content.prepend(&left_box);
                     output_slot.append(&output);
                     playback_box.prepend(&controls_box);
@@ -698,16 +711,33 @@ impl NowPlayingBar {
                 } else {
                     &full
                 };
-                if floating_full && footer.start_widget().is_none() {
-                    fullscreen_queue.popdown();
-                    stage_header.remove(&stage_actions);
-                    footer.set_start_widget(Some(&stage_actions));
-                } else if !floating_full && footer.start_widget().is_some() {
-                    fullscreen_queue.popdown();
-                    footer.set_start_widget(gtk::Widget::NONE);
-                    stage_header.pack_end(&stage_actions);
+                stage.set_stage(floating_full, &text_column);
+                stage.footer_shell.set_visible(floating_full);
+                stage_shuffle.set_visible(floating_full);
+                stage_repeat.set_visible(floating_full);
+                if floating_full {
+                    if full_volume.parent().as_ref() == Some(full_actions.upcast_ref()) {
+                        full_actions.remove(&full_volume);
+                        stage.footer_volume.append(&full_volume);
+                    }
+                    if modes_button.parent().as_ref() == Some(output.upcast_ref()) {
+                        modes_button.popdown();
+                        output.remove(&modes_button);
+                        stage.stage_queue.tools.append(&modes_button);
+                    }
+                } else {
+                    if full_volume.parent().as_ref() == Some(stage.footer_volume.upcast_ref()) {
+                        stage.footer_volume.remove(&full_volume);
+                        full_actions.prepend(&full_volume);
+                    }
+                    if modes_button.parent().as_ref() == Some(stage.stage_queue.tools.upcast_ref())
+                    {
+                        modes_button.popdown();
+                        stage.stage_queue.tools.remove(&modes_button);
+                        output.insert_child_after(&modes_button, Some(&connect_button));
+                    }
                 }
-                footer.set_visible(floating_full);
+                full_volume.set_width_request(if floating_full { 76 } else { 180 });
                 full_transport.set_hexpand(floating_full);
                 if full_transport.parent().as_ref() != Some(transport_parent.upcast_ref()) {
                     if let Some(parent) = full_transport.parent().and_downcast::<gtk::Box>() {
@@ -900,6 +930,10 @@ impl NowPlayingBar {
                 next_button.set_icon_name(layout.icons.icon("media-skip-forward-symbolic"));
                 queue_button.set_icon_name(layout.icons.icon("view-list-ordered-symbolic"));
                 fullscreen_queue.set_icon_name(layout.icons.icon("view-list-ordered-symbolic"));
+                stage
+                    .stage_queue
+                    .toggle
+                    .set_icon_name(layout.icons.icon("view-list-ordered-symbolic"));
                 play.set_icon_name(
                     layout
                         .icons
@@ -1360,6 +1394,16 @@ impl NowPlayingBar {
         self.play_button
             .update_property(&[gtk::accessible::Property::Label(label)]);
     }
+}
+
+#[cfg(test)]
+pub(super) fn fixture_stage_hover(bar: &NowPlayingBar, hovered: bool) {
+    bar.now_playing.stage_queue.fixture_hover(hovered);
+}
+
+#[cfg(test)]
+pub(super) fn fixture_stage_escape(bar: &NowPlayingBar) -> bool {
+    bar.now_playing.stage_queue.fixture_escape()
 }
 
 #[cfg(test)]

@@ -164,13 +164,27 @@ pub(super) fn exercise(
             let scroller = shell
                 .stack
                 .visible_child()
-                .and_downcast::<gtk4::ScrolledWindow>();
-            if let Some(scroller) = scroller {
-                let scroll = scroller.vadjustment();
-                scroll.set_value((scroll.upper() - scroll.page_size()) * 0.55);
-                save("frosted-discover-scrolled");
-                scroll.set_value(scroll.lower());
-            }
+                .and_downcast::<gtk4::ScrolledWindow>()
+                .unwrap();
+            resize_fixture(window, 1120, 545);
+            let toolbar = widgets_with_class(window, "discover-tools").remove(0);
+            let menu = toolbar
+                .last_child()
+                .and_downcast::<gtk4::MenuButton>()
+                .unwrap();
+            assert_mapped_in(&menu, window);
+            let before = toolbar.compute_bounds(window).unwrap();
+            let scroll = scroller.vadjustment();
+            let max = scroll.upper() - scroll.page_size();
+            assert!(max > 0.0, "Discover fixture must scroll");
+            scroll.set_value(max * 0.68);
+            pump_for(Duration::from_millis(100));
+            assert!(scroll.value() > 0.0);
+            assert_eq!(toolbar.compute_bounds(window).unwrap(), before);
+            assert_mapped_in(&menu, window);
+            save("frosted-discover-fixed");
+            scroll.set_value(scroll.lower());
+            resize_fixture(window, 1120, 710);
         }
     });
     collection_variants(window, shell, opened_playlist, &save);
@@ -304,8 +318,11 @@ pub(super) fn exercise(
     check_now_playing_motion(window, player);
     player.update(&tracks);
     set_fixture_cover(player, &cover_motif(0));
+    set_fixture_cover(player, &fixture_art(0));
+    check_stage_controls(window, player, &save);
     resize_fixture(window, 640, 500);
     save("frosted-now-playing-minimum");
+    check_minimum_stage_queue(window, player);
     assert!(WidgetExt::activate_action(window, "win.leave-player-fullscreen", None).is_ok());
     resize_fixture(window, 1120, 710);
     assert!(WidgetExt::activate_action(window, "win.player-fullscreen", None).is_ok());
@@ -1105,6 +1122,7 @@ fn check_preferences(window: &adw::ApplicationWindow, shell: &AppShell, save: &i
     });
     let rows = descendants(dialog.upcast_ref());
     for (title, action) in [
+        ("Qobuz Account", "app.account"),
         ("About Qobine Plasma", "app.about"),
         ("Keyboard Shortcuts", "app.shortcuts"),
         ("Quit", "app.exit"),
@@ -1115,6 +1133,11 @@ fn check_preferences(window: &adw::ApplicationWindow, shell: &AppShell, save: &i
             })
         }));
     }
+    for name in ["appearance", "layout", "playback", "storage", "graphics"] {
+        dialog.set_visible_page_name(name);
+        assert_eq!(dialog.visible_page_name().as_deref(), Some(name));
+    }
+    dialog.set_visible_page_name("layout");
     pump_for(Duration::from_millis(450));
     save("frosted-preferences");
     dialog.close();
@@ -1133,6 +1156,97 @@ fn artwork_layer(window: &adw::ApplicationWindow) -> gtk4::Picture {
         .find(|widget| widget.has_css_class("now-playing-artwork-blur"))
         .and_downcast()
         .unwrap()
+}
+
+fn check_stage_controls(
+    window: &adw::ApplicationWindow,
+    player: &NowPlayingBar,
+    save: &impl Fn(&str),
+) {
+    use crate::ui::now_playing_bar::{fixture_stage_escape, fixture_stage_hover};
+    let shell = widgets_with_class(window, "stage-player-shell").remove(0);
+    let footer = widgets_with_class(window, "now-playing-footer").remove(0);
+    let back = widgets_with_class(window, "now-playing-back").remove(0);
+    let queue_button = widgets_with_class(window, "stage-queue-toggle")
+        .remove(0)
+        .downcast::<gtk4::ToggleButton>()
+        .unwrap();
+    let panel_open = || !widgets_with_class(window, "stage-queue").is_empty();
+    let before = footer.compute_bounds(window).unwrap();
+    assert_mapped_in(&footer, window);
+    back.grab_focus();
+    wait_for("stage player becomes idle", || {
+        !shell.has_css_class("stage-player-active")
+    });
+    pump_for(Duration::from_millis(280));
+    save("frosted-stage-idle");
+    let before_frames = window.frame_clock().map(|clock| clock.frame_counter());
+    pump_for(Duration::from_millis(500));
+    if let Some((before, after)) =
+        before_frames.zip(window.frame_clock().map(|clock| clock.frame_counter()))
+    {
+        eprintln!("Immersive stage idle: {} frames in 500 ms", after - before);
+    }
+    assert!(queue_button.grab_focus());
+    wait_for("stage player responds to keyboard focus", || {
+        shell.has_css_class("stage-player-active")
+    });
+    pump_for(Duration::from_millis(280));
+    save("frosted-stage-focus");
+    assert_eq!(footer.compute_bounds(window).unwrap(), before);
+    back.grab_focus();
+
+    fixture_stage_hover(player, true);
+    wait_for("queue opens after hover", panel_open);
+    fixture_stage_hover(player, false);
+    wait_for("queue hides after pointer leaves", || !panel_open());
+
+    queue_button.emit_clicked();
+    wait_for("queue opens by button", panel_open);
+    let panel = widgets_with_class(window, "stage-queue").remove(0);
+    let pin = widgets_with_class(window, "stage-queue-pin")
+        .remove(0)
+        .downcast::<gtk4::ToggleButton>()
+        .unwrap();
+    wait_for("queue animation settles within window", || {
+        is_mapped_in(&panel, window)
+    });
+    assert!(panel.width() >= 320);
+    pin.set_active(true);
+    back.grab_focus();
+    pump_for(Duration::from_millis(900));
+    assert!(panel_open());
+    assert_eq!(footer.compute_bounds(window).unwrap(), before);
+    assert!(!fixture_stage_escape(player));
+    save("frosted-stage-queue");
+    pin.set_active(false);
+    wait_for("unpinned queue closes", || !panel_open());
+}
+
+fn check_minimum_stage_queue(window: &adw::ApplicationWindow, player: &NowPlayingBar) {
+    let footer = widgets_with_class(window, "now-playing-footer").remove(0);
+    let bounds = footer.compute_bounds(window).unwrap();
+    let queue_button = widgets_with_class(window, "stage-queue-toggle")
+        .remove(0)
+        .downcast::<gtk4::ToggleButton>()
+        .unwrap();
+    queue_button.emit_clicked();
+    wait_for("narrow queue and footer are usable", || {
+        widgets_with_class(window, "stage-queue")
+            .iter()
+            .any(|panel| {
+                is_mapped_in(panel, window)
+                    && panel.width() >= 320
+                    && panel.compute_bounds(window).unwrap().y()
+                        + num_traits::cast::<_, f32>(panel.height()).unwrap()
+                        <= bounds.y()
+            })
+    });
+    assert!(crate::ui::now_playing_bar::fixture_stage_escape(player));
+    wait_for("Escape closes the narrow queue", || {
+        widgets_with_class(window, "stage-queue").is_empty()
+    });
+    assert_eq!(footer.compute_bounds(window).unwrap(), bounds);
 }
 
 fn check_mask(layer: &gtk4::Picture) {

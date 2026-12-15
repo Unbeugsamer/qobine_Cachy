@@ -788,16 +788,6 @@
   margin: 4px 12px 0 2px;
 }
 
-.frosted-style .now-playing-footer {
-  color: var(--frost-ink);
-  background-color: var(--frost-material);
-  background-image: var(--frost-reflection);
-  border: 1px solid var(--frost-line);
-  border-radius: var(--frost-radius-surface);
-  box-shadow: inset 0 1px var(--frost-glint);
-  padding: var(--frost-space-xs) var(--frost-space-md);
-}
-
 .frosted-style .now-playing-footer .design-now-playing-transport,
 .frosted-style .now-playing-footer .design-now-playing-actions {
   background: transparent;
@@ -851,4 +841,78 @@
 
 .frosted-style .player-bar.frosted-standard .player-timeline scale {
   min-height: 20px;
+}
+
+.frosted-style .discover-tools {
+  padding: var(--frost-space-sm) var(--frost-space-md);
+}
+
+.frosted-style .discover-tools menubutton > button {
+  background-color: transparent;
+  border-radius: var(--frost-radius-control);
+  box-shadow: inset 0 0 0 1px var(--frost-line);
+}
+
+.frosted-style .stage-player-shell {
+  --stage-transition: 0ms;
+}
+
+.frosted-style.motion-normal .stage-player-shell,
+.frosted-style.motion-enhanced .stage-player-shell {
+  --stage-transition: 240ms;
+}
+
+.frosted-style .stage-player-shell .now-playing-footer {
+  color: var(--frost-ink);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: var(--frost-space-sm) var(--frost-space-md);
+  opacity: 0.63;
+  transition: opacity var(--stage-transition) ease-out;
+}
+
+.frosted-style .stage-player-shell .stage-player-material {
+  border-radius: var(--frost-radius-surface);
+  border: 1px solid var(--frost-line);
+  background-color: var(--frost-control);
+  background-image: var(--frost-reflection);
+  box-shadow: inset 0 1px var(--frost-glint), 0 4px 12px rgb(3 8 20 / 0.23);
+  opacity: 0;
+  transition: opacity var(--stage-transition) ease-out;
+}
+
+.frosted-style .stage-player-shell.stage-player-active .now-playing-footer,
+.frosted-style .stage-player-shell.stage-player-active .stage-player-material,
+.frosted-style .stage-player-shell:focus-within .now-playing-footer,
+.frosted-style .stage-player-shell:focus-within .stage-player-material {
+  opacity: 1;
+}
+
+.frosted-style .now-playing-view .stage-queue {
+  color: var(--frost-ink);
+  border: 1px solid var(--frost-line);
+  border-radius: var(--frost-radius-surface);
+  background-color: var(--frost-surface);
+  background-image: var(--frost-reflection);
+  box-shadow: inset 0 1px var(--frost-glint);
+  padding: var(--frost-space-md);
+}
+
+.frosted-style.glass-on.native-glass .now-playing-view .stage-queue {
+  background-color: color-mix(in srgb, var(--frost-surface) 86%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+.frosted-style .stage-queue-hint {
+  color: var(--frost-muted);
+  min-width: 22px;
+  padding: 8px 0;
+  margin: 0 3px;
+  border-radius: var(--frost-radius-control);
+}
+
+.frosted-style .stage-queue-list listview {
+  background: transparent;
+  color: inherit;
 }

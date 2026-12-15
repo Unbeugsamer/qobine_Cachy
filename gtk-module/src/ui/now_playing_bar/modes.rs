@@ -10,6 +10,8 @@ use std::rc::Rc;
 #[derive(Clone)]
 pub(super) struct PlaybackModes {
     pub(super) button: gtk::MenuButton,
+    pub(super) stage_shuffle: gtk::ToggleButton,
+    pub(super) stage_repeat: gtk::Button,
     shuffle: gio::SimpleAction,
     reshuffle: gio::SimpleAction,
     repeat: gio::SimpleAction,
@@ -80,8 +82,36 @@ impl PlaybackModes {
         group.add_action(&repeat);
         button.insert_action_group("playback-modes", Some(&group));
 
+        let stage_shuffle = gtk::ToggleButton::builder()
+            .icon_name("media-playlist-shuffle-symbolic")
+            .tooltip_text("Shuffle remaining tracks")
+            .css_classes(["flat"])
+            .action_name("playback-modes.shuffle")
+            .visible(false)
+            .build();
+        stage_shuffle
+            .update_property(&[gtk::accessible::Property::Label("Shuffle remaining tracks")]);
+        stage_shuffle.insert_action_group("playback-modes", Some(&group));
+        let stage_repeat = gtk::Button::builder()
+            .css_classes(["flat"])
+            .visible(false)
+            .build();
+        stage_repeat.connect_clicked({
+            let repeat = repeat.clone();
+            move |_| {
+                let state = repeat.state();
+                let next = match state.as_ref().and_then(glib::Variant::str) {
+                    Some("all") => "one",
+                    Some("one") => "off",
+                    _ => "all",
+                };
+                repeat.change_state(&next.to_variant());
+            }
+        });
         let modes = Self {
             button,
+            stage_shuffle,
+            stage_repeat,
             shuffle,
             reshuffle,
             repeat,
@@ -137,6 +167,21 @@ impl PlaybackModes {
             _ => "media-playlist-repeat-symbolic",
         };
         self.button.set_icon_name(icon);
+        self.stage_repeat.set_sensitive(enabled);
+        self.stage_repeat.set_icon_name(if repeat == "one" {
+            "media-playlist-repeat-song-symbolic"
+        } else {
+            "media-playlist-repeat-symbolic"
+        });
+        let repeat_label = format!("Repeat · {repeat}");
+        self.stage_repeat.set_tooltip_text(Some(&repeat_label));
+        self.stage_repeat
+            .update_property(&[gtk::accessible::Property::Label(&repeat_label)]);
+        if enabled && repeat != "off" {
+            self.stage_repeat.add_css_class("player-selected");
+        } else {
+            self.stage_repeat.remove_css_class("player-selected");
+        }
         if enabled && (shuffle || repeat != "off") {
             self.button.add_css_class("accent");
         } else {
