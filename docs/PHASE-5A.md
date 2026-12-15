@@ -46,7 +46,14 @@ auf die sichtbare Queue beschränkt. Der Fallback zeigt eine
 deckende Fläche. Die verzögerten Zustandswechsel verwenden
 einmalige GLib-Quellen, die beim Ausblenden abgeräumt werden.
 
-**Prüfung.** Die sechs Motive zeigen den fixierten Discover-Kopf
+**Prüfung.** Im Software-Rendering wurden bei einer ruhenden Bühne
+nach Ende der Übergänge null Frames in 500 ms gemessen. Der
+Profilupdate-Test bestätigte den Offline-Start, SQLite 3.54.0 und
+den Erhalt der Einstellungen und verschlüsselten Datensätze.
+Die GTK-Regression wartet auf einen gezeichneten Frame, bevor sie
+nach einem Profilwechsel Player- und Headermaße vergleicht. Am
+Bedienminimum prüft sie auch die Queue mit Glass Off und Reduced.
+Die sechs Motive zeigen den fixierten Discover-Kopf
 nach Scrollen, die Layout-Kategorie der Preferences, den ruhenden
 und fokussierten Player, die eingeblendete Queue sowie die Bühne
 am Bedienminimum. Hardware-GPU, Touchgeräte und der Fokuswechsel

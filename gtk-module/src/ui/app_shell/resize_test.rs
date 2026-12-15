@@ -836,6 +836,19 @@ fn check_virtual_favorites(
     page.set_current_track(None);
 }
 
+// A mapped widget can still carry the previous frame's geometry.
+fn wait_for_window_paint(window: &adw::ApplicationWindow) {
+    let clock = window.frame_clock().unwrap();
+    let painted = Rc::new(Cell::new(false));
+    let handler = clock.connect_after_paint({
+        let painted = painted.clone();
+        move |_| painted.set(true)
+    });
+    window.queue_draw();
+    wait_for("window frame drawn", || painted.get());
+    clock.disconnect(handler);
+}
+
 fn check_steady_transport(
     player: &NowPlayingBar,
     tracks: &Tracklist,
@@ -845,6 +858,7 @@ fn check_steady_transport(
 ) {
     use super::super::now_playing_bar::transport_geometry;
 
+    wait_for_window_paint(window);
     let geometry = transport_geometry(player);
     let width = window.width();
     let mut short = Tracklist::default();
@@ -858,12 +872,12 @@ fn check_steady_transport(
     player.update(&short);
     player.update_now_playing_button_icon(Status::Buffering);
     player.update_progress(&Duration::from_secs(96_000));
-    pump_for(Duration::from_millis(75));
+    wait_for_window_paint(window);
     assert_eq!(window.width(), width);
     assert_eq!(transport_geometry(player), geometry);
     player.update(tracks);
     player.update_now_playing_button_icon(Status::Playing);
-    pump_for(Duration::from_millis(75));
+    wait_for_window_paint(window);
     assert_eq!(window.width(), width);
     assert_eq!(transport_geometry(player), geometry);
     eprintln!("{profile} {size:?} at {width}px transport and timeline (x, width): {geometry:?}");

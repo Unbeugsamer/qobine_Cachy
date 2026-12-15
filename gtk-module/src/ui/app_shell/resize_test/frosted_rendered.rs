@@ -322,7 +322,12 @@ pub(super) fn exercise(
     check_stage_controls(window, player, &save);
     resize_fixture(window, 640, 500);
     save("frosted-now-playing-minimum");
+    set_fixture_material(appearance, GLASS_HIGH, Motion::Reduced);
+    set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Off);
+    assert!(artwork_layer(window).paintable().is_none());
     check_minimum_stage_queue(window, player);
+    set_fixture_material(appearance, GLASS_HIGH, Motion::Normal);
+    set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Strong);
     assert!(WidgetExt::activate_action(window, "win.leave-player-fullscreen", None).is_ok());
     resize_fixture(window, 1120, 710);
     assert!(WidgetExt::activate_action(window, "win.player-fullscreen", None).is_ok());
@@ -1242,6 +1247,17 @@ fn check_minimum_stage_queue(window: &adw::ApplicationWindow, player: &NowPlayin
                         <= bounds.y()
             })
     });
+    let panel = widgets_with_class(window, "stage-queue").remove(0);
+    let fade = panel
+        .ancestor(gtk4::Revealer::static_type())
+        .and_downcast::<gtk4::Revealer>()
+        .unwrap();
+    let slide = fade
+        .ancestor(gtk4::Revealer::static_type())
+        .and_downcast::<gtk4::Revealer>()
+        .unwrap();
+    assert_eq!(fade.transition_duration(), 0);
+    assert_eq!(slide.transition_duration(), 0);
     assert!(crate::ui::now_playing_bar::fixture_stage_escape(player));
     wait_for("Escape closes the narrow queue", || {
         widgets_with_class(window, "stage-queue").is_empty()
@@ -1520,6 +1536,7 @@ fn check_lazy_track_menu(window: &adw::ApplicationWindow) {
 }
 
 fn check_header(window: &adw::ApplicationWindow, title: &str, has_tools: bool) {
+    wait_for_window_paint(window);
     let header = visible_header(window);
     let children = descendants(&header);
     let brand = children
