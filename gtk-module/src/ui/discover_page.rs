@@ -52,6 +52,8 @@ where
 pub struct DiscoverPage {
     root: gtk::Box,
     scroller: gtk::ScrolledWindow,
+    pinned: gtk::Box,
+    pin_header: Rc<std::cell::Cell<bool>>,
     client: Arc<StreamClient>,
 
     selected: Rc<RefCell<GenrePlaylistTag>>,
@@ -92,6 +94,8 @@ impl DiscoverPage {
         Self {
             root,
             scroller,
+            pinned: gtk::Box::new(gtk::Orientation::Vertical, 0),
+            pin_header: Rc::default(),
             client,
             selected: Rc::new(RefCell::new(selected)),
             playlist_section: Rc::new(RefCell::new(None)),
@@ -102,6 +106,35 @@ impl DiscoverPage {
 
     pub const fn widget(&self) -> &gtk::ScrolledWindow {
         &self.scroller
+    }
+
+    pub(super) fn pinned_tools(&self, appearance: &super::appearance::Appearance) -> &gtk::Box {
+        let body = self.root.downgrade();
+        let tools = self.pinned.downgrade();
+        let pin_header = self.pin_header.clone();
+        appearance.bind_workspace(move |layout| {
+            let pinned = layout.header == super::design::HeaderLayout::Editorial;
+            if pin_header.replace(pinned) == pinned {
+                return;
+            }
+            if let (Some(body), Some(tools)) = (body.upgrade(), tools.upgrade()) {
+                let (from, to) = if pinned {
+                    (&body, &tools)
+                } else {
+                    (&tools, &body)
+                };
+                if let Some(header) = from.first_child()
+                    && header.has_css_class("discover-tools")
+                {
+                    if let Some(menu) = header.last_child().and_downcast::<gtk::MenuButton>() {
+                        menu.popdown();
+                    }
+                    from.remove(&header);
+                    to.prepend(&header);
+                }
+            }
+        });
+        &self.pinned
     }
 
     pub fn load(&self) {
@@ -201,7 +234,7 @@ impl DiscoverPage {
             .accessible_role(gtk::AccessibleRole::Heading)
             .xalign(0.0)
             .hexpand(true)
-            .css_classes(["title-1"])
+            .css_classes(["title-1", "design-page-title"])
             .build();
         let genre_button = self.genre_selector_button(genres);
         let header = gtk::Box::builder()
@@ -211,7 +244,11 @@ impl DiscoverPage {
             .build();
         header.append(&title);
         header.append(&genre_button);
-        self.root.append(&header);
+        if self.pin_header.get() {
+            self.pinned.append(&header);
+        } else {
+            self.root.append(&header);
+        }
 
         let releases = gtk::Label::builder()
             .label("New releases")
@@ -228,6 +265,9 @@ impl DiscoverPage {
     }
 
     fn clear(&self) {
+        while let Some(child) = self.pinned.first_child() {
+            self.pinned.remove(&child);
+        }
         while let Some(child) = self.root.first_child() {
             self.root.remove(&child);
         }

@@ -83,30 +83,29 @@ fn selected<'a, T>(items: &'a [T], row: &adw::ComboRow) -> Option<&'a T> {
 }
 
 impl Appearance {
-    pub fn preferences(self: &Rc<Self>) -> adw::PreferencesPage {
+    pub fn preferences(self: &Rc<Self>) -> [adw::PreferencesPage; 2] {
         let page = adw::PreferencesPage::builder()
+            .name("appearance")
             .title("Appearance")
             .icon_name("preferences-desktop-appearance-symbolic")
             .css_classes(["appearance-preferences"])
             .build();
-        let group = |title: &str| {
+        let layout_page = adw::PreferencesPage::builder()
+            .name("layout")
+            .title("Layout")
+            .icon_name("view-grid-symbolic")
+            .css_classes(["appearance-preferences"])
+            .build();
+        let group = |page: &adw::PreferencesPage, title: &str| {
             let group = adw::PreferencesGroup::builder().title(title).build();
             page.add(&group);
             group
         };
-        let design = group("Design");
-        let colors = group("Colors");
-        let layout = group("Navigation and player");
-        let library = group("Library");
-        let materials = group("Glass and motion");
-        #[cfg(target_os = "linux")]
-        page.add(&crate::renderer::preferences(
-            &self.path,
-            self.window
-                .upgrade()
-                .and_then(|window| window.renderer())
-                .as_ref(),
-        ));
+        let design = group(&page, "Design");
+        let colors = group(&page, "Colors");
+        let materials = group(&page, "Glass and motion");
+        let layout = group(&layout_page, "Navigation and player");
+        let library = group(&layout_page, "Library");
         let profile = adw::ComboRow::builder()
             .title("Design profile")
             .use_markup(false)
@@ -191,7 +190,7 @@ impl Appearance {
         materials.add(&glass);
         materials.add(&intensity);
         materials.add(&motion);
-        materials.add(&metadata_scroll);
+        layout.add(&metadata_scroll);
         let materials = materials.downgrade();
 
         let refresh =
@@ -453,6 +452,6 @@ impl Appearance {
             });
             library.add(&row);
         }
-        page
+        [page, layout_page]
     }
 }

@@ -164,6 +164,23 @@ impl Appearance {
             .push(Box::new(callback));
     }
 
+    #[cfg(target_os = "linux")]
+    pub(super) fn graphics_preferences(&self) -> adw::PreferencesPage {
+        let page = adw::PreferencesPage::builder()
+            .name("graphics")
+            .title("Graphics")
+            .icon_name("video-display-symbolic")
+            .build();
+        page.add(&crate::renderer::preferences(
+            &self.path,
+            self.window
+                .upgrade()
+                .and_then(|window| window.renderer())
+                .as_ref(),
+        ));
+        page
+    }
+
     pub(crate) fn quits_on_close(&self) -> bool {
         self.settings.borrow().quit_on_close
     }
@@ -744,10 +761,10 @@ mod tests {
 
         settings.effects = Some(EffectStrength::Strong);
         appearance.apply(settings.clone());
-        let preferences = appearance.preferences();
+        let [preferences, layout_page] = appearance.preferences();
         let profile = combo(preferences.upcast_ref(), "Design profile").unwrap();
         let theme = combo(preferences.upcast_ref(), "Theme").unwrap();
-        let density = combo(preferences.upcast_ref(), "Library spacing").unwrap();
+        let density = combo(layout_page.upcast_ref(), "Library spacing").unwrap();
         let accent = combo(preferences.upcast_ref(), "Accent source").unwrap();
         let effects = combo(preferences.upcast_ref(), "Effect strength").unwrap();
         let glass = preference_row(preferences.upcast_ref(), "Glass effects")
@@ -755,10 +772,10 @@ mod tests {
             .unwrap();
         let intensity = preference_row(preferences.upcast_ref(), "Glass intensity").unwrap();
         let motion = combo(preferences.upcast_ref(), "Animation strength").unwrap();
-        let album_size = combo(preferences.upcast_ref(), "Album tile size").unwrap();
-        let row_size = combo(preferences.upcast_ref(), "Track row height").unwrap();
-        let track_cover_size = combo(preferences.upcast_ref(), "Track cover size").unwrap();
-        let player_size = combo(preferences.upcast_ref(), "Player size").unwrap_or_default();
+        let album_size = combo(layout_page.upcast_ref(), "Album tile size").unwrap();
+        let row_size = combo(layout_page.upcast_ref(), "Track row height").unwrap();
+        let track_cover_size = combo(layout_page.upcast_ref(), "Track cover size").unwrap();
+        let player_size = combo(layout_page.upcast_ref(), "Player size").unwrap_or_default();
         assert_eq!(player_size.title(), "Player size");
         assert_eq!(player_size.selected(), 0);
         player_size.set_selected(1);
@@ -882,7 +899,7 @@ mod tests {
         let restored = Appearance::install_at(&reopened, appearance.path.clone());
         assert!(reopened.has_css_class("original-style"));
         assert_eq!(
-            combo(restored.preferences().upcast_ref(), "Design profile")
+            combo(restored.preferences()[0].upcast_ref(), "Design profile")
                 .unwrap()
                 .selected(),
             1,
@@ -924,7 +941,7 @@ mod tests {
         assert!(errors.borrow().is_empty(), "{:?}", errors.borrow());
         let search = super::super::search_page::check_gtk_results();
         assert!(search.is_ok(), "Search fixture failed: {search:?}");
-        let nav = combo(preferences.upcast_ref(), "Navigation").unwrap();
+        let nav = combo(layout_page.upcast_ref(), "Navigation").unwrap();
         nav.set_selected(1);
         assert_eq!(
             Settings::load(&appearance.path).navigation,

@@ -427,6 +427,9 @@ impl AppShell {
 
         header_surface.add_css_class("library-header-surface");
         header_surface.append(&library_header);
+        let discover_tools = discover_page.pinned_tools(appearance);
+        discover_tools.set_visible(false);
+        header_surface.append(discover_tools);
         content_toolbar.add_top_bar(&header_surface);
 
         let content_overlay = gtk4::Overlay::builder().vexpand(true).hexpand(true).build();
@@ -452,6 +455,7 @@ impl AppShell {
             let transition = super::frosted::fade(&stack, 0.76, 155);
             let sidebar = sidebar.downgrade();
             let library_header = library_header.downgrade();
+            let discover_tools = discover_tools.downgrade();
             let sort_button = sort_button.downgrade();
             let filter_entry = filter_entry.clone();
 
@@ -474,6 +478,9 @@ impl AppShell {
                 };
                 let library = is_library_view(name.as_str());
                 tools.set_visible(library || name == "queue");
+                if let Some(discover_tools) = discover_tools.upgrade() {
+                    discover_tools.set_visible(name == "discover");
+                }
                 filter_entry.set_visible(library);
                 sort.set_visible(library);
                 favorite_actions.set_visible(name == "tracks");

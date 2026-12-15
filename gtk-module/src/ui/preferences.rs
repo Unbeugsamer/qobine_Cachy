@@ -161,8 +161,10 @@ pub fn build_preferences_menu(
 fn preferences_dialog(appearance: &Rc<Appearance>) -> adw::PreferencesDialog {
     let dialog = adw::PreferencesDialog::new();
     dialog.add_css_class("plasma-preferences");
-    dialog.add(&appearance.preferences());
     dialog.add(&general_preferences(appearance));
+    for page in appearance.preferences() {
+        dialog.add(&page);
+    }
     dialog
 }
 
@@ -209,6 +211,7 @@ pub(super) fn general_preferences(appearance: &Rc<Appearance>) -> adw::Preferenc
         .title("Application")
         .build();
     for (title, action, icon) in [
+        ("Qobuz Account", "app.account", "avatar-default-symbolic"),
         (
             "Keyboard Shortcuts",
             "app.shortcuts",
@@ -253,10 +256,12 @@ fn show_preferences_dialog(
                 Err(error) => Some(error.to_string()),
             };
             let playback = adw::PreferencesPage::builder()
+                .name("playback")
                 .title("Playback")
                 .icon_name("media-playback-start-symbolic")
                 .build();
             let storage = adw::PreferencesPage::builder()
+                .name("storage")
                 .title("Storage")
                 .icon_name("drive-harddisk-symbolic")
                 .build();
@@ -277,6 +282,9 @@ fn show_preferences_dialog(
             dialog.add(&playback);
             dialog.add(&storage);
         }
+
+        #[cfg(target_os = "linux")]
+        dialog.add(&appearance.graphics_preferences());
 
         if let Some(window) = app.active_window() {
             dialog.present(Some(&window));
