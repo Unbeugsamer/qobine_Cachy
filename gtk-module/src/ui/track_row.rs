@@ -59,6 +59,9 @@ impl TrackRow {
             .spacing(12)
             .css_classes(["track-row-content"])
             .build();
+        if !show_cover {
+            root.add_css_class("track-row-plain");
+        }
         let bound = BoundTrack::default();
         let cover_request = CoverRequest::default();
         let mut cover = None;

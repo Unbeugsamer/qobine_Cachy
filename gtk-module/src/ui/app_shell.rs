@@ -258,11 +258,8 @@ impl AppShell {
                 let editorial = layout.header == super::design::HeaderLayout::Editorial;
                 content_title.set_hexpand(editorial);
                 content_title.set_xalign(if editorial { 0.0 } else { 0.5 });
-                filter_entry.set_halign(if editorial {
-                    gtk4::Align::End
-                } else {
-                    gtk4::Align::Fill
-                });
+                filter_entry.set_hexpand(!editorial);
+                filter_entry.set_halign(gtk4::Align::Fill);
             }
         ));
         let favorite_actions = favorite_tracks_page.actions();

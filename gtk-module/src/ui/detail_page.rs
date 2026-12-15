@@ -318,17 +318,45 @@ pub(super) fn build_detail_header(
     header_section.append(&cover_column);
     header_section.append(&header_text);
     super::frosted::tint_detail(&header_section, &cover);
+    for row in &text_rows {
+        if row.has_css_class("title-1")
+            && let Some(title) = row.downcast_ref::<gtk::Label>()
+        {
+            title.connect_label_notify(|title| {
+                if title.tooltip_text().is_some() {
+                    title.set_tooltip_text(Some(title.text().as_str()));
+                }
+            });
+        }
+    }
     let section = header_section.downgrade();
     super::frosted::observe_window(&header_section, move |window| {
         let floating = window.has_css_class("editorial-layout");
         kicker.set_visible(floating);
-        cover_column.set_maximum_size(if floating { 280 } else { 200 });
+        cover_column.set_maximum_size(if floating {
+            super::frosted::DETAIL_COVER_MAX
+        } else {
+            200
+        });
         if let Some(section) = section.upgrade() {
-            section.set_spacing(if floating { 22 } else { 12 });
+            section.set_spacing(if floating { 16 } else { 12 });
         }
         for row in &text_rows {
             if let Some(label) = row.downcast_ref::<gtk::Label>() {
                 label.set_xalign(if floating { 0.0 } else { 0.5 });
+                if label.has_css_class("title-1") {
+                    label.set_lines(if floating { 3 } else { -1 });
+                    label.set_ellipsize(if floating {
+                        gtk::pango::EllipsizeMode::End
+                    } else {
+                        gtk::pango::EllipsizeMode::None
+                    });
+                    if floating {
+                        label.set_tooltip_text(Some(label.text().as_str()));
+                    } else {
+                        label.set_tooltip_text(None);
+                    }
+                }
             } else if row.is::<gtk::Box>() {
                 row.set_halign(if floating {
                     gtk::Align::Start

@@ -121,13 +121,19 @@ pub(super) fn supports_backdrop(major: u32, minor: u32, renderer: &str) -> bool 
         )
 }
 
+// Logical measurements that participate in GTK widget allocation.
+pub(super) const DOCK_WIDTH: f64 = 152.0;
+pub(super) const DOCK_ROW_HEIGHT: i32 = 34;
+pub(super) const DETAIL_COVER_MAX: i32 = 210;
+pub(super) const PLAYER_STANDARD: (i32, i32, i32, i32) = (44, 44, 6, 8);
+pub(super) const EDGE_INSET: i32 = 16;
+
 pub(super) fn material_css(intensity: u8) -> String {
     let level = f64::from(intensity) / 100.0;
     let tint = 92.0 - 57.0 * level;
     let control = 96.0 - 39.0 * level;
     let edge = 0.13 + 0.30 * level;
     let reflection = 0.055 + 0.30 * level;
-    let wash = 0.45 + 0.65 * level;
     let art = 0.22 + 0.43 * level;
     format!(
         ".frosted-style.glass-on {{
@@ -135,7 +141,6 @@ pub(super) fn material_css(intensity: u8) -> String {
             --glass-control: {control:.2}%;
             --glass-edge: {edge:.3};
             --glass-light: {reflection:.3};
-            --glass-wash: {wash:.3};
             --glass-art: {art:.3};
         }}"
     )
@@ -255,6 +260,9 @@ pub(super) fn playlist_card(playlist: &PlaylistSimple, open: impl Fn() + 'static
     title.add_css_class("heading");
     title.set_xalign(0.0);
     title.set_justify(gtk::Justification::Left);
+    // Keep words intact. At the end of the last available line Pango
+    // elides the remaining text and the tooltip retains the full title.
+    title.set_wrap_mode(gtk::pango::WrapMode::Word);
     copy.append(&title);
     let count = playlist.tracks_count;
     let tracks = if count == 1 {

@@ -1,4 +1,19 @@
 .frosted-style {
+  --frost-space-xs: 4px;
+  --frost-space-sm: 8px;
+  --frost-space-md: 12px;
+  --frost-space-lg: 16px;
+  --frost-radius-control: 6px;
+  --frost-radius-art: 8px;
+  --frost-radius-surface: 18px;
+  --frost-type-caption: 0.88em;
+  --frost-type-section: 1.24em;
+  --frost-type-page: 1.84em;
+  --frost-type-detail: 2.35em;
+  --frost-type-stage: 2.65em;
+  --frost-line-subtle: color-mix(in srgb, var(--frost-ink) 9%, transparent);
+  --frost-selection: color-mix(in srgb, var(--accent-bg-color) 7%, transparent);
+  --frost-playing: color-mix(in srgb, var(--accent-bg-color) 13%, transparent);
   --frost-base: #edf2f8;
   --frost-surface: #f9fbfe;
   --frost-ink: #1d2737;
@@ -46,20 +61,18 @@
 }
 
 .frosted-style.glass-on .design-backdrop {
-  opacity: var(--glass-wash, 0.78);
-  background-image: radial-gradient(ellipse at 18% 24%, color-mix(in srgb, var(--frost-wash) 56%, transparent), transparent 68%),
-    radial-gradient(ellipse at 73% 100%, color-mix(in srgb, var(--accent-bg-color) 25%, transparent), transparent 62%),
-    linear-gradient(124deg, transparent 12%, rgb(155 206 248 / 0.15) 31%, transparent 49%);
-  /* Leave room for the cover and material to supply the saturated tones. */
+  /* Keep the atmosphere independent of the opacity of glass surfaces. */
   background-image: radial-gradient(ellipse at 18% 24%,
-    color-mix(in srgb, var(--frost-wash) 42%, transparent), transparent 68%),
-    radial-gradient(ellipse at 84% 90%,
-    color-mix(in srgb, var(--frost-wash) 18%, transparent), transparent 70%);
+    color-mix(in srgb, var(--frost-wash) 27%, transparent), transparent 70%),
+    radial-gradient(ellipse at 82% 90%,
+    color-mix(in srgb, var(--accent-bg-color) 14%, transparent), transparent 66%);
 }
 
 .frosted-style.amoled.glass-on .design-backdrop {
-  background-image: radial-gradient(ellipse at 38% 4%,
-    color-mix(in srgb, var(--frost-wash) 15%, transparent), transparent 63%);
+  background-image: radial-gradient(ellipse at 28% 12%,
+    color-mix(in srgb, var(--frost-wash) 13%, transparent), transparent 64%),
+    radial-gradient(ellipse at 80% 90%,
+    color-mix(in srgb, var(--accent-bg-color) 6%, transparent), transparent 60%);
 }
 
 /* Only the local tools and player overlap scrolling artwork. The global
@@ -145,18 +158,18 @@
   color: var(--frost-ink);
   border: 1px solid var(--frost-line);
   border-top-color: color-mix(in srgb, var(--frost-line), var(--frost-glint) 48%);
-  border-radius: 16px;
+  border-radius: var(--frost-radius-surface);
   box-shadow: 0 3px 8px rgb(3 8 20 / 0.14);
 }
 
 .frosted-style .design-navigation {
-  margin: 12px 8px 8px 0;
-  padding: 3px;
+  margin: var(--frost-space-md) var(--frost-space-sm) var(--frost-space-sm) 0;
+  padding: 2px;
 }
 
 .frosted-style .navigation-heading {
-  font-size: 0.88em;
-  font-weight: 700;
+  font-size: var(--frost-type-caption);
+  font-weight: 600;
   color: var(--frost-muted);
 }
 
@@ -168,7 +181,9 @@
 }
 
 .frosted-style .design-navigation row.activatable {
-  border-radius: 10px;
+  padding-left: var(--frost-space-xs);
+  padding-right: var(--frost-space-xs);
+  border-radius: var(--frost-radius-control);
 }
 
 .frosted-style .design-navigation row.activatable:hover {
@@ -176,7 +191,7 @@
 }
 
 .frosted-style .design-navigation row:selected {
-  background-color: color-mix(in srgb, var(--accent-bg-color) 27%, var(--frost-control));
+  background-color: var(--frost-playing);
   box-shadow: inset 2px 0 var(--accent-bg-color);
   color: var(--frost-ink);
 }
@@ -213,7 +228,7 @@
   color: var(--frost-ink);
   box-shadow: inset 0 0 0 1px var(--frost-line);
   padding: 5px;
-  border-radius: 6px;
+  border-radius: var(--frost-radius-control);
 }
 
 .frosted-style .editorial-header entry.search {
@@ -231,8 +246,8 @@
 
 .frosted-style .design-page-title,
 .frosted-style .discover-tools .title-1 {
-  font-weight: 800;
-  font-size: 1.95em;
+  font-weight: 650;
+  font-size: var(--frost-type-page);
   letter-spacing: -0.5px;
 }
 
@@ -350,7 +365,7 @@
   margin: 0;
   border: none;
   border-radius: 8px;
-  box-shadow: inset 0 -1px color-mix(in srgb, var(--frost-ink) 8%, transparent);
+  box-shadow: inset 0 -1px var(--frost-line-subtle);
   background-color: transparent;
 }
 
@@ -363,17 +378,22 @@
   opacity: 0.84;
 }
 
-.frosted-style list > row.media-track-row.current-track,
 .frosted-style list > row.media-track-row:selected,
-.frosted-style .favorite-track-list .media-track-row.current-track,
 .frosted-style .favorite-track-list > row:selected {
   color: var(--frost-ink);
-  background-color: color-mix(in srgb, var(--accent-bg-color) 19%, var(--frost-control));
+  background-color: var(--frost-selection);
+  box-shadow: inset 0 -1px var(--frost-line-subtle);
+}
+
+.frosted-style list > row.media-track-row.current-track,
+.frosted-style .favorite-track-list .media-track-row.current-track {
+  color: var(--frost-ink);
+  background-color: var(--frost-playing);
   box-shadow: inset 2px 0 var(--accent-bg-color);
 }
 
 .frosted-style .track-list-cover {
-  border-radius: 6px;
+  border-radius: var(--frost-radius-art);
 }
 
 .frosted-style .design-detail-hero {
@@ -391,17 +411,17 @@
 }
 
 .frosted-style .design-detail-hero .title-1 {
-  font-weight: 800;
-  font-size: 1.45em;
+  font-weight: 700;
+  font-size: 1.38em;
 }
 
 .frosted-style .detail-wide .design-detail-cover {
-  min-width: 246px;
-  min-height: 246px;
+  min-width: 200px;
+  min-height: 200px;
 }
 
 .frosted-style .detail-wide .design-detail-hero .title-1 {
-  font-size: 3.13em;
+  font-size: var(--frost-type-detail);
   letter-spacing: -0.045em;
 }
 
@@ -420,7 +440,7 @@
 }
 
 .frosted-style .player-bar {
-  border-radius: 17px;
+  border-radius: var(--frost-radius-surface);
   background-color: var(--frost-control);
   box-shadow: 0 4px 10px rgb(3 8 20 / 0.22);
 }
@@ -579,8 +599,8 @@
 }
 
 .frosted-style .now-playing-view .title-1 {
-  font-size: 3.02em;
-  font-weight: 850;
+  font-size: var(--frost-type-stage);
+  font-weight: 720;
   letter-spacing: -0.04em;
 }
 
@@ -730,20 +750,25 @@
 }
 
 .frosted-style:not(.track-row-size-small):not(.track-row-size-medium):not(.track-row-size-large) {
-  --qobine-track-row-height: 48px;
-  --qobine-track-inset: 4px;
+  --qobine-track-row-height: 46px;
+  --qobine-track-inset: var(--frost-space-xs);
+}
+
+.frosted-style:not(.track-row-size-small):not(.track-row-size-medium):not(.track-row-size-large) .track-row-plain {
+  --qobine-track-row-height: 35px;
+  --qobine-track-inset: 2px;
 }
 
 .frosted-style .library-heading-bar > .design-page-title {
   margin: 11px 12px 0;
-  font-size: 2.24em;
+  font-size: var(--frost-type-page);
   letter-spacing: -0.035em;
 }
 
 .frosted-style .library-tools menubutton > button,
 .frosted-style .playlist-tools menubutton > button {
   background-color: transparent;
-  border-radius: 6px;
+  border-radius: var(--frost-radius-control);
   box-shadow: inset 0 0 0 1px var(--frost-line);
 }
 
@@ -759,7 +784,7 @@
 
 .frosted-style .album-facts {
   border-left: 1px solid var(--frost-line);
-  padding: 8px 8px 8px 16px;
+  padding: var(--frost-space-sm) var(--frost-space-sm) var(--frost-space-sm) var(--frost-space-lg);
   margin: 4px 12px 0 2px;
 }
 
@@ -768,9 +793,9 @@
   background-color: var(--frost-material);
   background-image: var(--frost-reflection);
   border: 1px solid var(--frost-line);
-  border-radius: 14px;
+  border-radius: var(--frost-radius-surface);
   box-shadow: inset 0 1px var(--frost-glint);
-  padding: 6px 12px;
+  padding: var(--frost-space-xs) var(--frost-space-md);
 }
 
 .frosted-style .now-playing-footer .design-now-playing-transport,
@@ -784,4 +809,46 @@
 .frosted-style:backdrop .design-header-surface,
 .frosted-style:backdrop .now-playing-footer {
   color: var(--frost-ink);
+}
+
+
+.frosted-style .discover-tools ~ box .title-2,
+.frosted-style .detail-columns .title-2,
+.frosted-style .search-tools .title-2 {
+  font-size: var(--frost-type-section);
+  font-weight: 650;
+}
+
+.frosted-style .track-row-content menubutton > button {
+  min-height: 28px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.frosted-style .player-bar button:not(.player-metadata-link),
+.frosted-style .now-playing-footer button:not(.player-metadata-link) {
+  min-height: 30px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.frosted-style .player-bar .player-timeline scale,
+.frosted-style .now-playing-footer .player-timeline scale {
+  min-height: 16px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.frosted-style .now-playing-footer .player-primary {
+  min-width: 38px;
+  min-height: 34px;
+}
+
+
+.frosted-style .player-bar.frosted-standard .player-primary {
+  min-height: 34px;
+}
+
+.frosted-style .player-bar.frosted-standard .player-timeline scale {
+  min-height: 20px;
 }

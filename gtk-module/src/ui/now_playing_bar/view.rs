@@ -15,6 +15,8 @@ pub(super) struct NowPlayingView {
     pub(super) body: gtk::Box,
     pub(super) transport: gtk::Box,
     pub(super) footer: gtk::CenterBox,
+    pub(super) header: adw::HeaderBar,
+    pub(super) contextual_actions: gtk::Box,
     pub(super) footer_transport: gtk::Box,
     pub(super) footer_actions: gtk::Box,
     pub(super) stage_label: gtk::Label,
@@ -209,8 +211,8 @@ impl NowPlayingView {
         let footer_transport = gtk::Box::builder().width_request(220).hexpand(true).build();
         let transport_clamp = adw::Clamp::builder()
             .child(&footer_transport)
-            .maximum_size(480)
-            .tightening_threshold(380)
+            .maximum_size(540)
+            .tightening_threshold(420)
             .build();
         let footer_actions = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let footer = gtk::CenterBox::builder()
@@ -246,6 +248,8 @@ impl NowPlayingView {
             body,
             transport,
             footer,
+            header,
+            contextual_actions,
             footer_transport,
             footer_actions,
             stage_label,

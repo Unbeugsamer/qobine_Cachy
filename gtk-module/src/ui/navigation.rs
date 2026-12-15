@@ -1,7 +1,13 @@
 use gtk4::{self as gtk, accessible, prelude::*};
 use libadwaita as adw;
 
-use super::{appearance::Appearance, design::NavigationMode};
+use std::{cell::Cell, rc::Rc};
+
+use super::{
+    appearance::Appearance,
+    design::{NavigationLayout, NavigationMode},
+    frosted,
+};
 
 pub(super) const DESTINATIONS: [(&str, &str, &str); 6] = [
     ("discover", "Discover", "find-location-symbolic"),
@@ -87,19 +93,72 @@ pub(super) fn sidebar(
         labels.push(label.downgrade());
     }
 
-    appearance.bind_workspace(move |layout| {
-        for (image, name) in &icons {
-            if let Some(image) = image.upgrade() {
-                image.set_icon_name(Some(layout.icons.icon(name)));
+    let sizing = Rc::new(Cell::new((false, false)));
+    let update_width = {
+        let split = split.downgrade();
+        let sizing = sizing.clone();
+        move || {
+            if let Some(split) = split.upgrade() {
+                let (dock, compact) = sizing.get();
+                split.set_max_sidebar_width(if compact {
+                    56.0
+                } else if dock {
+                    frosted::DOCK_WIDTH
+                } else {
+                    192.0
+                });
+            }
+        }
+    };
+    appearance.bind_workspace({
+        let sizing = sizing.clone();
+        let update_width = update_width.clone();
+        let list = list.downgrade();
+        let labels = labels.clone();
+        move |layout| {
+            let dock = layout.navigation == NavigationLayout::Dock;
+            sizing.set((dock, sizing.get().1));
+            update_width();
+            if let Some(list) = list.upgrade() {
+                for (name, _, _) in DESTINATIONS {
+                    if let Some(content) = destination_row(&list, name).and_then(|row| row.child())
+                    {
+                        content.set_height_request(if dock {
+                            frosted::DOCK_ROW_HEIGHT
+                        } else {
+                            40
+                        });
+                        content.set_margin_start(if dock { 4 } else { 8 });
+                        content.set_margin_end(if dock { 4 } else { 8 });
+                        if let Ok(row) = content.downcast::<gtk::Box>() {
+                            row.set_spacing(if dock { 6 } else { 8 });
+                        }
+                    }
+                }
+            }
+            for label in labels.iter().filter_map(gtk::glib::WeakRef::upgrade) {
+                label.set_wrap(dock);
+                label.set_wrap_mode(gtk::pango::WrapMode::Word);
+                label.set_lines(if dock { 2 } else { -1 });
+                label.set_xalign(if dock { 0.0 } else { 0.5 });
+                label.set_ellipsize(if dock {
+                    gtk::pango::EllipsizeMode::End
+                } else {
+                    gtk::pango::EllipsizeMode::None
+                });
+            }
+            for (image, name) in &icons {
+                if let Some(image) = image.upgrade() {
+                    image.set_icon_name(Some(layout.icons.icon(name)));
+                }
             }
         }
     });
 
     appearance.bind_navigation({
         let list = list.downgrade();
-        let split = split.downgrade();
         move |mode| {
-            let (Some(list), Some(split)) = (list.upgrade(), split.upgrade()) else {
+            let Some(list) = list.upgrade() else {
                 return;
             };
             let compact = mode == NavigationMode::Compact;
@@ -119,7 +178,8 @@ pub(super) fn sidebar(
                     });
                 }
             }
-            split.set_max_sidebar_width(if compact { 56.0 } else { 192.0 });
+            sizing.set((sizing.get().0, compact));
+            update_width();
         }
     });
 

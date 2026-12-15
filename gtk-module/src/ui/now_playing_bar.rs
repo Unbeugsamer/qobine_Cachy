@@ -589,6 +589,8 @@ impl NowPlayingBar {
             let full_actions = now_playing.actions.clone();
             let full_clamp = now_playing.clamp.clone();
             let footer = now_playing.footer.clone();
+            let stage_header = now_playing.header.clone();
+            let stage_actions = now_playing.contextual_actions.clone();
             let footer_transport = now_playing.footer_transport.clone();
             let footer_actions = now_playing.footer_actions.clone();
             let stage_label = now_playing.stage_label.clone();
@@ -615,7 +617,7 @@ impl NowPlayingBar {
                 } else if layout.floating && compact {
                     (38, 38, 5, 8)
                 } else if layout.floating {
-                    (52, 52, 7, 10)
+                    super::frosted::PLAYER_STANDARD
                 } else if compact {
                     (32, 32, 3, 6)
                 } else {
@@ -696,6 +698,15 @@ impl NowPlayingBar {
                 } else {
                     &full
                 };
+                if floating_full && footer.start_widget().is_none() {
+                    fullscreen_queue.popdown();
+                    stage_header.remove(&stage_actions);
+                    footer.set_start_widget(Some(&stage_actions));
+                } else if !floating_full && footer.start_widget().is_some() {
+                    fullscreen_queue.popdown();
+                    footer.set_start_widget(gtk::Widget::NONE);
+                    stage_header.pack_end(&stage_actions);
+                }
                 footer.set_visible(floating_full);
                 full_transport.set_hexpand(floating_full);
                 if full_transport.parent().as_ref() != Some(transport_parent.upcast_ref()) {
@@ -769,6 +780,11 @@ impl NowPlayingBar {
                     gtk::SizeGroupMode::None
                 });
                 output_slot.set_hexpand(balanced);
+                if balanced {
+                    bar.add_css_class("frosted-standard");
+                } else {
+                    bar.remove_css_class("frosted-standard");
+                }
                 if balanced && quality.parent().as_ref() != Some(output_slot.upcast_ref()) {
                     track_info_box.remove(&quality);
                     output_slot.prepend(&quality);
@@ -784,8 +800,16 @@ impl NowPlayingBar {
                 playback_box.set_width_request(if balanced { 264 } else { -1 });
                 player_clamp.set_margin_top(if layout.floating { 6 } else { 0 });
                 player_clamp.set_margin_bottom(if layout.floating { 13 } else { 0 });
-                bar.set_margin_start(if layout.floating { 16 } else { 0 });
-                bar.set_margin_end(if layout.floating { 16 } else { 0 });
+                bar.set_margin_start(if layout.floating {
+                    super::frosted::EDGE_INSET
+                } else {
+                    0
+                });
+                bar.set_margin_end(if layout.floating {
+                    super::frosted::EDGE_INSET
+                } else {
+                    0
+                });
                 output.set_hexpand(!fullscreen);
                 output.set_halign(if fullscreen {
                     gtk::Align::Center
@@ -824,8 +848,13 @@ impl NowPlayingBar {
                 controls_box.set_valign(gtk::Align::Center);
                 title.set_wrap(fullscreen);
                 title.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+                title.set_ellipsize(if floating_full {
+                    gtk::pango::EllipsizeMode::None
+                } else {
+                    gtk::pango::EllipsizeMode::End
+                });
                 title.set_lines(if floating_full {
-                    3
+                    -1
                 } else if fullscreen {
                     2
                 } else {

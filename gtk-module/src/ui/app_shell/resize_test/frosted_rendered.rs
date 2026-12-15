@@ -335,11 +335,12 @@ pub(super) fn exercise(
     });
     set_fixture_cover(player, &cover_motif(0));
     pump_for(Duration::from_millis(280));
-    if capture_directory("frosted-now-playing-dark-strong").is_some() {
-        set_fixture_cover(player, &fixture_art(0));
-        pump_for(Duration::from_millis(360));
-        save("frosted-now-playing-dark-strong");
-    }
+    player.update(&long_title);
+    set_fixture_cover(player, &fixture_art(0));
+    pump_for(Duration::from_millis(360));
+    check_frosted_metadata(player);
+    save("frosted-now-playing-dark-strong");
+    player.update(&tracks);
     set_fixture_cover(player, &cover_motif(1));
     set_fixture_colors(appearance, ColorMode::Light, EffectStrength::Strong);
     save("frosted-now-playing-light-strong");
@@ -1158,6 +1159,20 @@ fn check_dock(shell: &AppShell, window: &adw::ApplicationWindow, compact: bool) 
     assert!((bounds.y() - workspace.y() - 12.0).abs() <= 2.0);
     eprintln!("Frosted dock compact={compact}: {bounds:?} in {workspace:?}");
     assert_eq!(bounds.width() < 88.0, compact);
+    if !compact {
+        assert!(bounds.width() <= 152.0, "{bounds:?}");
+        let tracks = navigation::destination_row(&shell.sidebar, "tracks").unwrap();
+        let caption = descendants(tracks.upcast_ref())
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk4::Label>().ok())
+            .find(|label| label.label() == "Favorite Tracks")
+            .unwrap();
+        assert!(
+            !caption.layout().is_ellipsized(),
+            "favorite tracks label at {}px",
+            caption.width()
+        );
+    }
 }
 
 fn check_dock_scroll(shell: &AppShell) {
@@ -1276,7 +1291,7 @@ fn collection_variants(
         "Blue Hour",
         "After the Tide",
         "Evening Light",
-        "Field Notes",
+        "Uncategorized",
     ];
     shell.playlists_page.borrow_mut().load(
         playlists
@@ -1308,6 +1323,18 @@ fn collection_variants(
             picture.set_paintable(Some(&fixture_art(index)));
         }
     }
+    let single_word = cards
+        .iter()
+        .flat_map(descendants)
+        .find_map(|widget| {
+            widget
+                .downcast::<gtk4::Label>()
+                .ok()
+                .filter(|label| label.label() == "Uncategorized")
+        })
+        .unwrap();
+    assert_eq!(single_word.wrap_mode(), gtk4::pango::WrapMode::Word);
+    assert_eq!(single_word.tooltip_text().as_deref(), Some("Uncategorized"));
     let slow_mornings = cards
         .iter()
         .find(|card| {
@@ -1611,6 +1638,31 @@ fn detail_views(
             let count = roots.clone();
             panel.connect_root_notify(move |_| count.set(count.get() + 1));
             assert_mapped_in(&panel, window);
+            let nav = widgets_with_class(window, "design-navigation").remove(0);
+            let player = widgets_with_class(window, "player-bar").remove(0);
+            let title = descendants(metadata)
+                .into_iter()
+                .find_map(|widget| {
+                    let is_title = widget.has_css_class("title-1");
+                    widget.downcast::<gtk4::Label>().ok().filter(|_| is_title)
+                })
+                .unwrap();
+            let row = list.row_at_index(0).unwrap();
+            assert!(cover.width() <= 212 && (cover.width() - cover.height()).abs() <= 1);
+            assert!(player.height() <= 78, "player height {}", player.height());
+            assert!(row.height() <= 43, "plain row height {}", row.height());
+            eprintln!(
+                "Fusion editorial at {} × {}: dock {} × {}, cover {} × {}, title line {}, player {}, track row {}",
+                window.width(),
+                window.height(),
+                nav.width(),
+                nav.height(),
+                cover.width(),
+                cover.height(),
+                title.layout().pixel_size().1,
+                player.height(),
+                row.height(),
+            );
             save("frosted-album-detail");
             resize_fixture(window, 650, 510);
             wait_for("album details collapse into More info", || {
@@ -1640,8 +1692,8 @@ fn detail_views(
             heading.set_label(long);
             wait_for("detail title wraps", || heading.layout().line_count() > 1);
             pump_for(Duration::from_millis(100));
-            assert!(!heading.layout().is_ellipsized());
-            assert!(heading.layout().line_count() > 1);
+            assert!((2..=3).contains(&heading.layout().line_count()));
+            assert_eq!(heading.tooltip_text().as_deref(), Some(long));
             check_header(window, long, true);
             let action = descendants(page.upcast_ref())
                 .into_iter()
