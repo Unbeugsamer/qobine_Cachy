@@ -456,6 +456,21 @@
   --card-fg-color: var(--frost-ink);
 }
 
+.frosted-style .plasma-preferences viewswitcherbar {
+  border-top: 1px solid var(--frost-line-subtle);
+}
+
+.frosted-style .plasma-preferences viewswitcher button {
+  color: var(--frost-ink);
+  border-radius: var(--frost-radius-control);
+}
+
+.frosted-style .plasma-preferences viewswitcher button:checked {
+  color: var(--frost-ink);
+  background-color: color-mix(in srgb, var(--frost-surface) 85%, var(--accent-bg-color));
+  box-shadow: inset 0 -2px color-mix(in srgb, var(--frost-ink) 45%, var(--accent-bg-color));
+}
+
 .frosted-style .appearance-preferences preferencesgroup list.boxed-list {
   border: 1px solid var(--frost-line);
   border-top-color: color-mix(in srgb, var(--frost-line), var(--frost-glint) 35%);
@@ -643,8 +658,18 @@
 .frosted-style .gallery-artist > label { min-height: 34px; }
 .frosted-style .player-cover-frame { background: transparent; border: 0; box-shadow: none; }
 .frosted-style .now-playing-view .player-cover { box-shadow: 0 4px 12px rgb(3 8 20 / 0.18); }
-.frosted-style:backdrop .dim-label,
-.frosted-style:backdrop entry.search text placeholder { color: var(--frost-muted); }
+.frosted-style .dim-label,
+.frosted-style entry.search text placeholder { color: var(--frost-muted); }
+
+/* Preserve the material's text palette when GTK propagates BACKDROP to
+   descendants. The blur itself remains tied to renderer capability. */
+.frosted-style .design-toolbar-actions button:backdrop:not(:disabled),
+.frosted-style .design-navigation button:backdrop:not(:disabled),
+.frosted-style .stage-player-shell button:backdrop:not(:disabled),
+.frosted-style .stage-queue button:backdrop:not(:disabled),
+.frosted-style .stage-queue listview:backdrop {
+  color: var(--frost-ink);
+}
 
 .frosted-style.motion-reduced { --micro-time: 110ms; }
 .frosted-style.motion-normal {
@@ -777,6 +802,14 @@
   box-shadow: none;
 }
 
+.frosted-style .discover-playlist-artwork {
+  border-radius: var(--frost-radius-art);
+}
+
+.frosted-style .discover-album-title {
+  min-height: 2.7em;
+}
+
 .frosted-style list > row.media-track-row,
 .frosted-style .favorite-track-list > row {
   border-radius: 4px;
@@ -883,36 +916,75 @@
 }
 
 .frosted-style .stage-player-shell.stage-player-active .now-playing-footer,
-.frosted-style .stage-player-shell.stage-player-active .stage-player-material,
-.frosted-style .stage-player-shell:focus-within .now-playing-footer,
-.frosted-style .stage-player-shell:focus-within .stage-player-material {
+.frosted-style .stage-player-shell.stage-player-active .stage-player-material {
   opacity: 1;
+}
+
+.frosted-style .stage-keyboard-focus button:focus,
+.frosted-style .stage-keyboard-focus scale:focus,
+.frosted-style .stage-keyboard-focus listview > row:focus {
+  outline: 2px solid color-mix(in srgb, var(--frost-ink) 60%, var(--accent-bg-color));
+  outline-offset: -2px;
+}
+
+.frosted-style .stage-columns .stage-favorite:not(.player-selected):not(:hover):not(:focus-visible) {
+  color: var(--frost-muted);
+  background: transparent;
+  box-shadow: none;
 }
 
 .frosted-style .now-playing-view .stage-queue {
   color: var(--frost-ink);
-  border: 1px solid var(--frost-line);
+  border: 1px solid var(--frost-line-subtle);
   border-radius: var(--frost-radius-surface);
-  background-color: var(--frost-surface);
-  background-image: var(--frost-reflection);
-  box-shadow: inset 0 1px var(--frost-glint);
-  padding: var(--frost-space-md);
+  background-color: color-mix(in srgb, var(--frost-surface) 70%, var(--frost-base));
+  padding: var(--frost-space-sm);
 }
 
 .frosted-style.glass-on.native-glass .now-playing-view .stage-queue {
-  background-color: color-mix(in srgb, var(--frost-surface) 86%, transparent);
+  background-color: color-mix(in srgb, var(--frost-surface) 68%, transparent);
+  background-image: linear-gradient(155deg, color-mix(in srgb, var(--frost-glint) 35%, transparent), transparent 34%);
   backdrop-filter: blur(12px);
 }
 
 .frosted-style .stage-queue-hint {
   color: var(--frost-muted);
-  min-width: 22px;
-  padding: 8px 0;
-  margin: 0 3px;
+  min-width: 32px;
+  min-height: 36px;
+  padding: 0;
+  margin: 0 4px;
   border-radius: var(--frost-radius-control);
 }
 
 .frosted-style .stage-queue-list listview {
   background: transparent;
   color: inherit;
+}
+
+.frosted-style .stage-queue-list listview > row {
+  background: transparent;
+  border-radius: var(--frost-radius-control);
+  padding: 0;
+}
+
+.frosted-style .stage-queue-list .stage-queue-row {
+  padding: 2px var(--frost-space-xs);
+  border-radius: var(--frost-radius-control);
+}
+
+.frosted-style .stage-queue-list row:hover .stage-queue-row {
+  background-color: var(--frost-hover);
+}
+
+.frosted-style .stage-queue-list row:selected .stage-queue-row {
+  background-color: color-mix(in srgb, var(--frost-ink) 12%, transparent);
+}
+
+.frosted-style .stage-queue-list .current-track {
+  box-shadow: inset 2px 0 color-mix(in srgb, var(--frost-ink) 30%, var(--accent-bg-color));
+}
+
+.frosted-style .stage-queue-list .stage-queue-caption {
+  color: var(--frost-muted);
+  font-size: var(--frost-type-caption);
 }

@@ -50,6 +50,10 @@ fn set_picture_from_url(url: Option<&str>, picture: &gtk::Picture, size: Artwork
 }
 
 pub fn build_album_tile(album: &AlbumSimple) -> adw::Bin {
+    album_tile(album, false)
+}
+
+fn album_tile(album: &AlbumSimple, discover: bool) -> adw::Bin {
     let vbox = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(4)
@@ -82,6 +86,21 @@ pub fn build_album_tile(album: &AlbumSimple) -> adw::Bin {
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .max_width_chars(1)
         .build();
+    if discover {
+        title.add_css_class("discover-album-title");
+        frosted::observe_window(&title, {
+            let title = title.downgrade();
+            move |window| {
+                if let Some(title) = title.upgrade() {
+                    let wrap = window.has_css_class("frosted-style");
+                    title.set_wrap(wrap);
+                    title.set_yalign(if wrap { 0.0 } else { 0.5 });
+                    title.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+                    title.set_lines(if wrap { 2 } else { 1 });
+                }
+            }
+        });
+    }
 
     let artist = gtk::Label::builder()
         .label(&album.artist.name)
@@ -135,6 +154,7 @@ fn build_editorial_playlist_tile(playlist: &PlaylistSimple) -> adw::Bin {
         .width_request(232)
         .height_request(132)
         .halign(gtk::Align::Start)
+        .overflow(gtk::Overflow::Hidden)
         .css_classes(["discover-playlist-artwork"])
         .child(&placeholder)
         .build();
@@ -339,6 +359,14 @@ fn album_scroller(
     albums: &[AlbumSimple],
     on_open_album: &Rc<dyn Fn(AlbumHeaderInfo)>,
 ) -> gtk::Widget {
+    album_shelf(albums, on_open_album, false)
+}
+
+fn album_shelf(
+    albums: &[AlbumSimple],
+    on_open_album: &Rc<dyn Fn(AlbumHeaderInfo)>,
+    discover: bool,
+) -> gtk::Widget {
     let box_ = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
         .spacing(12)
@@ -347,7 +375,7 @@ fn album_scroller(
         .build();
 
     for album in albums {
-        let tile = build_album_tile(album).upcast();
+        let tile = album_tile(album, discover).upcast();
 
         let album_id = album.id.clone();
         let on_open = on_open_album.clone();
@@ -366,6 +394,9 @@ fn album_scroller(
         .vscrollbar_policy(gtk::PolicyType::Never)
         .child(&box_)
         .build();
+    if discover {
+        scroller.add_css_class("discover-album-shelf");
+    }
 
     scroller.upcast()
 }

@@ -418,7 +418,6 @@ impl AppShell {
         search_stack.add_named(&personal, Some("library"));
         let global = super::header::GlobalHeader::new(
             appearance,
-            &header_account,
             [&content_header, &catalog_bar, &personal_bar],
         );
         let workspace = gtk4::Box::new(gtk4::Orientation::Vertical, 0);

@@ -488,15 +488,12 @@ impl NowPlayingBar {
             .valign(gtk::Align::Fill)
             .hexpand(true)
             .build();
-        let artwork_layout = adw::WrapBox::builder()
+        let artwork_layout = gtk::Box::builder()
             .orientation(gtk::Orientation::Horizontal)
-            .wrap_policy(adw::WrapPolicy::Minimum)
-            .child_spacing(12)
-            .line_spacing(12)
-            .justify(adw::JustifyMode::Fill)
-            .justify_last_line(true)
-            .valign(gtk::Align::Fill)
+            .homogeneous(true)
+            .valign(gtk::Align::Start)
             .hexpand(true)
+            .css_classes(["stage-columns"])
             .build();
         let artwork_text = adw::Clamp::builder()
             .maximum_size(660)
@@ -562,9 +559,11 @@ impl NowPlayingBar {
             .build();
 
         let now_playing = NowPlayingView::new(controls, &cover, request_favorite);
+        now_playing.stage_queue.watch_menu(&modes.button);
         now_playing.root.set_child(Some(&appearance.backdrop()));
         stage::player_material(
             &now_playing.footer_shell,
+            &now_playing.stage_input,
             &connect_button,
             &progress_scale,
             &full_volume,
@@ -602,7 +601,6 @@ impl NowPlayingBar {
             let stage_repeat = modes.stage_repeat.clone();
             let footer_transport = now_playing.footer_transport.clone();
             let footer_actions = now_playing.footer_actions.clone();
-            let stage_label = now_playing.stage_label.clone();
             let fullscreen_queue = now_playing.queue_button().clone();
             let details = now_playing.details.clone();
             let cover = cover.clone();
@@ -620,7 +618,7 @@ impl NowPlayingBar {
                 let compact = layout.size == PlayerSize::Compact && !fullscreen;
                 let floating_full = fullscreen && layout.floating;
                 let (cover_min, cover_max, inset, gap) = if floating_full {
-                    (220, 486, 12, 34)
+                    (120, 486, 12, 24)
                 } else if fullscreen {
                     (120, 450, 16, 12)
                 } else if layout.floating && compact {
@@ -765,6 +763,12 @@ impl NowPlayingBar {
                 }
                 full_clamp.set_maximum_size(if floating_full { 1270 } else { 680 });
                 full_clamp.set_tightening_threshold(if floating_full { 1080 } else { 500 });
+                full.set_valign(if floating_full {
+                    gtk::Align::Start
+                } else {
+                    gtk::Align::Center
+                });
+                full.set_margin_top(if floating_full { 32 } else { 16 });
                 full_actions.set_orientation(if floating_full {
                     gtk::Orientation::Horizontal
                 } else {
@@ -783,15 +787,17 @@ impl NowPlayingBar {
                     metadata.set_child(None::<&gtk::Widget>);
                     metadata.set_visible(false);
                     text_column.prepend(&track_info_box);
-                    text_column.prepend(&stage_label);
-                    stage_label.set_visible(true);
                 } else if !floating_full && metadata.child().is_none() {
-                    text_column.remove(&stage_label);
                     text_column.remove(&track_info_box);
                     metadata.set_child(Some(&track_info_box));
                     metadata.set_visible(true);
                 }
-                text_column.set_width_request(if floating_full { 280 } else { -1 });
+                text_column.set_valign(if floating_full {
+                    gtk::Align::Start
+                } else {
+                    gtk::Align::Center
+                });
+                text_column.set_margin_top(if floating_full { 18 } else { 0 });
                 text_column.set_spacing(if floating_full { 12 } else { 16 });
                 metadata.set_propagate_natural_width(fullscreen && !floating_full);
                 metadata.set_min_content_width(if floating_full {
@@ -856,7 +862,7 @@ impl NowPlayingBar {
                 });
                 cover_frame.set_hexpand(fullscreen);
                 cover_frame.set_valign(if floating_full {
-                    gtk::Align::Fill
+                    gtk::Align::Start
                 } else {
                     gtk::Align::Center
                 });
@@ -871,8 +877,7 @@ impl NowPlayingBar {
                 cover.set_size_request(cover_min, cover_min);
                 placeholder.set_pixel_size(if fullscreen { 64 } else { 20 });
                 left_box.set_spacing(gap);
-                artwork_layout.set_child_spacing(gap);
-                artwork_layout.set_line_spacing(gap);
+                artwork_layout.set_spacing(gap);
                 content.set_child_spacing(gap);
                 controls_box.set_spacing(gap / 2);
                 controls_box.set_valign(gtk::Align::Center);
@@ -1394,16 +1399,6 @@ impl NowPlayingBar {
         self.play_button
             .update_property(&[gtk::accessible::Property::Label(label)]);
     }
-}
-
-#[cfg(test)]
-pub(super) fn fixture_stage_hover(bar: &NowPlayingBar, hovered: bool) {
-    bar.now_playing.stage_queue.fixture_hover(hovered);
-}
-
-#[cfg(test)]
-pub(super) fn fixture_stage_escape(bar: &NowPlayingBar) -> bool {
-    bar.now_playing.stage_queue.fixture_escape()
 }
 
 #[cfg(test)]

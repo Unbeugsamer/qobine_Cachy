@@ -6,7 +6,7 @@ use std::{
 };
 
 use controls_module::{controls::Controls, tracklist::Tracklist};
-use gtk4::{self as gtk, glib};
+use gtk4::{self as gtk, gio, glib};
 use libadwaita::{self as adw, prelude::*};
 
 #[derive(Clone)]
@@ -17,18 +17,26 @@ pub(super) struct NowPlayingView {
     pub(super) footer_shell: gtk::Overlay,
     pub(super) footer_volume: gtk::Box,
     pub(super) stage_queue: super::stage::QueuePanel,
+    pub(super) stage_input: Rc<super::stage::StageInput>,
     queue_content: gtk::Box,
     pub(super) contextual_actions: gtk::Box,
     pub(super) footer_transport: gtk::Box,
     pub(super) footer_actions: gtk::Box,
-    pub(super) stage_label: gtk::Label,
     pub(super) actions: gtk::Box,
     pub(super) clamp: adw::Clamp,
     pub(super) details: gtk::Label,
     pub(super) back: gtk::Button,
-    queue: gtk::StringList,
+    queue: gio::ListStore,
     queue_button: gtk::MenuButton,
     favorite: Rc<Favorite>,
+}
+
+#[derive(PartialEq)]
+struct QueueEntry {
+    title: String,
+    artist: Option<String>,
+    duration: u32,
+    current: bool,
 }
 
 struct Favorite {
@@ -100,7 +108,9 @@ impl NowPlayingView {
         )]);
 
         let favorite = Rc::new(Favorite {
-            button: gtk::Button::new(),
+            button: gtk::Button::builder()
+                .css_classes(["stage-favorite"])
+                .build(),
             current: Cell::new(None),
             tracks: RefCell::new(None),
             busy: Cell::new(false),
@@ -146,7 +156,7 @@ impl NowPlayingView {
             }
         });
 
-        let queue = gtk::StringList::new(&[]);
+        let queue = gio::ListStore::new::<glib::BoxedAnyObject>();
         let (queue_button, queue_content) = queue_button(&queue, controls);
         let header = adw::HeaderBar::builder()
             .show_start_title_buttons(false)
@@ -202,16 +212,21 @@ impl NowPlayingView {
             .build();
         let scroll = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
+            .hexpand(true)
             .vexpand(true)
             .child(&content)
             .build();
         let view = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
+            .css_classes(["stage-view"])
             .build();
         view.append(&header);
-        let queue_panel = super::stage::QueuePanel::new();
-        let scrolling_stage = gtk::Overlay::builder().child(&scroll).vexpand(true).build();
-        scrolling_stage.add_overlay(&queue_panel.overlay);
+        let stage_input = Rc::new(super::stage::StageInput::default());
+        let queue_panel = super::stage::QueuePanel::new(&stage_input);
+        let scrolling_stage = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        scrolling_stage.set_vexpand(true);
+        scrolling_stage.append(&scroll);
+        scrolling_stage.append(&queue_panel.slot);
         view.append(&scrolling_stage);
         let footer_transport = gtk::Box::builder().width_request(220).hexpand(true).build();
         let footer_volume = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -251,13 +266,7 @@ impl NowPlayingView {
             .build();
         footer_shell.set_visible(false);
         view.append(&footer_clamp);
-        queue_panel.bind_escape(&view);
-        let stage_label = gtk::Label::builder()
-            .label("NOW PLAYING")
-            .xalign(0.0)
-            .css_classes(["detail-kind"])
-            .visible(false)
-            .build();
+        stage_input.bind(&view, &queue_panel);
         let background = super::super::frosted::blurred_layer(cover);
         let root = gtk::Overlay::builder()
             .css_classes([
@@ -277,11 +286,11 @@ impl NowPlayingView {
             footer_shell,
             footer_volume,
             stage_queue: queue_panel,
+            stage_input,
             queue_content,
             contextual_actions,
             footer_transport,
             footer_actions,
-            stage_label,
             actions,
             clamp: content,
             details,
@@ -322,7 +331,7 @@ impl NowPlayingView {
             metadata.remove(&self.favorite.button);
             self.contextual_actions.prepend(&self.favorite.button);
         }
-        self.stage_queue.overlay.set_visible(immersive);
+        self.stage_queue.slot.set_visible(immersive);
         self.contextual_actions.set_visible(!immersive);
     }
 
@@ -343,36 +352,29 @@ impl NowPlayingView {
 
     pub(super) fn update_queue(&self, tracklist: &Tracklist) {
         let current = tracklist.current_queue_id();
-        let labels: Vec<_> = tracklist
+        let entries: Vec<_> = tracklist
             .queue()
             .into_iter()
-            .map(|item| {
-                let mut label = String::new();
-                if Some(item.queue_id) == current {
-                    label.push_str("Current track · ");
-                }
-                label.push_str(&item.track.title);
-                label.push('\n');
-                if let Some(artist) = &item.track.artist_name {
-                    label.push_str(artist);
-                    label.push_str(" · ");
-                }
-                label.push_str(&crate::ui::format_time(item.track.duration_seconds));
-                label
+            .map(|item| QueueEntry {
+                title: item.track.title.clone(),
+                artist: item.track.artist_name.clone(),
+                duration: item.track.duration_seconds,
+                current: Some(item.queue_id) == current,
             })
             .collect();
-        let labels: Vec<_> = labels.iter().map(String::as_str).collect();
-        if usize::try_from(self.queue.n_items()).ok() != Some(labels.len())
-            || labels.iter().enumerate().any(|(index, label)| {
-                self.queue
-                    .string(u32::try_from(index).unwrap_or(u32::MAX))
-                    .as_deref()
-                    != Some(*label)
-            })
-        {
-            self.queue.splice(0, self.queue.n_items(), &labels);
+        let unavailable = entries.is_empty();
+        let same =
+            Some(entries.len()) == usize::try_from(self.queue.n_items()).ok()
+                && self.queue.iter::<glib::BoxedAnyObject>().zip(&entries).all(
+                    |(stored, entry)| {
+                        stored.is_ok_and(|stored| *stored.borrow::<QueueEntry>() == *entry)
+                    },
+                );
+        if !same {
+            let entries: Vec<_> = entries.into_iter().map(glib::BoxedAnyObject::new).collect();
+            self.queue.splice(0, self.queue.n_items(), &entries);
         }
-        self.queue_button.set_sensitive(!labels.is_empty());
+        self.queue_button.set_sensitive(!unavailable);
     }
 
     pub(super) fn update_favorites(&self, tracks: &HashSet<u32>) {
@@ -390,30 +392,64 @@ impl NowPlayingView {
     }
 }
 
-fn queue_button(queue: &gtk::StringList, controls: &Controls) -> (gtk::MenuButton, gtk::Box) {
+fn queue_button(queue: &gio::ListStore, controls: &Controls) -> (gtk::MenuButton, gtk::Box) {
     let factory = gtk::SignalListItemFactory::new();
     factory.connect_setup(|_, object| {
         if let Some(item) = object.downcast_ref::<gtk::ListItem>() {
-            let label = gtk::Label::builder()
-                .xalign(0.0)
-                .lines(2)
-                .wrap(false)
-                .ellipsize(gtk::pango::EllipsizeMode::End)
+            let row = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
                 .margin_top(6)
                 .margin_bottom(6)
                 .margin_start(10)
                 .margin_end(10)
+                .css_classes(["stage-queue-row"])
                 .build();
-            item.set_child(Some(&label));
+            let label = || {
+                gtk::Label::builder()
+                    .xalign(0.0)
+                    .single_line_mode(true)
+                    .ellipsize(gtk::pango::EllipsizeMode::End)
+                    .build()
+            };
+            row.append(&label());
+            let caption = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            caption.add_css_class("stage-queue-caption");
+            let artist = label();
+            artist.set_hexpand(true);
+            caption.append(&artist);
+            let duration = gtk::Label::new(None);
+            duration.add_css_class("stage-queue-duration");
+            caption.append(&duration);
+            row.append(&caption);
+            item.set_child(Some(&row));
         }
     });
     factory.connect_bind(|_, object| {
         if let Some(item) = object.downcast_ref::<gtk::ListItem>()
-            && let Some(track) = item.item().and_downcast::<gtk::StringObject>()
-            && let Some(label) = item.child().and_downcast::<gtk::Label>()
+            && let Some(track) = item.item().and_downcast::<glib::BoxedAnyObject>()
+            && let Some(row) = item.child()
+            && let Some(title) = row.first_child().and_downcast::<gtk::Label>()
+            && let Some(caption) = row.last_child()
+            && let Some(artist) = caption.first_child().and_downcast::<gtk::Label>()
+            && let Some(duration) = caption.last_child().and_downcast::<gtk::Label>()
         {
-            label.set_label(&track.string());
-            label.set_tooltip_text(Some(&track.string()));
+            let track = track.borrow::<QueueEntry>();
+            if track.current {
+                row.add_css_class("current-track");
+                title.set_label(&format!("Current track · {}", track.title));
+            } else {
+                row.remove_css_class("current-track");
+                title.set_label(&track.title);
+            }
+            let duration_text = crate::ui::format_time(track.duration);
+            artist.set_label(track.artist.as_deref().unwrap_or_default());
+            duration.set_label(&duration_text);
+            row.set_tooltip_text(Some(&format!(
+                "{}\n{} {}",
+                title.text(),
+                artist.text(),
+                duration_text,
+            )));
         }
     });
     let selection = gtk::SingleSelection::new(Some(queue.clone()));

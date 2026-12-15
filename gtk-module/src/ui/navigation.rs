@@ -136,7 +136,15 @@ pub(super) fn sidebar(
                     }
                 }
             }
-            for label in labels.iter().filter_map(gtk::glib::WeakRef::upgrade) {
+            for ((name, title, _), label) in DESTINATIONS.iter().zip(&labels) {
+                let Some(label) = label.upgrade() else {
+                    continue;
+                };
+                label.set_label(if dock && *name == "tracks" {
+                    "Favorites"
+                } else {
+                    title
+                });
                 label.set_wrap(dock);
                 label.set_wrap_mode(gtk::pango::WrapMode::Word);
                 label.set_lines(if dock { 2 } else { -1 });

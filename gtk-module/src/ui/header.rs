@@ -24,6 +24,12 @@ pub(super) fn account_actions() -> (gtk::Box, gtk::Button) {
         .action_name("app.account")
         .build();
     account.update_property(&[gtk::accessible::Property::Label("Qobuz Account")]);
+    let actions = toolbar_actions();
+    actions.prepend(&account);
+    (actions, account)
+}
+
+fn toolbar_actions() -> gtk::Box {
     let preferences = gtk::Button::builder()
         .icon_name("emblem-system-symbolic")
         .css_classes(["preferences-trigger"])
@@ -36,9 +42,8 @@ pub(super) fn account_actions() -> (gtk::Box, gtk::Button) {
         .spacing(4)
         .css_classes(["design-toolbar-actions"])
         .build();
-    actions.append(&account);
     actions.append(&preferences);
-    (actions, account)
+    actions
 }
 
 pub(super) fn section_title(text: &str) -> gtk::Label {
@@ -77,11 +82,7 @@ pub(super) struct GlobalHeader {
 }
 
 impl GlobalHeader {
-    pub fn new(
-        appearance: &Appearance,
-        account: &gtk::Button,
-        pages: [&adw::HeaderBar; 3],
-    ) -> Self {
+    pub fn new(appearance: &Appearance, pages: [&adw::HeaderBar; 3]) -> Self {
         let entries = gtk::Stack::builder().hexpand(true).build();
         let bar = adw::HeaderBar::builder()
             .title_widget(&entries)
@@ -136,17 +137,7 @@ impl GlobalHeader {
             .build();
         back.add_css_class("editorial-back");
         bar.pack_start(&back);
-        let (actions, global_account) = account_actions();
-        account
-            .bind_property("tooltip-text", &global_account, "tooltip-text")
-            .sync_create()
-            .build();
-        global_account.connect_tooltip_text_notify(|button| {
-            if let Some(label) = button.tooltip_text() {
-                button.update_property(&[gtk::accessible::Property::Label(&label)]);
-            }
-        });
-        bar.pack_end(&actions);
+        bar.pack_end(&toolbar_actions());
         for (page, id) in pages.into_iter().zip(["launcher", "catalog", "library"]) {
             let slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
             entries.add_named(&slot, Some(id));

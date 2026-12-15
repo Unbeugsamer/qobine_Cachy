@@ -11,7 +11,7 @@ use controls_module::models::{AlbumSimple, Genre, PlaylistSimple, PlaylistTag};
 use player_module::client::{GenrePlaylistSlug, StreamClient};
 
 use crate::ui::{
-    album_detail_page::AlbumHeaderInfo, album_scroller, build_editorial_playlist_tile,
+    album_detail_page::AlbumHeaderInfo, album_shelf, build_editorial_playlist_tile,
     playlist_detail_page::PlaylistHeaderInfo, playlist_scroller,
 };
 
@@ -259,7 +259,7 @@ impl DiscoverPage {
         if have_releases {
             let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
             section.append(&releases);
-            section.append(&album_scroller(albums, &self.on_open_album));
+            section.append(&album_shelf(albums, &self.on_open_album, true));
             self.root.append(&section);
         }
     }
@@ -592,7 +592,7 @@ fn add_album_section(
         .build();
 
     section.append(&label);
-    section.append(&album_scroller(albums, on_open_album));
+    section.append(&album_shelf(albums, on_open_album, true));
 
     root.append(&section);
 }
