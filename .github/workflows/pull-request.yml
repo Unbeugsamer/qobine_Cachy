@@ -267,7 +267,7 @@ jobs:
           export XDG_RUNTIME_DIR="$(mktemp -d)"
           export WAYLAND_DISPLAY=wayland-qobine-fixture
           weston --backend=headless --socket="$WAYLAND_DISPLAY" --idle-time=0 \
-            --width=1280 --height=800 >out/ui-weston.log 2>&1 &
+            --width=2048 --height=1200 >out/ui-weston.log 2>&1 &
           compositor=$!
           trap 'kill "$compositor" 2>/dev/null || true' EXIT
           for attempt in {1..10}; do
@@ -286,7 +286,7 @@ jobs:
             CAPTURE_VISUALS=stills
           fi
           views=(frosted-stage-idle frosted-stage-long frosted-stage-queue
-                 frosted-stage-focus frosted-preferences frosted-inactive)
+                 frosted-favorites-normal frosted-favorites-wide frosted-now-playing-minimum)
           motion=metadata-motion
           capture_options=()
           if [[ "$CAPTURE_VISUALS" != false ]]; then

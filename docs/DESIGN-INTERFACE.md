@@ -255,7 +255,10 @@ wählen die Bühne. Die bisherigen Controls und PlaybackModes bleiben
 die gemeinsame Quelle für Wiedergabezustand und Aktionen.
 
 Die Bühne verwendet gleich breite Spalten für Cover und Metadaten.
-Ihre oberen Ankerpunkte beziehen sich auf die Inhaltsfläche. Die
+Die Coverhöhe bestimmt die vertikal zentrierte Zeile zwischen Kopf
+und Player. Der Text beginnt mit einem definierten Abstand zum
+Coveranfang. Ein eigener GTK-Scrollbereich hält auch lange Metadaten
+erreichbar. Die
 Floating Queue reserviert bei Sichtbarkeit Breite neben der Bühne.
 Der Player hat seine eigene Zeile. Scrollen und Resize behalten die
 Widget-Hierarchie bei. Bei explizitem Wechsel zur Frosted-Bühne
@@ -269,6 +272,21 @@ Queue-Schließung unterdrückt erneutes Hover bis zum Verlassen des
 Bereichs. Die Queue-Zustände sind flüchtig. Eigene Einstellungsschlüssel
 sind dafür unnötig. Renderer ohne Backdrop-Filter verwenden deckendes
 Material. Das GTK-Flag `:backdrop` lässt die Renderer-Auswahl bestehen.
+
+Die Grenzen für Dock, Listenpane, Bühne, Cover und Queue stehen in
+`frosted.rs`. Die Listenbegrenzung gilt in Frosted für Favorite Tracks
+und Queue samt Seitenkopf und Werkzeugen. Das Dock verwendet die
+Allokation des Navigationsbereichs. Der Bühnen-Breakpoint verwendet
+die verfügbare logische Breite und Höhe. Die Bedienelemente behalten
+die bestehenden Schrift- und Systemskalierungsregeln.
+
+### Eigenständiger Layout-Editor
+
+Der visuelle Layout-Editor ist als eigenständige Anwendung für die
+Bearbeitung und Vorschau vorgesehen. Qobine Plasma verarbeitet,
+validiert und rendert kompatible Design- und Layoutdefinitionen.
+Der interne GTK-Layoutvertrag beschreibt die verwendeten Parameter
+und Größenregeln. Das externe Dateiformat wird separat festgelegt.
 
 ## Grenzen für zukünftige Community-Designs
 

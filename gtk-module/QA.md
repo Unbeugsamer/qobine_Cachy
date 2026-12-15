@@ -383,7 +383,10 @@ Rücklauf und Stillstand.
   und reduzierte Systembewegung gesondert prüfen.
 - Im installierten x86_64-Paket erzeugt CI sechs synthetische Aufnahmen.
   Sie zeigen kurze und lange Titel in gleicher Größe, die Queue,
-  den aktiven Player, Preferences sowie ein GTK-Backdrop-Fenster.
+  Now Playing am Bedienminimum und Favorite Tracks bei gewöhnlicher
+  sowie großer Fenstergröße. Der Layouttest misst die Covermitte
+  relativ zur Bühne, vergleicht Ankerpunkte, prüft die breite Queue
+  und behält denselben Widget-Root über die Größenstufen.
   Die Pixelprobe vergleicht den lokalen Header auch bei Backdrop.
   Reale Scroll- und GPU-Leistung sowie Touch, Fokuswechsel und
   Spectacle unter KWin bleiben Teil der praktischen Abnahme.

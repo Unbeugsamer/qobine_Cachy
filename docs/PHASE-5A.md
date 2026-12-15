@@ -2,7 +2,47 @@
 
 ## Frosted Fusion
 
+### Bühnenzentrierung und adaptive Proportionen
+
+Die KDE-Praxisaufnahmen zu `d8e92b2` zeigten eine zu hoch angeordnete
+Bühne und viel freien Raum unter dem Cover. Dieser Stand richtete die
+gesamte Zeile am oberen Rand aus, um sie gegen wechselnde Titellängen
+zu stabilisieren. Die Zentrierung orientiert sich wieder an `3fa8a78`.
+Die Coverhöhe bestimmt die Zeilenhöhe. Der Metadatenbereich hat einen
+eigenen Scrollbereich, sodass die Höhe des Titels die Coverposition
+auch mit eingeblendeter Queue nicht beeinflusst.
+
+| Bereich | Adaptive Grenze |
+| --- | --- |
+| Frosted-Standarddock | 11,3 Prozent der verfügbaren Split-View-Breite, begrenzt auf 152–192 logische Einheiten |
+| Kompaktdock | Höchstens 56 logische Einheiten |
+| Favorite Tracks und Queue im Arbeitsbereich | Zentrierte gemeinsame Pane für Kopf, Filter und Liste, ab 1.200 logischen Pixeln weich auf höchstens 1.360 begrenzt |
+| Album- und Künstlerraster | Verfügbare Pane-Breite entsprechend dem vorhandenen Raster |
+| Now Playing | Bei mindestens 1.560 × 820 logischen Pixeln wachsen Bühne, Cover und Queue moderat |
+| Bühne, Cover und sichtbare Queue | Normal höchstens 1.270, 486 und 270 logische Pixel, groß höchstens 1.420, 560 und 310 |
+| Metadaten | Beginn bei 30 Prozent der Coverhöhe, mit eigener vertikaler Scrollfläche |
+| Floating Player | Höchstens 900 logische Pixel in eigener Zeile |
+
+Hover, Idle, Pin und explizites Schließen verwenden die bestätigte
+Interaktionslogik. Die KDE-Aufnahmen dienten als geometrische
+Referenz. Der Einfluss von Spectacle auf den Fokus und die
+Glaswirkung bleibt ein separater Hardware-Praxistest. Der visuelle
+Layout-Editor ist als eigenständige Anwendung eingeordnet.
+
+Die Wayland-Prüfung mit AT-SPI misst bei 1.120 und 1.920 logischen
+Pixeln Fensterbreite 940 und 1.360 Pixel für die Listenpane.
+Das sichtbare Standarddock misst dabei 138 und 178 Pixel.
+Das Cover wächst in der großen Ansicht von 470 auf 548 Pixel.
+Die breite Queue misst 310 Pixel. Der Test vergleicht dieselben
+Ankerpunkte mit kurzen und langen Titeln, prüft die scrollbaren
+Metadaten bei sichtbarer Queue am Bedienminimum und registriert
+keine Root-Wechsel bei den Größenänderungen.
+
+[GitHub Actions](https://github.com/Unbeugsamer/qobine_Cachy/pull/1/checks)
+
 ### Interaktionskorrekturen und Materialstabilität
+
+Dieser Abschnitt dokumentiert die Interaktionskorrekturen bis `d8e92b2`.
 
 Ausgangspunkt ist `3fa8a78`. Im Praxistest verschob die Titellänge die
 Bühne, der Mausfokus hielt den Player sichtbar und die Queue überdeckte

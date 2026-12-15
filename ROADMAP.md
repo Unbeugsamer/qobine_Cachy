@@ -313,6 +313,12 @@ und englische Beschriftungen bleiben ein Punkt für die spätere
 einheitliche Lokalisierung.
 [Interaktionskorrekturen und Materialstabilität](docs/PHASE-5A.md#interaktionskorrekturen-und-materialstabilität)
 
+Die Coverhöhe stabilisiert die vertikal zentrierte Bühne. Auf breiten
+Fenstern wächst das Standarddock innerhalb fester Grenzen. Favorite
+Tracks und Queue teilen sich mit ihrem Seitenkopf eine begrenzte
+Inhaltsspalte. Die Raster nutzen weiterhin die verfügbare Breite.
+[Bühnenzentrierung und adaptive Proportionen](docs/PHASE-5A.md#bühnenzentrierung-und-adaptive-proportionen)
+
 ### 5B · Visueller Layout-Editor
 
 **Status:** geplant, separat freizugeben.
@@ -324,14 +330,12 @@ einheitliche Lokalisierung.
   mögliche spätere Layoutvariante mit parallelem Bibliotheksraster und
   Detailvorschau. Vor einer Umsetzung Fokus, Auswahl, Rücknavigation und
   Ressourcenbindung prüfen. Eine separate Freigabe ist erforderlich.
-- Der integrierte Editor passt vorhandene Designs innerhalb ihrer
-  unterstützten Optionen an. Eine anklickbare Vorschau des aktiven Designs
-  öffnet kontextbezogene Einstellungen. Vorschau und laufende Anwendung
-  reagieren unmittelbar und verwenden dasselbe Einstellungsmodell wie
-  Preferences. Übernehmen, Abbrechen und Wiederherstellen der Standardwerte
-  sind verfügbar. Gemeinsame produktive GTK-Komponenten mit synthetischen
-  Vorschauinhalten einsetzen. Die Vorschau benötigt keine zusätzliche
-  Audioinstanz. Jedes Design legt seine unterstützten Anpassungen fest.
+- Der visuelle Layout-Editor wird als eigenständige Anwendung entwickelt.
+  Dort werden unterstützte Layoutparameter bearbeitet und mit
+  synthetischen Inhalten vorab dargestellt. Qobine Plasma verarbeitet,
+  validiert und rendert kompatible Design- und Layoutdefinitionen.
+  Die gemeinsame Designschnittstelle definiert die zulässigen Parameter
+  und Grenzen. Austauschformat und Umfang werden gesondert abgestimmt.
 - Einstellbarkeit von Künstlerbildern, Playlistcovern, Abständen,
   Informationsdichte, Playercover und Metadatenfläche, Schriftgrößen im
   Player, unterstützten Anordnungen, Sichtbarkeit optionaler Angaben,
@@ -399,9 +403,9 @@ abrufen oder auf Zugangsdaten zugreifen. Größen begrenzen, Pfade und
 Archivbestandteile validieren und bei Fehlern auf ein integriertes Design
 zurückfallen. Format, Ressourcenregeln und Erstellung eigener Designs
 für Autorinnen und Autoren dokumentieren.
-Der visuelle Layout-Editor bietet die nach diesen Regeln validierten,
-deklarativen Anpassungsparameter eines externen Designs an und verwendet
-dieselben Größen-, Ressourcen- und Zugriffsgrenzen wie die Hauptansicht.
+Der eigenständige Layout-Editor bietet deklarative Anpassungsparameter
+innerhalb derselben Größen-, Ressourcen- und Zugriffsgrenzen an, die
+Qobine Plasma bei der Validierung durchsetzt.
 
 ### Langfristige Option · Design Studio
 
@@ -507,9 +511,9 @@ Praxiserprobung und ausdrücklicher Freigabe.
 Eine erweiterbare Layoutengine kann freie Anordnung per Drag-and-drop,
 individuell skalierbare Bereiche, eigene Layoutprofile mit Import und Export
 und Anpassung an unterschiedliche Fenstergrößen ermöglichen. Ein separates
-KDE-Plasma-Widget ist eine mögliche Ergänzung. Der visuelle Layout-Editor
-soll eine spätere Erweiterung mit gemeinsamen Einstellungen und GTK-
-Komponenten erleichtern. Die vollständige Layoutengine bleibt eine Option
+KDE-Plasma-Widget ist eine mögliche Ergänzung. Die eigenständige
+Editor-Anwendung und Qobine Plasma können dafür den Validierungsvertrag
+und kompatible GTK-Komponenten nutzen. Die vollständige Layoutengine bleibt eine Option
 für die Zeit nach dem ersten Release.
 
 ## Zuordnung zur früheren Roadmap

@@ -59,6 +59,14 @@ pub(super) fn exercise(
             .queue()
             .into_iter()
             .map(|item| item.track.clone())
+            .chain((1..=16).map(|number| Track {
+                id: 1000 + number,
+                title: format!("Soundings {number:02}"),
+                artist_name: Some("North Sea Ensemble".into()),
+                album_title: Some("Soundings".into()),
+                duration_seconds: 185 + number * 4,
+                ..Track::default()
+            }))
             .collect(),
         &[PlaylistSimple {
             id: 73,
@@ -236,6 +244,8 @@ pub(super) fn exercise(
     player.update_progress(&Duration::from_secs(102));
     paint_track_rows(window);
     save("frosted-favorites-light-off");
+    set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Strong);
+    check_wide_library(window, appearance, shell, &save);
     shell.stack.set_visible_child_name("albums");
     visible_album_columns(window);
     set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Off);
@@ -351,12 +361,16 @@ pub(super) fn exercise(
     set_fixture_cover(player, &cover_motif(0));
     set_fixture_cover(player, &fixture_art(0));
     check_stage_controls(window, player, &tracks, &long_title, &save);
+    check_wide_stage(window, player, &save);
     resize_fixture(window, 640, 500);
+    wait_for_window_paint(window);
+    check_centered_stage(window);
     save("frosted-now-playing-minimum");
     set_fixture_material(appearance, GLASS_HIGH, Motion::Reduced);
     set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Off);
     assert!(artwork_layer(window).paintable().is_none());
-    check_minimum_stage_queue(window);
+    check_minimum_stage_queue(window, player, &long_title);
+    player.update(&tracks);
     set_fixture_material(appearance, GLASS_HIGH, Motion::Normal);
     set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Strong);
     assert!(WidgetExt::activate_action(window, "win.leave-player-fullscreen", None).is_ok());
@@ -424,6 +438,138 @@ pub(super) fn exercise(
         benchmark(window, appearance, shell, player, &fixture_albums);
     }
     check_metadata_scroll(window, appearance, player, &save);
+}
+
+fn check_wide_library(
+    window: &adw::ApplicationWindow,
+    appearance: &Appearance,
+    shell: &AppShell,
+    save: &impl Fn(&str),
+) {
+    let standard_dock = shell
+        .sidebar
+        .ancestor(adw::ToolbarView::static_type())
+        .unwrap();
+    let roots = Rc::new(Cell::new(0));
+    shell.sidebar.connect_root_notify({
+        let roots = roots.clone();
+        move |_| roots.set(roots.get() + 1)
+    });
+    wait_for_window_paint(window);
+    let normal_dock = standard_dock.width();
+    let normal_toolbar = shell.content.width();
+    save("frosted-favorites-normal");
+    resize_fixture(window, 1920, 1080);
+    wait_for_window_paint(window);
+    let wide_toolbar = shell.content.width();
+    assert!(normal_toolbar < wide_toolbar);
+    assert!(wide_toolbar <= crate::ui::frosted::TRACK_PANE_MAX);
+    assert!(standard_dock.width() > normal_dock + 20);
+    let content = shell.root.content().unwrap();
+    let pane = content.compute_bounds(window).unwrap();
+    let toolbar = shell.content.compute_bounds(window).unwrap();
+    assert!((pane.x() * 2.0 + pane.width() - toolbar.x() * 2.0 - toolbar.width()).abs() <= 2.0);
+    let list = widgets_with_class(window, "favorite-track-list").remove(0);
+    let list_bounds = list.compute_bounds(window).unwrap();
+    let filter = shell.filter_entry.compute_bounds(window).unwrap();
+    assert!(
+        (list_bounds.x() - filter.x()).abs() < 12.0,
+        "{list_bounds:?} {filter:?}"
+    );
+    eprintln!(
+        "Frosted track pane {normal_toolbar} → {wide_toolbar}; dock {normal_dock} → {}",
+        standard_dock.width()
+    );
+    paint_track_rows(window);
+    save("frosted-favorites-wide");
+
+    shell.stack.set_visible_child_name("albums");
+    wait_for_window_paint(window);
+    assert!(shell.content.width() > wide_toolbar + 200);
+    set_fixture_layout(
+        appearance,
+        FROSTED_ID,
+        NavigationMode::Compact,
+        PlayerSize::Standard,
+        false,
+    );
+    wait_for_window_paint(window);
+    assert!(standard_dock.width() < 88);
+    set_fixture_layout(
+        appearance,
+        FROSTED_ID,
+        NavigationMode::Standard,
+        PlayerSize::Standard,
+        false,
+    );
+    resize_fixture(window, 1120, 710);
+    wait_for_window_paint(window);
+    assert_eq!(roots.get(), 0);
+}
+
+fn check_centered_stage(window: &adw::ApplicationWindow) {
+    let viewport = widgets_with_class(window, "stage-artwork-viewport").remove(0);
+    let cover = widgets_with_class(window, "player-cover").remove(0);
+    let viewport = viewport.compute_bounds(window).unwrap();
+    let cover = cover.compute_bounds(window).unwrap();
+    let center_offset =
+        (cover.y() + cover.height() / 2.0) - (viewport.y() + viewport.height() / 2.0);
+    assert!(
+        center_offset.abs() <= 6.0,
+        "cover {cover:?}, viewport {viewport:?}"
+    );
+}
+
+fn check_wide_stage(window: &adw::ApplicationWindow, player: &NowPlayingBar, save: &impl Fn(&str)) {
+    let columns = widgets_with_class(window, "stage-columns").remove(0);
+    let normal_cover = fixture_cover_width(player);
+    let roots = Rc::new(Cell::new(0));
+    columns.connect_root_notify({
+        let roots = roots.clone();
+        move |_| roots.set(roots.get() + 1)
+    });
+    for (width, height) in [(1500, 800), (1600, 850), (1920, 1080)] {
+        resize_fixture(window, width, height);
+        wait_for_window_paint(window);
+        check_centered_stage(window);
+    }
+    let wide_cover = fixture_cover_width(player);
+    assert!(
+        wide_cover > crate::ui::frosted::STAGE_SIZES.2,
+        "wide cover {wide_cover}"
+    );
+    let queue_button = widgets_with_class(window, "stage-queue-toggle")
+        .remove(0)
+        .downcast::<gtk4::ToggleButton>()
+        .unwrap();
+    stage_key(window, gdk::Key::Tab);
+    queue_button.grab_focus();
+    queue_button.emit_clicked();
+    pump_for(Duration::from_millis(250));
+    if let Some(panel) = widgets_with_class(window, "stage-queue").first() {
+        eprintln!(
+            "Frosted wide queue bounds {:?}",
+            panel.compute_bounds(window)
+        );
+    }
+    wait_for("wide stage reserves queue width", || {
+        widgets_with_class(window, "stage-queue")
+            .first()
+            .is_some_and(|panel| {
+                panel
+                    .compute_bounds(window)
+                    .is_some_and(|bounds| bounds.width() >= 309.0)
+            })
+    });
+    pump_for(Duration::from_millis(250));
+    check_centered_stage(window);
+    save("frosted-stage-queue");
+    assert!(stage_escape(window));
+    wait_for("wide queue closes", || {
+        widgets_with_class(window, "stage-queue").is_empty()
+    });
+    assert_eq!(roots.get(), 0);
+    eprintln!("Frosted cover {normal_cover} → {wide_cover}");
 }
 
 fn check_metadata_scroll(
@@ -1259,6 +1405,7 @@ fn check_stage_controls(
         (rect, text.x(), text.y())
     };
     let before = footer.compute_bounds(window).unwrap();
+    check_centered_stage(window);
     let original_anchors = anchors();
     assert_mapped_in(&footer, window);
     let was_inactive = window.state_flags().contains(gtk4::StateFlags::BACKDROP);
@@ -1360,6 +1507,7 @@ fn check_stage_controls(
     pump_for(Duration::from_millis(900));
     assert!(panel_open(), "keyboard focus holds the queue");
     let reserved_anchors = anchors();
+    check_centered_stage(window);
     let panel_x = panel.compute_bounds(window).unwrap().x();
     let text = title.compute_bounds(window).unwrap();
     assert!(
@@ -1375,7 +1523,6 @@ fn check_stage_controls(
         .unwrap();
     assert_mapped_in(&duration, window);
     assert!(!duration.layout().is_ellipsized());
-    save("frosted-stage-queue");
     player.update(tracks);
     set_fixture_cover(player, &fixture_art(0));
     wait_for_window_paint(window);
@@ -1420,7 +1567,11 @@ fn stage_key(window: &adw::ApplicationWindow, key: gdk::Key) -> bool {
     controller.emit_by_name("key-pressed", &[&key, &0u32, &gdk::ModifierType::empty()])
 }
 
-fn check_minimum_stage_queue(window: &adw::ApplicationWindow) {
+fn check_minimum_stage_queue(
+    window: &adw::ApplicationWindow,
+    player: &NowPlayingBar,
+    long_title: &Tracklist,
+) {
     let footer = widgets_with_class(window, "now-playing-footer").remove(0);
     let bounds = footer.compute_bounds(window).unwrap();
     let queue_button = widgets_with_class(window, "stage-queue-toggle")
@@ -1457,6 +1608,25 @@ fn check_minimum_stage_queue(window: &adw::ApplicationWindow) {
     assert!(
         bounds_columns.x() + bounds_columns.width() <= panel.compute_bounds(window).unwrap().x()
     );
+    check_centered_stage(window);
+    let artwork = widgets_with_class(window, "player-cover").remove(0);
+    let before = artwork.compute_bounds(window).unwrap();
+    player.update(long_title);
+    wait_for_window_paint(window);
+    let metadata = widgets_with_class(window, "stage-metadata-viewport")
+        .remove(0)
+        .downcast::<gtk4::ScrolledWindow>()
+        .unwrap();
+    let scroll = metadata.vadjustment();
+    let end = scroll.upper() - scroll.page_size();
+    assert!(
+        end > scroll.lower(),
+        "long metadata needs vertical scrolling"
+    );
+    scroll.set_value(end);
+    wait_for_window_paint(window);
+    assert!((scroll.value() - end).abs() <= 1.0);
+    assert_eq!(artwork.compute_bounds(window).unwrap(), before);
     assert!(stage_escape(window));
     wait_for("Escape closes the narrow queue", || {
         widgets_with_class(window, "stage-queue").is_empty()

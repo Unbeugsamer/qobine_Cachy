@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht · Phase 5A
 
+- Frosted zentriert die Now-Playing-Bühne anhand der Coverhöhe.
+  Auf breiten Fenstern wächst das Standarddock maßvoll, während
+  Favorite Tracks und Queue samt Kopfbereich zentriert begrenzt sind.
+
 - Frosted stabilisiert Cover und Metadaten bei Titelwechseln. Die
   Warteschlange erhält eigenen Platz und schließt bei ausbleibender
   Interaktion. Der Player blendet nach Mausklicks wieder aus. Die
