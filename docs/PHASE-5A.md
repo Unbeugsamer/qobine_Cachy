@@ -2,6 +2,56 @@
 
 ## Frosted Fusion
 
+### Bedienkonsistenz und Immersive Now Playing
+
+In Frosted gehören der Discover-Titel und der Genre-Selektor zum
+fixierten Bibliothekskopf. Redaktionelle Überschriften bleiben Teil
+des Scrollinhalts. Der Profilwechsel kann die bestehende Werkzeugzeile
+zwischen Seite und gemeinsamem Kopf versetzen. Normales Scrollen und
+Resize behalten die Widget-Hierarchie bei.
+
+Die nativen Preferences bieten General, Appearance, Layout, Playback,
+Storage und Graphics. Der allgemeine Bereich umfasst die bisherigen
+Anwendungsaktionen und das Konto. Rendererwahl und aktiver Renderer
+haben eine eigene Seite. Das Reorganisieren der Gruppen verwendet
+die bestehenden Modelle, Zugriffsprüfungen und gespeicherten Schlüssel.
+
+Now Playing behält scharfes Cover, Covermaske und gegliederte Metadaten.
+Favorit steht beim Titel. Die untere Leiste ist mit AdwClamp auf
+900 logische Pixel begrenzt. Die Lautstärke steht links, Shuffle,
+Transport und Repeat mit Zeitleiste in der Mitte, Ausgabe und Queue
+rechts. Die Leiste nutzt PlaybackModes und die vorhandenen Regler
+und Transportaktionen. Die Materialebene ist im Leerlauf
+vollständig transparent. Bedienelemente behalten 63 Prozent Deckkraft.
+Hover, Fokus, Bedienung und offene Ausgabemenüs halten die aktive
+Darstellung. Nach Ende der Bedienung blendet die Leiste nach zwei
+Sekunden aus. Die Materialebene benötigt keinen Backdrop-Filter.
+
+Die Queue öffnet sich rechts über dem scrollenden Bühnenbereich.
+Der Player bleibt auf einer eigenen Zeile erreichbar. Der Randhinweis
+reagiert nach 250 ms auf Hover. Nach 800 ms ohne Hover oder Fokus
+schließt die Queue, sofern sie ungepinnt ist. Das Queue-Symbol und
+der Randhinweis sind auch bedienbare Schaltflächen. Escape schließt
+eine sichtbare ungepinnte Queue vor dem Verlassen von Now Playing.
+Bei kleinen Fenstern erhält die Liste ihre Breite als Überlagerung.
+Die Queue verwendet dieselbe virtuelle Liste und denselben
+Wiedergabepfad wie der bisherige Popover. Dauer und Interpret stehen
+unter dem Titel. Die Queue-Kopfzeile enthält die vorhandenen
+Wiedergabemodi einschließlich Reshuffle.
+
+GTK-Revealer kombiniert Schieben und Verblassen bei der Queue.
+Bei Reduced und Off sowie bei deaktivierten Systemanimationen
+erfolgt der Zustandswechsel ohne Bewegung. Native Unschärfe ist
+auf die sichtbare Queue beschränkt. Der Fallback zeigt eine
+deckende Fläche. Die verzögerten Zustandswechsel verwenden
+einmalige GLib-Quellen, die beim Ausblenden abgeräumt werden.
+
+**Prüfung.** Die sechs Motive zeigen den fixierten Discover-Kopf
+nach Scrollen, die Layout-Kategorie der Preferences, den ruhenden
+und fokussierten Player, die eingeblendete Queue sowie die Bühne
+am Bedienminimum. Hardware-GPU, Touchgeräte und der Fokuswechsel
+mit Spectacle unter KWin bleiben Praxistests.
+
 ### Designsystem und Proportionen
 
 Der Vergleich mit `ba62607` verwendet dieselbe synthetische Albumseite

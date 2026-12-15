@@ -245,6 +245,22 @@ Bühnenmaske. Die vorhandenen Regler für Glas und Animationen gelten
 weiter. Der Layout-Editor kann später getrennte Werte für
 Background intensity und Accent influence anbieten.
 
+### Immersive Now Playing
+
+Das Frosted-Spielerprofil verwendet eine zentrierte, größenbegrenzte
+untere Leiste mit getrennten Bereichen für Lautstärke, Transport und
+Ausgabe. Das Material reagiert auf Bedienzustände unabhängig von
+Größe und Position. Die vorhandenen Fenster- und Profilaktionen
+wählen die Bühne. Die bisherigen Controls und PlaybackModes bleiben
+die gemeinsame Quelle für Wiedergabezustand und Aktionen.
+
+Die Floating Queue liegt oberhalb der Bühne und außerhalb des Players.
+Ihr Hover-, Fokus- und Pinzustand ist flüchtig. Bei explizitem Wechsel
+zur Frosted-Bühne verwendet die eingeblendete Queue die ListView
+aus dem Popover. Die Allokation bei Resize verschiebt keine Widgets
+zwischen beiden Ansichten. Der Renderer-Fallback verwendet das
+deckende Material. Eigene Einstellungsschlüssel sind dafür unnötig.
+
 ## Grenzen für zukünftige Community-Designs
 
 Der Import und das Paketformat folgen in Phase 7 nach Frosted und Manga. Die obigen Angaben beschreiben

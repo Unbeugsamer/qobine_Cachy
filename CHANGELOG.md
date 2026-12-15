@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht · Phase 5A
 
+- Frosted fixiert Discover-Titel und Genre-Selektor. Preferences
+  gruppiert die vorhandenen Einstellungen in sechs Kategorien.
+  Now Playing hat eine zentrierte Steuerung mit Idle-Zustand und
+  eine anheftbare, schwebende Warteschlange.
+
 - Frosted verwendet ein schmaleres Dock, feinere Typografie, kompaktere
   Titellisten und einen niedrigeren Standardplayer. Cover- und Akzentfarbe
   bilden unabhängig von der Glasintensität dezente Hintergrundverläufe.

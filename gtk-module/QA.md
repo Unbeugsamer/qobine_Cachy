@@ -361,6 +361,26 @@ Rücklauf und Stillstand.
   enthalten. Die Pixelvergleiche verwenden weiterhin das Streifenmuster.
   [Frosted Fusion](../docs/PHASE-5A.md#frosted-fusion)
 
+### Immersive Stage und Preferences
+
+- Discover scrollen und Lage von Genre-Selektor und Titel vergleichen.
+  Die Abschnitte folgen der Scrollposition.
+- Alle sechs Preferences-Kategorien öffnen. Nach einem Profilupgrade
+  Werte und Verfügbarkeit von Appearance, Layout, Playback, Storage
+  und Graphics prüfen.
+- Player ohne Fokus beobachten, mit Tastatur und Maus aktivieren, Regler
+  und Ausgabemenü bedienen. Bei Idle muss der Rahmen verschwinden.
+  Transport und Zeitleiste bleiben sichtbar. Die Allokation bleibt bei
+  Fokuswechsel und Einblenden der Queue stabil.
+- Queue per Hover und per Schaltfläche öffnen. Ein- und Ausblendfrist,
+  Pin, Escape und Tastaturfokus prüfen. Bei 640 × 500 müssen Liste
+  und Transport erreichbar bleiben. Glass Off, Renderer-Fallback und
+  reduzierte Systembewegung gesondert prüfen.
+- Im installierten x86_64-Paket erzeugt CI sechs synthetische Aufnahmen.
+  Focus, Idle, Queue und Mindestgröße sind eigenständige Zustände.
+  Reale Scroll- und GPU-Leistung sowie Touch, Fokuswechsel und
+  Spectacle unter KWin bleiben Teil der praktischen Abnahme.
+
 ### Speicher und Ressourcen
 
 Für **Preferences → Appearance → Graphics** Automatic, OpenGL und Vulkan

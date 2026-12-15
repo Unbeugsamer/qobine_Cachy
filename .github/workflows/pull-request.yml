@@ -285,8 +285,8 @@ jobs:
               git -c safe.directory="$GITHUB_WORKSPACE" log -1 --format=%B HEAD^2 | grep -Fx '[ui-capture]' >/dev/null; then
             CAPTURE_VISUALS=stills
           fi
-          views=(frosted-discover frosted-albums-off-standard frosted-album-detail
-                 frosted-favorites-light-off frosted-search-minimum frosted-now-playing-dark-strong)
+          views=(frosted-discover-fixed frosted-preferences frosted-stage-idle
+                 frosted-stage-focus frosted-stage-queue frosted-now-playing-minimum)
           motion=metadata-motion
           capture_options=()
           if [[ "$CAPTURE_VISUALS" != false ]]; then

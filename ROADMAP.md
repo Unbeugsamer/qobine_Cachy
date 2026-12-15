@@ -299,6 +299,13 @@ Ein gemeinsames Abstands-, Typografie- und Materialsystem stimmt Dock,
 Bibliothek, Detailseiten und Player aufeinander ab. Die Effekte bleiben
 anwendungsintern. Die gestalterische Abnahme steht aus.
 
+Discover verwendet in Frosted denselben festen Werkzeugbereich wie die
+Bibliothek. Die Einstellungen gliedern sich in General, Appearance,
+Layout, Playback, Storage und Graphics. Now Playing ergänzt die Bühne
+um einen zentrierten Player mit sichtbaren Idle-Bedienelementen und
+eine einblendbare, anheftbare Warteschlange.
+[Bedienkonsistenz und Immersive Now Playing](docs/PHASE-5A.md#bedienkonsistenz-und-immersive-now-playing)
+
 ### 5B · Visueller Layout-Editor
 
 **Status:** geplant, separat freizugeben.
@@ -433,6 +440,13 @@ gesondert abgestimmt.
   Deinstallation und Trennung vom Original testen. Verpflichtende
   GitHub-Statusprüfungen dürfen nicht wegen Dateipfadfiltern ausbleiben.
   Bestanden, fehlgeschlagen und nicht durchgeführt ausdrücklich dokumentieren.
+- Eine adaptive automatische Rendererwahl prüfen. Lokale, repräsentative
+  Benchmarks sollen die Eignung von OpenGL und Vulkan für Hardware und
+  Design ermitteln. Ergebnisse lokal speichern und bei relevanten
+  Hardware- oder Treiberänderungen neu bewerten. Frosted, Manga und
+  Community-Designs können unterschiedliche Anforderungen haben.
+  Die manuelle Wahl bleibt verfügbar. Die Prüfung umfasst weder
+  Telemetrie noch externe Benchmarkskripte aus Designpaketen.
 - **Komplexität:** hoch wegen Testmatrix und Praxishardware. Separate
   Funktions-, Last-, Sicherheits- und Paketchecks.
 
