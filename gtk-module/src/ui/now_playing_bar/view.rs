@@ -18,6 +18,7 @@ pub(super) struct NowPlayingView {
     pub(super) footer_volume: gtk::Box,
     pub(super) stage_queue: super::stage::QueuePanel,
     pub(super) stage_input: Rc<super::stage::StageInput>,
+    pub(super) stage_viewport: adw::BreakpointBin,
     queue_content: gtk::Box,
     pub(super) contextual_actions: gtk::Box,
     pub(super) footer_transport: gtk::Box,
@@ -214,6 +215,7 @@ impl NowPlayingView {
             .hscrollbar_policy(gtk::PolicyType::Never)
             .hexpand(true)
             .vexpand(true)
+            .css_classes(["stage-artwork-viewport"])
             .child(&content)
             .build();
         let view = gtk::Box::builder()
@@ -267,6 +269,29 @@ impl NowPlayingView {
         footer_shell.set_visible(false);
         view.append(&footer_clamp);
         stage_input.bind(&view, &queue_panel);
+        // This unmeasured overlay observes the available stage size without
+        // imposing a new minimum or moving the playback widgets.
+        let stage_viewport = adw::BreakpointBin::builder()
+            .width_request(1)
+            .height_request(1)
+            .can_target(false)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .child(&gtk::Box::new(gtk::Orientation::Vertical, 0))
+            .build();
+        let wide = adw::Breakpoint::new(adw::BreakpointCondition::new_and(
+            adw::BreakpointCondition::new_length(
+                adw::BreakpointConditionLengthType::MinWidth,
+                super::super::frosted::STAGE_WIDE_WIDTH,
+                adw::LengthUnit::Px,
+            ),
+            adw::BreakpointCondition::new_length(
+                adw::BreakpointConditionLengthType::MinHeight,
+                super::super::frosted::STAGE_WIDE_HEIGHT,
+                adw::LengthUnit::Px,
+            ),
+        ));
+        queue_panel.widen_at(&wide);
+        stage_viewport.add_breakpoint(wide);
         let background = super::super::frosted::blurred_layer(cover);
         let root = gtk::Overlay::builder()
             .css_classes([
@@ -276,6 +301,7 @@ impl NowPlayingView {
             ])
             .build();
         root.add_overlay(&background);
+        root.add_overlay(&stage_viewport);
         root.add_overlay(&view);
         root.set_measure_overlay(&view, true);
 
@@ -287,6 +313,7 @@ impl NowPlayingView {
             footer_volume,
             stage_queue: queue_panel,
             stage_input,
+            stage_viewport,
             queue_content,
             contextual_actions,
             footer_transport,

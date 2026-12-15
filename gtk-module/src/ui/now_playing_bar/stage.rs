@@ -6,6 +6,58 @@ use std::{
 
 use gtk4::{self as gtk, gdk, glib, prelude::*};
 
+mod metadata_layout {
+    use gtk::{graphene, gsk, prelude::*, subclass::prelude::*};
+    use gtk4 as gtk;
+
+    #[derive(Default)]
+    pub struct MetadataLayout;
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for MetadataLayout {
+        const NAME: &'static str = "QobineStageMetadataLayout";
+        type Type = super::MetadataLayout;
+        type ParentType = gtk::LayoutManager;
+    }
+
+    impl ObjectImpl for MetadataLayout {}
+
+    impl LayoutManagerImpl for MetadataLayout {
+        fn measure(
+            &self,
+            widget: &gtk::Widget,
+            orientation: gtk::Orientation,
+            _size: i32,
+        ) -> (i32, i32, i32, i32) {
+            if orientation == gtk::Orientation::Horizontal
+                && let Some(child) = widget.first_child()
+            {
+                return child.measure(orientation, -1);
+            }
+            // Only the artwork measures the row vertically.
+            (0, 0, -1, -1)
+        }
+
+        fn allocate(&self, widget: &gtk::Widget, width: i32, height: i32, _baseline: i32) {
+            if let Some(child) = widget.first_child() {
+                let inset = height * 3 / 10;
+                let y = num_traits::cast(inset).unwrap_or_default();
+                child.allocate(
+                    width,
+                    height - inset,
+                    -1,
+                    Some(gsk::Transform::new().translate(&graphene::Point::new(0.0, y))),
+                );
+            }
+        }
+    }
+}
+
+glib::wrapper! {
+    pub struct MetadataLayout(ObjectSubclass<metadata_layout::MetadataLayout>)
+        @extends gtk::LayoutManager;
+}
+
 fn cancel(source: &RefCell<Option<glib::SourceId>>) {
     if let Some(source) = source.take() {
         source.remove();
@@ -387,11 +439,13 @@ pub(super) struct QueuePanel {
     pub(super) content_slot: gtk::Box,
     pub(super) tools: gtk::Box,
     pub(super) toggle: gtk::ToggleButton,
+    panel_width: libadwaita::Clamp,
     state: Rc<RevealState>,
 }
 
 impl QueuePanel {
     pub(super) fn new(input: &Rc<StageInput>) -> Self {
+        let queue_width = super::super::frosted::STAGE_QUEUE_WIDTH;
         let button = |icon: &str, description: &str| {
             let button = gtk::Button::builder()
                 .icon_name(icon)
@@ -436,14 +490,14 @@ impl QueuePanel {
         let panel = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(4)
-            .width_request(270)
+            .width_request(queue_width)
             .css_classes(["stage-queue"])
             .build();
         panel.append(&header);
         panel.append(&content_slot);
         let panel_width = libadwaita::Clamp::builder()
-            .maximum_size(270)
-            .tightening_threshold(270)
+            .maximum_size(queue_width)
+            .tightening_threshold(queue_width)
             .child(&panel)
             .build();
         let fade = gtk::Revealer::builder()
@@ -570,7 +624,17 @@ impl QueuePanel {
             content_slot,
             tools,
             toggle,
+            panel_width,
             state,
+        }
+    }
+
+    pub(super) fn widen_at(&self, breakpoint: &libadwaita::Breakpoint) {
+        let width = super::super::frosted::STAGE_QUEUE_WIDE_WIDTH.to_value();
+        breakpoint.add_setter(&self.panel_width, "maximum-size", Some(&width));
+        breakpoint.add_setter(&self.panel_width, "tightening-threshold", Some(&width));
+        if let Some(panel) = self.panel_width.child() {
+            breakpoint.add_setter(&panel, "width-request", Some(&width));
         }
     }
 

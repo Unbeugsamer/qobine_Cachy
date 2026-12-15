@@ -491,15 +491,32 @@ impl NowPlayingBar {
         let artwork_layout = gtk::Box::builder()
             .orientation(gtk::Orientation::Horizontal)
             .homogeneous(true)
-            .valign(gtk::Align::Start)
             .hexpand(true)
             .css_classes(["stage-columns"])
             .build();
-        let artwork_text = adw::Clamp::builder()
-            .maximum_size(660)
-            .tightening_threshold(570)
+        // The metadata viewport has no natural height of its own. The
+        // square cover therefore determines the centered row's height even
+        // when a long title needs to scroll inside its own column.
+        let stage_text = gtk::Viewport::new(None::<&gtk::Adjustment>, None::<&gtk::Adjustment>);
+        let artwork_text = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vscrollbar_policy(gtk::PolicyType::Automatic)
             .hexpand(true)
+            .focusable(true)
+            .css_classes(["stage-metadata-viewport"])
+            .child(&stage_text)
             .build();
+        let metadata_column = adw::Bin::new();
+        metadata_column.set_layout_manager(Some(glib::Object::new::<stage::MetadataLayout>()));
+        metadata_column.set_child(Some(&artwork_text));
+        title_label.connect_label_notify(glib::clone!(
+            #[weak]
+            artwork_text,
+            move |_| {
+                let scroll = artwork_text.vadjustment();
+                scroll.set_value(scroll.lower());
+            }
+        ));
 
         let metadata = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::External)
@@ -559,6 +576,36 @@ impl NowPlayingBar {
             .build();
 
         let now_playing = NowPlayingView::new(controls, &cover, request_favorite);
+        let set_stage_size = glib::clone!(
+            #[weak(rename_to = cover_clamp)]
+            clamp,
+            #[weak(rename_to = content_clamp)]
+            now_playing.clamp,
+            move |viewport: &adw::BreakpointBin| {
+                let wide = viewport.current_breakpoint().is_some();
+                let (content, threshold, artwork) = if wide {
+                    super::frosted::STAGE_WIDE_SIZES
+                } else {
+                    super::frosted::STAGE_SIZES
+                };
+                content_clamp.set_maximum_size(content);
+                content_clamp.set_tightening_threshold(threshold);
+                cover_clamp.set_maximum_size(artwork);
+            }
+        );
+        now_playing
+            .stage_viewport
+            .connect_current_breakpoint_notify(glib::clone!(
+                #[weak(rename_to = footer)]
+                now_playing.footer_shell,
+                #[strong]
+                set_stage_size,
+                move |viewport| {
+                    if footer.is_visible() {
+                        set_stage_size(viewport);
+                    }
+                }
+            ));
         now_playing.stage_queue.watch_menu(&modes.button);
         now_playing.root.set_child(Some(&appearance.backdrop()));
         stage::player_material(
@@ -665,13 +712,13 @@ impl NowPlayingBar {
                     left_box.remove(&cover_frame);
                     left_box.remove(&text_column);
                     artwork_layout.append(&cover_frame);
-                    artwork_text.set_child(Some(&text_column));
-                    artwork_layout.append(&artwork_text);
+                    stage_text.set_child(Some(&text_column));
+                    artwork_layout.append(&metadata_column);
                     left_box.append(&artwork_layout);
                 } else if !floating_full && artwork_wrapped {
                     artwork_layout.remove(&cover_frame);
-                    artwork_text.set_child(None::<&gtk::Widget>);
-                    artwork_layout.remove(&artwork_text);
+                    stage_text.set_child(None::<&gtk::Widget>);
+                    artwork_layout.remove(&metadata_column);
                     left_box.remove(&artwork_layout);
                     left_box.append(&cover_frame);
                     left_box.append(&text_column);
@@ -761,14 +808,10 @@ impl NowPlayingBar {
                     }
                     actions_parent.append(&full_actions);
                 }
-                full_clamp.set_maximum_size(if floating_full { 1270 } else { 680 });
-                full_clamp.set_tightening_threshold(if floating_full { 1080 } else { 500 });
-                full.set_valign(if floating_full {
-                    gtk::Align::Start
-                } else {
-                    gtk::Align::Center
-                });
-                full.set_margin_top(if floating_full { 32 } else { 16 });
+                if !floating_full {
+                    full_clamp.set_maximum_size(680);
+                    full_clamp.set_tightening_threshold(500);
+                }
                 full_actions.set_orientation(if floating_full {
                     gtk::Orientation::Horizontal
                 } else {
@@ -780,9 +823,8 @@ impl NowPlayingBar {
                     gtk::Align::Center
                 });
                 full_transport.set_spacing(if floating_full { 8 } else { 16 });
-                // Frosted's text must report its full wrapped height to the
-                // outer Now Playing scroll area. The bar's sizing viewport
-                // deliberately clips at a fixed width and height.
+                // In Frosted the wrapped text scrolls in the artwork column.
+                // The normal bar keeps its own fixed sizing viewport.
                 if floating_full && metadata.child().is_some() {
                     metadata.set_child(None::<&gtk::Widget>);
                     metadata.set_visible(false);
@@ -797,7 +839,6 @@ impl NowPlayingBar {
                 } else {
                     gtk::Align::Center
                 });
-                text_column.set_margin_top(if floating_full { 18 } else { 0 });
                 text_column.set_spacing(if floating_full { 12 } else { 16 });
                 metadata.set_propagate_natural_width(fullscreen && !floating_full);
                 metadata.set_min_content_width(if floating_full {
@@ -873,7 +914,11 @@ impl NowPlayingBar {
                 } else {
                     gtk::ContentFit::Cover
                 });
-                clamp.set_maximum_size(cover_max);
+                if floating_full {
+                    set_stage_size(&stage.stage_viewport);
+                } else {
+                    clamp.set_maximum_size(cover_max);
+                }
                 cover.set_size_request(cover_min, cover_min);
                 placeholder.set_pixel_size(if fullscreen { 64 } else { 20 });
                 left_box.set_spacing(gap);

@@ -94,18 +94,31 @@ pub(super) fn sidebar(
     }
 
     let sizing = Rc::new(Cell::new((false, false)));
+    let default_fraction = split.sidebar_width_fraction();
     let update_width = {
         let split = split.downgrade();
         let sizing = sizing.clone();
         move || {
             if let Some(split) = split.upgrade() {
                 let (dock, compact) = sizing.get();
+                // Only Standard Frosted uses the extra room. The split view
+                // interpolates within its existing allocation.
+                let responsive = dock && !compact;
+                split.set_min_sidebar_width(0.0);
                 split.set_max_sidebar_width(if compact {
                     56.0
-                } else if dock {
-                    frosted::DOCK_WIDTH
+                } else if responsive {
+                    frosted::DOCK_WIDE_WIDTH
                 } else {
                     192.0
+                });
+                if responsive {
+                    split.set_min_sidebar_width(frosted::DOCK_WIDTH);
+                }
+                split.set_sidebar_width_fraction(if responsive {
+                    frosted::DOCK_WIDTH_FRACTION
+                } else {
+                    default_fraction
                 });
             }
         }

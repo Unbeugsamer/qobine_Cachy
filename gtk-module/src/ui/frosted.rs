@@ -123,7 +123,18 @@ pub(super) fn supports_backdrop(major: u32, minor: u32, renderer: &str) -> bool 
 
 // Logical measurements that participate in GTK widget allocation.
 pub(super) const DOCK_WIDTH: f64 = 152.0;
+pub(super) const DOCK_WIDE_WIDTH: f64 = 192.0;
+pub(super) const DOCK_WIDTH_FRACTION: f64 = 0.113;
 pub(super) const DOCK_ROW_HEIGHT: i32 = 34;
+pub(super) const TRACK_PANE_MAX: i32 = 1360;
+pub(super) const TRACK_PANE_TIGHTENING: i32 = 1200;
+pub(super) const STAGE_WIDE_WIDTH: f64 = 1560.0;
+pub(super) const STAGE_WIDE_HEIGHT: f64 = 820.0;
+// Width of the content clamp, its tightening threshold and cover maximum.
+pub(super) const STAGE_SIZES: (i32, i32, i32) = (1270, 1080, 486);
+pub(super) const STAGE_WIDE_SIZES: (i32, i32, i32) = (1420, 1150, 560);
+pub(super) const STAGE_QUEUE_WIDTH: i32 = 270;
+pub(super) const STAGE_QUEUE_WIDE_WIDTH: i32 = 310;
 pub(super) const DETAIL_COVER_MAX: i32 = 210;
 pub(super) const PLAYER_STANDARD: (i32, i32, i32, i32) = (44, 44, 6, 8);
 pub(super) const EDGE_INSET: i32 = 16;

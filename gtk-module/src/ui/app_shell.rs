@@ -40,7 +40,9 @@ pub struct AppShell {
     global: super::header::GlobalHeader,
     search_stack: gtk4::Stack,
     root: adw::NavigationSplitView,
+    #[cfg(test)]
     content: adw::ToolbarView,
+    library_frame: adw::Clamp,
     sidebar: gtk4::ListBox,
     header_account: gtk4::Button,
     #[cfg(test)]
@@ -439,6 +441,43 @@ impl AppShell {
 
         content_toolbar.set_content(Some(&content_overlay));
         super::frosted::underlay_toolbar(&content_toolbar, &content_overlay, true);
+        // Keep the header and its scrolling underlay in the same column.
+        // Collection grids keep the full pane width.
+        let library_frame = adw::Clamp::builder().child(&content_toolbar).build();
+        let editorial = Rc::new(std::cell::Cell::new(false));
+        let limit_tracks = {
+            let frame = library_frame.downgrade();
+            let editorial = editorial.clone();
+            move |stack: &adw::ViewStack| {
+                if let Some(frame) = frame.upgrade() {
+                    let limited = editorial.get()
+                        && matches!(
+                            stack.visible_child_name().as_deref(),
+                            Some("tracks" | "queue")
+                        );
+                    frame.set_maximum_size(if limited {
+                        super::frosted::TRACK_PANE_MAX
+                    } else {
+                        i32::MAX
+                    });
+                    frame.set_tightening_threshold(if limited {
+                        super::frosted::TRACK_PANE_TIGHTENING
+                    } else {
+                        i32::MAX
+                    });
+                }
+            }
+        };
+        stack.connect_visible_child_notify(limit_tracks.clone());
+        appearance.bind_workspace({
+            let stack = stack.downgrade();
+            move |layout| {
+                editorial.set(layout.header == super::design::HeaderLayout::Editorial);
+                if let Some(stack) = stack.upgrade() {
+                    limit_tracks(&stack);
+                }
+            }
+        });
 
         let sidebar_page = adw::NavigationPage::builder()
             .title("Library")
@@ -511,7 +550,9 @@ impl AppShell {
             global,
             search_stack,
             root: split_view,
+            #[cfg(test)]
             content: content_toolbar,
+            library_frame,
             sidebar,
             header_account,
             #[cfg(test)]
@@ -550,7 +591,7 @@ impl AppShell {
         }
         let root_page = adw::NavigationPage::builder()
             .title(crate::APP_NAME)
-            .child(&self.content)
+            .child(&self.library_frame)
             .build();
         navigation.add(&root_page);
 
