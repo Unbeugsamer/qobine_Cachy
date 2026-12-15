@@ -295,12 +295,17 @@ die Bibliotheksüberschriften, die adaptive Albumspalte und die breite
 Playerleiste mit Transport in der Mitte. Now Playing verwendet die
 maskierte Covertextur und eine gemeinsame untere Steuerfläche. Allgemeine
 Aktionen und Schließverhalten stehen unter Preferences → General.
-Die Effekte bleiben anwendungsintern.
+Ein gemeinsames Abstands-, Typografie- und Materialsystem stimmt Dock,
+Bibliothek, Detailseiten und Player aufeinander ab. Die Effekte bleiben
+anwendungsintern. Die gestalterische Abnahme steht aus.
 
 ### 5B · Visueller Layout-Editor
 
 **Status:** geplant, separat freizugeben.
 
+- Mögliche Parameter für Frosted sind Background intensity und
+  Accent influence. Vor der Umsetzung ihre Wechselwirkung mit
+  Glass intensity, AMOLED und Kontrast prüfen.
 - [Sammlung](docs/design-concepts/frosted-fusion/02-sammlung.png) bleibt eine
   mögliche spätere Layoutvariante mit parallelem Bibliotheksraster und
   Detailvorschau. Vor einer Umsetzung Fokus, Auswahl, Rücknavigation und

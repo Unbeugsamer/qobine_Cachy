@@ -311,6 +311,19 @@ Rücklauf und Stillstand.
 
 ### Frosted Fusion
 
+- Die Fixture protokolliert am breiten Albumdetail die logischen
+  Allokationen von Dock, Cover, Titelzeile, Player und Titelzeile ohne
+  Cover. Für den Vergleich dieselben Fenstermaße, Cover und denselben
+  Renderer verwenden.
+- Standard-Dock und Presets auf lesbare Beschriftungen prüfen. Lange
+  Playlistnamen müssen ihre Wortgrenze behalten. Now Playing mit
+  langem Titel bei voller Breite und am Bedienminimum prüfen. Favorit
+  und Queue bleiben in der unteren Leiste erreichbar.
+- Bei hellen, dunklen und gesättigten Motiven die Akzentfarbe wechseln.
+  Verläufe im Hintergrund und Glasmaterial getrennt beurteilen. GTK-Backdrop,
+  Scroll-Endpunkte, echten Fokuswechsel und Spectacle unter KWin
+  separat prüfen.
+
 - Das Frosted-Dock beginnt unter der globalen Leiste. Es enthält die
   Musikbereiche ohne App-Menü. Die native Dekorationsreihenfolge kann
   links oder rechts festgelegt sein. Ein zusätzlicher icon/menu-Slot

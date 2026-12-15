@@ -228,6 +228,23 @@ vorhersehbare Mindestgrößen erhalten. Die technische Machbarkeit und die
 Auswirkungen auf die Versionierung werden vor einem zusätzlichen
 Schnittstellenvertrag geprüft. [Manga-Konzept](DESIGN-MANGA-CONCEPT.md)
 
+### Frosted-Proportionen und Material
+
+`frosted.css` definiert die gemeinsamen Abstände (4, 8, 12 und 16
+logische Pixel), Radien, Textrollen, Akzenttönungen und Konturen.
+`frosted.rs` enthält Maße für GTK-Container, etwa Dockbreite,
+Detailcovergrenze und Standardplayer. Die v1-Profil- und
+Einstellungsstruktur gilt weiter. Individuelle Größenpräferenzen haben
+Vorrang vor der automatischen Frosted-Zeilenhöhe. Breite und Höhe
+des Players ergeben sich aus den vorhandenen Gruppen und der Allokation
+des Fensters.
+
+Die Verläufe der Grundfläche verwenden Cover- und Akzentfarbe mit
+begrenztem Anteil. Glasintensität steuert die Materialparameter und die
+Bühnenmaske. Die vorhandenen Regler für Glas und Animationen gelten
+weiter. Der Layout-Editor kann später getrennte Werte für
+Background intensity und Accent influence anbieten.
+
 ## Grenzen für zukünftige Community-Designs
 
 Der Import und das Paketformat folgen in Phase 7 nach Frosted und Manga. Die obigen Angaben beschreiben

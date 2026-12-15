@@ -2,6 +2,67 @@
 
 ## Frosted Fusion
 
+### Designsystem und Proportionen
+
+Der Vergleich mit `ba62607` verwendet dieselbe synthetische Albumseite
+mit Standardnavigation und Standardplayer. Beide Aufnahmen entstanden in
+headless Weston mit Software-Vulkan und AT-SPI bei 1260 × 770 logischen
+Pixeln. Gemessen wurden GTK-Allokationen und die Pango-Höhe der Titelzeile.
+
+| Element | `ba62607` | Überarbeitung |
+| --- | ---: | ---: |
+| Standard-Dock, Breite | 176 | 138 |
+| Detailcover, Breite | 246 | 208 |
+| Albumtitel, Zeilenhöhe | 49 | 37 |
+| Standardplayer, Höhe | 94 | 66 |
+| Titellistenzeile ohne Cover | 56 | 42 |
+
+Die gemessene Playerfläche belegt 8,6 Prozent der Fensterhöhe und liegt
+damit nahe am Editorial-Entwurf. Das kleinere Cover gibt in der
+Testansicht Platz für sechs statt fünf sichtbare Titel. Die
+Albumspalte blieb bei beiden Aufnahmen sichtbar. Die Schwelle für ihre
+Anzeige gilt weiterhin für die Inhaltsbreite nach Abzug des Docks.
+
+**Gestaltung.** Das Editorial-Raster bleibt mit oben ausgerichtetem Dock
+und Albumspalte erkennbar. Schriftgewichte, Abstände und Rundungen folgen
+einer feineren Abstufung. Im Standard-Dock können Beschriftungen auf
+zwei Zeilen umbrechen. Filter und Sortierung stehen kompakt
+am Inhaltsanfang. Die Albumüberschrift kann bis zu drei Zeilen belegen.
+Ein längerer Titel bleibt im Tooltip zugänglich. Die Albuminformationen
+sind bei geringer Breite über More info erreichbar. Playlistnamen werden
+wortweise umgebrochen und am Ende gekürzt, falls der Platz knapp wird.
+Die vordefinierten Zeilen- und Covergrößen bleiben verfügbar.
+
+Die Auswahl in Tracklisten verwendet eine dezente Flächentönung. Der
+laufende Titel erhält zusätzlich eine Akzentkante. Im breiten Player
+bleiben die Transportpositionen bei Metadatenwechsel stabil. In Now
+Playing wurden Favorit und Queue vom Kopf links in die gemeinsame
+untere Leiste versetzt. Der Transport liegt in der Mitte. Lange Titel
+haben einen vollständigen Zeilenumbruch und können bei knappem Platz
+mit dem Inhalt gescrollt werden. Der scharfe Vordergrund und das
+maskierte Bühnenmotiv bleiben erhalten. Die Queue öffnet sich als Popover.
+
+**Material.** Coverfarbe und wirksame Akzentfarbe werden in eigenen
+weichen Verläufen mit begrenzten Farbanteilen über der Grundfläche
+gemischt. AMOLED verwendet geringere Beiträge. Glasintensität steuert
+weiterhin Tönung, Lichtkante, Reflexion und Bühnenmotiv. Die
+Hintergrundmischung verwendet davon unabhängige Werte. Native
+Blur-Flächen, deckender Fallback, Überlagerungen und Scrollgrenzen
+bleiben erhalten. Die GTK-Prüfung umfasst den Backdrop-Zustand und
+Farbmotive mit unterschiedlichen Helligkeiten und Farbsättigungen.
+Das Spectacle-Verhalten unter KWin bleibt Gegenstand der Praxisprüfung.
+
+**Prüfung.** Die Favoriten verwenden weiterhin virtualisierte Zeilen.
+Bild- und Metadaten-Caches, Profildaten und Wiedergabewege behalten ihre
+bisherige Architektur. Im isolierten lokalen Flatpak-Update blieben
+die Einstellungen und verschlüsselten Datensätze unverändert.
+Frische und bestehende synthetische Profile starteten offline.
+Die SQLite-Integritätsprüfung mit 3.54.0 war erfolgreich.
+Die Aufnahmen zeigen Discover, Alben mit
+Standardnavigation, Favoriten, die vermessene Albumseite, Now Playing
+mit langem Titel und die Suche bei 640 × 500. Die visuelle Abnahme, GPU-Messungen und der Fokuswechsel
+unter realem KWin bleiben Praxistests.
+
 ### Layoutüberarbeitung nach `da020ea`
 
 Die Nutzerprüfung bestätigte Unschärfe am aktiven Fenster. Aufnahmen mit

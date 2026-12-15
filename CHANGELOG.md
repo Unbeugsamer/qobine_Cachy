@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht · Phase 5A
 
+- Frosted verwendet ein schmaleres Dock, feinere Typografie, kompaktere
+  Titellisten und einen niedrigeren Standardplayer. Cover- und Akzentfarbe
+  bilden unabhängig von der Glasintensität dezente Hintergrundverläufe.
+  Now Playing zeigt lange Titel mit Umbruch und integriert Favorit und
+  Queue in die untere Steuerfläche.
+
 - Frosted Fusion richtet das Dock oben aus, staffelt Überschriften und
   Werkzeuge und zeigt auf breiten Albumseiten eine Metadatenspalte.
   Floating Player und Now Playing verwenden eine breite untere
