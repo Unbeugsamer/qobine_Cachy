@@ -370,14 +370,21 @@ Rücklauf und Stillstand.
   und Graphics prüfen.
 - Player ohne Fokus beobachten, mit Tastatur und Maus aktivieren, Regler
   und Ausgabemenü bedienen. Bei Idle muss der Rahmen verschwinden.
-  Transport und Zeitleiste bleiben sichtbar. Die Allokation bleibt bei
-  Fokuswechsel und Einblenden der Queue stabil.
+  GTK darf den Mausfokus behalten. Nur sichtbarer Tastaturfokus hält
+  den Player aktiv. Transport und Zeitleiste bleiben sichtbar und
+  behalten ihre Allokation bei Fokus- und Queue-Wechsel.
 - Queue per Hover und per Schaltfläche öffnen. Ein- und Ausblendfrist,
-  Pin, Escape und Tastaturfokus prüfen. Bei 640 × 500 müssen Liste
-  und Transport erreichbar bleiben. Glass Off, Renderer-Fallback und
-  reduzierte Systembewegung gesondert prüfen.
+  Pin, Escape und Tastaturfokus mit den verbundenen GTK-Ereignissen
+  prüfen. Escape darf die Queue bei gehaltenem Hover nicht erneut
+  öffnen. In beiden Queue-Zuständen kurze und lange Titel vergleichen.
+  Cover und Metadaten behalten ihre Ankerpunkte. Mit Queue bleiben
+  sie vollständig außerhalb der Listenspalte. Bei 640 × 500 müssen
+  Liste und Transport erreichbar bleiben. Glass Off, Renderer-Fallback
+  und reduzierte Systembewegung gesondert prüfen.
 - Im installierten x86_64-Paket erzeugt CI sechs synthetische Aufnahmen.
-  Focus, Idle, Queue und Mindestgröße sind eigenständige Zustände.
+  Sie zeigen kurze und lange Titel in gleicher Größe, die Queue,
+  den aktiven Player, Preferences sowie ein GTK-Backdrop-Fenster.
+  Die Pixelprobe vergleicht den lokalen Header auch bei Backdrop.
   Reale Scroll- und GPU-Leistung sowie Touch, Fokuswechsel und
   Spectacle unter KWin bleiben Teil der praktischen Abnahme.
 

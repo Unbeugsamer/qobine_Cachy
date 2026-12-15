@@ -161,6 +161,33 @@ pub(super) fn exercise(
         };
         check_header(window, heading, tools);
         if view == "classic-discover" {
+            resize_fixture(window, 640, 500);
+            let shelf = widgets_with_class(window, "discover-album-shelf")
+                .remove(0)
+                .downcast::<gtk4::ScrolledWindow>()
+                .unwrap();
+            let cover = descendants(shelf.upcast_ref())
+                .into_iter()
+                .find(|widget| widget.has_css_class("library-cover"))
+                .unwrap();
+            let title = cover.next_sibling().and_downcast::<gtk4::Label>().unwrap();
+            assert!(title.wraps());
+            assert_eq!(title.lines(), 2);
+            let horizontal = shelf.hadjustment();
+            horizontal.set_value(horizontal.lower());
+            wait_for_window_paint(window);
+            let first_x = cover.compute_bounds(&shelf).unwrap().x();
+            assert!(
+                first_x >= 0.0,
+                "first Discover cover clipped at scroll origin"
+            );
+            let end = horizontal.upper() - horizontal.page_size();
+            assert!(end > f64::from(first_x));
+            horizontal.set_value(end);
+            wait_for_window_paint(window);
+            assert!(cover.compute_bounds(&shelf).unwrap().x() < 0.0);
+            horizontal.set_value(horizontal.lower());
+
             let scroller = shell
                 .stack
                 .visible_child()
@@ -309,6 +336,9 @@ pub(super) fn exercise(
         album_title: Some("Field Sessions from the North Sea Coast · Extended Edition".into()),
         ..fixture_tracks().remove(0)
     });
+    for item in tracks.queue().into_iter().skip(1) {
+        long_title.push_track(item.track.clone());
+    }
     long_title.skip_to_track(0);
     player.update(&long_title);
     set_fixture_cover(player, &cover_motif(0));
@@ -317,15 +347,16 @@ pub(super) fn exercise(
     save("frosted-now-playing-long-metadata");
     check_now_playing_motion(window, player);
     player.update(&tracks);
+    player.update_favorites(&std::collections::HashSet::new());
     set_fixture_cover(player, &cover_motif(0));
     set_fixture_cover(player, &fixture_art(0));
-    check_stage_controls(window, player, &save);
+    check_stage_controls(window, player, &tracks, &long_title, &save);
     resize_fixture(window, 640, 500);
     save("frosted-now-playing-minimum");
     set_fixture_material(appearance, GLASS_HIGH, Motion::Reduced);
     set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Off);
     assert!(artwork_layer(window).paintable().is_none());
-    check_minimum_stage_queue(window, player);
+    check_minimum_stage_queue(window);
     set_fixture_material(appearance, GLASS_HIGH, Motion::Normal);
     set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Strong);
     assert!(WidgetExt::activate_action(window, "win.leave-player-fullscreen", None).is_ok());
@@ -880,6 +911,13 @@ fn check_scroll_under_glass(
     assert!(find_probe(gap).is_some());
     visible_album_columns(window);
     save("frosted-scroll-overlapping-glass");
+    if window.state_flags().contains(gtk4::StateFlags::BACKDROP) {
+        save("frosted-inactive");
+    } else {
+        window.set_state_flags(gtk4::StateFlags::BACKDROP, false);
+        save("frosted-inactive");
+        window.unset_state_flags(gtk4::StateFlags::BACKDROP);
+    }
     for (name, surface, sample) in [
         ("local title", &header_glass, gap),
         ("library tools", &header_glass, heading_bounds),
@@ -987,6 +1025,31 @@ fn check_live_blur(
     let native = window.has_css_class("native-glass");
     if native {
         let filtered = capture_widget(&client);
+        if area == "local title" {
+            let was_inactive = window.state_flags().contains(gtk4::StateFlags::BACKDROP);
+            if was_inactive {
+                window.unset_state_flags(gtk4::StateFlags::BACKDROP);
+            } else {
+                window.set_state_flags(gtk4::StateFlags::BACKDROP, false);
+            }
+            assert_ne!(
+                surface.state_flags().contains(gtk4::StateFlags::BACKDROP),
+                was_inactive
+            );
+            wait_for_window_paint(window);
+            let opposite = stripe_contrast(&capture_widget(&client), regions);
+            let initial = stripe_contrast(&filtered, regions);
+            eprintln!("Frosted backdrop stripe contrast: {initial} and {opposite}");
+            assert!(
+                (initial - opposite).abs() < 0.25,
+                "blur changed with window focus"
+            );
+            if was_inactive {
+                window.set_state_flags(gtk4::StateFlags::BACKDROP, false);
+            } else {
+                window.unset_state_flags(gtk4::StateFlags::BACKDROP);
+            }
+        }
         // Keep the material, clip and layout identical while isolating the filter.
         let comparison = gtk4::CssProvider::new();
         comparison.load_from_string(".probe-unfiltered { backdrop-filter: none; }");
@@ -1166,9 +1229,10 @@ fn artwork_layer(window: &adw::ApplicationWindow) -> gtk4::Picture {
 fn check_stage_controls(
     window: &adw::ApplicationWindow,
     player: &NowPlayingBar,
+    tracks: &Tracklist,
+    long_title: &Tracklist,
     save: &impl Fn(&str),
 ) {
-    use crate::ui::now_playing_bar::{fixture_stage_escape, fixture_stage_hover};
     let shell = widgets_with_class(window, "stage-player-shell").remove(0);
     let footer = widgets_with_class(window, "now-playing-footer").remove(0);
     let back = widgets_with_class(window, "now-playing-back").remove(0);
@@ -1177,14 +1241,43 @@ fn check_stage_controls(
         .downcast::<gtk4::ToggleButton>()
         .unwrap();
     let panel_open = || !widgets_with_class(window, "stage-queue").is_empty();
+    let columns = widgets_with_class(window, "stage-columns").remove(0);
+    let cover = columns.first_child().unwrap();
+    let title = descendants(&columns)
+        .into_iter()
+        .find(|widget| widget.has_css_class("title-1"))
+        .and_downcast::<gtk4::Label>()
+        .unwrap();
+    assert!(
+        !descendants(&columns)
+            .iter()
+            .any(|widget| widget.has_css_class("detail-kind"))
+    );
+    let anchors = || {
+        let rect = cover.compute_bounds(window).unwrap();
+        let text = title.compute_bounds(window).unwrap();
+        (rect, text.x(), text.y())
+    };
     let before = footer.compute_bounds(window).unwrap();
+    let original_anchors = anchors();
     assert_mapped_in(&footer, window);
+    let was_inactive = window.state_flags().contains(gtk4::StateFlags::BACKDROP);
+    window.unset_state_flags(gtk4::StateFlags::BACKDROP);
+    window.set_focus_visible(false);
     back.grab_focus();
     wait_for("stage player becomes idle", || {
         !shell.has_css_class("stage-player-active")
     });
     pump_for(Duration::from_millis(280));
     save("frosted-stage-idle");
+    player.update(long_title);
+    set_fixture_cover(player, &fixture_art(0));
+    wait_for_window_paint(window);
+    assert_eq!(anchors(), original_anchors);
+    assert!(title.layout().line_count() > 1);
+    assert!(title.text().starts_with("Twilight"));
+    save("frosted-stage-long");
+
     let before_frames = window.frame_clock().map(|clock| clock.frame_counter());
     pump_for(Duration::from_millis(500));
     if let Some((before, after)) =
@@ -1192,6 +1285,8 @@ fn check_stage_controls(
     {
         eprintln!("Immersive stage idle: {} frames in 500 ms", after - before);
     }
+    stage_key(window, gdk::Key::Tab);
+    window.set_focus_visible(true);
     assert!(queue_button.grab_focus());
     wait_for("stage player responds to keyboard focus", || {
         shell.has_css_class("stage-player-active")
@@ -1199,13 +1294,56 @@ fn check_stage_controls(
     pump_for(Duration::from_millis(280));
     save("frosted-stage-focus");
     assert_eq!(footer.compute_bounds(window).unwrap(), before);
+    // GTK keeps focus after mouse use even when the focus ring is no longer visible.
+    // The same focused player control must nevertheless stop holding the material.
+    stage_pointer_press(window);
+    assert!(
+        window.gets_focus_visible(),
+        "retained GTK keyboard focus hint"
+    );
+    wait_for("player returns to idle with retained mouse focus", || {
+        !shell.has_css_class("stage-player-active")
+    });
+    assert!(GtkWindowExt::focus(window).as_ref() == Some(queue_button.upcast_ref()));
     back.grab_focus();
 
-    fixture_stage_hover(player, true);
+    let slot = widgets_with_class(window, "stage-queue-slot").remove(0);
+    let motion = slot
+        .observe_controllers()
+        .iter::<glib::Object>()
+        .filter_map(Result::ok)
+        .find_map(|controller| controller.downcast::<gtk4::EventControllerMotion>().ok())
+        .unwrap();
+    let enter = || motion.emit_by_name::<()>("enter", &[&4.0, &6.0]);
+    let leave = || motion.emit_by_name::<()>("leave", &[]);
+    enter();
     wait_for("queue opens after hover", panel_open);
-    fixture_stage_hover(player, false);
+    assert!(stage_escape(window));
+    wait_for("Escape closes hovered queue", || !panel_open());
+    pump_for(Duration::from_millis(330));
+    assert!(
+        !panel_open(),
+        "hover must not immediately reopen the dismissed panel"
+    );
+    leave();
+    enter();
+    wait_for("queue reopens after leaving and re-entering", panel_open);
+    leave();
     wait_for("queue hides after pointer leaves", || !panel_open());
 
+    let hint = widgets_with_class(window, "stage-queue-hint")
+        .remove(0)
+        .downcast::<gtk4::Button>()
+        .unwrap();
+    stage_pointer_press(window);
+    assert!(hint.grab_focus());
+    hint.emit_clicked();
+    wait_for("queue opens from the pointer hint", panel_open);
+    assert!(GtkWindowExt::focus(window).as_ref() == Some(hint.upcast_ref()));
+    wait_for("hint click does not pin the queue", || !panel_open());
+
+    stage_key(window, gdk::Key::Tab);
+    assert!(queue_button.grab_focus());
     queue_button.emit_clicked();
     wait_for("queue opens by button", panel_open);
     let panel = widgets_with_class(window, "stage-queue").remove(0);
@@ -1215,20 +1353,74 @@ fn check_stage_controls(
         .unwrap();
     wait_for("queue animation settles within window", || {
         is_mapped_in(&panel, window)
+            && panel
+                .compute_bounds(window)
+                .is_some_and(|bounds| bounds.width() >= 269.0)
     });
-    assert!(panel.width() >= 320);
+    pump_for(Duration::from_millis(900));
+    assert!(panel_open(), "keyboard focus holds the queue");
+    let reserved_anchors = anchors();
+    let panel_x = panel.compute_bounds(window).unwrap().x();
+    let text = title.compute_bounds(window).unwrap();
+    assert!(
+        text.x() + text.width() <= panel_x + 1.0,
+        "{text:?} intersects queue at {panel_x}"
+    );
+    assert!(reserved_anchors.0.x() + reserved_anchors.0.width() <= panel_x);
+    assert_ne!(reserved_anchors, original_anchors);
+    let duration = descendants(&panel)
+        .into_iter()
+        .find(|widget| widget.has_css_class("stage-queue-duration"))
+        .and_downcast::<gtk4::Label>()
+        .unwrap();
+    assert_mapped_in(&duration, window);
+    assert!(!duration.layout().is_ellipsized());
+    save("frosted-stage-queue");
+    player.update(tracks);
+    set_fixture_cover(player, &fixture_art(0));
+    wait_for_window_paint(window);
+    assert_eq!(anchors(), reserved_anchors);
     pin.set_active(true);
     back.grab_focus();
     pump_for(Duration::from_millis(900));
     assert!(panel_open());
     assert_eq!(footer.compute_bounds(window).unwrap(), before);
-    assert!(!fixture_stage_escape(player));
-    save("frosted-stage-queue");
+    assert!(!stage_escape(window));
     pin.set_active(false);
     wait_for("unpinned queue closes", || !panel_open());
+    wait_for_window_paint(window);
+    assert_eq!(anchors(), original_anchors);
+    if was_inactive {
+        window.set_state_flags(gtk4::StateFlags::BACKDROP, false);
+    }
 }
 
-fn check_minimum_stage_queue(window: &adw::ApplicationWindow, player: &NowPlayingBar) {
+fn stage_escape(window: &adw::ApplicationWindow) -> bool {
+    stage_key(window, gdk::Key::Escape)
+}
+
+fn stage_controller<T: IsA<gtk4::EventController> + IsA<glib::Object>>(
+    window: &adw::ApplicationWindow,
+) -> T {
+    let view = widgets_with_class(window, "stage-view").remove(0);
+    view.observe_controllers()
+        .iter::<glib::Object>()
+        .filter_map(Result::ok)
+        .find_map(|controller| controller.downcast::<T>().ok())
+        .unwrap()
+}
+
+fn stage_pointer_press(window: &adw::ApplicationWindow) {
+    stage_controller::<gtk4::GestureClick>(window)
+        .emit_by_name::<()>("pressed", &[&1i32, &4.0, &6.0]);
+}
+
+fn stage_key(window: &adw::ApplicationWindow, key: gdk::Key) -> bool {
+    let controller = stage_controller::<gtk4::EventControllerKey>(window);
+    controller.emit_by_name("key-pressed", &[&key, &0u32, &gdk::ModifierType::empty()])
+}
+
+fn check_minimum_stage_queue(window: &adw::ApplicationWindow) {
     let footer = widgets_with_class(window, "now-playing-footer").remove(0);
     let bounds = footer.compute_bounds(window).unwrap();
     let queue_button = widgets_with_class(window, "stage-queue-toggle")
@@ -1241,7 +1433,9 @@ fn check_minimum_stage_queue(window: &adw::ApplicationWindow, player: &NowPlayin
             .iter()
             .any(|panel| {
                 is_mapped_in(panel, window)
-                    && panel.width() >= 320
+                    && panel
+                        .compute_bounds(window)
+                        .is_some_and(|bounds| bounds.width() >= 269.0)
                     && panel.compute_bounds(window).unwrap().y()
                         + num_traits::cast::<_, f32>(panel.height()).unwrap()
                         <= bounds.y()
@@ -1258,7 +1452,12 @@ fn check_minimum_stage_queue(window: &adw::ApplicationWindow, player: &NowPlayin
         .unwrap();
     assert_eq!(fade.transition_duration(), 0);
     assert_eq!(slide.transition_duration(), 0);
-    assert!(crate::ui::now_playing_bar::fixture_stage_escape(player));
+    let columns = widgets_with_class(window, "stage-columns").remove(0);
+    let bounds_columns = columns.compute_bounds(window).unwrap();
+    assert!(
+        bounds_columns.x() + bounds_columns.width() <= panel.compute_bounds(window).unwrap().x()
+    );
+    assert!(stage_escape(window));
     wait_for("Escape closes the narrow queue", || {
         widgets_with_class(window, "stage-queue").is_empty()
     });
@@ -1292,11 +1491,13 @@ fn check_dock(shell: &AppShell, window: &adw::ApplicationWindow, compact: bool) 
     if !compact {
         assert!(bounds.width() <= 152.0, "{bounds:?}");
         let tracks = navigation::destination_row(&shell.sidebar, "tracks").unwrap();
+        assert_eq!(tracks.tooltip_text().as_deref(), Some("Favorite Tracks"));
         let caption = descendants(tracks.upcast_ref())
             .into_iter()
             .filter_map(|widget| widget.downcast::<gtk4::Label>().ok())
-            .find(|label| label.label() == "Favorite Tracks")
+            .find(|label| label.label() == "Favorites")
             .unwrap();
+        assert_eq!(caption.layout().line_count(), 1);
         assert!(
             !caption.layout().is_ellipsized(),
             "favorite tracks label at {}px",
@@ -1548,6 +1749,11 @@ fn check_header(window: &adw::ApplicationWindow, title: &str, has_tools: bool) {
         })
         .unwrap();
     assert_mapped_in(brand, window);
+    assert!(!children.iter().any(|widget| {
+        widget
+            .downcast_ref::<gtk4::Button>()
+            .is_some_and(|button| button.action_name().as_deref() == Some("app.account"))
+    }));
     assert_eq!(
         children
             .iter()

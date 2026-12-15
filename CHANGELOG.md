@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht · Phase 5A
 
+- Frosted stabilisiert Cover und Metadaten bei Titelwechseln. Die
+  Warteschlange erhält eigenen Platz und schließt bei ausbleibender
+  Interaktion. Der Player blendet nach Mausklicks wieder aus. Die
+  Preferences-Navigation hebt die aktive Kategorie hervor.
+
 - Frosted fixiert Discover-Titel und Genre-Selektor. Preferences
   gruppiert die vorhandenen Einstellungen in sechs Kategorien.
   Now Playing hat eine zentrierte Steuerung mit Idle-Zustand und

@@ -254,12 +254,21 @@ Größe und Position. Die vorhandenen Fenster- und Profilaktionen
 wählen die Bühne. Die bisherigen Controls und PlaybackModes bleiben
 die gemeinsame Quelle für Wiedergabezustand und Aktionen.
 
-Die Floating Queue liegt oberhalb der Bühne und außerhalb des Players.
-Ihr Hover-, Fokus- und Pinzustand ist flüchtig. Bei explizitem Wechsel
-zur Frosted-Bühne verwendet die eingeblendete Queue die ListView
-aus dem Popover. Die Allokation bei Resize verschiebt keine Widgets
-zwischen beiden Ansichten. Der Renderer-Fallback verwendet das
-deckende Material. Eigene Einstellungsschlüssel sind dafür unnötig.
+Die Bühne verwendet gleich breite Spalten für Cover und Metadaten.
+Ihre oberen Ankerpunkte beziehen sich auf die Inhaltsfläche. Die
+Floating Queue reserviert bei Sichtbarkeit Breite neben der Bühne.
+Der Player hat seine eigene Zeile. Scrollen und Resize behalten die
+Widget-Hierarchie bei. Bei explizitem Wechsel zur Frosted-Bühne
+verwendet die Queue dieselbe ListView wie der Popover.
+
+Hover, Tastaturfokus, aktive Bedienung und Anheftung bestimmen die
+Darstellung. GTK-Controller unterscheiden Zeiger- und Tastatureingaben.
+Nach einem Mausklick gespeicherter Widget-Fokus hält die Fläche
+erst bei erneuter Tastaturbedienung offen. Eine explizite
+Queue-Schließung unterdrückt erneutes Hover bis zum Verlassen des
+Bereichs. Die Queue-Zustände sind flüchtig. Eigene Einstellungsschlüssel
+sind dafür unnötig. Renderer ohne Backdrop-Filter verwenden deckendes
+Material. Das GTK-Flag `:backdrop` lässt die Renderer-Auswahl bestehen.
 
 ## Grenzen für zukünftige Community-Designs
 

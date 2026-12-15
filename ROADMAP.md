@@ -306,6 +306,13 @@ um einen zentrierten Player mit sichtbaren Idle-Bedienelementen und
 eine einblendbare, anheftbare Warteschlange.
 [Bedienkonsistenz und Immersive Now Playing](docs/PHASE-5A.md#bedienkonsistenz-und-immersive-now-playing)
 
+Die anschließenden Interaktionskorrekturen stabilisieren Cover und
+Metadaten bei Titelwechseln, trennen Maus- und Tastaturfokus und
+reservieren der sichtbaren Queue eigenen Platz. Gemischte deutsche
+und englische Beschriftungen bleiben ein Punkt für die spätere
+einheitliche Lokalisierung.
+[Interaktionskorrekturen und Materialstabilität](docs/PHASE-5A.md#interaktionskorrekturen-und-materialstabilität)
+
 ### 5B · Visueller Layout-Editor
 
 **Status:** geplant, separat freizugeben.

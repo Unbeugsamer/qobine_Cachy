@@ -2,7 +2,74 @@
 
 ## Frosted Fusion
 
+### Interaktionskorrekturen und Materialstabilität
+
+Ausgangspunkt ist `3fa8a78`. Im Praxistest verschob die Titellänge die
+Bühne, der Mausfokus hielt den Player sichtbar und die Queue überdeckte
+Metadaten. Die Glaswirkung änderte sich bei Fensterfokusverlust. In den
+Preferences war die untere Navigation zu schwach hervorgehoben.
+
+Die Bühne verwendet zwei gleichmäßig belegte GTK-Spalten mit festen
+oberen Ankerpunkten. Ausschlaggebend ist die verfügbare Breite.
+Titel umbrechen in der Metadatenspalte und bleiben vertikal scrollbar.
+Die Queue reserviert rechts eigene Breite, während der Player unabhängig
+davon zentriert bleibt. Das Cover behält seine Maske und die Bühne
+behält die aus dem Cover abgeleitete Farbgebung. Die zusätzliche
+Beschriftung oberhalb des Titels entfällt. Der inaktive Favorit ist
+schlichter dargestellt.
+
+GTK kann den Widget-Fokus und seinen sichtbaren Fokuszustand nach einem
+Mausklick behalten. Die Bühne erfasst Zeiger- und Tastatureingaben über
+GTK-Controller und prüft zusätzlich das tatsächlich fokussierte Widget.
+Der Player wertet Tastaturfokus, Hover, gedrückte Bedienelemente,
+Regleränderungen und das geöffnete Ausgabemenü aus. Ein einziger
+CSS-Zustand blendet Material und Bedienelemente ein. Außerhalb der
+Interaktion beginnt nach zwei Sekunden die Rückkehr zum Idle-Zustand.
+Ein Klick auf den Queue-Hinweis überträgt den Fokus nur bei
+Tastaturbedienung. Hover, Interaktion und Pin halten das Panel offen.
+Nach dem Verlassen schließt es nach 800 ms. Eine explizite Aktivierung
+ohne Hover gewährt zwei Sekunden zum Weiterbedienen. Nach Escape oder
+Schließen muss der Zeiger den Bereich verlassen, bevor Hover ihn
+erneut öffnen kann. Die Queue verwendet dieselbe virtuelle Liste wie
+der bisherige Popover. Ihr Material ist dezenter. Songtitel, Interpret
+und Laufzeit haben getrennte Schriftstile. Die Laufzeit behält ihren
+Platz auch bei gekürzten Interpretennamen. Der laufende Titel erhält
+eine Akzentkante.
+[GTK-Fokuszustand](https://docs.gtk.org/gtk4/method.Window.get_focus_visible.html)
+
+Das GTK-Flag `:backdrop` ändert die Text- und Steuerelementdarstellung.
+Frosted verwendet dafür dieselben lesbaren Materialfarben. Die
+Auswahl der nativen Filter bleibt an den Renderer gebunden. Bei
+fehlender Unterstützung bleibt das deckende Material verfügbar.
+Die Pixelprüfung verwendet synthetische Streifen hinter dem
+Bibliothekskopf und schaltet den GTK-Backdrop-Zustand gezielt um.
+Damit lässt sich die Anwendungskomposition isolieren. Die praktische
+Prüfung unter KWin mit Spectacle und Hardwarebeschleunigung steht aus.
+
+Die sechs Preferences-Kategorien bleiben zugänglich, legen mehr
+Gewicht auf die aktive Registerkarte und sind optisch vom Inhalt
+getrennt. Das Kontosymbol in Frosteds globalem Kopf entfällt. Der
+Kontozugriff bleibt unter General. Das Dock zeigt „Favorites“,
+während Tooltip und zugänglicher Name „Favorite Tracks“ lauten.
+Discover verwendet bei Bedarf einen zweizeiligen Albumtitel und
+gerundete Playlistbanner. Der Sichtbarkeitstest prüft das erste Cover
+am horizontalen Scrollursprung und bei versetzter Scrollposition.
+Eine einheitliche Lokalisierung bleibt ein eigener späterer Arbeitspunkt.
+[Libadwaita ViewSwitcherBar](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/main/class.ViewSwitcherBar.html)
+
+**Prüfung.** 69 Workspace-Tests und zwölf separate Qobuz-Tests liefen
+lokal erfolgreich. Zwei optionale Workspace-Tests bleiben deaktiviert.
+In headless Weston mit Software-Vulkan lagen die Streifenkontraste des
+Bibliothekskopfs mit und ohne Backdrop jeweils bei 4,07. Die ungefilterte
+Referenz lag bei 16,57. Der Test verwendete Controller-Ereignisse für
+Mausmodus, Tastaturmodus, Hover und Escape sowie GTK-Aktionen für
+Warteschlange und Pin. Das Testpaket und die sechs Aufnahmen aus
+seiner installierten Laufzeit stehen im CI-Lauf des Draft-PR.
+[GitHub Actions](https://github.com/Unbeugsamer/qobine_Cachy/pull/1/checks)
+
 ### Bedienkonsistenz und Immersive Now Playing
+
+Dieser Abschnitt dokumentiert die Einführung der Bühne bis `3fa8a78`.
 
 In Frosted gehören der Discover-Titel und der Genre-Selektor zum
 fixierten Bibliothekskopf. Redaktionelle Überschriften bleiben Teil
