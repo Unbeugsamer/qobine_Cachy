@@ -1,7 +1,7 @@
 use controls_module::{
     AutoPlayReceiver, ExitReceiver, PositionReceiver, Status, StatusReceiver, TracklistReceiver,
     VolumeReceiver,
-    controls::{ControlCommand, Controls, NewQueueItem, StreamingConfiguration},
+    controls::{ControlCommand, Controls, NewQueueItem, StreamFormat, StreamingConfiguration},
     models::{Album, Playlist, Track, TrackStatus},
     tracklist::{
         AlbumTracklist, PlaylistTracklist, QueueItem, RepeatMode, TopTracklist, Tracklist,
@@ -79,6 +79,7 @@ pub struct Player {
     controls: Controls,
     database: Arc<Database>,
     next_track_is_queried: bool,
+    prepared_format: Option<StreamFormat>,
     pending_seek: Option<(u32, Duration)>,
     next_track_in_sink_queue: bool,
     downloader: Downloader,
@@ -139,6 +140,7 @@ impl Player {
             database,
             next_track_in_sink_queue: false,
             next_track_is_queried: false,
+            prepared_format: None,
             pending_seek: None,
             downloader,
             state_change_delay,
@@ -280,7 +282,7 @@ impl Player {
             self.next_track_is_queried = true;
         }
 
-        let download_result = self.downloader.ensure_track_is_downloaded(track).await?;
+        let (download_result, format) = self.downloader.ensure_track_is_downloaded(track).await?;
 
         self.wait_for_state_change_delay().await;
 
@@ -302,6 +304,12 @@ impl Player {
             };
         }
 
+        let format = matches!(query_result, QueryTrackResult::Queued).then_some(format);
+        if next_track {
+            self.prepared_format = format;
+        } else {
+            self.controls.publish_stream_format(format);
+        }
         self.sink.play();
         self.set_target_status(Status::Playing);
 
@@ -496,6 +504,8 @@ impl Player {
 
     fn clear_sink_state(&mut self) {
         self.sink.clear();
+        self.prepared_format = None;
+        self.controls.publish_stream_format(None);
         self.track_finished.borrow_and_update();
         self.next_track_is_queried = false;
         self.next_track_in_sink_queue = false;
@@ -518,6 +528,7 @@ impl Player {
             self.next_track_is_queried = false;
             self.next_track_in_sink_queue = false;
             self.reports.discard_prepared();
+            self.prepared_format = None;
         }
         Ok(())
     }
@@ -996,7 +1007,14 @@ impl Player {
     }
 
     async fn handle_message(&mut self, notification: ControlCommand) -> AppResult<()> {
-        if !*self.active.borrow() {
+        if !*self.active.borrow()
+            && !matches!(
+                notification,
+                ControlCommand::StreamingConfiguration {
+                    configuration: StreamingConfiguration::SetMaxAudioQuality { .. },
+                }
+            )
+        {
             tracing::info!("Skipping command due to not being active device");
             return Ok(());
         }
@@ -1079,8 +1097,16 @@ impl Player {
             }
             ControlCommand::StreamingConfiguration { configuration } => match configuration {
                 StreamingConfiguration::SetMaxAudioQuality { new_quality } => {
-                    self.database.set_max_audio_quality(new_quality).await?;
+                    let previous = self.client.max_audio_quality().await;
+                    if let Err(error) = self.database.set_max_audio_quality(new_quality).await {
+                        self.controls.confirm_max_quality(previous);
+                        return Err(error);
+                    }
                     self.client.set_max_audio_quality(new_quality).await;
+                    self.controls.confirm_max_quality(new_quality);
+                    if previous != new_quality && self.next_track_is_queried {
+                        self.settle_queue_edit().await?;
+                    }
                 }
                 StreamingConfiguration::SetAudioCacheDirectory { new_directory } => {
                     let new_directory = expand_tilde(&new_directory);
@@ -1116,6 +1142,8 @@ impl Player {
         if let Some(next_track) = next_track {
             if self.next_track_in_sink_queue {
                 // The sink has transitioned to the previously prepared track.
+                self.controls
+                    .publish_stream_format(self.prepared_format.take());
                 self.reports
                     .prepared_track_started(self.sink.position())
                     .await;
@@ -1168,6 +1196,8 @@ impl Player {
     }
 
     pub async fn player_loop(&mut self, mut exit_receiver: ExitReceiver) -> AppResult<()> {
+        self.controls
+            .confirm_max_quality(self.client.max_audio_quality().await);
         let mut interval = tokio::time::interval(Duration::from_millis(INTERVAL_MS));
 
         let mut playlist_request: Option<PlaylistRequest> = None;

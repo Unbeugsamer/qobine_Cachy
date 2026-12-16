@@ -272,7 +272,14 @@ impl StreamClient {
         Ok(())
     }
 
-    pub async fn get_streaming_info(&self, track_id: u32) -> AppResult<StreamingInfo> {
+    pub async fn max_audio_quality(&self) -> AudioQuality {
+        *self.max_audio_quality.read().await
+    }
+
+    pub async fn get_streaming_info(
+        &self,
+        track_id: u32,
+    ) -> AppResult<(AudioQuality, StreamingInfo)> {
         let mut client = self.get_client_mut().await?;
         let audio_quality = *self.max_audio_quality.read().await;
 
@@ -285,7 +292,7 @@ impl StreamClient {
 
         self.stream_tokens.insert(track_id, token).await;
 
-        Ok(info)
+        Ok((audio_quality, info))
     }
 
     /// The token of the last `file/url` for a track, which its streaming reports carry.

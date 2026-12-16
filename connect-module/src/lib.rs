@@ -59,6 +59,7 @@ struct Connect {
     status_receiver: StatusReceiver,
     volume_receiver: VolumeReceiver,
     max_audio_quality: ConnectQuality,
+    quality_receiver: watch::Receiver<Option<AudioQuality>>,
     connected: bool,
     muted: bool,
     volume_before_mute: f32,
@@ -117,6 +118,8 @@ pub async fn run_connect(
     activations: mpsc::UnboundedReceiver<i32>,
     port: u16,
 ) -> AppResult<()> {
+    let quality_receiver = controls.max_quality();
+    let max_audio_quality = quality_receiver.borrow().unwrap_or(max_audio_quality);
     let device = device(connect_name, max_audio_quality);
     let delegated = !client.credentials_is_set()?;
     let app_id = client.app_id().await?;
@@ -132,6 +135,7 @@ pub async fn run_connect(
         status_receiver,
         volume_receiver,
         max_audio_quality: connect_quality(max_audio_quality),
+        quality_receiver,
         connected: true,
         muted: false,
         volume_before_mute: 1.0,
@@ -381,6 +385,20 @@ impl Connect {
                 Ok(()) = self.volume_receiver.changed() => {
                     self.report_volume(session)?;
                 }
+                Ok(()) = self.quality_receiver.changed() => {
+                    let quality = *self.quality_receiver.borrow_and_update();
+                    if let Some(quality) = quality {
+                        let quality = connect_quality(quality);
+                        if self.max_audio_quality != quality {
+                            self.max_audio_quality = quality;
+                            self.device.max_audio_quality = quality;
+                            session.report(RendererReport::MaxAudioQuality {
+                                quality,
+                                network: NetworkType::Wifi,
+                            })?;
+                        }
+                    }
+                }
                 Some(id) = self.activations.recv() => {
                     activate(session, id)?;
                 }
@@ -525,12 +543,14 @@ impl Connect {
                 let Some(new_quality) = audio_quality(quality) else {
                     return Ok(());
                 };
-                self.max_audio_quality = quality;
+                if Some(new_quality) == *self.quality_receiver.borrow() {
+                    return session.report(RendererReport::MaxAudioQuality {
+                        quality: self.max_audio_quality,
+                        network: NetworkType::Wifi,
+                    });
+                }
                 self.controls.set_audio_max_quality(new_quality);
-                session.report(RendererReport::MaxAudioQuality {
-                    quality,
-                    network: NetworkType::Wifi,
-                })
+                Ok(())
             }
             _ => {
                 tracing::debug!("Unsupported Qobuz Connect command");

@@ -884,6 +884,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn max_audio_quality_survives_reopening_a_protected_profile() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("data.db");
+        let store = Arc::new(FixtureStore::default());
+        let database = Database::open(path.clone(), PathBuf::new(), Some(store.clone()))
+            .await
+            .unwrap();
+        database
+            .set_max_audio_quality(AudioQuality::HIFI96)
+            .await
+            .unwrap();
+        database.pool.close().await;
+        let reopened = Database::open(path, PathBuf::new(), Some(store))
+            .await
+            .unwrap();
+        assert_eq!(
+            reopened
+                .get_configuration()
+                .await
+                .unwrap()
+                .max_audio_quality,
+            AudioQuality::HIFI96
+        );
+    }
+
+    #[tokio::test]
     async fn bundled_sqlite_meets_security_baseline() {
         let version = Database::sqlite_version().await.unwrap();
         let version: Vec<u32> = version

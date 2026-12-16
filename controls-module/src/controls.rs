@@ -1,7 +1,7 @@
 use std::{path::PathBuf, time::Duration};
 
 use qobuz_client::client::AudioQuality;
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 
 use crate::{models::Track, tracklist::RepeatMode};
 
@@ -91,9 +91,20 @@ pub enum StreamingConfiguration {
     UseFileBasedStreaming { use_file_based_streaming: bool },
 }
 
+/// Format fields supplied by Qobuz for the source currently loaded by the local player.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StreamFormat {
+    pub track_id: u32,
+    pub mime_type: String,
+    pub bit_depth: Option<u32>,
+    pub sample_rate: Option<u32>,
+}
+
 #[derive(Debug, Clone)]
 pub struct Controls {
     tx: broadcast::Sender<ControlCommand>,
+    max_quality: watch::Sender<Option<AudioQuality>>,
+    stream_format: watch::Sender<Option<StreamFormat>>,
 }
 
 impl Default for Controls {
@@ -106,12 +117,34 @@ impl Controls {
     #[must_use]
     pub fn new() -> Self {
         let (tx, _) = broadcast::channel(20);
-        Self { tx }
+        Self {
+            tx,
+            max_quality: watch::channel(None).0,
+            stream_format: watch::channel(None).0,
+        }
     }
 
     #[must_use]
     pub fn subscribe(&self) -> broadcast::Receiver<ControlCommand> {
         self.tx.subscribe()
+    }
+
+    #[must_use]
+    pub fn max_quality(&self) -> watch::Receiver<Option<AudioQuality>> {
+        self.max_quality.subscribe()
+    }
+
+    pub fn confirm_max_quality(&self, quality: AudioQuality) {
+        self.max_quality.send_replace(Some(quality));
+    }
+
+    #[must_use]
+    pub fn stream_format(&self) -> watch::Receiver<Option<StreamFormat>> {
+        self.stream_format.subscribe()
+    }
+
+    pub fn publish_stream_format(&self, stream: Option<StreamFormat>) {
+        self.stream_format.send_replace(stream);
     }
 
     pub fn send(&self, command: ControlCommand) {

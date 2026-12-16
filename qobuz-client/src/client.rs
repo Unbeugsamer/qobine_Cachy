@@ -86,6 +86,21 @@ impl StreamingInfo {
     }
 
     #[must_use]
+    pub fn bit_depth(&self) -> Option<u32> {
+        match &self.inner {
+            StreamingInfoInner::Session(_) => None,
+            StreamingInfoInner::FileBased(info) => u32::try_from(info.bit_depth)
+                .ok()
+                .filter(|depth| *depth > 0),
+        }
+    }
+
+    #[must_use]
+    pub const fn file_based(&self) -> bool {
+        matches!(self.inner, StreamingInfoInner::FileBased(_))
+    }
+
+    #[must_use]
     pub fn sampling_rate(&self) -> Option<u32> {
         match &self.inner {
             StreamingInfoInner::Session(info) => info.sampling_rate,

@@ -16,12 +16,12 @@ pub async fn init(
     connect_port: u16,
 ) -> AppResult<()> {
     let mut activations_open = true;
-    let mut config_changes_open = true;
-    let mut current_max_audio_quality = max_audio_quality;
-    let mut config_changes = player_bindings.controls.subscribe();
+
+    let quality = player_bindings.controls.max_quality();
 
     loop {
         let config = client_config.borrow_and_update().clone();
+        let current_max_audio_quality = quality.borrow().unwrap_or(max_audio_quality);
 
         match config {
             SharedPlaybackConfig::None => {
@@ -32,53 +32,6 @@ pub async fn init(
                     changed = client_config.changed() => {
                         if changed.is_err() {
                             return Ok(());
-                        }
-                    }
-
-                    change = config_changes.recv(),
-                        if config_changes_open =>
-                    {
-                        match change {
-                            Ok(
-                                controls_module::controls::ControlCommand::
-                                    StreamingConfiguration {
-                                        configuration:
-                                            controls_module::controls::
-                                                StreamingConfiguration::
-                                                SetMaxAudioQuality {
-                                                    new_quality,
-                                                },
-                                    },
-                            ) => {
-                                if new_quality != current_max_audio_quality {
-                                    tracing::info!(
-                                        "Max audio quality changed from {} to {}",
-                                        current_max_audio_quality,
-                                        new_quality
-                                    );
-
-                                    current_max_audio_quality = new_quality;
-                                }
-                            }
-
-                            Ok(_) => {}
-
-                            Err(
-                                tokio::sync::broadcast::error::RecvError::
-                                    Lagged(skipped),
-                            ) => {
-                                tracing::warn!(
-                                    "Shared playback configuration listener \
-                                     lagged by {skipped} messages"
-                                );
-                            }
-
-                            Err(
-                                tokio::sync::broadcast::error::RecvError::
-                                    Closed,
-                            ) => {
-                                config_changes_open = false;
-                            }
                         }
                     }
 
@@ -144,59 +97,6 @@ pub async fn init(
                             );
 
                             break;
-                        }
-
-                        change = config_changes.recv(),
-                            if config_changes_open =>
-                        {
-                            match change {
-                                Ok(
-                                    controls_module::controls::ControlCommand::
-                                        StreamingConfiguration {
-                                            configuration:
-                                                controls_module::controls::
-                                                    StreamingConfiguration::
-                                                    SetMaxAudioQuality {
-                                                        new_quality,
-                                                    },
-                                        },
-                                ) => {
-                                    if new_quality ==
-                                        current_max_audio_quality
-                                    {
-                                        continue;
-                                    }
-
-                                    tracing::info!(
-                                        "Max audio quality changed from {} \
-                                         to {}; restarting Qobuz Connect",
-                                        current_max_audio_quality,
-                                        new_quality
-                                    );
-
-                                    current_max_audio_quality = new_quality;
-                                    break;
-                                }
-
-                                Ok(_) => {}
-
-                                Err(
-                                    tokio::sync::broadcast::error::RecvError::
-                                        Lagged(skipped),
-                                ) => {
-                                    tracing::warn!(
-                                        "Shared playback configuration \
-                                         listener lagged by {skipped} messages"
-                                    );
-                                }
-
-                                Err(
-                                    tokio::sync::broadcast::error::RecvError::
-                                        Closed,
-                                ) => {
-                                    config_changes_open = false;
-                                }
-                            }
                         }
 
                         activation = activations.recv(),
@@ -279,57 +179,6 @@ pub async fn init(
                             );
 
                             break;
-                        }
-
-                        change = config_changes.recv(),
-                            if config_changes_open =>
-                        {
-                            match change {
-                                Ok(
-                                    controls_module::controls::ControlCommand::
-                                        StreamingConfiguration {
-                                            configuration:
-                                                controls_module::controls::
-                                                    StreamingConfiguration::
-                                                    SetMaxAudioQuality {
-                                                        new_quality,
-                                                    },
-                                        },
-                                ) => {
-                                    if new_quality !=
-                                        current_max_audio_quality
-                                    {
-                                        tracing::info!(
-                                            "Max audio quality changed from \
-                                             {} to {}",
-                                            current_max_audio_quality,
-                                            new_quality
-                                        );
-
-                                        current_max_audio_quality =
-                                            new_quality;
-                                    }
-                                }
-
-                                Ok(_) => {}
-
-                                Err(
-                                    tokio::sync::broadcast::error::RecvError::
-                                        Lagged(skipped),
-                                ) => {
-                                    tracing::warn!(
-                                        "Shared playback configuration \
-                                         listener lagged by {skipped} messages"
-                                    );
-                                }
-
-                                Err(
-                                    tokio::sync::broadcast::error::RecvError::
-                                        Closed,
-                                ) => {
-                                    config_changes_open = false;
-                                }
-                            }
                         }
 
                         activation = activations.recv(),
