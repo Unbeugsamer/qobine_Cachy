@@ -16,7 +16,7 @@ noch ein offizieller Qobuz-Client.
 | 2 · KDE-Integration, Bilder, Suche | Implementiert | Verbleibende Desktop-Praxistests in Phase 9 |
 | 3 · Sicherheit und Datenschutz | Schutzarchitektur und Korrekturen umgesetzt | Offene Wallet-, Rollback- und Anbieterfragen bleiben getrennt |
 | 4A · GTK-Designarchitektur, Player und Bedienung | Implementiert, wesentliche Bedienabläufe praktisch abgenommen | Einzelprüfungen in den Phasenberichten und in Phase 9 |
-| 5A · Frosted Fusion | Abschließende UI/UX-Verfeinerung, Phase offen | Praktische Endabnahme unter KDE Plasma und Wayland |
+| 5A · Frosted Fusion | Abschließende Detailkorrekturen, Phase offen | Praktische Endabnahme unter KDE Plasma und Wayland |
 | 5B · Visueller Layout-Editor | Geplant | Stabile Designparameter aus 5A, separate Freigabe |
 | 5C · Mini-Player | Geplant | Gemeinsames Player- und Designmodell, separate Freigabe |
 | 5D · Lokalisierung und Einstellungen | Geplant | Sprachwahl und Begriffe klären, separate Freigabe |
@@ -126,7 +126,7 @@ Die Blur-Effekte bleiben im Fenster und haben eine deckende Ersatzdarstellung.
 Coververarbeitung ist begrenzt und ereignisbasiert. Der Ruhezustand kommt
 ohne dauerhafte dekorative Animation aus.
 
-**Phase offen.** Die abschließende UI/UX-Verfeinerung wird anhand des
+**Phase offen.** Die Detailkorrekturen an Bühne, Coverhintergrund und Discover werden anhand des
 Test-Flatpaks unter KDE Plasma und Wayland praktisch beurteilt. Zu prüfen
 sind Queue, Fensterwechsel, unterschiedliche Größen, Filter, Detailansichten,
 Glasdarstellung und Verhalten bei Titelwechseln. Hardwarebeschleunigung auf
@@ -136,7 +136,8 @@ ist vertretbar, dauerhaft hohe Last während der Wiedergabe und im Stillstand
 bleibt ein Prüfpunkt. Classic bleibt Standard. Ein späterer Wechsel erfordert
 eine Freigabe und respektiert gespeicherte Präferenzen.
 
-- [Phasenbericht](docs/PHASE-5A.md) mit
+- [Abschließende Detailkorrekturen](docs/PHASE-5A.md#abschließende-detailkorrekturen),
+  [Phasenbericht](docs/PHASE-5A.md) mit
   [Bedienkonsistenz](docs/PHASE-5A.md#bedienkonsistenz-und-immersive-now-playing),
   [Interaktionskorrekturen](docs/PHASE-5A.md#interaktionskorrekturen-und-materialstabilität)
   und [Bühnenzentrierung](docs/PHASE-5A.md#bühnenzentrierung-und-adaptive-proportionen).

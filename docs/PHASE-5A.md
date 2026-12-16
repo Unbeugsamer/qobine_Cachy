@@ -2,6 +2,82 @@
 
 ## Frosted Fusion
 
+### Abschließende Detailkorrekturen
+
+Die praktische Prüfung von `8e22f9b` zeigte beim Öffnen der Floating
+Queue einen Versatz von etwa 160 Bildpixeln und eine leichte Änderung
+der Covergröße. Die Aufnahme zeigte außerdem einen kreisförmigen Saum
+im Now-Playing-Hintergrund und angeschnittene Karten nach Pfeilklicks
+in Discover. Das übrige Frosted-Layout wurde positiv bewertet.
+
+- Die äußere Bühnenallokation orientiert sich am vollständigen Fenster.
+  Die tatsächliche Breite des Queue-Revealers setzt die rechte Grenze
+  der inneren Spalten. Die Spalten verwenden den sichtbaren Platzbedarf
+  der Metadaten bis zu einer begrenzten Umbruchbreite. Breite und Abstand
+  der Textspalte geben zuerst nach. Falls nötig nutzt die Bühne Platz
+  links und verkleinert bei schmalen Fenstern das Cover. Die Position
+  des unabhängigen Players bleibt stabil. Temporäres Öffnen und Pin
+  greifen auf dieselbe Geometrie zu.
+- Die alte quadratische Textur mit radialer Maske wird durch eine
+  weichgezeichnete Querformatkomposition ersetzt. Horizontale und vertikale
+  Alphaverläufe mit asymmetrischen Übergängen mischen das erkennbare
+  Covermotiv großflächig in den Fenstergrund. Das Motiv behält sein
+  Seitenverhältnis. Der PNG-Vergleich dient der Beurteilung farbiger
+  Übergänge unabhängig von der H.264-Kompression.
+- Discover blättert entlang tatsächlich zugeteilter Kartenkanten. Am
+  Listenende wird die letzte Karte vollständig erreichbar, auch wenn
+  links eine Karte angeschnitten bleibt. Normal und Enhanced erlauben
+  einen Übergang von 180 ms, sofern GTK Systemanimationen zulässt.
+  Direkte Scrollinteraktion bleibt bei GTK. Beide Queue-Darstellungen
+  nutzen in Frosted dasselbe Wiedergabesymbol. Die reguläre Queue setzt
+  die Auswahl bei einem Titelwechsel nicht erneut auf den aktuellen
+  Titel. Der Randpfeil benennt und bedient den tatsächlichen Queue-Zustand.
+
+Die Blur-Ableitung bleibt auf eine sichtbare Textur begrenzt. Die Größe
+steigt von 320 × 320 auf 768 × 432 Pixel. Rechnerisch erhöht sich der
+unverdichtete RGBA-Inhalt von 0,39 auf 1,27 MiB (+0,88 MiB). Das ist
+keine Messung des GPU-Speichers oder temporärer Renderziele. Austausch
+des Covers, Glasabschaltung und Unmap lösen Aktualisierung oder Freigabe
+aus. Progress-Updates lassen die abgeleitete Textur unverändert.
+
+An der GTK-Fixture mit X11/Xvfb und Software-OpenGL wurden jeweils
+die linke Coverkante und die sichtbare quadratische Coverbreite
+gemessen. Der Kurztext „Along the Harbor“ blieb für den Vergleich
+derselbe, die Fensterdekoration zog von beiden angeforderten Maßen
+jeweils zehn Pixel ab.
+
+| GTK-Innenfläche | `8e22f9b` Cover-x und Breite, geschlossen → offen | Detailkorrektur, geschlossen → offen |
+| --- | --- | --- |
+| 630 × 490 | x 16 → 16, Breite 267 → 132 | x 16 → 16, Breite 287 → 154 |
+| 1110 × 700 | x 35 → 16, Breite 468 → 372 | x 43 → 43, Breite 474 → 474 |
+| 1526 × 854 | x 220 → 101, Breite 483 → 480 | x 205 → 205, Breite 485 → 485 |
+| 1910 × 1070 | x 352 → 311, Breite 540 → 533 | x 327 → 327, Breite 548 → 548 |
+
+Beim Schließen erreicht das Cover wieder seine Ausgangsgeometrie.
+Die Fixture erfasst einzelne GTK-Frames beider Übergänge und prüft
+auch lange Metadaten, Hover, Pin, Fokus und den separaten Player.
+Die Werte sind logische Pixel. Die 160 Pixel aus der Praxisaufnahme
+sind Bildpixel. 1526 × 854 erfasst hier die Inhaltsfläche eines
+angeforderten 1536 × 864 Fensters als Annäherung an die logischen
+Maße eines 1080p-Desktops bei 125 Prozent.
+
+Die Ableitung wurde in derselben OpenGL-Fixture mit 15 synthetischen
+Coverwechseln gemessen, ohne die Erzeugung der Eingabebilder. Die
+mediane synchrone Laufzeit stieg von rund 6,1 auf 23,5 ms
+(4,97–7,22 bzw. 19,48–34,64 ms). Die Verläufe teilen sich eine
+wiederverwendete neutrale 128 × 72 Alpha-Textur von etwa 9 KiB, damit
+pro Cover nur eine Maskenkomposition nötig ist. Die gemessene
+Mehrarbeit fällt beim Coverwechsel an. Der Test prüft die
+Wiederverwendung bei Wiedergabefortschritt und die Freigabe bei
+Glass Off sowie beim Verlassen von Now Playing.
+
+Der kurz schwarze Bereich auf dem Desktop nach Verlassen des Vollbilds
+bleibt eine offene KWin-Beobachtung. Die bisherige Zuordnung zu
+Anwendung, KWin oder Bildschirmaufnahme ist unklar. Fraktionale
+KWin-Skalierung und GPU-Last unter realer Wiedergabe bleiben
+Praxistests. Phase 5A bleibt bis zur ausdrücklichen Abnahme offen.
+Classic bleibt Standard.
+
 ### Abschließende UI/UX-Verfeinerung
 
 Die Videoanalyse bestätigte das Floating-Dock, die stabile Abfolge von

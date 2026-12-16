@@ -408,10 +408,35 @@ Rücklauf und Stillstand.
 - Die Discover-Pfeile müssen bei Überlauf reagieren und am jeweiligen
   Rand deaktiviert sein. Fehlende Künstlerporträts verwenden lokale
   Initialen. Alle sechs Einstellungen am Bedienminimum öffnen.
-- Der optionale x86_64-Bildexport verwendet fünf zugeschnittene
-  Szenarien aus der installierten Testlaufzeit und einen kurzen
-  Queue-Clip mit synthetischen Inhalten. Er soll die gezielten Änderungen
-  zeigen. Er ersetzt weder die Rendererprüfungen noch die KDE-Endabnahme.
+- Der x86_64-Bildexport verwendet wenige Szenarien aus der
+  installierten Testlaufzeit und bei Bedarf einen kurzen Queue-Clip
+  mit synthetischen Inhalten. Rendererprüfungen und KDE-Endabnahme
+  bleiben separate Prüfschritte.
+
+### Abschließende Detailkorrekturen
+
+- Die GTK-Fixture misst Cover und Text zusätzlich bei 1536 × 864
+  angeforderter Fenstergröße. Diese logische Größe entspricht einem
+  1080p-Ausgabebereich bei 125 Prozent. Sie prüft Coverposition und
+  Covergröße in Frames beim Öffnen und Schließen. Randdekorationen können
+  die tatsächliche GTK-Innenfläche um einige Pixel verringern.
+- Jetzt auch in der regulären Queue das Wiedergabesymbol und die getrennte
+  Auswahl prüfen. Am Randpfeil von Now Playing muss der Tooltip beim
+  Öffnen zu „Close playback queue“ wechseln. Hover, Pin und Esc prüfen.
+- Rote, helle und kontrastreiche Cover mit Glass On beobachten. Das Motiv
+  soll erkennbar bleiben und ohne sichtbaren Kreis in den Fenstergrund
+  übergehen. Glass Off und Verlassen der Ansicht geben die abgeleitete
+  Textur frei. Progress-Updates wiederholen die Ableitung nicht.
+- In Discover vom Anfang bis zum Ende und zurück blättern. Prüfen, ob
+  bei Zwischenschritten die erste Karte vollständig sichtbar bleibt.
+  Am Listenende und bei manuellem Scrollen ist ein Teilanschnitt möglich.
+  Im Normalmodus, mit Reduced Motion und mit deaktivierter
+  Systemanimation prüfen. Das optionale CI-Artefakt enthält zwei
+  Bühnenbilder, einen Discover-Ausschnitt und einen kurzen Queue-Clip.
+- Unter KWin die tatsächliche fraktionale Skalierung, Hardwarelast und
+  den kurzzeitig schwarzen Desktopbereich nach dem Vollbildwechsel
+  prüfen. Die Beobachtung ist bisher keiner Anwendungskomponente
+  eindeutig zugeordnet.
 
 ### Speicher und Ressourcen
 

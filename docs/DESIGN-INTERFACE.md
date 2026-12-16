@@ -191,7 +191,10 @@ Zwischenräume. Discover behält die Filter in seinen Abschnitten. Der
 Renderer-Fallback verwendet eine deckende lokale Fläche. Dock,
 Bibliothekskarten, Detailköpfe und Dialoge verwenden die Materialfarben
 ohne eigenen Backdrop-Filter. Now Playing verwendet die begrenzte,
-maskierte Textur des aktuellen Covers. Glass Off verwendet regulär
+maskierte Textur des aktuellen Covers. Zwei asymmetrische Verläufe
+blenden die weichgezeichnete Querformattextur in den Fenstergrund ein.
+Die Textur wird bei Bedarf ereignisbasiert erzeugt und beim Verlassen
+der Ansicht oder bei Glass Off freigegeben. Glass Off verwendet regulär
 getrennte Scroll- und Bedienbereiche mit der Frosted-Geometrie. Leistenhöhe
 und Rendererwahl sind Laufzeitwerte und keine gespeicherten Designparameter.
 
@@ -200,6 +203,17 @@ Ausgangsposition. Das Tempo von 34 logischen Pixeln pro Sekunde für den
 Hinlauf, der Faktor 1,4 für die durchschnittliche Rücklaufgeschwindigkeit
 und die Pausen sind Laufzeitparameter. Die Einstellung `metadata-scroll`
 bleibt kompatibel.
+
+In Frosted Now Playing bleibt die Bühnenbreite an das ganze Fenster
+gebunden. Die Floating Queue belegt ihren eigenen Bereich. Bei wenig
+Platz werden erst die Metadatenbreite und der Spaltenabstand angepasst.
+Der Reveal-Fortschritt begrenzt den nutzbaren Platz auch während des
+Schließens. Der Player bleibt unabhängig davon zentriert. Die Pfeile in
+Discover nutzen die GTK-Allokationen der Karten als Scrollziele, mit
+einem kurzen Übergang bei Normal oder Enhanced und aktiver
+Systemanimation. Am Listenende hat vollständige Erreichbarkeit Vorrang
+vor einer links bündigen Karte. Beide Verhaltensweisen sind Laufzeitlogik
+und ergänzen keine neuen gespeicherten Designparameter.
 
 Stabile Bereichs-IDs für die spätere Vorschau sind die Klassen
 `design-workspace` für die Hauptfläche, `design-navigation` und

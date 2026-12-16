@@ -2,6 +2,14 @@
 
 ## Unveröffentlicht · Phase 5A
 
+- Frosted hält das Cover beim Öffnen der Floating Queue stabil, solange
+  der Platz ausreicht. Der Coverhintergrund im Querformat blendet über
+  asymmetrische Verläufe in den Fenstergrund aus.
+- Discover richtet Pfeilschritte an Karten aus und berücksichtigt die
+  Bewegungsoptionen. Beide Queue-Ansichten verwenden in Frosted ein
+  Wiedergabesymbol am aktuellen Titel. Der Tooltip der Floating Queue
+  folgt ihrem Zustand.
+
 - Now Playing kennzeichnet den aktuellen Queue-Eintrag mit Symbol und
   Akzentkante. Die Bühne nutzt zuerst den seitlichen Freiraum. GTK koppelt
   Ansichtswechsel an den gemeldeten Vollbildstatus und setzt beim Wechsel
