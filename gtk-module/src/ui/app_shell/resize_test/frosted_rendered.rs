@@ -605,6 +605,11 @@ fn check_wide_stage(window: &adw::ApplicationWindow, player: &NowPlayingBar, sav
         .remove(0)
         .downcast::<gtk4::ToggleButton>()
         .unwrap();
+    let reveal = widgets_with_class(window, "stage-queue-slot")
+        .remove(0)
+        .first_child()
+        .and_downcast::<gtk4::Revealer>()
+        .unwrap();
     // 1536x864 is the logical size of a 1080p output at 125% scaling.
     for (width, height) in [(640, 500), (1120, 710), (1536, 864), (1920, 1080)] {
         resize_fixture(window, width, height);
@@ -636,7 +641,10 @@ fn check_wide_stage(window: &adw::ApplicationWindow, player: &NowPlayingBar, sav
         } else {
             queue_button.emit_clicked();
         }
-        pump_for(Duration::from_millis(320));
+        wait_for("stage queue finishes opening", || {
+            reveal.is_child_revealed()
+        });
+        wait_for_window_paint(window);
         check_centered_stage(window);
         let opened = bounds();
         let panel = widgets_with_class(window, "stage-queue").remove(0);
@@ -658,9 +666,11 @@ fn check_wide_stage(window: &adw::ApplicationWindow, player: &NowPlayingBar, sav
             save("frosted-stage-queue");
         }
         assert!(stage_escape(window));
-        pump_for(Duration::from_millis(320));
+        wait_for("stage queue finishes closing", || {
+            widgets_with_class(window, "stage-queue").is_empty()
+        });
+        wait_for_window_paint(window);
         tick.remove();
-        assert!(widgets_with_class(window, "stage-queue").is_empty());
         assert_eq!(closed, bounds());
         let frames = frames.borrow();
         assert!(frames.len() >= 3);

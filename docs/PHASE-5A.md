@@ -56,6 +56,9 @@ jeweils zehn Pixel ab.
 Beim Schließen erreicht das Cover wieder seine Ausgangsgeometrie.
 Die Fixture erfasst einzelne GTK-Frames beider Übergänge und prüft
 auch lange Metadaten, Hover, Pin, Fokus und den separaten Player.
+Ein erster Durchlauf mit parallel belasteten Software-Renderern lief
+in eine zu frühe Prüfung des geschlossenen Panels. Die Fixture wartet
+auf den vollständigen Zustandswechsel des Revealers.
 Die Werte sind logische Pixel. Die 160 Pixel aus der Praxisaufnahme
 sind Bildpixel. 1526 × 854 erfasst hier die Inhaltsfläche eines
 angeforderten 1536 × 864 Fensters als Annäherung an die logischen
