@@ -1,8 +1,10 @@
-use gtk4::{gdk, glib, prelude::*};
+use gtk4::{gdk, glib, prelude::*, subclass::prelude::ObjectSubclassIsExt};
 
 pub(super) const DEFAULT_ANGLE: u16 = 136;
 const WIDTH: u16 = 640;
 const HEIGHT: u16 = 360;
+pub(super) const ROTATION_PERIODS: [(u16, &str); 3] =
+    [(600, "10 minutes"), (300, "5 minutes"), (120, "2 minutes")];
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Palette {
@@ -15,6 +17,10 @@ pub(super) struct Palette {
 
 impl Palette {
     pub fn texture(self) -> gdk::Texture {
+        self.make_texture(WIDTH, HEIGHT)
+    }
+
+    fn make_texture(self, width: u16, height: u16) -> gdk::Texture {
         let (base, fallback, cover_strength, accent_strength): ([u8; 3], [u8; 3], f32, f32) =
             if self.amoled {
                 ([0, 0, 0], [125, 137, 188], 0.13, 0.10)
@@ -29,12 +35,12 @@ impl Palette {
         let (sin, cos) = f32::from(self.angle % 360).to_radians().sin_cos();
         // Normalize the projection to reach both sides at every angle.
         let extent = cos.abs() + sin.abs();
-        let stride = usize::from(WIDTH).saturating_mul(3);
-        let mut pixels = Vec::with_capacity(stride.saturating_mul(usize::from(HEIGHT)));
-        for row in 0..HEIGHT {
-            let y = 2.0 * f32::from(row) / f32::from(HEIGHT) - 1.0;
-            for column in 0..WIDTH {
-                let x = 2.0 * f32::from(column) / f32::from(WIDTH) - 1.0;
+        let stride = usize::from(width).saturating_mul(3);
+        let mut pixels = Vec::with_capacity(stride.saturating_mul(usize::from(height)));
+        for row in 0..height {
+            let y = 2.0 * f32::from(row) / f32::from(height) - 1.0;
+            for column in 0..width {
+                let x = 2.0 * f32::from(column) / f32::from(width) - 1.0;
                 let u = (x * sin - y * cos) / extent;
                 let v = (x * cos + y * sin) / extent;
                 // Broad opposing washes with a curved transition. The small
@@ -56,13 +62,142 @@ impl Palette {
             }
         }
         gdk::MemoryTexture::new(
-            i32::from(WIDTH),
-            i32::from(HEIGHT),
+            i32::from(width),
+            i32::from(height),
             gdk::MemoryFormat::R8g8b8,
             &glib::Bytes::from_owned(pixels),
             stride,
         )
         .upcast()
+    }
+}
+
+mod imp {
+    use std::cell::{Cell, RefCell};
+
+    use gtk4::{gdk, glib, graphene, prelude::*, subclass::prelude::*};
+
+    use super::Palette;
+
+    #[derive(Default)]
+    pub struct RotatingBackdrop {
+        pub(super) palette: Cell<Option<Palette>>,
+        pub(super) texture: RefCell<Option<gdk::Texture>>,
+        pub(super) start: Cell<u16>,
+        pub(super) offset: Cell<f64>,
+        pub(super) previous_frame: Cell<Option<i64>>,
+        pub(super) period: Cell<u16>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for RotatingBackdrop {
+        const NAME: &'static str = "QobineRotatingBackdrop";
+        type Type = super::RotatingBackdrop;
+        type Interfaces = (gdk::Paintable,);
+    }
+
+    impl ObjectImpl for RotatingBackdrop {}
+
+    impl PaintableImpl for RotatingBackdrop {
+        fn snapshot(&self, snapshot: &gdk::Snapshot, width: f64, height: f64) {
+            let Some(snapshot) = snapshot.downcast_ref::<gtk4::Snapshot>() else {
+                return;
+            };
+            let texture = self.texture.borrow();
+            let Some(texture) = texture.as_ref() else {
+                return;
+            };
+            let Some(width) = num_traits::cast::<_, f32>(width) else {
+                return;
+            };
+            let Some(height) = num_traits::cast::<_, f32>(height) else {
+                return;
+            };
+            let angle = (f64::from(self.start.get()) + self.offset.get()).rem_euclid(360.0);
+            let angle = num_traits::cast::<_, f32>(angle).unwrap_or_default();
+            let (sin, cos) = angle.to_radians().sin_cos();
+            // Same normalized projection as the static backdrop. Overscan
+            // half a texel to keep filtered edges outside the viewport.
+            let extent = (sin.abs() + cos.abs()) * 1.002;
+            snapshot.push_clip(&graphene::Rect::new(0.0, 0.0, width, height));
+            snapshot.save();
+            snapshot.translate(&graphene::Point::new(width / 2.0, height / 2.0));
+            snapshot.scale(width * extent / 2.0, height * extent / 2.0);
+            snapshot.rotate(angle - 90.0);
+            snapshot.append_texture(texture, &graphene::Rect::new(-1.0, -1.0, 2.0, 2.0));
+            snapshot.restore();
+            snapshot.pop();
+        }
+    }
+}
+
+glib::wrapper! {
+    pub struct RotatingBackdrop(ObjectSubclass<imp::RotatingBackdrop>)
+        @implements gdk::Paintable;
+}
+
+impl RotatingBackdrop {
+    pub(super) fn set_palette(&self, palette: Palette) {
+        let data = self.imp();
+        if data.start.replace(palette.angle) != palette.angle {
+            data.offset.set(0.0);
+            self.pause();
+        }
+        let field = Palette {
+            angle: 90,
+            ..palette
+        };
+        if data.palette.replace(Some(field)) != Some(field) {
+            data.texture.replace(Some(field.make_texture(WIDTH, WIDTH)));
+        }
+        self.invalidate_contents();
+    }
+
+    pub(super) fn set_period(&self, period: u16) {
+        self.imp().period.set(period);
+    }
+
+    pub(super) fn advance(&self, frame_time: i64) {
+        let data = self.imp();
+        let Some(previous) = data.previous_frame.get() else {
+            data.previous_frame.set(Some(frame_time));
+            return;
+        };
+        let elapsed = frame_time.saturating_sub(previous);
+        // A 15 Hz target keeps backdrop filtering bounded. The fastest
+        // preset moves about 0.2° in that interval.
+        if elapsed < 60_000 {
+            return;
+        }
+        data.previous_frame.set(Some(frame_time));
+        if elapsed <= 250_000 {
+            let elapsed = num_traits::cast::<_, f64>(elapsed).unwrap_or_default();
+            let steps = 360.0 * elapsed / (1_000_000.0 * f64::from(data.period.get()));
+            data.offset
+                .set((data.offset.get() + steps).rem_euclid(360.0));
+            self.invalidate_contents();
+        }
+    }
+
+    pub(super) fn pause(&self) {
+        self.imp().previous_frame.set(None);
+    }
+
+    pub(super) fn clear(&self) {
+        let data = self.imp();
+        self.pause();
+        data.offset.set(0.0);
+        data.palette.set(None);
+        data.texture.replace(None);
+    }
+
+    #[cfg(test)]
+    pub(super) fn fixture(&self) -> (f64, Option<gdk::Texture>) {
+        let data = self.imp();
+        (
+            (f64::from(data.start.get()) + data.offset.get()).rem_euclid(360.0),
+            data.texture.borrow().clone(),
+        )
     }
 }
 

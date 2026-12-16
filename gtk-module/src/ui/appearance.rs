@@ -38,7 +38,10 @@ pub struct Appearance {
     accent_provider: gtk::CssProvider,
     backdrop_angle: Cell<u16>,
     backdrop_palette: Cell<Option<atmosphere::Palette>>,
-    backdrop_texture: RefCell<Option<gdk::Texture>>,
+    backdrop_paintable: RefCell<Option<gdk::Paintable>>,
+    rotation: atmosphere::RotatingBackdrop,
+    rotation_requested: Cell<bool>,
+    rotation_tick: RefCell<Option<gtk::TickCallbackId>>,
     backdrops: RefCell<Vec<glib::WeakRef<gtk::Picture>>>,
     glass_provider: gtk::CssProvider,
     glass_intensity: Cell<Option<u8>>,
@@ -83,7 +86,10 @@ impl Appearance {
             accent_provider: gtk::CssProvider::new(),
             backdrop_angle: Cell::new(settings.background_angle),
             backdrop_palette: Cell::default(),
-            backdrop_texture: RefCell::default(),
+            backdrop_paintable: RefCell::default(),
+            rotation: glib::Object::new(),
+            rotation_requested: Cell::new(settings.background_rotation),
+            rotation_tick: RefCell::default(),
             backdrops: RefCell::default(),
             glass_provider: gtk::CssProvider::new(),
             glass_intensity: Cell::default(),
@@ -144,11 +150,27 @@ impl Appearance {
                             .motion
                             .resolve(settings.motion);
                         apply_motion(&window, motion);
+                        appearance.refresh_backdrop(&window);
                     }
                 },
             );
             appearance.motion_handlers.borrow_mut().push(handler);
         }
+        window.connect_suspended_notify(glib::clone!(
+            #[weak]
+            appearance,
+            move |window| appearance.refresh_backdrop(window)
+        ));
+        window.connect_map(glib::clone!(
+            #[weak]
+            appearance,
+            move |window| appearance.refresh_backdrop(window)
+        ));
+        window.connect_unmap(glib::clone!(
+            #[weak]
+            appearance,
+            move |_| appearance.set_rotation_running(false)
+        ));
         let weak = Rc::downgrade(&appearance);
         let dark = manager.connect_dark_notify(move |manager| {
             if let Some(appearance) = weak.upgrade()
@@ -232,7 +254,7 @@ impl Appearance {
             .accessible_role(gtk::AccessibleRole::Presentation)
             .css_classes(["design-backdrop"])
             .build();
-        surface.set_paintable(self.backdrop_texture.borrow().as_ref());
+        surface.set_paintable(self.backdrop_paintable.borrow().as_ref());
         self.backdrops.borrow_mut().push(surface.downgrade());
         surface
     }
@@ -249,17 +271,59 @@ impl Appearance {
                     adw::StyleManager::for_display(&self.display).accent_color_rgba()
                 }),
             });
-        if self.backdrop_palette.replace(palette) == palette {
+        let rotating = palette.is_some()
+            && self.rotation_requested.get()
+            && (window.has_css_class("motion-normal") || window.has_css_class("motion-enhanced"));
+        let was_rotating = self
+            .backdrop_paintable
+            .borrow()
+            .as_ref()
+            .is_some_and(glib::object::ObjectExt::is::<atmosphere::RotatingBackdrop>);
+        self.set_rotation_running(rotating && window.is_mapped() && !window.is_suspended());
+        if self.backdrop_palette.replace(palette) == palette && rotating == was_rotating {
             return;
         }
-        let texture = palette.map(atmosphere::Palette::texture);
+        let paintable = if rotating {
+            palette.map(|palette| {
+                self.rotation.set_palette(palette);
+                self.rotation.clone().upcast()
+            })
+        } else {
+            self.rotation.clear();
+            palette.map(|palette| palette.texture().upcast())
+        };
+        if rotating && was_rotating {
+            return;
+        }
         self.backdrops.borrow_mut().retain(|surface| {
             surface.upgrade().is_some_and(|surface| {
-                surface.set_paintable(texture.as_ref());
+                surface.set_paintable(paintable.as_ref());
                 true
             })
         });
-        self.backdrop_texture.replace(texture);
+        self.backdrop_paintable.replace(paintable);
+    }
+
+    fn set_rotation_running(&self, running: bool) {
+        let mut tick = self.rotation_tick.borrow_mut();
+        if running {
+            if tick.is_none()
+                && let Some(window) = self.window.upgrade()
+            {
+                let rotation = self.rotation.downgrade();
+                *tick = Some(window.add_tick_callback(move |_, clock| {
+                    if let Some(rotation) = rotation.upgrade() {
+                        rotation.advance(clock.frame_time());
+                        glib::ControlFlow::Continue
+                    } else {
+                        glib::ControlFlow::Break
+                    }
+                }));
+            }
+        } else if let Some(tick) = tick.take() {
+            tick.remove();
+            self.rotation.pause();
+        }
     }
 
     pub fn watch_cover(self: &Rc<Self>, picture: &gtk::Picture) {
@@ -398,6 +462,9 @@ impl Appearance {
         let accent_mode = profile.accent_mode.resolve(settings.accent_mode);
         self.accent_mode.set(accent_mode);
         self.backdrop_angle.set(settings.background_angle);
+        self.rotation_requested.set(settings.background_rotation);
+        self.rotation
+            .set_period(settings.background_rotation_period);
         self.apply_accent(&window, accent_mode, settings.color);
         if settings.profile_id != profile.id {
             profile.id.as_ref().clone_into(&mut settings.profile_id);
@@ -485,6 +552,7 @@ impl Appearance {
 
 impl Drop for Appearance {
     fn drop(&mut self) {
+        self.set_rotation_running(false);
         let manager = adw::StyleManager::for_display(&self.display);
         for handler in self.color_handlers.get_mut().drain(..) {
             manager.disconnect(handler);
@@ -617,6 +685,22 @@ pub(super) fn set_fixture_background_angle(appearance: &Appearance, angle: u16) 
     let mut settings = appearance.settings.borrow().clone();
     settings.background_angle = angle;
     appearance.apply(settings);
+}
+
+#[cfg(test)]
+pub(super) fn set_fixture_rotation(appearance: &Appearance, period: Option<u16>) {
+    let mut settings = appearance.settings.borrow().clone();
+    settings.background_rotation = period.is_some();
+    if let Some(period) = period {
+        settings.background_rotation_period = period;
+    }
+    appearance.apply(settings);
+}
+
+#[cfg(test)]
+pub(super) fn rotation_fixture(appearance: &Appearance) -> (bool, f64, Option<gdk::Texture>) {
+    let (angle, texture) = appearance.rotation.fixture();
+    (appearance.rotation_tick.borrow().is_some(), angle, texture)
 }
 
 #[cfg(test)]
@@ -830,6 +914,10 @@ mod tests {
             .unwrap();
         let intensity = preference_row(preferences.upcast_ref(), "Glass intensity").unwrap();
         let angle_row = preference_row(preferences.upcast_ref(), "Background color angle").unwrap();
+        let rotation = preference_row(preferences.upcast_ref(), "Rotate background colors")
+            .and_downcast::<adw::SwitchRow>()
+            .unwrap();
+        let period = combo(preferences.upcast_ref(), "Time per rotation").unwrap();
         let find_in_row = |kind: glib::Type| {
             let mut queue =
                 std::collections::VecDeque::from([angle_row.clone().upcast::<gtk::Widget>()]);
@@ -876,6 +964,15 @@ mod tests {
         assert!(window.has_css_class("glass-on"));
         assert!(intensity.is_sensitive());
         assert!(angle_row.is_visible());
+        assert!(rotation.is_visible());
+        assert!(!rotation.is_active() && !period.is_sensitive());
+        assert_eq!(period.selected(), 0);
+        rotation.set_active(true);
+        assert!(period.is_sensitive());
+        period.set_selected(2);
+        let saved_rotation = Settings::load(&appearance.path);
+        assert!(saved_rotation.background_rotation);
+        assert_eq!(saved_rotation.background_rotation_period, 120);
         angle.set_value(270.0);
         assert_eq!(Settings::load(&appearance.path).background_angle, 270);
         reset_angle.emit_clicked();
@@ -886,12 +983,14 @@ mod tests {
         glass.set_active(false);
         assert!(!window.has_css_class("glass-on"));
         assert!(!intensity.is_sensitive());
+        assert!(!rotation.is_sensitive() && !period.is_sensitive());
         motion.set_selected(3);
         let stored = Settings::load(&appearance.path);
         assert_eq!(stored.glass(), (false, design::GLASS_HIGH));
         assert_eq!(stored.motion, Some(Motion::Enhanced));
         profile.set_selected(0);
         assert!(!glass.is_visible());
+        assert!(!rotation.is_visible() && !period.is_visible());
         assert!(!motion.is_visible());
         profile.set_selected(2);
         assert!(!glass.is_active());

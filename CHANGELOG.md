@@ -2,6 +2,15 @@
 
 ## Unveröffentlicht · Phase 5A
 
+- Player und Now Playing zeigen den bestätigten Qualitätsgrenzwert
+  neben bekannten Daten des lokalen Streams. Die Katalogqualität
+  steht im Popup. Der Standard-Player nutzt breite Fenster für
+  einen längeren Lautstärkeregler.
+- Frosted bietet eine standardmäßig ausgeschaltete Rotation der
+  Hintergrundfarben mit 10, 5 oder 2 Minuten pro Umdrehung.
+  GTK-Bewegungseinstellungen und sichtbares Fenster steuern die
+  Animation. Der statische Verlauf bleibt verfügbar.
+
 - Gegenüberliegende, statisch geditherte Frosted-Hintergrundfarben mit
   gespeichertem Winkel und Reset.
 - Synchronisierte Schnellauswahl der maximalen Streamingqualität im

@@ -5,15 +5,17 @@ use crate::ui::{
     DetailPage,
     album_detail_page::AlbumDetailPage,
     appearance::{
-        set_fixture_accent, set_fixture_background_angle, set_fixture_colors, set_fixture_layout,
-        set_fixture_material, set_fixture_metadata_scroll,
+        rotation_fixture, set_fixture_accent, set_fixture_background_angle, set_fixture_colors,
+        set_fixture_layout, set_fixture_material, set_fixture_metadata_scroll,
+        set_fixture_rotation,
     },
     artist_detail_page::ArtistDetailPage,
     design::{
         EffectStrength, FROSTED_ID, GLASS_HIGH, GLASS_MAX, GLASS_MIN, MetadataScroll, Motion,
     },
     now_playing_bar::{
-        check_frosted_metadata, fixture_metadata, show_windowed_fixture, transport_geometry,
+        check_frosted_metadata, fixture_inline_volume_width, fixture_metadata,
+        show_windowed_fixture, transport_geometry,
     },
     playlist_detail_page::PlaylistDetailPage,
 };
@@ -25,6 +27,7 @@ pub(super) fn exercise(
     shell: &AppShell,
     player: &NowPlayingBar,
     opened_playlist: &Cell<Option<u32>>,
+    controls: &Controls,
 ) {
     let save = |name: &str| {
         if let Some(output) = capture_directory(name) {
@@ -294,6 +297,13 @@ pub(super) fn exercise(
     paint_track_rows(window);
     save("frosted-favorites-light-off");
     set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Strong);
+    check_inline_volume(
+        window,
+        player,
+        controls,
+        tracks.current_track().unwrap().id,
+        &save,
+    );
     check_atmosphere(window, appearance, player, &save);
     set_fixture_cover(player, &fixture_cover);
     check_wide_library(window, appearance, shell, &save);
@@ -2530,6 +2540,33 @@ fn check_artist_tracks(
     set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Strong);
 }
 
+fn check_inline_volume(
+    window: &adw::ApplicationWindow,
+    player: &NowPlayingBar,
+    controls: &Controls,
+    track_id: u32,
+    save: &impl Fn(&str),
+) {
+    resize_fixture(window, 640, 500);
+    wait_for_window_paint(window);
+    let narrow = fixture_inline_volume_width(player);
+    assert!((30..=65).contains(&narrow), "narrow volume width: {narrow}");
+    resize_fixture(window, 1360, 800);
+    wait_for_window_paint(window);
+    let wide = fixture_inline_volume_width(player);
+    assert!((120..=140).contains(&wide), "wide volume width: {wide}");
+    controls.confirm_max_quality(player_module::AudioQuality::CD);
+    controls.publish_stream_format(Some(controls_module::controls::StreamFormat {
+        track_id,
+        mime_type: "audio/flac".into(),
+        bit_depth: None,
+        sample_rate: Some(44_100),
+    }));
+    save("frosted-quality-standard");
+    resize_fixture(window, 1120, 710);
+    eprintln!("Inline volume width: {narrow} px at 640, {wide} px at 1360");
+}
+
 fn check_atmosphere(
     window: &adw::ApplicationWindow,
     appearance: &Appearance,
@@ -2595,9 +2632,118 @@ fn check_atmosphere(
         assert!(pixel.into_iter().max().unwrap() < 45, "{amoled:?}");
     }
     save("frosted-atmosphere-library");
+    check_rotation(window, appearance, player, &backdrop, save);
     set_fixture_accent(appearance, Some(gdk::RGBA::parse("#69d6db").unwrap()));
     set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Strong);
     set_fixture_material(appearance, GLASS_HIGH, Motion::Normal);
+}
+
+fn check_rotation(
+    window: &adw::ApplicationWindow,
+    appearance: &Appearance,
+    player: &NowPlayingBar,
+    backdrop: &gtk4::Picture,
+    save: &impl Fn(&str),
+) {
+    let gtk_settings = gtk4::Settings::for_display(&WidgetExt::display(window));
+    let (animations, reduced) = (
+        gtk_settings.is_gtk_enable_animations(),
+        gtk_settings.gtk_interface_reduced_motion(),
+    );
+    gtk_settings.set_gtk_enable_animations(true);
+    gtk_settings.set_gtk_interface_reduced_motion(gtk4::ReducedMotion::NoPreference);
+    set_fixture_material(appearance, GLASS_HIGH, Motion::Normal);
+    set_fixture_background_angle(appearance, 359);
+    let stats = |name| {
+        let frames = Rc::new(Cell::new(0));
+        let clock = window.frame_clock().unwrap();
+        let handler = clock.connect_after_paint({
+            let frames = frames.clone();
+            move |_| frames.set(frames.get() + 1)
+        });
+        let before = cpu_ticks("/proc/self/stat");
+        pump_for(Duration::from_secs(1));
+        clock.disconnect(handler);
+        let elapsed = cpu_ticks("/proc/self/stat")
+            .zip(before)
+            .map(|(after, before)| after - before);
+        let memory = std::fs::read_to_string("/proc/self/smaps_rollup").unwrap_or_default();
+        let pss = memory
+            .lines()
+            .find(|line| line.starts_with("Pss:"))
+            .unwrap_or("");
+        eprintln!(
+            "Background rotation {name}: {} paints, {elapsed:?} process ticks, {pss}",
+            frames.get()
+        );
+    };
+    assert!(!rotation_fixture(appearance).0);
+    pump_for(Duration::from_millis(220));
+    stats("off");
+    set_fixture_rotation(appearance, Some(120));
+    let (running, _, texture) = rotation_fixture(appearance);
+    assert!(running);
+    let paintable = backdrop.paintable().unwrap();
+    let redraws = Rc::new(Cell::new(0_u32));
+    let invalidated = paintable.connect_invalidate_contents({
+        let redraws = redraws.clone();
+        move |_| redraws.set(redraws.get().saturating_add(1))
+    });
+    let geometry = transport_geometry(player);
+    stats("on");
+    wait_for("the backdrop crosses zero degrees", || {
+        rotation_fixture(appearance).1 < 5.0
+    });
+    paintable.disconnect(invalidated);
+    assert!(redraws.get() >= 2);
+    let (_, angle, after) = rotation_fixture(appearance);
+    assert!(angle < 5.0, "rotation did not cross 360 degrees: {angle}");
+    assert_eq!(texture, after);
+    assert_eq!(backdrop.paintable().as_ref(), Some(&paintable));
+    assert_eq!(transport_geometry(player), geometry);
+    let image = capture_widget(backdrop);
+    let (pixels, stride) = rgba_pixels(&image);
+    let row_end = usize::try_from(image.width())
+        .unwrap()
+        .saturating_mul(4)
+        .saturating_sub(1);
+    assert!(
+        pixels
+            .chunks_exact(stride)
+            .all(|row| row[3] == 255 && row[row_end] == 255)
+    );
+    save("frosted-rotation");
+    if let Some(output) = capture_directory("background-rotation-motion") {
+        let folder = output.join("motion");
+        std::fs::create_dir_all(&folder).unwrap();
+        for frame in 0..16 {
+            capture_window(window)
+                .save_to_png(folder.join(format!("rotation-{frame:02}.png")))
+                .unwrap();
+            pump_for(Duration::from_millis(200));
+        }
+    }
+
+    let (_, angle, _) = rotation_fixture(appearance);
+    set_fixture_rotation(appearance, Some(600));
+    assert!((rotation_fixture(appearance).1 - angle).abs() < 0.01);
+    window.set_visible(false);
+    assert!(!rotation_fixture(appearance).0);
+    let paused = rotation_fixture(appearance).1;
+    pump_for(Duration::from_millis(100));
+    assert!((rotation_fixture(appearance).1 - paused).abs() < 0.01);
+    window.present();
+    wait_for("the backdrop resumes after mapping", || {
+        rotation_fixture(appearance).0
+    });
+    gtk_settings.set_gtk_interface_reduced_motion(gtk4::ReducedMotion::Reduce);
+    let (running, _, texture) = rotation_fixture(appearance);
+    assert!(!running && texture.is_none());
+    assert!(backdrop.paintable().unwrap().is::<gdk::Texture>());
+    set_fixture_rotation(appearance, None);
+    gtk_settings.set_gtk_enable_animations(animations);
+    gtk_settings.set_gtk_interface_reduced_motion(reduced);
+    set_fixture_background_angle(appearance, 136);
 }
 
 fn check_discover_scrollbar(

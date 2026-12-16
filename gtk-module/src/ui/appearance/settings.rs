@@ -35,6 +35,8 @@ pub(super) struct Settings {
     pub(super) glass_enabled: Option<bool>,
     pub(super) glass_intensity: Option<u8>,
     pub(super) background_angle: u16,
+    pub(super) background_rotation: bool,
+    pub(super) background_rotation_period: u16,
     pub(super) motion: Option<Motion>,
     pub(super) metadata_scroll: Option<MetadataScroll>,
     pub(super) player_size: Option<PlayerSize>,
@@ -119,6 +121,17 @@ impl Settings {
                 .and_then(|value| u16::try_from(value).ok())
                 .filter(|value| *value <= 360)
                 .unwrap_or(super::atmosphere::DEFAULT_ANGLE),
+            background_rotation: file.boolean(GROUP, "background-rotation").unwrap_or(false),
+            background_rotation_period: file
+                .integer(GROUP, "background-rotation-period")
+                .ok()
+                .and_then(|value| u16::try_from(value).ok())
+                .filter(|value| {
+                    super::atmosphere::ROTATION_PERIODS
+                        .iter()
+                        .any(|(period, _)| period == value)
+                })
+                .unwrap_or(super::atmosphere::ROTATION_PERIODS[0].0),
             motion: file.string(GROUP, "motion").ok().and_then(|saved| {
                 Motion::CHOICES
                     .into_iter()
@@ -191,6 +204,12 @@ impl Settings {
             file.set_integer(GROUP, "glass-intensity", i32::from(intensity));
         }
         file.set_integer(GROUP, "background-angle", i32::from(self.background_angle));
+        file.set_boolean(GROUP, "background-rotation", self.background_rotation);
+        file.set_integer(
+            GROUP,
+            "background-rotation-period",
+            i32::from(self.background_rotation_period),
+        );
         if let Some(selected) = self.metadata_scroll
             && let Some((_, id, _)) = MetadataScroll::CHOICES
                 .into_iter()

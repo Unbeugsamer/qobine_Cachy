@@ -2,6 +2,73 @@
 
 ## Frosted Fusion
 
+### Abschließender Feinschliff
+
+Die korrigierten statischen Farbverläufe wurden unter KDE Plasma
+praktisch abgenommen. Die Rückmeldung zur Audioqualität zeigte
+eine korrekt gewählte CD-Grenze bei sichtbarer Katalogbeschriftung
+mit 24 Bit / 48 kHz. Der Button nennt jetzt den bestätigten
+Grenzwert als „Max“. Bekannte lokale Streamdaten stehen in der
+Standardleiste und in Now Playing separat daneben. Der Compact
+Player zeigt das kurze Qualitätskürzel. Tooltip und Popup enthalten
+den vollständigen Grenzwert. Das Popup behält die Katalogqualität
+als eigene Zeile.
+
+Der segmentierte Qobuz-Stream liefert einen FLAC-Header, den der
+vorhandene Session-Reader vor dem Abspielen geprüft und aus dem
+Container extrahiert hat. Der Cache des Session-Readers enthält
+dieselben FLAC-Daten. Die frühere Anzeige betrachtete allein den
+MIME-Typ der äußeren Antwort. Der Player veröffentlicht FLAC für
+diesen Pfad nach erfolgreicher Annahme durch den Sink. Für
+direkte Dateien verwendet die Anzeige gemeldete MIME-Typen und
+ignoriert Unterschiede in Großschreibung und MIME-Parameter.
+Fehlende Bittiefen und Audioausgabeformate bleiben unbekannt.
+
+Qualitätswechsel verwenden die bestehende Aktualisierung der
+SQLite-Einstellung, der folgenden Streamanfragen und des
+Connect-Qualitätsberichts. Noch wartendes Prefetch-Audio wird
+verworfen. Ein bereits vom Sink übernommener Übergang behält
+seine bisherigen Daten. Die Zuordnung des Audio-Caches verwendet
+weiterhin die angeforderte Qualität, den Backendtyp und die
+ursprünglichen Antwortdaten.
+
+Der Lautstärkeregler der Standardleiste wächst schrittlos mit der
+Fensterbreite. Am Fensterminimum nutzt er die kurze Einstellung.
+Bei breiten Fenstern erhält er rund 132 logische Pixel. Die
+eigens angeordneten Regler in Compact und Now Playing verwenden
+ihre bestehenden Maße.
+
+Die optionale Hintergrundrotation verwendet 10, 5 oder 2 Minuten
+pro Umdrehung. Sie startet am gespeicherten manuellen Winkel und
+ist in einem frischen Profil ausgeschaltet. Beide Frosted-Ansichten
+teilen sich bei aktiver Rotation eine 640 × 640 große geditherte
+RGB-Textur mit 1,17 MiB Nutzdaten. GSK normalisiert und dreht
+die Farbfläche mit einer räumlichen Transformation. Die gerenderte
+Fläche bleibt am Fensterrechteck abgeschnitten. Bei einer neuen
+Palette wird die Textur neu erstellt. Der Frame-Callback begrenzt
+Neuzeichnungen auf rund 15 pro Sekunde. Die schnellste Stufe dreht
+die Farbfläche in dieser Zeit um rund 0,2° pro Bild.
+Bei „Glass effects“ aus oder reduzierter Bewegung ruht der Verlauf.
+Ausgeblendete und suspendierte Fenster pausieren den Callback.
+Bei ausgeschalteter Rotation gilt weiterhin die statische,
+geditherte 640 × 360-Textur.
+
+In der GTK-Fixture bei 1120 × 710 logischen Pixeln meldete
+headless Wayland mit Software-Vulkan nach dem Einpendeln in
+je einer Sekunde 0 gegenüber 19 gezeichnete Frames und 2
+gegenüber 268 CPU-Zeittakte des gesamten Prozesses
+(100 Takte pro CPU-Sekunde). Die PSS-Stichproben lagen bei
+587.291 und 589.263 KiB. Der Test umfasst Glasflächen und
+Software-Rendering. Er liefert keine Hardware-GPU-Zeiten.
+Die Rotation nutzt dieselbe Textur über die gesamte Messung.
+Der GL- und Cairo-Fallback wird ebenfalls in der GTK-Fixture
+geprüft.
+
+Automatisierte Prüfungen nutzen synthetische Titel und geschützte
+Profile. Reale Qobuz-Streams, Connect mit einem zweiten Gerät,
+Hardware-GPU- und VRAM-Werte sowie die visuelle Endabnahme unter
+KDE/KWin bleiben praktische Prüfpunkte.
+
 ### Farbgestaltung und Audioqualität
 
 Die Aufnahme vom 16. Dezember und der Start-Screenshot zeigen

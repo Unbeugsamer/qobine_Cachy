@@ -16,7 +16,7 @@ noch ein offizieller Qobuz-Client.
 | 2 · KDE-Integration, Bilder, Suche | Implementiert | Verbleibende Desktop-Praxistests in Phase 9 |
 | 3 · Sicherheit und Datenschutz | Schutzarchitektur und Korrekturen umgesetzt | Offene Wallet-, Rollback- und Anbieterfragen bleiben getrennt |
 | 4A · GTK-Designarchitektur, Player und Bedienung | Implementiert, wesentliche Bedienabläufe praktisch abgenommen | Einzelprüfungen in den Phasenberichten und in Phase 9 |
-| 5A · Frosted Fusion | Farbgestaltung und Audioqualität, Phase offen | Praktische Endabnahme unter KDE Plasma und Wayland |
+| 5A · Frosted Fusion | Gestalterischer Feinschliff, Phase offen | Praktische Endabnahme unter KDE Plasma und Wayland |
 | 5B · Visueller Layout-Editor | Geplant | Stabile Designparameter aus 5A, separate Freigabe |
 | 5C · Mini-Player | Geplant | Gemeinsames Player- und Designmodell, separate Freigabe |
 | 5D · Lokalisierung und Einstellungen | Geplant | Sprachwahl und Begriffe klären, separate Freigabe |
@@ -109,8 +109,9 @@ Shuffle, Repeat und Reshuffle erhalten die gespeicherte Playlist-Reihenfolge
 und berücksichtigen aktuelle Queue-ID, Duplikate und MPRIS.
 
 Offen bleiben Spezialtests zu Screenreadern, Skalierung und Lesbarkeit auf
-Monitoren und Fernsehern. Die ausgewiesene Qualität ist Katalogqualität.
-Die tatsächliche Ausgabequalität kann ergänzt werden, sobald sie belegbar ist.
+Monitoren und Fernsehern. Der Player weist den gewählten Streaminggrenzwert
+und bekannte lokale Streamdaten aus. Die Katalogqualität steht im Popup.
+Das Format am physischen Ausgang bleibt ein eigener Prüfpunkt.
 
 ## Phase 5 · Frosted und individuelle Gestaltung
 
@@ -123,13 +124,14 @@ lokale Symbole, optionale Glasflächen und Mikroanimationen. Glass intensity
 ist auf 20–80 begrenzt. Die getrennte Animation strength bietet Off,
 Reduced, Normal und Enhanced und respektiert die Systemeinstellung.
 Die Blur-Effekte bleiben im Fenster und haben eine deckende Ersatzdarstellung.
-Coververarbeitung ist begrenzt und ereignisbasiert. Der Ruhezustand kommt
-ohne dauerhafte dekorative Animation aus.
+Coververarbeitung ist begrenzt und ereignisbasiert. Die langsame Drehung
+der Hintergrundfarben ist optional und standardmäßig ausgeschaltet.
 
 **Phase offen.** Die adaptive Bühne und Queue aus `148458c` wurden im
-KDE-Vollbild praktisch bestätigt. Die Abnahme der geditherten
-Farbgestaltung, des Reglerverhaltens und der Qualitätsauswahl
-steht aus. Discover-Bedienung und erweiterbare Top Tracks gehören
+KDE-Vollbild praktisch bestätigt. Die statischen geditherten Farbverläufe
+wurden praktisch abgenommen. Rotation, Reglerverhalten und die
+überarbeitete Qualitätsanzeige stehen zur Abnahme aus.
+Discover-Bedienung und erweiterbare Top Tracks gehören
 weiterhin zur praktischen Endabnahme.
 Weitere Prüfpunkte sind Fensterwechsel, unterschiedliche Größen und
 Verhalten bei Titelwechseln. Hardwarebeschleunigung auf
@@ -139,7 +141,8 @@ ist vertretbar, dauerhaft hohe Last während der Wiedergabe und im Stillstand
 bleibt ein Prüfpunkt. Classic bleibt Standard. Ein späterer Wechsel erfordert
 eine Freigabe und respektiert gespeicherte Präferenzen.
 
-- [Farbgestaltung und Audioqualität](docs/PHASE-5A.md#farbgestaltung-und-audioqualität),
+- [Abschließender Feinschliff](docs/PHASE-5A.md#abschließender-feinschliff),
+  [Farbgestaltung und Audioqualität](docs/PHASE-5A.md#farbgestaltung-und-audioqualität),
   [Hintergrund- und Bedienungsfeinschliff](docs/PHASE-5A.md#hintergrund--und-bedienungsfeinschliff),
   [Abschließende Detailkorrekturen](docs/PHASE-5A.md#abschließende-detailkorrekturen),
   [Phasenbericht](docs/PHASE-5A.md) mit

@@ -1,5 +1,8 @@
-use super::settings::{ACCENTS, THEMES};
 use super::{Appearance, DesignProfile, Settings};
+use super::{
+    atmosphere::ROTATION_PERIODS,
+    settings::{ACCENTS, THEMES},
+};
 use crate::ui::design::{
     AccentMode, Density, EffectStrength, GLASS_MAX, GLASS_MIN, LibrarySizes, MetadataScroll,
     Motion, NavigationMode, Options, PlayerSize, SizePreset,
@@ -30,9 +33,28 @@ enum Edit {
     Glass,
     Intensity,
     BackgroundAngle,
+    BackgroundRotation,
+    RotationPeriod,
     Motion,
     MetadataScroll,
     Color,
+}
+
+fn refresh_rotation(
+    active: &DesignProfile,
+    settings: &Settings,
+    rotation: &adw::SwitchRow,
+    period: &adw::ComboRow,
+) {
+    rotation.set_visible(active.glass_controls);
+    rotation.set_sensitive(settings.glass().0);
+    rotation.set_active(settings.background_rotation);
+    period.set_visible(active.glass_controls);
+    period.set_sensitive(settings.glass().0 && settings.background_rotation);
+    period.set_selected(index_of(
+        &ROTATION_PERIODS.map(|(period, _)| period),
+        &settings.background_rotation_period,
+    ));
 }
 
 fn refresh_glass(
@@ -167,6 +189,16 @@ impl Appearance {
         ));
         angle_row.add_suffix(&angle);
         angle_row.add_suffix(&reset_angle);
+        let rotation = adw::SwitchRow::builder()
+            .title("Rotate background colors")
+            .subtitle("Starts at the selected angle and follows the animation settings")
+            .build();
+        let period = adw::ComboRow::builder()
+            .title("Time per rotation")
+            .model(&gtk::StringList::new(
+                &ROTATION_PERIODS.map(|(_, label)| label),
+            ))
+            .build();
         let motion = adw::ComboRow::builder()
             .title("Animation strength")
             .subtitle("Follows the system animation setting")
@@ -217,6 +249,8 @@ impl Appearance {
         materials.add(&glass);
         materials.add(&intensity);
         materials.add(&angle_row);
+        materials.add(&rotation);
+        materials.add(&period);
         materials.add(&motion);
         layout.add(&metadata_scroll);
         let materials = materials.downgrade();
@@ -294,6 +328,7 @@ impl Appearance {
         angle.set_value(f64::from(settings.background_angle));
         angle_row.set_visible(active.glass_controls);
         angle_row.set_sensitive(settings.glass().0);
+        refresh_rotation(active, &settings, &rotation, &period);
         let edit = {
             let rows = rows.each_ref().map(glib::object::ObjectExt::downgrade);
             let color_row = color_row.downgrade();
@@ -304,6 +339,8 @@ impl Appearance {
             let failure = failure.downgrade();
             let angle = angle.downgrade();
             let angle_row = angle_row.downgrade();
+            let rotation = rotation.downgrade();
+            let period = period.downgrade();
             let appearance = self.clone();
             let updating = Cell::new(false);
             Rc::new(move |field| {
@@ -333,6 +370,9 @@ impl Appearance {
                     return;
                 };
                 let (Some(angle), Some(angle_row)) = (angle.upgrade(), angle_row.upgrade()) else {
+                    return;
+                };
+                let (Some(rotation), Some(period)) = (rotation.upgrade(), period.upgrade()) else {
                     return;
                 };
                 let previous = appearance.settings.borrow().clone();
@@ -385,6 +425,16 @@ impl Appearance {
                             settings.background_angle = value;
                         }
                     }
+                    Edit::BackgroundRotation if active.glass_controls && settings.glass().0 => {
+                        settings.background_rotation = rotation.is_active();
+                    }
+                    Edit::RotationPeriod
+                        if active.glass_controls && settings.background_rotation =>
+                    {
+                        if let Some((selected, _)) = selected(&ROTATION_PERIODS, &period) {
+                            settings.background_rotation_period = *selected;
+                        }
+                    }
                     Edit::Motion if motion.is_visible() => {
                         settings.motion = selected(&active.motion.supported, &motion)
                             .copied()
@@ -427,6 +477,14 @@ impl Appearance {
                     );
                     updating.set(false);
                 }
+                if matches!(
+                    field,
+                    Edit::Profile | Edit::Glass | Edit::BackgroundRotation
+                ) {
+                    updating.set(true);
+                    refresh_rotation(active, &settings, &rotation, &period);
+                    updating.set(false);
+                }
                 if matches!(field, Edit::Profile | Edit::Glass) {
                     updating.set(true);
                     refresh_glass(active, &settings, &glass, &intensity, &slider);
@@ -464,6 +522,14 @@ impl Appearance {
         angle.connect_value_changed({
             let edit = edit.clone();
             move |_| edit(Edit::BackgroundAngle)
+        });
+        rotation.connect_active_notify({
+            let edit = edit.clone();
+            move |_| edit(Edit::BackgroundRotation)
+        });
+        period.connect_selected_notify({
+            let edit = edit.clone();
+            move |_| edit(Edit::RotationPeriod)
         });
         color.connect_rgba_notify(move |_| edit(Edit::Color));
         let presets = SizePreset::VALUES.map(|(preset, _, _)| preset);

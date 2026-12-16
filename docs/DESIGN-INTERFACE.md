@@ -67,6 +67,8 @@ kompatiblen Profil wieder wirksam.
 | Bisherige Effektstärke | `effects` | `off`, `subtle`, `strong`. Andere Profile können dieses Modell weiterhin verwenden. Für Frosted gilt die Zuordnung unten. |
 | Glaseffekte | `glass-enabled` | Boolescher Schalter. In Frosted bei frischem Profil aktiv. |
 | Hintergrundfarbwinkel | `background-angle` | Ganzzahl von 0 bis 360 Grad, Standard 136°. Frosted richtet die beiden gegenüberliegenden Hintergrundfarben gemeinsam aus. |
+| Hintergrundrotation | `background-rotation` | Boolescher Schalter, standardmäßig aus. Der manuelle Winkel ist der Startpunkt. Bewegung ist bei Frosted mit aktivem Glas und Animation strength Normal oder Enhanced möglich. |
+| Rotationsdauer | `background-rotation-period` | 600, 300 oder 120 Sekunden je Umdrehung. Neue und ungültige Einträge verwenden 600 Sekunden. |
 | Glasintensität | `glass-intensity` | Ganzzahl von 20 bis 80, Standard 55. Sie steuert Materialien und Hintergrund, auch den Anteil der maskierten Covertextur in Now Playing. |
 | Animationsstärke | `motion` | `off`, `reduced`, `normal`, `enhanced`. Frosted verwendet Normal. Original und Classic lösen eigene Mikroanimationen als Off auf. |
 | Lange Metadaten scrollen | `metadata-scroll` | `off`, `once` (Standard), `repeat`. Gilt für abgeschnittenen Text in der regulären Frosted-Playerleiste bei Normal und Enhanced und aktiver Systemanimation. Hover startet einen Durchlauf. |
@@ -213,10 +215,17 @@ Hauptansicht und Now Playing verwenden dieselbe Textur. Die
 weichgezeichnete Covertextur bildet eine zusätzliche Ebene.
 Glass Off zeigt die neutrale Grundfarbe.
 
-Die Qualitätsanzeige in der Playerleiste und in Now Playing
-verwendet denselben bestätigten Grenzwert wie Preferences.
-Katalogqualität, lokal geladener Stream und das Audioausgabeformat
-werden getrennt bezeichnet. Diese Werte betreffen das
+Die Rotation transformiert ein gemeinsames, quadratisches GSK-Texturbild
+mit derselben Farbprojektion. Winkel und Skalierung ändern sich beim
+Zeichnen. Eine feststehende Fensterbegrenzung schneidet die Überzeichnung
+an den Kanten ab. Minimierte und ausgeblendete Fenster pausieren die
+Frame-Callbacks. Reduzierte Bewegung und ausgeschaltete Effekte verwenden
+die jeweilige statische Darstellung.
+
+Die Beschriftung der Qualitätsauswahl in Playerleiste und Now Playing
+zeigt denselben bestätigten Grenzwert wie Preferences und kennzeichnet
+bekannte Daten des lokalen Streams separat. Im Popup stehen zusätzlich
+Katalogqualität und der Status der Ausgabeinformationen. Diese Werte betreffen das
 Wiedergabemodell und gehören nicht zu den Designparametern.
 
 In Frosted Now Playing bleibt die Bühnenbreite an das ganze Fenster

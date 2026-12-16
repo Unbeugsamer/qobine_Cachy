@@ -464,6 +464,20 @@ Rücklauf und Stillstand.
 
 ### Farbgestaltung und Audioqualität
 
+- Unter Appearance die Hintergrundrotation zunächst ausgeschaltet
+  prüfen. Aktivieren, Startwinkel ändern, Geschwindigkeiten
+  durchschalten und bei 359° den Übergang zu 0° beobachten.
+  In Bibliothek und Now Playing sollen nur die Farbbereiche
+  rotieren. Die Vorschau auch mit AMOLED und zwei stark
+  unterschiedlichen Akzent- und Coverfarben vergleichen.
+- Fenster minimieren, ausblenden und wieder öffnen. Die Rotation
+  soll pausieren und an derselben Stelle weiterlaufen. GTK Reduced
+  Motion, Animation strength Reduced/Off und Glass Off prüfen.
+  Rotationswunsch und Geschwindigkeit nach einem Neustart kontrollieren.
+- Den Standard-Player bei 640 × 500 und ab 1360 logischen Pixeln
+  vergleichen. Der Lautstärkeregler soll schmal bleiben oder auf
+  rund 132 Pixel wachsen. Transport, Zeitleiste, Compact und Now
+  Playing auf unveränderte Bedienbarkeit prüfen.
 - Den Winkel zwischen 0°, 90°, 180° und 360° wechseln, zurücksetzen
   und nach Neustart wieder prüfen. Kräftige Cover- und Akzentfarben
   getrennt ändern. Light, Dark, AMOLED, Glasabschaltung, Vollbild
@@ -472,7 +486,9 @@ Rücklauf und Stillstand.
   Bildartefakt von `45d2fcc`.
 - Die Qualitätsauswahl in regulärer und kompakter Leiste sowie in
   Now Playing öffnen. Die Auswahl muss mit Preferences synchron
-  bleiben und nach Neustart erhalten sein. Bei laufendem Audio
+  bleiben und nach Neustart erhalten sein. Das Hauptlabel muss den
+  bestätigten Grenzwert anzeigen. Die Katalogangaben stehen im
+  Popup. Bei laufendem Audio
   prüfen, dass ein Grenzwertwechsel die Position und den aktuellen
   Stream erhält. Den nächsten neu angeforderten Titel sowie einen
   nahe am Titelende bereits vorgepufferten Titel prüfen.

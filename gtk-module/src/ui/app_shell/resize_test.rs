@@ -694,6 +694,7 @@ pub(in crate::ui) fn exercise(
         &shell,
         &player,
         &opened_playlist,
+        &controls,
     );
     assert!(
         commands.try_recv().is_err(),
