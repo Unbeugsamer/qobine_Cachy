@@ -2177,8 +2177,14 @@ fn cover_motif(variant: usize) -> gdk::MemoryTexture {
     let pixels = (0..SIZE)
         .flat_map(|y| {
             (0..SIZE).flat_map(move |x| {
-                let sun = x.abs_diff(126).pow(2) + y.abs_diff(67).pow(2) < 33 * 33;
-                let color = if sun {
+                let highlight = if variant == 3 {
+                    // The saturated background reference uses an angled motif
+                    // so the artwork itself cannot be mistaken for a light halo.
+                    x.abs_diff(126) + y.abs_diff(67) < 39
+                } else {
+                    x.abs_diff(126).pow(2) + y.abs_diff(67).pow(2) < 33 * 33
+                };
+                let color = if highlight {
                     palette[3]
                 } else if y > 114 + x.abs_diff(62) / 3 {
                     palette[0]
@@ -2480,8 +2486,13 @@ fn check_artist_tracks(
             .label(),
         "Top Tracks"
     );
-    resize_fixture(window, 1120, 1000);
+    resize_fixture(window, 1120, 1130);
     set_fixture_colors(appearance, ColorMode::Light, EffectStrength::Strong);
+    wait_for_window_paint(window);
+    let player = widgets_with_class(window, "player-bar").remove(0);
+    let button = more.compute_bounds(window).unwrap();
+    let player = player.compute_bounds(window).unwrap();
+    assert!(button.y() + button.height() <= player.y());
     save("frosted-artist-top-tracks");
     more.emit_clicked();
     assert_eq!(list.observe_children().n_items(), 20);
@@ -2642,8 +2653,9 @@ fn check_discover_scrollbar(
         });
         assert_eq!(horizontal.value(), horizontal.lower());
         eprintln!("Discover X11 stationary-pointer wheel and Shift-wheel passed");
-        run(&["move", "12", "12"]);
+        run(&["leave"]);
         vertical.set_value(initial);
+        wait_for_window_paint(window);
     }
 }
 

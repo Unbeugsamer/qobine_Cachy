@@ -24,6 +24,8 @@ int main(int argc, char **argv)
             XTranslateCoordinates(display, window, DefaultRootWindow(display),
                                   atoi(argv[2]), atoi(argv[3]), &x, &y, &ignored))
             ok = XTestFakeMotionEvent(display, DefaultScreen(display), x, y, CurrentTime);
+    } else if (argc == 2 && strcmp(argv[1], "leave") == 0) {
+        ok = XTestFakeMotionEvent(display, DefaultScreen(display), 0, 0, CurrentTime);
     } else if (argc == 2 && (strcmp(argv[1], "down") == 0 || strcmp(argv[1], "shift-down") == 0)) {
         const bool shifted = strcmp(argv[1], "shift-down") == 0;
         KeyCode shift = XKeysymToKeycode(display, XK_Shift_L);
