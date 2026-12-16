@@ -8,316 +8,143 @@ Benutzerdaten, hochwertige zuverlässige Wiedergabe, installierbare Flatpaks und
 einfache Upstream-Übernahmen. Der Fork ist weder eine offizielle KDE-Anwendung
 noch ein offizieller Qobuz-Client.
 
+## Phasenübersicht
+
+| Phase | Stand | Abhängigkeit oder nächster Prüfpunkt |
+| --- | --- | --- |
+| 1 · Identität | Produktidentität umgesetzt | Umbenennung erst in Phase 10 |
+| 2 · KDE-Integration, Bilder, Suche | Implementiert | Verbleibende Desktop-Praxistests in Phase 9 |
+| 3 · Sicherheit und Datenschutz | Schutzarchitektur und Korrekturen umgesetzt | Offene Wallet-, Rollback- und Anbieterfragen bleiben getrennt |
+| 4A · GTK-Designarchitektur, Player und Bedienung | Implementiert, wesentliche Bedienabläufe praktisch abgenommen | Einzelprüfungen in den Phasenberichten und in Phase 9 |
+| 5A · Frosted Fusion | Abschließende UI/UX-Verfeinerung, Phase offen | Praktische Endabnahme unter KDE Plasma und Wayland |
+| 5B · Visueller Layout-Editor | Geplant | Stabile Designparameter aus 5A, separate Freigabe |
+| 5C · Mini-Player | Geplant | Gemeinsames Player- und Designmodell, separate Freigabe |
+| 5D · Lokalisierung und Einstellungen | Geplant | Sprachwahl und Begriffe klären, separate Freigabe |
+| 6 · Manga | Konzept | Erkenntnisse aus 5A und 5B einbeziehen, separate Freigabe |
+| 7 · Community-Designs | Geplant | Erfahrungen aus Frosted und Manga, gemeinsamer Layoutvertrag |
+| 8 · Discord Rich Presence | Geplant | Gesonderte Freigabe und Prüfung der Discord-Schnittstelle |
+| 9 · Qualitätssicherung | Geplant | Hardware, offene Praxistests, Sicherheit und Paketlebenszyklus |
+| 10 · Repository und Projektauftritt | Geplant | Geprüfte Komponentenabgrenzung, Freigabe zur Umbenennung |
+| 11 · Release | Geplant | Erfolgreiche Abnahme und ausdrückliche Releasefreigabe |
+
 ## Phase 1 · Identität und Umbenennung
 
-**Status:** Produktidentität und Dokumentation im Branch umgesetzt. Paket und
-Profilwechsel sind in der [Phase-1-Übersicht](docs/PHASE-1.md) nachvollziehbar.
-Phase 2 ist freigegeben und separat dokumentiert.
-
-- Anzeigename **Qobine Plasma**, Programmdatei `qobine-plasma`, Flatpak-ID
-  `io.github.unbeugsamer.QobinePlasma`. Der zukünftige Repository-Name ist
-  `qobine-plasma`. Die tatsächliche Umbenennung erfolgt nach Abstimmung.
-- App-ID, Desktop-Eintrag, AppStream, MPRIS, Konfiguration, Datenbank, Cache,
-  Workflowpfade und Artefakte konsistent umstellen. Ein vorläufiges Symbol
-  aus eigenen Branding-Vorschlägen verwenden.
-- README, Installation, Aktualisierung, Changelog und Sicherheit pflegen.
-  Tatsächliche Unterschiede zu Upstream und die Status implementiert,
-  experimentell und geplant dokumentieren.
-- Einen optionalen, sicheren Weg von Qobine Cachy anbieten. Die frühere
-  Fork-Installation und das Originalprofil erhalten. Lizenz, Copyright und
-  Upstream-Verweise beibehalten.
-- **Komplexität:** mittel. Identität, Paket und MPRIS müssen übereinstimmen.
-  Zwei getrennt prüfbare Codex-Aufgaben für Programm/Paket und Dokumentation/
-  Branding/Profile. Manuelle Abnahme mit parallelen Installationen auf Plasma.
+Der Anzeigename Qobine Plasma, die Programmdatei `qobine-plasma`, die ID
+`io.github.unbeugsamer.QobinePlasma` und die zugehörigen Paket-, Desktop- und
+MPRIS-Einträge bilden die eigene Produktidentität. Die [Phase-1-Übersicht](docs/PHASE-1.md)
+hält den Umstellungsstand fest. Frühere Installationen und Originalprofile
+bleiben getrennt. Lizenz, Copyright und Upstream-Verweise bleiben erhalten.
+Parallele Installationen und ein gegebenenfalls optionaler, sicherer Umstieg
+werden unter den Profil- und Paketgrenzen geprüft. Die Repository-Umbenennung
+ist in Phase 10 eingeordnet.
 
 ## Phase 2 · KDE-Integration, Bilder und Suche
 
-**Status:** Die drei Teilaufgaben sind implementiert. Build, Regressionstests
-und offene Plasma-Abnahme stehen im [Phase-2-Bericht](docs/PHASE-2.md).
+Der [Phase-2-Bericht](docs/PHASE-2.md) dokumentiert Bildabruf, Suche und Desktopintegration.
 
-1. **Bildabruf.** Ein eigener reqwest-Client lädt Cover asynchron per HTTPS.
-   Parallelität, Wartezeit, Transfergröße und Caches sind begrenzt. Platzhalter,
-   erneute Versuche und Coverakzente bleiben erhalten. Abgebrochene Anfragen
-   können bei schnellen Wechseln keine alten Cover einsetzen. Die
-   GVfs-Berechtigung ist aus dem Flatpak entfernt.
-2. **Suche.** Die gemeinsame GTK-Oberfläche bietet eine sichtbare globale
-   Katalogsuche mit **Alle, Titel, Alben, Künstler, Playlists**. **Ctrl+K**
-   fokussiert die Suche. Titel nutzen die vorhandenen Wiedergabe-, Favoriten-,
-   Playlist- und Warteschlangenaktionen. **Ctrl+F** öffnet auf Bibliotheksseiten
-   den lokalen Filter. Kataloganfragen werden verzögert und bei neuen Eingaben
-   abgebrochen. Suchstatus und Wiederholung werden im Suchbereich angezeigt.
-3. **Desktopintegration.** MPRIS kann das GTK-Fenster anzeigen. Flatpak nutzt
-   für die Sperre während der Wiedergabe das Desktop-Portal. Headless-Wayland
-   und X11 wurden geprüft. Die praktische Abnahme unter KDE Plasma mit
-   PipeWire, Medientasten, Systemfarben, Skalierung, Dateiportal und
-   Standby/Wiederaufwachen steht aus.
-4. **Komplexität und Abnahme.** Hoch, auf drei getrennt geprüfte
-   Codex-Aufgaben verteilt. Die wichtigsten offenen Prüfungen sind der reale
-   Qobuz-Betrieb, schnelle Coverwechsel in einer großen Bibliothek und das
-   Zusammenspiel von KWin, Plasma-Portalen und Audioausgabe. Phase 3 ist für Kontoverwaltung und Analyse freigegeben.
+- Bilder werden ohne GVfs asynchron per HTTPS geladen. Parallelität, Wartezeit,
+  Transfergröße und Cache sind begrenzt. Platzhalter, Wiederholung, Coverakzente
+  und Schutz vor verspäteten Antworten sind Teil der Bildverwaltung.
+- Die Katalogsuche bietet Titel, Alben, Künstler und Playlists mit vorhandenen
+  Wiedergabe- und Bibliotheksaktionen. Eingaben werden verzögert verarbeitet,
+  alte Anfragen abgebrochen. Ctrl+K öffnet den Katalog, Ctrl+F filtert die
+  aktuelle Ansicht.
+- MPRIS zeigt das GTK-Fenster an. Flatpak nutzt das Desktop-Portal für die
+  Sperre während der Wiedergabe. Die Desktop-Prüfpunkte für Phase 9 umfassen
+  PipeWire, Medientasten, Systemfarben, Skalierung, Dateiportal, Standby,
+  parallele Installationen, realen Qobuz-Betrieb und schnelle Coverwechsel.
 
 ## Phase 3 · Sicherheit und Datenschutz
 
-**Status:** Phase 3A ist [umgesetzt und getestet](docs/PHASE-3A.md).
-Phase 3B ist als [Sicherheitskonzept](docs/SECURITY-CONCEPT.md) dokumentiert.
-Phase 3C.2 hat geschützte Speicherung im [isolierten Testprofil](docs/PHASE-3C2.md)
-praktisch bestätigt. [Phase 3D](docs/PHASE-3D.md) konsolidiert den Speicher
-unter der regulären App-ID mit einem dauerhaft getrennten Profil.
-Der Praxistest von Phase 3D unter CachyOS mit KDE Plasma war erfolgreich.
-[Phase 3E](docs/PHASE-3E.md) setzt das abgesicherte Disconnect-Protokoll um.
-Die weitergehende Rollback-Strategie bleibt separat.
+| Teilphase | Umgesetzt oder dokumentiert |
+| --- | --- |
+| [3A](docs/PHASE-3A.md) | Kontobereich und erneute Anmeldung |
+| [3B](docs/SECURITY-CONCEPT.md) | Sicherheitskonzept und Bedrohungsmodell |
+| [3C.1](docs/PHASE-3C.md) | Wallet-Prototyp mit Secret Service und XDG Secret Portal, praktisch geprüft einschließlich Update |
+| [3C.2](docs/PHASE-3C2.md) | Geschützte Speicherung im isolierten Profil praktisch bestätigt |
+| [3D](docs/PHASE-3D.md) | Geschütztes Standardprofil unter regulärer App-ID, unter CachyOS mit Plasma erprobt |
+| [3E](docs/PHASE-3E.md) | Disconnect v2 für REST und SSE über HTTPS, getrennte Gruppenkennung und rotierbarer Schlüssel im Header, Loopback als Standard |
+| [3F.1](docs/PHASE-3F1.md) | RUSTSEC-2026-0459 mit SQLx 0.9.1 und SQLite 3.54.0 behoben, Prüfung im installierten x86_64-Paket |
+| [3F.2](docs/PHASE-3F2.md) | Weiterleitungen, redigierte Diagnosen, temporäre Cachedateien und UI-Bereinigung beim Logout geprüft und korrigiert |
 
-- **Phase 3C.1** erprobt Secret Service und XDG Secret Portal mit
-  synthetischen Werten in einem [separaten Wallet-Prototyp](docs/PHASE-3C.md).
-  Initialisierung und Wiederabruf sind unter CachyOS mit KDE Plasma und
-  Wayland bestätigt. Der Wechsel auf einen neueren Probe-Commit ist
-  ebenfalls bestätigt.
-- **Phase 3D** verwendet die reguläre App-ID und ein neues dauerhaft
-  geschütztes XDG-Profil. Der reguläre GTK-Build öffnet frühere
-  Alpha-Profile nicht. Für die Umstellung ist eine einmalige neue
-  Anmeldung vorgesehen. Die Anwendung importiert und löscht keine
-  Profildaten. SQLite-Sperren schützen vor legacy Klartextschreibpfaden.
-- **Phase 3E** verwendet für REST und SSE Disconnect v2 über HTTPS.
-  Gruppenkennung und rotierbarer Zugangsschlüssel werden getrennt per
-  Header übertragen. Der Dienst bindet standardmäßig an Loopback.
-  Upstream und frühere Alpha-Gegenstellen benötigen ihr bisheriges
-  Gegenstück. Ein interoperabler Übergang erfordert eigene Freigabe.
-- **[Phase 3F.1](docs/PHASE-3F1.md)** behebt RUSTSEC-2026-0459 mit
-  SQLx 0.9.1 und gebündeltem SQLite 3.54.0. Die SQLite-Migrationen,
-  geschützte Profilidentität und Flatpak-Berechtigungen bleiben gleich.
-  Der installierte x86_64-Build prüft seine tatsächlich eingebundene
-  SQLite-Version in CI.
-- **[Phase 3F.2](docs/PHASE-3F2.md)** prüft die implementierten
-  Sicherheitsgrenzen und korrigiert den Umgang mit Weiterleitungen,
-  privaten Diagnosen und temporären Cachedateien. Anbieterabhängige
-  Änderungen an OAuth bleiben separat.
-- Dauerhaft geschützt anmelden, eine vorhandene Sitzung nach Neustart und
-  regulärem Update wiederherstellen und entsperrte System-Wallets ohne
-  zusätzliche Abfragen nutzen. Token nur mit belegter Qobuz-Unterstützung
-  automatisch erneuern. Sicherheits- und Anmeldestatus sichtbar machen.
-- Kleinste Rechte, intakte TLS-Prüfung, etablierte Kryptografie, getrennte
-  Schlüssel, redigierte Diagnosen und regelmäßige Abhängigkeitsprüfung
-  vorsehen. Fehlende oder gesperrte Wallets sichtbar melden und Wiederholung
-  anbieten. Ein flüchtiger Modus ist ausdrücklich freiwillig und muss
-  sämtliche dauerhaften Geheimnispfade ausschließen.
-- Konkrete Lösungen für Klartext-Token und Zugangsdaten, Secret Service bzw.
-  KDE Wallet, sichere Migration, OAuth- und Sitzungsdaten erarbeiten.
-- TLS-Zertifikatsprüfung, Flatpak-Berechtigungen, lokale Rechte und
-  vertrauliche Protokolldaten auch bei künftigen Änderungen prüfen.
-  Keine Telemetrie. Architektur- und Protokolländerungen vorher abstimmen.
-- **Komplexität:** hoch. Getrennte Aufgaben für Bedrohungsmodell,
-  Speicher-/Migrationsentwurf und Protokollvorschlag. Manuell gesperrte und
-  fehlende Wallets, Rollback, native Installation und Flatpak prüfen.
+Der Sicherheitsvertrag gilt für alle weiteren Phasen. Kleinste Rechte,
+vollständige TLS-Prüfung, etablierte Kryptografie und getrennte Schlüssel
+bleiben verbindlich. Die Anwendung erhebt keine Telemetrie. Diagnosen,
+Dateirechte und Flatpak-Berechtigungen werden bei Änderungen mitgeprüft.
+Die Qobuz-Streaming-Berichterstattung zur Künstlervergütung bleibt erhalten.
+
+Das GTK-Profil `qobine-plasma-protected` bleibt dauerhaft getrennt.
+SQLite-Schutzmechanismen sperren alte Klartextpfade. Alpha-Profile bleiben
+unangetastet. Sitzungen werden nach Neustart und Update bei gültigem Token
+und entsperrtem Wallet wiederhergestellt. Fehlende oder gesperrte Wallets
+werden sichtbar gemeldet und der Zugang kann erneut versucht werden. Für einen
+freiwilligen flüchtigen Modus ist eine eigene Freigabe erforderlich. Voraussetzung
+ist der Ausschluss aller dauerhaften Geheimnispfade.
+
+Offen bleiben dokumentierte Rollback-Grenzen, weitere Wallet- und
+Installationsprüfungen, anbieterabhängige OAuth- und Token-Erneuerung sowie
+ein separat freizugebender Übergang für ältere Disconnect-Gegenstellen.
+Regelmäßige Abhängigkeitsprüfung und der Paketnachweis bleiben Pflicht.
 
 ## Phase 4A · Designarchitektur, Player und Bedienung
 
-**Status:** [Phase 4A.1](docs/PHASE-4A1.md), die
-[Profilauswahl aus 4A.2a](docs/PHASE-4A2A.md) und
-[Navigation und Suche aus 4A.2b](docs/PHASE-4A2B.md) sind umgesetzt.
-Der Nutzer hat 4A.2a unter CachyOS mit KDE Plasma und Wayland in allen
-sechs Praxistests abgenommen. Er hat anschließend alle elf Praxistests
-zu 4A.2b unter CachyOS mit KDE Plasma und Wayland bestanden.
-[Playerleiste und Playergröße aus 4A.2c.1](docs/PHASE-4A2C1.md) sind
-umgesetzt. 4A.2c.1 bestand unter CachyOS mit KDE Plasma und Wayland alle
-Funktionstests. Die kompakte Playerleiste sparte weniger Platz als erwartet,
-die kompakte Navigation brachte den größeren Gewinn. Jede weitere Teilphase
-benötigt eine separate Freigabe.
+| Teilphase | Ergebnis und Prüfpunkte |
+| --- | --- |
+| [4A.1](docs/PHASE-4A1.md) | Versionierte [Designschnittstelle v1](docs/DESIGN-INTERFACE.md), unabhängige Darstellungsparameter und nach KWin-Nachbesserung fest eingehängte Navigation |
+| [4A.2a](docs/PHASE-4A2A.md) | Original, Classic und persistente Profilauswahl, sechs praktische Prüfungen bestanden |
+| [4A.2b](docs/PHASE-4A2B.md) | Standard- und Kompaktnavigation, gemeinsame Suchbedienung, elf praktische Prüfungen bestanden |
+| [4A.2c.1](docs/PHASE-4A2C1.md) | Gemeinsame Playerleiste mit unabhängiger Playergröße, praktisch geprüft |
+| [4A.2c.2](docs/PHASE-4A2C2.md) | Now Playing, adaptive Cover, vollständige Steuerung und kompakter Player, funktional abgenommen |
+| [4A.3](docs/PHASE-4A3.md) | Vollständiger paginierter Playlistabruf, Shuffle, Reshuffle, Repeat und MPRIS, 15 praktische Prüfpunkte bestanden |
+| [4A.4](docs/PHASE-4A4.md) | My Music mit aktualisierbarem In-Memory-Index, zusammengefassten Fundstellen und Hinweisen zur Datenvollständigkeit. Grundfunktion bestätigt, Einzeltestmatrix offen |
+| [4A.5](docs/PHASE-4A5.md#abschluss-nach-der-plasma-abnahme) | Sichtbarer Sucheinstieg, lokale Filter, erkennbare Navigation, Sortierung, Direktlautstärke und individuelle Cover- und Zeilengrößen. Praktische Abschlussabnahme bestanden |
 
-1. **4A.1 · Erweiterbare Designarchitektur und versionierte Designschnittstelle.**
-   Die [Schnittstelle v1](docs/DESIGN-INTERFACE.md) registriert Metadaten,
-   Fähigkeiten, Standardwerte, eingebettete Styles und das gemeinsame
-   Playerlayout. Profil, Farbschema, Akzent, Dichte und Effektstärke
-   bleiben unabhängige Einstellungen. Effekte sind in den beiden
-   bestehenden Ansichten deaktiviert. Die Grenzen für externe Pakete
-   sind dokumentiert.
-   Die Playerleiste kann umbrechen. Die zweite Nachbesserung hält
-   die Navigation nach dem KWin-Praxistest in der Hauptansicht
-   dauerhaft sichtbar. GTK berücksichtigt weiterhin die Eigenmaße des Inhalts.
-2. **4A.2 · Integrierte Profile, Navigation, Player und Suche.**
-   Die Teilphasen werden getrennt freigegeben.
+Adaptive Navigationsbeschriftung bleibt vorgemerkt. Sie setzt überprüfte
+Hysterese und stabile Allokation unter KWin voraus. Aktionen, Auswahl,
+Tooltips und zugängliche Namen bleiben in beiden vorhandenen Varianten
+erhalten. Die globale Suche und der lokale Ansichtsfilter behalten ihre
+getrennten Datenwege. Für die Bedienung gelten das gemeinsame Fensterminimum,
+Tastaturkürzel, eine stabile Player-Geometrie und vollständige Metadaten.
+Shuffle, Repeat und Reshuffle erhalten die gespeicherte Playlist-Reihenfolge
+und berücksichtigen aktuelle Queue-ID, Duplikate und MPRIS.
 
-   - **4A.2a · Original, Classic und Profilauswahl.** Die integrierten
-     Profile verwenden die gemeinsame Architektur. Die Auswahl speichert
-     die Profil-ID und zeigt die bearbeitbaren Optionen des aktiven Profils.
-   - **4A.2b · Stabile, kompakte Navigation und gemeinsame Suchbedienung.**
-     Die unabhängige Navigationswahl bietet Standard mit Symbolen und
-     Text sowie Kompakt mit symbolischen GTK-Icons, Tooltips,
-     barrierefreien Namen, Tastaturfokus und sichtbarer Auswahl.
-     Beide Modi verwenden dieselbe scrollbare Liste und feste
-     Seitenleiste. Profilstandards sind möglich. Der Katalog hat eine
-     Lupenschaltfläche pro sichtbarer Kopfzeile. Ctrl+K führt zur
-     Qobuz-Suche, Ctrl+F filtert die aktuelle Bibliotheksansicht oder
-     Playlist. **Adaptiv** bleibt vorgemerkt. Ein automatischer
-     Beschriftungswechsel setzt stabil nachgewiesene Hysterese und
-     geeignete Größenmessung unter KWin voraus. Die Widgets und Aktionen
-     sollen dabei eingehängt bleiben.
-   - **4A.2c.1 · Gemeinsame Playerleiste und individuelle Playergröße.**
-     Original und Classic verwenden gemeinsam gruppierte Wiedergabesteuerung,
-     Lautstärke und Ausgabewahl. Tooltips zeigen vollständige Metadaten.
-     Katalogqualität ist ausdrücklich gekennzeichnet. Standard und Kompakt
-     ändern Covergröße und Abstände unabhängig von Bibliotheksdichte und
-     Designprofil. Die Wahl bleibt beim Profilwechsel und nach Neustart erhalten.
-   - **4A.2c.2 · Now Playing und abschließende Playeroptimierung.**
-     [Umgesetzt und funktional unter Plasma/Wayland abgenommen](docs/PHASE-4A2C2.md).
-     Original und Classic bieten einen
-     eigenen Vollbildbereich mit adaptivem Cover, deutlichen Titel-,
-     Interpreten- und Albumdaten, Wiedergabesteuerung, Zeitleiste, Lautstärke,
-     Ausgabewahl, Favoriten und einblendbarer Warteschlange. F11 und Esc
-     bleiben verfügbar. Katalogwerte sind als solche gekennzeichnet.
-     Tatsächliche Ausgabequalität ausweisen, sofern sie künftig belegbar
-     ist. Kontrast, Skalierung und Lesbarkeit auf Monitoren und Fernsehern
-     praktisch prüfen. Profilspezifische Hintergründe und Anordnungen
-     gehören zur jeweiligen Designphase.
-3. **4A.3 · Playlist Shuffle Play und Wiedergabeverbesserungen.**
-   [Umgesetzt](docs/PHASE-4A3.md). Vollständiger geprüfter Playlistabruf
-   mit Paginierung, lokale Shuffle- und Repeat-Modi, gemeinsames GTK-Menü
-   und MPRIS. Unter CachyOS mit KDE Plasma und Wayland wurden 15 von
-   15 Prüfpunkten bestanden. Gespeicherte Qobuz-Playlistreihenfolgen
-   bleiben erhalten.
-4. **4A.4 · Bibliotheksübergreifende Suche „My Music“.**
-   [Umgesetzt](docs/PHASE-4A4.md). Favorisierte und gespeicherte Inhalte
-   einschließlich bestätigter Playlist- und Albumtitel durchsuchen.
-   Fundstellen nach Titel-ID zusammenfassen. Die Suchansicht zeigt
-   Ladezustand, Fehler und belegte Vollständigkeitsgrenzen und arbeitet
-   mit einem aktualisierbaren Index im Arbeitsspeicher. Unter CachyOS mit
-   KDE Plasma und Wayland wurde die grundlegende Funktion bestätigt.
-   Die vollständige Einzeltestmatrix bleibt offen.
-5. **4A.5 · Benutzerfreundlichkeit und individuelle Darstellungsgrößen.**
-   [Praktische Abschlussabnahme für `1dd2ec1` bestanden](docs/PHASE-4A5.md#abschluss-nach-der-plasma-abnahme).
-   Die Nachbesserung liefert ein direktes Suchfeld, sichtbare Suchoptionen,
-   lokale Filterfelder und gerenderte Gruppenüberschriften. Die kompakte
-   Navigation und der Player bleiben gemeinsame Komponenten.
-   Für das Hauptfenster gilt ein gemeinsames Bedienminimum. Discover
-   zeigt redaktionelle Playlistbilder in einem Breitformatbereich.
-   Albumkacheln richten Bilder und Beschriftungen zeilenweise aus.
-   Vollständige Screenreader- und Skalierungsspezialtests bleiben offen.
-   Alle Ansichten aus Sicht neuer Nutzer prüfen. Bestehende Bedienelemente
-   verständlicher gruppieren und Einstellungen, Konto, Suche, Filter und
-   Sortierung leichter auffindbar machen. Aktive Filter und Sortierung
-   kennzeichnen. Einheitliche Symbole, Bezeichnungen und Tooltips einsetzen
-   und eine zentrale Übersicht der Tastenkürzel anbieten. Albumcovergröße,
-   Titelzeilenhöhe und Covergröße in Titellisten unabhängig vom Design
-   einstellbar machen. Flexible Layoutvarianten für spätere Profile
-   berücksichtigen. Bei gleichbleibender Fenstergröße sollen
-   Player-Schaltflächen und Zeitleistenbreite trotz wechselnder Titel-,
-   Interpreten- und Albumtexte stabil bleiben. Metadatenbereiche begrenzen
-   und vollständige Tooltips vorsehen. Die App-Lautstärke leichter
-   erreichbar machen und direkt sichtbare Regler für Standard und
-   Now Playing prüfen. Compact bleibt platzsparend.
-   Eine Aktion zum erneuten Mischen der ganzen Queue, einschließlich
-   gespielter Titel, soll den laufenden Titel erhalten. Shuffle der
-   verbleibenden Titel, vollständiges Reshuffle und Playlist Shuffle
-   Play verständlich benennen und ihre Zustände sichtbar machen.
-   Auswirkungen des Reshuffle auf Duplikate, ursprüngliche Reihenfolge,
-   Repeat und MPRIS prüfen.
-
-Komplexität mittel bis hoch. Die Schnittstelle und ihre Sicherheitsgrenzen
-bilden die Grundlage für die späteren Teilaufgaben.
+Offen bleiben Spezialtests zu Screenreadern, Skalierung und Lesbarkeit auf
+Monitoren und Fernsehern. Die ausgewiesene Qualität ist Katalogqualität.
+Die tatsächliche Ausgabequalität kann ergänzt werden, sobald sie belegbar ist.
 
 ## Phase 5 · Frosted und individuelle Gestaltung
 
 ### 5A · Frosted / Floating Glass
 
-**Status:** Das bestehende Frosted-Profil verbindet unter dem internen
-Arbeitsnamen [Frosted Fusion](docs/design-concepts/frosted-fusion/) die
-Editorial-Struktur mit dem schwebenden Dock und der atmosphärischen
-Now-Playing-Ansicht. Die praktische und gestalterische Abnahme steht aus.
-Frosted ist als Hauptdesign und als Standard für Neuinstallationen nach
-ausdrücklicher Freigabe vorgesehen. Classic ist der aktuelle Standard
-und bleibt die zurückhaltende Alternative. Original bietet die native
-GTK-Gestaltung. Manga ist als experimentelles Spezialdesign vorgesehen.
-Community-Designs bleiben separat geplant. Gespeicherte Präferenzen
-haben auch bei einem späteren Wechsel der Standardvorgabe Vorrang.
-[Phasenbericht](docs/PHASE-5A.md)
+[**Frosted Fusion**](docs/design-concepts/frosted-fusion/) verbindet
+Editorial-Bibliothek, festes schwebendes Dock, getönte Bedienelemente und
+eine zentrierte, coverbasierte Now-Playing-Bühne. Das Profil verwendet
+lokale Symbole, optionale Glasflächen und Mikroanimationen. Glass intensity
+ist auf 20–80 begrenzt. Die getrennte Animation strength bietet Off,
+Reduced, Normal und Enhanced und respektiert die Systemeinstellung.
+Die Blur-Effekte bleiben im Fenster und haben eine deckende Ersatzdarstellung.
+Coververarbeitung ist begrenzt und ereignisbasiert. Der Ruhezustand kommt
+ohne dauerhafte dekorative Animation aus.
 
-Die Zwischenprüfung vor 5B umfasst die weicheren Fensterränder, die
-getrennten Kopfgruppen, rahmenlose Player-Metadaten und optionalen
-Lauftext. Sie dokumentiert zusätzlich die Korrekturen an Rust-Abhängigkeiten,
-MPRIS und Bibliotheksabrufen sowie die verbleibenden Prüfpunkte.
-[Zwischenprüfung](docs/PHASE-5A-STABILITY.md)
+**Phase offen.** Die abschließende UI/UX-Verfeinerung wird anhand des
+Test-Flatpaks unter KDE Plasma und Wayland praktisch beurteilt. Zu prüfen
+sind Queue, Fensterwechsel, unterschiedliche Größen, Filter, Detailansichten,
+Glasdarstellung und Verhalten bei Titelwechseln. Hardwarebeschleunigung auf
+einem zeitgemäßen Mittelklasse-PC ist die Referenz. Software-Rendering dient
+der Regressionsprüfung. Moderater Aufwand beim Scrollen und bei Übergängen
+ist vertretbar, dauerhaft hohe Last während der Wiedergabe und im Stillstand
+bleibt ein Prüfpunkt. Classic bleibt Standard. Ein späterer Wechsel erfordert
+eine Freigabe und respektiert gespeicherte Präferenzen.
 
-Die Ressourcenprüfung vor 5B misst Bibliotheksaufbau und Profilwechsel
-getrennt. Sie reduziert den Speicherbedarf von Titelmenüs und Covertexturen
-und prüft die Freigabe von Ressourcen bei ausgeblendeten Ansichten.
-[Speicheranalyse](docs/PHASE-5A-MEMORY.md)
-
-Die anschließende Ressourcenprüfung verfolgt Detailseiten, Titelzeilen
-und Texturen über wiederholte Navigationsrunden. Sie behebt Haltezyklen
-und bewertet die mögliche Virtualisierung der Titellisten.
-[Detailnavigation und Ressourcenlebenszyklen](docs/PHASE-5A-NAVIGATION-MEMORY.md)
-
-Die anschließende Optimierung ergänzt eine profilunabhängige Rendererwahl,
-virtualisiert Favorite Tracks als Pilot und begrenzt die Speichergewichte
-der Katalog-Caches. Weitere Titellisten folgen nach der praktischen Abnahme
-des Favoriten-Piloten und gesonderter Freigabe.
-[Renderer, Favoriten und Cache](docs/PHASE-5A-RENDERER-LISTS-CACHE.md)
-
-Ein zeitgemäßer Mittelklasse-PC mit Hardwarebeschleunigung bildet die
-Referenz für Frosted und vergleichbar aufwendige Profile. Hochwertige
-Glasmaterialien, Hintergrundunschärfe und kurzzeitige Animationen dürfen
-bei Interaktionen moderat mehr CPU, GPU und Speicher beanspruchen.
-Wiedergabe und Stillstand sollen dauerhaft wenig Ressourcen benötigen.
-Softwaremessungen dienen der Regressionsprüfung. Flüssigkeit und visuelle
-Qualität werden auf Referenzhardware abgenommen. Original, Classic sowie
-abschaltbare Glas- und Bewegungseffekte bieten sparsame Optionen.
-
-- Eigenes Musikclient-Design, inspiriert von Tidal und Apple Music. Eine
-  schwebende Navigation, kompakte Titellisten, dezente Hover-/Auswahlzustände,
-  weniger Trennlinien, konsistente Typografie, klare Hierarchie und effiziente
-  Flächennutzung. Titel links, zentrale Wiedergabe, Lautstärke und Extras rechts.
-  Suche gut erreichbar halten. Album- und Playlistköpfe dynamisch gestalten.
-- Halbtransparente Playerleiste, sanfte Kanten, coverbasierte Verläufe,
-  subtile Effekte in Menüs und Navigation sowie weichgezeichneter Coverhintergrund
-  im Vollbild. **Glass effects** schaltet die Effekte ein oder aus.
-  **Glass intensity** begrenzt die Materialstärke auf 20 bis 80.
-  GTK und GSK rendern innerhalb des Fensters.
-  Hintergrundarbeit bei Coverwechseln cachen. Eine voll funktionsfähige
-  Darstellung ohne Blur bereitstellen, ohne permanente Animationen oder
-  aufwendige Lichtbrechung.
-- **Animation strength** bietet unabhängig vom Glas Off, Reduced, Normal
-  und Enhanced. Systemseitig reduzierte oder deaktivierte Bewegung hat
-  Vorrang. Frosted bezieht seine Navigations- und Transportsymbole aus
-  lokal eingebetteten SVG-Ressourcen.
-- Die fensterbreite Leiste hält Identität, Suche, Konto, Einstellungen
-  und Fenstersteuerung stabil. Seitentitel und Werkzeuge gehören zum
-  jeweiligen Inhalt. GTK begrenzt die Unschärfe auf die überlagernden
-  Seitenwerkzeuge und den Player. Die gemessenen Scrollabstände halten
-  die ersten und letzten Einträge frei. Kopfaktionen und Player reagieren
-  mit kurzen Hover- und Druckanimationen. Der Player übernimmt die wirksame
-  Akzentfarbe in getönten Flächen, Lichtkanten und Reglerständen. Optionaler
-  Lauftext für abgeschnittene Metadaten hat einen sanften Rücklauf.
-  Native GTK-/Libadwaita-Preferences gruppieren Darstellung, Farben,
-  Navigation und Player, Bibliothek sowie Glas und Bewegung.
-
-Frosted verwendet ein oben ausgerichtetes, bei Bedarf scrollbares Dock.
-Die Strukturen des Editorial-Entwurfs prägen die fensterbreite Kopfzeile,
-die Bibliotheksüberschriften, die adaptive Albumspalte und die breite
-Playerleiste mit Transport in der Mitte. Now Playing verwendet die
-maskierte Covertextur und eine gemeinsame untere Steuerfläche. Allgemeine
-Aktionen und Schließverhalten stehen unter Preferences → General.
-Ein gemeinsames Abstands-, Typografie- und Materialsystem stimmt Dock,
-Bibliothek, Detailseiten und Player aufeinander ab. Die Effekte bleiben
-anwendungsintern. Die gestalterische Abnahme steht aus.
-
-Discover verwendet in Frosted denselben festen Werkzeugbereich wie die
-Bibliothek. Die Einstellungen gliedern sich in General, Appearance,
-Layout, Playback, Storage und Graphics. Now Playing ergänzt die Bühne
-um einen zentrierten Player mit sichtbaren Idle-Bedienelementen und
-eine einblendbare, anheftbare Warteschlange.
-[Bedienkonsistenz und Immersive Now Playing](docs/PHASE-5A.md#bedienkonsistenz-und-immersive-now-playing)
-
-Die anschließenden Interaktionskorrekturen stabilisieren Cover und
-Metadaten bei Titelwechseln, trennen Maus- und Tastaturfokus und
-reservieren der sichtbaren Queue eigenen Platz. Gemischte deutsche
-und englische Beschriftungen bleiben ein Punkt für die spätere
-einheitliche Lokalisierung.
-[Interaktionskorrekturen und Materialstabilität](docs/PHASE-5A.md#interaktionskorrekturen-und-materialstabilität)
-
-Die Coverhöhe stabilisiert die vertikal zentrierte Bühne. Auf breiten
-Fenstern wächst das Standarddock innerhalb fester Grenzen. Favorite
-Tracks und Queue teilen sich mit ihrem Seitenkopf eine begrenzte
-Inhaltsspalte. Die Raster nutzen weiterhin die verfügbare Breite.
-[Bühnenzentrierung und adaptive Proportionen](docs/PHASE-5A.md#bühnenzentrierung-und-adaptive-proportionen)
+- [Phasenbericht](docs/PHASE-5A.md) mit
+  [Bedienkonsistenz](docs/PHASE-5A.md#bedienkonsistenz-und-immersive-now-playing),
+  [Interaktionskorrekturen](docs/PHASE-5A.md#interaktionskorrekturen-und-materialstabilität)
+  und [Bühnenzentrierung](docs/PHASE-5A.md#bühnenzentrierung-und-adaptive-proportionen).
+- [Zwischenprüfung](docs/PHASE-5A-STABILITY.md), [Speicheranalyse](docs/PHASE-5A-MEMORY.md),
+  [Detailnavigation und Ressourcenlebenszyklen](docs/PHASE-5A-NAVIGATION-MEMORY.md)
+  und [Renderer, Favoriten und Cache](docs/PHASE-5A-RENDERER-LISTS-CACHE.md).
+  Weitere virtuelle Titellisten setzen die Abnahme des Favoriten-Piloten
+  und eine gesonderte Freigabe voraus.
 
 ### 5B · Visueller Layout-Editor
 
@@ -331,11 +158,11 @@ Inhaltsspalte. Die Raster nutzen weiterhin die verfügbare Breite.
   Detailvorschau. Vor einer Umsetzung Fokus, Auswahl, Rücknavigation und
   Ressourcenbindung prüfen. Eine separate Freigabe ist erforderlich.
 - Der visuelle Layout-Editor wird als eigenständige Anwendung entwickelt.
-  Dort werden unterstützte Layoutparameter bearbeitet und mit
-  synthetischen Inhalten vorab dargestellt. Qobine Plasma verarbeitet,
-  validiert und rendert kompatible Design- und Layoutdefinitionen.
-  Die gemeinsame Designschnittstelle definiert die zulässigen Parameter
-  und Grenzen. Austauschformat und Umfang werden gesondert abgestimmt.
+  Die Vorschau zeigt Material, Kontrast, Layout und Größenwechsel mit
+  synthetischen Covern und realistischen Zuständen. Sichere typisierte
+  Parameter begrenzen Werte und erlaubte Varianten. Qobine Plasma validiert
+  und rendert kompatible Definitionen. Austauschformat, Unterstützung
+  je Profil und Umfang werden gesondert abgestimmt.
 - Einstellbarkeit von Künstlerbildern, Playlistcovern, Abständen,
   Informationsdichte, Playercover und Metadatenfläche, Schriftgrößen im
   Player, unterstützten Anordnungen, Sichtbarkeit optionaler Angaben,
@@ -358,6 +185,20 @@ Inhaltsspalte. Die Raster nutzen weiterhin die verfügbare Breite.
 - **Komplexität:** hoch. Aufgaben für Layout, GSK-Effekte und Profilabnahme.
   Editor und Mini-Player separat prüfen. Risiken sind Kontrast,
   Rendererunterschiede, GPU-/RAM-Kosten und konsistente Vorschauzustände.
+
+### 5D · Lokalisierung und Einstellungsorganisation
+
+**Status:** geplant, separat freizugeben.
+
+- Lokalisierungsarchitektur für Anwendungsbeschriftungen, dynamische Texte
+  und pluralisierte Angaben festlegen. Einheitliche Sprachwahl einschließlich
+  Systemvorgabe und geeignetem Fallback vorsehen. Übersetzungen prüfen und
+  Arbeitsablauf für Beiträge dokumentieren.
+- Kategorien, Beschriftungen und Auffindbarkeit der Einstellungen mit neuen
+  Nutzern prüfen. Basisoptionen verständlich gruppieren. Gestaltungsvorschauen
+  für erweiterte Layoutparameter bleiben Teil des eigenständigen Editors aus 5B.
+- Übersetzte und lange Beschriftungen mit Tastatur, Skalierung und kleinen
+  Fenstern prüfen.
 
 ## Phase 6 · Manga
 
@@ -446,7 +287,10 @@ gesondert abgestimmt.
 
 - Unabhängig Wartbarkeit, Regressionen, Datenschutz, Speicherverwaltung,
   CPU/GPU/RAM, große Bibliotheken, Netzunterbrechungen, schnelle Titelwechsel,
-  Auflösungen, Plasma/Wayland, Barrierefreiheit und Kontraste überprüfen.
+  Auflösungen, fraktionale Skalierung, Barrierefreiheit und Kontraste
+  unabhängig prüfen. Offene KDE-/KWin-Praxistests aus den Phasenberichten
+  abarbeiten. Hardware- und Langzeittests schließen Speicherdruck,
+  Standby, Wiedergabe, verschiedene Renderer und Fokuswechsel ein.
 - Vollständige Flatpak-Paketierung, Installation, Aktualisierung,
   Deinstallation und Trennung vom Original testen. Verpflichtende
   GitHub-Statusprüfungen dürfen nicht wegen Dateipfadfiltern ausbleiben.
