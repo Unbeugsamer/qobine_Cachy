@@ -125,7 +125,7 @@ impl AlbumDetailPage {
             .css_classes(["album-facts"])
             .visible(false)
             .build();
-        let scaffold = build_detail_scaffold(&header.header_section, Some(&album_info), {
+        let scaffold = build_detail_scaffold(&header.header_section, Some(&album_info), None, {
             let controls = controls.clone();
             let album_id = album_id.clone();
             move |index| {

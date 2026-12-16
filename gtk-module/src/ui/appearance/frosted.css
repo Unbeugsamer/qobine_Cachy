@@ -61,18 +61,19 @@
 }
 
 .frosted-style.glass-on .design-backdrop {
-  /* Keep the atmosphere independent of the opacity of glass surfaces. */
-  background-image: radial-gradient(ellipse at 18% 24%,
-    color-mix(in srgb, var(--frost-wash) 27%, transparent), transparent 70%),
-    radial-gradient(ellipse at 82% 90%,
-    color-mix(in srgb, var(--accent-bg-color) 14%, transparent), transparent 66%);
+  /* Mix both independent tones into the base across the whole window. */
+  --frost-cover-field: color-mix(in srgb, var(--frost-wash) var(--frost-cover-weight, 27%), var(--frost-base));
+  --frost-accent-field: color-mix(in srgb, var(--accent-bg-color) var(--frost-accent-weight, 14%), var(--frost-base));
+  background-image: linear-gradient(136deg,
+    var(--frost-cover-field),
+    color-mix(in srgb, var(--frost-cover-field) 77%, var(--frost-accent-field)) 32%,
+    color-mix(in srgb, var(--frost-cover-field) 28%, var(--frost-accent-field)) 72%,
+    var(--frost-accent-field));
 }
 
 .frosted-style.amoled.glass-on .design-backdrop {
-  background-image: radial-gradient(ellipse at 28% 12%,
-    color-mix(in srgb, var(--frost-wash) 13%, transparent), transparent 64%),
-    radial-gradient(ellipse at 80% 90%,
-    color-mix(in srgb, var(--accent-bg-color) 6%, transparent), transparent 60%);
+  --frost-cover-weight: 13%;
+  --frost-accent-weight: 6%;
 }
 
 /* Only the local tools and player overlap scrolling artwork. The global

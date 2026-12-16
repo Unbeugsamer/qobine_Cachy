@@ -192,6 +192,14 @@ pub(super) fn exercise(
             let end = horizontal.upper() - horizontal.page_size();
             assert!(end > f64::from(first_x));
             let controls = widgets_with_class(window, "discover-shelf-controls").remove(0);
+            let heading = controls
+                .prev_sibling()
+                .and_downcast::<gtk4::Label>()
+                .unwrap();
+            assert_eq!(heading.label(), "New releases");
+            let title_bounds = heading.compute_bounds(window).unwrap();
+            let arrows_bounds = controls.compute_bounds(window).unwrap();
+            assert!((arrows_bounds.x() - title_bounds.x() - title_bounds.width()).abs() <= 9.0);
             let button =
                 |widget: Option<gtk4::Widget>| widget.and_downcast::<gtk4::Button>().unwrap();
             let next = button(controls.last_child());
@@ -241,6 +249,7 @@ pub(super) fn exercise(
                 .visible_child()
                 .and_downcast::<gtk4::ScrolledWindow>()
                 .unwrap();
+            check_discover_scrollbar(window, &carousel, &scroller);
             resize_fixture(window, 1120, 545);
             let toolbar = widgets_with_class(window, "discover-tools").remove(0);
             let menu = toolbar
@@ -285,6 +294,8 @@ pub(super) fn exercise(
     paint_track_rows(window);
     save("frosted-favorites-light-off");
     set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Strong);
+    check_atmosphere(window, appearance, player, &save);
+    set_fixture_cover(player, &fixture_cover);
     check_wide_library(window, appearance, shell, &save);
     shell.stack.set_visible_child_name("albums");
     visible_album_columns(window);
@@ -309,7 +320,7 @@ pub(super) fn exercise(
     save("frosted-queue-light-off");
 
     set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Strong);
-    detail_views(window, navigation, shell, &tracks, &save);
+    detail_views(window, navigation, appearance, shell, &tracks, &save);
 
     let root_switches = Rc::new(Cell::new(0_u32));
     let active_header = visible_header(window);
@@ -2192,6 +2203,7 @@ fn cover_motif(variant: usize) -> gdk::MemoryTexture {
 fn detail_views(
     window: &adw::ApplicationWindow,
     navigation: &adw::NavigationView,
+    appearance: &Appearance,
     shell: &AppShell,
     tracks: &Tracklist,
     save: &impl Fn(&str),
@@ -2226,7 +2238,21 @@ fn detail_views(
     );
     album.fixture_render(fixture_art(0).upcast_ref());
     playlist.fixture_render(fixture_art_sized(3, 180, 180).upcast_ref());
-    artist.fixture_render(fixture_art_sized(4, 180, 180).upcast_ref());
+    let portrait = fixture_art_sized(4, 180, 180);
+    let artist_tracks: Vec<_> = (0..23)
+        .map(|index| Track {
+            id: 7000 + index,
+            title: format!("Soundings {:02}", index + 1),
+            album_title: Some("Atlantic Sessions".into()),
+            available: true,
+            duration_seconds: 179 + index,
+            ..Track::default()
+        })
+        .collect();
+    artist.fixture_render(
+        portrait.upcast_ref(),
+        artist_tracks.iter().take(7).cloned().collect(),
+    );
     for (name, collection, page) in [
         ("album", "albums", album.page()),
         ("playlist", "playlists", playlist.page()),
@@ -2293,19 +2319,32 @@ fn detail_views(
             .cloned()
             .and_downcast::<gtk4::ListBox>()
             .unwrap();
-        for (index, mut track) in fixture_tracks().into_iter().take(6).enumerate() {
-            track.number = u32::try_from(index + 1).unwrap();
-            list.append(&crate::ui::build_track_row(
-                &track,
-                false,
-                true,
-                false,
-                controls.clone(),
-                shell.client.clone(),
-                events_tx.clone(),
-                &Default::default(),
-                &crate::ui::playlist_submenu(&[]),
-            ));
+        if name == "artist" {
+            check_artist_tracks(
+                window,
+                appearance,
+                &artist,
+                &portrait,
+                &list,
+                &controls,
+                artist_tracks.clone(),
+                save,
+            );
+        } else {
+            for (index, mut track) in fixture_tracks().into_iter().take(6).enumerate() {
+                track.number = u32::try_from(index + 1).unwrap();
+                list.append(&crate::ui::build_track_row(
+                    &track,
+                    false,
+                    true,
+                    false,
+                    controls.clone(),
+                    shell.client.clone(),
+                    events_tx.clone(),
+                    &Default::default(),
+                    &crate::ui::playlist_submenu(&[]),
+                ));
+            }
         }
         if name == "album" {
             resize_fixture(window, 1260, 770);
@@ -2406,6 +2445,205 @@ fn detail_views(
         back.emit_clicked();
         wait_for("return from detail", || shell.content.is_mapped());
         pump_for(Duration::from_millis(350));
+    }
+}
+
+fn check_artist_tracks(
+    window: &adw::ApplicationWindow,
+    appearance: &Appearance,
+    artist: &ArtistDetailPage,
+    portrait: &gdk::MemoryTexture,
+    list: &gtk4::ListBox,
+    controls: &Controls,
+    tracks: Vec<Track>,
+    save: &impl Fn(&str),
+) {
+    use controls_module::controls::ControlCommand;
+
+    assert_eq!(list.observe_children().n_items(), 7);
+    assert!(widgets_with_class(window, "artist-top-tracks-more").is_empty());
+    artist.fixture_render(portrait.upcast_ref(), tracks);
+    assert_eq!(list.observe_children().n_items(), 10);
+    let more = widgets_with_class(window, "artist-top-tracks-more")
+        .remove(0)
+        .downcast::<gtk4::Button>()
+        .unwrap();
+    let less = more.next_sibling().and_downcast::<gtk4::Button>().unwrap();
+    assert!(less.has_css_class("artist-top-tracks-less"));
+    assert!(!less.is_visible());
+    let section = list.parent().unwrap();
+    assert_eq!(
+        section
+            .first_child()
+            .and_downcast::<gtk4::Label>()
+            .unwrap()
+            .label(),
+        "Top Tracks"
+    );
+    resize_fixture(window, 1120, 1000);
+    set_fixture_colors(appearance, ColorMode::Light, EffectStrength::Strong);
+    save("frosted-artist-top-tracks");
+    more.emit_clicked();
+    assert_eq!(list.observe_children().n_items(), 20);
+    assert!(more.is_visible() && less.is_visible());
+    more.emit_clicked();
+    assert_eq!(list.observe_children().n_items(), 23);
+    assert!(!more.is_visible() && less.is_visible());
+    let row = list.row_at_index(22).unwrap();
+    assert!(descendants(row.upcast_ref()).into_iter().any(|widget| {
+        widget
+            .downcast::<gtk4::Label>()
+            .is_ok_and(|label| label.label() == "Soundings 23")
+    }));
+    let mut commands = controls.subscribe();
+    list.emit_by_name::<()>("row-activated", &[&row]);
+    assert!(matches!(
+        commands.try_recv().unwrap(),
+        ControlCommand::ArtistTopTracks {
+            artist_id: 22,
+            index: 22
+        }
+    ));
+    let menu = descendants(row.upcast_ref())
+        .into_iter()
+        .find(|widget| widget.is::<gtk4::MenuButton>())
+        .unwrap();
+    WidgetExt::activate_action(&menu, "track.add-to-queue", None).unwrap();
+    assert!(
+        matches!(commands.try_recv().unwrap(), ControlCommand::AddTracksToQueue { tracks } if tracks.len() == 1 && tracks[0].id == 7022)
+    );
+    less.emit_clicked();
+    assert_eq!(list.observe_children().n_items(), 10);
+    assert!(more.is_visible() && !less.is_visible());
+    resize_fixture(window, 1120, 710);
+    set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Strong);
+}
+
+fn check_atmosphere(
+    window: &adw::ApplicationWindow,
+    appearance: &Appearance,
+    player: &NowPlayingBar,
+    save: &impl Fn(&str),
+) {
+    let backdrop = widgets_with_class(window, "design-backdrop").remove(0);
+    let samples = || {
+        wait_for_window_paint(window);
+        let texture = capture_widget(&backdrop);
+        let (bytes, stride) = rgba_pixels(&texture);
+        let width = usize::try_from(texture.width()).unwrap();
+        let height = usize::try_from(texture.height()).unwrap();
+        [
+            (width / 12, height / 12),
+            (width * 11 / 12, height * 11 / 12),
+        ]
+        .map(|(x, y)| {
+            let at = y * stride + x * 4;
+            [bytes[at], bytes[at + 1], bytes[at + 2]]
+        })
+    };
+    let delta = |a: [u8; 3], b: [u8; 3]| {
+        a.into_iter()
+            .zip(b)
+            .map(|(a, b)| u32::from(a.abs_diff(b)))
+            .sum::<u32>()
+    };
+    let accent = |value| set_fixture_accent(appearance, Some(gdk::RGBA::parse(value).unwrap()));
+    set_fixture_material(appearance, GLASS_HIGH, Motion::Off);
+    accent("#54e954");
+    set_fixture_cover(player, &cover_motif(3));
+    let red = samples();
+    set_fixture_cover(player, &cover_motif(0));
+    let blue = samples();
+    assert!(delta(red[0], blue[0]) > 12);
+    assert!(delta(red[0], blue[0]) > delta(red[1], blue[1]));
+    accent("#f55bd4");
+    let pink = samples();
+    assert!(delta(pink[1], blue[1]) > 12);
+    assert!(delta(pink[1], blue[1]) > delta(pink[0], blue[0]));
+    set_fixture_colors(appearance, ColorMode::Amoled, EffectStrength::Strong);
+    let amoled = samples();
+    for pixel in amoled {
+        assert!(pixel.into_iter().max().unwrap() < 45, "{amoled:?}");
+    }
+    save("frosted-atmosphere-library");
+    set_fixture_accent(appearance, Some(gdk::RGBA::parse("#69d6db").unwrap()));
+    set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Strong);
+    set_fixture_material(appearance, GLASS_HIGH, Motion::Normal);
+}
+
+fn check_discover_scrollbar(
+    window: &adw::ApplicationWindow,
+    carousel: &gtk4::ScrolledWindow,
+    page: &gtk4::ScrolledWindow,
+) {
+    let scrollbar = carousel.hscrollbar();
+    let route = scrollbar
+        .observe_controllers()
+        .iter::<glib::Object>()
+        .filter_map(Result::ok)
+        .filter_map(|controller| controller.downcast::<gtk4::EventControllerScroll>().ok())
+        .find(|controller| controller.name().as_deref() == Some("discover-scrollbar-wheel"))
+        .unwrap();
+    let horizontal = carousel.hadjustment();
+    let vertical = page.vadjustment();
+    vertical.set_value(vertical.lower());
+    horizontal.set_value(horizontal.lower());
+    wait_for_window_paint(window);
+    let initial = vertical.value();
+    let handled = route.emit_by_name::<bool>("scroll", &[&0.0, &1.0]);
+    assert!(handled);
+    assert!(vertical.value() > initial);
+    assert_eq!(horizontal.value(), horizontal.lower());
+    assert!(!route.emit_by_name::<bool>("scroll", &[&1.0, &0.0]));
+    vertical.set_value(initial);
+    wait_for_window_paint(window);
+
+    // Optional real X11 wheel events. The pointer stays at the same
+    // coordinates while the first event scrolls the scrollbar underneath it.
+    if let Some(helper) = std::env::var_os("QOBINE_X11_DISCOVER_WHEEL") {
+        let run = |arguments: &[&str]| {
+            assert!(
+                std::process::Command::new(&helper)
+                    .args(arguments)
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+        };
+        let bounds = scrollbar.compute_bounds(window).unwrap();
+        let step = num_traits::cast::<_, f32>(vertical.page_size().powf(2.0 / 3.0)).unwrap();
+        let x = bounds.x() + bounds.width() * 0.25;
+        let y = bounds.y() + bounds.height() / 2.0 - step;
+        let point = |value: f32| {
+            num_traits::cast::<_, i32>(value.round())
+                .unwrap()
+                .to_string()
+        };
+        run(&["move", &point(x), &point(y)]);
+        let over_rail = || {
+            window
+                .pick(f64::from(x), f64::from(y), gtk4::PickFlags::DEFAULT)
+                .is_some_and(|target| target == scrollbar || target.is_ancestor(&scrollbar))
+        };
+        wait_for_window_paint(window);
+        assert!(!over_rail());
+        run(&["down"]);
+        wait_for("the rail moves under the stationary pointer", over_rail);
+        let before = vertical.value();
+        run(&["shift-down"]);
+        wait_for("Shift wheel scrolls the rail", || {
+            horizontal.value() > horizontal.lower()
+        });
+        assert_eq!(vertical.value(), before);
+        horizontal.set_value(horizontal.lower());
+        run(&["down"]);
+        wait_for("vertical wheel scrolls through the rail", || {
+            vertical.value() > before
+        });
+        assert_eq!(horizontal.value(), horizontal.lower());
+        eprintln!("Discover X11 stationary-pointer wheel and Shift-wheel passed");
+        run(&["move", "12", "12"]);
+        vertical.set_value(initial);
     }
 }
 

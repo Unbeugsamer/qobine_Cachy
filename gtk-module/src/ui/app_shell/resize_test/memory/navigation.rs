@@ -142,6 +142,19 @@ pub(in super::super) fn measure_navigation(
             for kind in 0..3 {
                 let id = route * 3 + kind;
                 let owned = kind == 2 && route % 2 == 0;
+                let tracks: Rc<RefCell<Vec<_>>> = Rc::new(RefCell::new(
+                    (0..[10, 20, 72][usize::try_from(kind).unwrap()])
+                        .map(|index| Track {
+                            id: id * 100 + index,
+                            title: format!("Aufnahme {id}/{index}"),
+                            artist_name: Some(format!("Ensemble {id}")),
+                            playlist_track_id: owned.then_some(u64::from(id * 100 + index)),
+                            image: Some(url(index % 48)),
+                            available: true,
+                            ..Track::default()
+                        })
+                        .collect(),
+                ));
                 let detail: Rc<dyn DetailPage> = match kind {
                     0 => {
                         let artist = ArtistDetailPage::new(
@@ -153,7 +166,7 @@ pub(in super::super) fn measure_navigation(
                             Rc::new(|_| {}),
                             events.clone(),
                         );
-                        artist.fixture_render(marker.upcast_ref());
+                        artist.fixture_render(marker.upcast_ref(), tracks.borrow().clone());
                         Rc::new(artist)
                     }
                     1 => {
@@ -195,21 +208,8 @@ pub(in super::super) fn measure_navigation(
                     .unwrap();
                 picture.set_paintable(None::<&gdk::Texture>);
                 set_picture_from_url(Some(&url(id + 51)), &picture, ArtworkSize::Full);
-                let tracks: Rc<RefCell<Vec<_>>> = Rc::new(RefCell::new(
-                    (0..[10, 20, 72][usize::try_from(kind).unwrap()])
-                        .map(|index| Track {
-                            id: id * 100 + index,
-                            title: format!("Aufnahme {id}/{index}"),
-                            artist_name: Some(format!("Ensemble {id}")),
-                            playlist_track_id: owned.then_some(u64::from(id * 100 + index)),
-                            image: Some(url(index % 48)),
-                            available: true,
-                            ..Track::default()
-                        })
-                        .collect(),
-                ));
                 let selected: Rc<RefCell<Option<usize>>> = Rc::default();
-                for track in tracks.borrow().iter() {
+                for track in tracks.borrow().iter().filter(|_| kind != 0) {
                     let row = build_track_row(
                         track,
                         kind != 1,

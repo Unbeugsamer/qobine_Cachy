@@ -384,11 +384,13 @@ pub struct DetailScaffoldParts {
     pub stack: gtk::Stack,
     pub content: gtk::Box,
     pub tracks_list: gtk::ListBox,
+    pub tracks_section: gtk::Box,
 }
 
 pub fn build_detail_scaffold(
     header_section: &impl IsA<gtk::Widget>,
     album_info: Option<&gtk::Box>,
+    tracks_heading: Option<&str>,
     on_track_activated: impl Fn(usize) + 'static,
 ) -> DetailScaffoldParts {
     let spinner = gtk::Spinner::new();
@@ -431,7 +433,7 @@ pub fn build_detail_scaffold(
 
     content.append(header_section);
     let tracks_title = gtk::Label::builder()
-        .label("Tracks")
+        .label(tracks_heading.unwrap_or("Tracks"))
         .xalign(0.0)
         .margin_start(12)
         .css_classes(["title-2"])
@@ -477,6 +479,7 @@ pub fn build_detail_scaffold(
         .valign(gtk::Align::Start)
         .build();
 
+    let always_show_heading = tracks_heading.is_some();
     super::frosted::observe_window(&content, {
         let clamp = clamp.downgrade();
         let list = tracks_list.downgrade();
@@ -488,7 +491,7 @@ pub fn build_detail_scaffold(
                 clamp.set_tightening_threshold(if editorial { 1000 } else { 700 });
             }
             if let (Some(list), Some(title)) = (list.upgrade(), title.upgrade()) {
-                title.set_visible(editorial && list.is_visible());
+                title.set_visible((editorial || always_show_heading) && list.is_visible());
             }
         }
     });
@@ -544,6 +547,7 @@ pub fn build_detail_scaffold(
         stack,
         content,
         tracks_list,
+        tracks_section: tracks,
     }
 }
 

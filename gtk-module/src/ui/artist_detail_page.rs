@@ -1,11 +1,18 @@
-use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashSet,
+    rc::Rc,
+    sync::Arc,
+};
 
-use glib::WeakRef;
 use gtk4 as gtk;
+use gtk4::gio;
 use gtk4::prelude::*;
 use libadwaita as adw;
 
-use controls_module::{TracklistReceiver, controls::Controls, tracklist::PlayingEntity};
+use controls_module::{
+    TracklistReceiver, controls::Controls, models::Track, tracklist::PlayingEntity,
+};
 use player_module::client::StreamClient;
 
 use crate::ui::set_picture_from_url;
@@ -31,7 +38,6 @@ pub struct ArtistDetailPage {
     page: adw::NavigationPage,
 
     client: Arc<StreamClient>,
-    controls: Controls,
     tracklist_receiver: TracklistReceiver,
     artist_id: u32,
 
@@ -45,13 +51,9 @@ pub struct ArtistDetailPage {
     actions: DetailActions,
 
     content: gtk::Box,
-    tracks_list: gtk::ListBox,
-
-    track_rows: Rc<RefCell<HashMap<u32, WeakRef<gtk::ListBoxRow>>>>,
-    current_selected_id: Rc<RefCell<Option<u32>>>,
+    top_tracks: Rc<TopTracks>,
 
     load: DetailLoad,
-    ui_event_sender: UiEventSender,
 }
 
 impl ArtistDetailPage {
@@ -91,7 +93,7 @@ impl ArtistDetailPage {
             DetailType::Artist(artist_id),
         );
 
-        let scaffold = build_detail_scaffold(&header.header_section, None, {
+        let scaffold = build_detail_scaffold(&header.header_section, None, Some("Top Tracks"), {
             let controls = controls.clone();
             move |index| {
                 controls.play_top_tracks(artist_id, index);
@@ -101,7 +103,13 @@ impl ArtistDetailPage {
         let cover = header.cover;
         let stack = scaffold.stack;
         let content = scaffold.content;
-        let tracks_list = scaffold.tracks_list;
+        let top_tracks = TopTracks::new(
+            scaffold.tracks_list,
+            scaffold.tracks_section,
+            controls,
+            client.clone(),
+            ui_event_sender,
+        );
 
         let toolbar = adw::ToolbarView::new();
         let nav_bar = super::header::detail_bar(&toolbar);
@@ -117,7 +125,6 @@ impl ArtistDetailPage {
         Self {
             page,
             client,
-            controls,
             tracklist_receiver,
             artist_id,
             stack,
@@ -127,18 +134,17 @@ impl ArtistDetailPage {
             cover,
             name,
             actions: header.actions,
-            tracks_list,
+            top_tracks,
             load: DetailLoad::default(),
-            track_rows: Rc::new(RefCell::new(HashMap::new())),
-            current_selected_id: Rc::new(RefCell::new(None)),
-            ui_event_sender,
         }
     }
 
     #[cfg(test)]
-    pub(crate) fn fixture_render(&self, artwork: &gtk::gdk::Texture) {
+    pub(crate) fn fixture_render(&self, artwork: &gtk::gdk::Texture, tracks: Vec<Track>) {
         self.name.set_label("Northern Lights");
         self.cover.set_paintable(Some(artwork));
+        self.top_tracks
+            .load(tracks, HashSet::new(), gio::Menu::new());
         self.stack.set_visible_child_name("content");
     }
 
@@ -148,17 +154,13 @@ impl ArtistDetailPage {
         }
 
         let client = self.client.clone();
-        let ui_event_sender = self.ui_event_sender.clone();
         let artist_id = self.artist_id;
 
         let stack = self.stack.clone();
 
         let cover = self.cover.clone();
         let name = self.name.clone();
-        let tracks_list = self.tracks_list.clone();
-        let track_rows = self.track_rows.clone();
-        let current_selected_id = self.current_selected_id.clone();
-        let controls = self.controls.clone();
+        let top_tracks = self.top_tracks.clone();
         let tracklist_receiver = self.tracklist_receiver.clone();
 
         let on_open_album = self.on_open_album.clone();
@@ -178,8 +180,6 @@ impl ArtistDetailPage {
                     name.set_label(&artist.name);
                     set_picture_from_url(artist.image.as_deref(), &cover, super::ArtworkSize::Full);
 
-                    clear_listbox(&tracks_list);
-
                     let favorite_tracks = favorites.tracks.into_iter().map(|x| x.id).collect();
                     let owned_playlists: Vec<_> = favorites
                         .playlists
@@ -189,25 +189,7 @@ impl ArtistDetailPage {
                         .collect();
                     let playlists = super::playlist_submenu(&owned_playlists);
 
-                    for track in artist.top_tracks.iter().take(10) {
-                        let row = build_track_row(
-                            track,
-                            true,
-                            false,
-                            true,
-                            controls.clone(),
-                            client.clone(),
-                            ui_event_sender.clone(),
-                            &favorite_tracks,
-                            &playlists,
-                        );
-
-                        let weak = glib::WeakRef::new();
-                        weak.set(Some(&row));
-                        track_rows.borrow_mut().insert(track.id, weak);
-
-                        tracks_list.append(&row);
-                    }
+                    top_tracks.load(artist.top_tracks, favorite_tracks, playlists);
 
                     if !artist.albums.is_empty() {
                         content.append(&section(
@@ -244,14 +226,8 @@ impl ArtistDetailPage {
                         ));
                     }
 
-                    let playing_entity = tracklist_receiver.borrow().current_playing_entity();
-                    if let Some(playing_entity) = playing_entity {
-                        update_current_playing(
-                            &playing_entity,
-                            &current_selected_id,
-                            &tracks_list,
-                            &track_rows,
-                        );
+                    if let Some(entity) = tracklist_receiver.borrow().current_playing_entity() {
+                        top_tracks.update_current_playing(&entity);
                     }
 
                     stack.set_visible_child_name("content");
@@ -271,12 +247,7 @@ impl DetailPage for ArtistDetailPage {
     }
 
     fn update_current_playing(&self, playing_entity: PlayingEntity) {
-        update_current_playing(
-            &playing_entity,
-            &self.current_selected_id,
-            &self.tracks_list,
-            &self.track_rows,
-        );
+        self.top_tracks.update_current_playing(&playing_entity);
     }
 
     fn detail_type(&self) -> DetailPageType {
@@ -284,37 +255,164 @@ impl DetailPage for ArtistDetailPage {
     }
 }
 
-fn update_current_playing(
-    playing_entity: &PlayingEntity,
-    current_selected_id: &Rc<RefCell<Option<u32>>>,
-    tracks_list: &gtk::ListBox,
-    track_rows: &Rc<RefCell<HashMap<u32, WeakRef<gtk::ListBoxRow>>>>,
-) {
-    let track_id = match playing_entity {
-        PlayingEntity::Track(t) => Some(t.id),
-        PlayingEntity::Playlist(p) => Some(p.track_id),
-    };
+const TOP_TRACKS_STEP: usize = 10;
+const TOP_TRACKS_LIMIT: usize = 100;
 
-    *current_selected_id.borrow_mut() = track_id;
-
-    let Some(track_id) = track_id else {
-        tracks_list.unselect_all();
-        return;
-    };
-
-    if let Some(weak) = track_rows.borrow().get(&track_id) {
-        if let Some(row) = weak.upgrade() {
-            tracks_list.select_row(Some(&row));
-        } else {
-            tracks_list.unselect_all();
-        }
-    } else {
-        tracks_list.unselect_all();
-    }
+struct TopTrackItems {
+    tracks: Vec<Track>,
+    favorites: HashSet<u32>,
+    playlists: gio::Menu,
 }
 
-fn clear_listbox(list: &gtk::ListBox) {
-    while let Some(child) = list.first_child() {
-        list.remove(&child);
+struct TopTracks {
+    list: gtk::ListBox,
+    section: gtk::Box,
+    actions: gtk::Box,
+    more: gtk::Button,
+    less: gtk::Button,
+    client: Arc<StreamClient>,
+    controls: Controls,
+    events: UiEventSender,
+    items: RefCell<TopTrackItems>,
+    visible: Cell<usize>,
+    playing: Cell<Option<u32>>,
+}
+
+impl TopTracks {
+    fn new(
+        list: gtk::ListBox,
+        section: gtk::Box,
+        controls: Controls,
+        client: Arc<StreamClient>,
+        events: UiEventSender,
+    ) -> Rc<Self> {
+        list.add_css_class("artist-top-tracks");
+        let more = gtk::Button::with_label("Show more");
+        more.add_css_class("artist-top-tracks-more");
+        let less = gtk::Button::with_label("Show less");
+        less.add_css_class("artist-top-tracks-less");
+        let actions = gtk::Box::builder()
+            .spacing(8)
+            .halign(gtk::Align::Start)
+            .margin_start(12)
+            .margin_end(12)
+            .css_classes(["detail-actions", "design-control-group"])
+            .visible(false)
+            .build();
+        actions.append(&more);
+        actions.append(&less);
+        section.append(&actions);
+        section.set_visible(false);
+        let rows = Rc::new(Self {
+            list,
+            section,
+            actions,
+            more,
+            less,
+            client,
+            controls,
+            events,
+            items: RefCell::new(TopTrackItems {
+                tracks: Vec::new(),
+                favorites: HashSet::new(),
+                playlists: gio::Menu::new(),
+            }),
+            visible: Cell::new(0),
+            playing: Cell::new(None),
+        });
+        let weak = Rc::downgrade(&rows);
+        rows.more.connect_clicked(move |_| {
+            if let Some(rows) = weak.upgrade() {
+                rows.show(rows.visible.get().saturating_add(TOP_TRACKS_STEP));
+            }
+        });
+        let weak = Rc::downgrade(&rows);
+        rows.less.connect_clicked(move |_| {
+            if let Some(rows) = weak.upgrade() {
+                rows.show(TOP_TRACKS_STEP);
+            }
+        });
+        rows
+    }
+
+    fn load(&self, mut tracks: Vec<Track>, favorites: HashSet<u32>, playlists: gio::Menu) {
+        tracks.truncate(TOP_TRACKS_LIMIT);
+        while let Some(row) = self.list.first_child() {
+            self.list.remove(&row);
+        }
+        self.visible.set(0);
+        self.section.set_visible(!tracks.is_empty());
+        self.items.replace(TopTrackItems {
+            tracks,
+            favorites,
+            playlists,
+        });
+        self.show(TOP_TRACKS_STEP);
+    }
+
+    fn show(&self, requested: usize) {
+        let items = self.items.borrow();
+        let count = requested.min(items.tracks.len());
+        let before = self.visible.replace(count);
+        for track in items.tracks.iter().take(count).skip(before) {
+            self.list.append(&build_track_row(
+                track,
+                true,
+                false,
+                true,
+                self.controls.clone(),
+                self.client.clone(),
+                self.events.clone(),
+                &items.favorites,
+                &items.playlists,
+            ));
+        }
+        for _ in count..before {
+            if let Some(row) = self.list.last_child() {
+                self.list.remove(&row);
+            }
+        }
+
+        let more = count < items.tracks.len();
+        let less = count > TOP_TRACKS_STEP;
+        // Keep keyboard focus on the remaining action at an endpoint.
+        let focus_more = !less && self.less.has_focus();
+        let focus_less = !more && self.more.has_focus();
+        self.actions.set_visible(more || less);
+        self.more.set_visible(more);
+        self.less.set_visible(less);
+        if focus_more {
+            self.more.grab_focus();
+        } else if focus_less {
+            self.less.grab_focus();
+        }
+        drop(items);
+        self.select_playing();
+    }
+
+    fn update_current_playing(&self, entity: &PlayingEntity) {
+        let id = match entity {
+            PlayingEntity::Track(track) => track.id,
+            PlayingEntity::Playlist(playlist) => playlist.track_id,
+        };
+        self.playing.set(Some(id));
+        self.select_playing();
+    }
+
+    fn select_playing(&self) {
+        let row = self
+            .playing
+            .get()
+            .and_then(|id| {
+                self.items
+                    .borrow()
+                    .tracks
+                    .iter()
+                    .take(self.visible.get())
+                    .position(|track| track.id == id)
+            })
+            .and_then(|index| i32::try_from(index).ok())
+            .and_then(|index| self.list.row_at_index(index));
+        self.list.select_row(row.as_ref());
     }
 }

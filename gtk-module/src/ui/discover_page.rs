@@ -10,7 +10,7 @@ use futures_util::{
     future::{Either, select},
     pin_mut,
 };
-use gtk::{gio, glib};
+use gtk::{gdk, gio, glib};
 use gtk4 as gtk;
 use libadwaita::{self as adw, prelude::*};
 
@@ -266,7 +266,7 @@ impl DiscoverPage {
         if have_releases {
             let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
             let releases_row = album_shelf(albums, &self.on_open_album, true);
-            section.append(&shelf_heading(&releases, &releases_row));
+            section.append(&shelf_heading(&releases, &releases_row, None));
             section.append(&releases_row);
             self.root.append(&section);
         }
@@ -487,30 +487,18 @@ impl DiscoverPage {
             section.remove(&child);
         }
 
-        let header = gtk::Box::builder()
-            .orientation(gtk::Orientation::Horizontal)
-            .spacing(12)
-            .build();
-
         let title = gtk::Label::builder()
             .label("Playlists")
             .xalign(0.0)
-            .hexpand(true)
             .css_classes(["title-2"])
             .build();
-
-        header.append(&title);
-
-        let playlist_tag_button = self.playlist_tag_selector_button(playlist_tags);
-        header.append(&playlist_tag_button);
-
+        let filter = self.playlist_tag_selector_button(playlist_tags);
         let playlist_row = playlist_scroller(
             playlists,
             &self.on_open_playlist,
             build_editorial_playlist_tile,
         );
-        append_shelf_controls(&header, &playlist_row);
-        section.append(&header);
+        section.append(&shelf_heading(&title, &playlist_row, Some(&filter)));
         section.append(&playlist_row);
     }
 
@@ -600,31 +588,69 @@ fn add_album_section(
         .build();
 
     let shelf = album_shelf(albums, on_open_album, true);
-    section.append(&shelf_heading(&label, &shelf));
+    section.append(&shelf_heading(&label, &shelf, None));
     section.append(&shelf);
 
     root.append(&section);
 }
 
-fn shelf_heading(label: &gtk::Label, shelf: &gtk::Widget) -> gtk::Box {
-    let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+fn shelf_heading(
+    label: &gtk::Label,
+    shelf: &gtk::Widget,
+    filter: Option<&gtk::MenuButton>,
+) -> gtk::Box {
+    let header = gtk::Box::new(
+        gtk::Orientation::Horizontal,
+        if filter.is_some() { 12 } else { 8 },
+    );
     label.set_hexpand(true);
+    label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    label.set_tooltip_text(Some(label.label().as_str()));
     header.append(label);
-    append_shelf_controls(&header, shelf);
+    let spacer = gtk::Box::builder().hexpand(true).visible(false).build();
+    if let Some(filter) = filter {
+        header.append(&spacer);
+        header.append(filter);
+    }
+    if let Some(buttons) = shelf_controls(shelf) {
+        header.append(&buttons);
+        super::frosted::observe_window(&header, {
+            let header = header.downgrade();
+            let title = label.downgrade();
+            let buttons = buttons.downgrade();
+            let spacer = spacer.downgrade();
+            let filter = filter.map(gtk::MenuButton::downgrade);
+            move |window| {
+                let (Some(header), Some(title), Some(buttons)) =
+                    (header.upgrade(), title.upgrade(), buttons.upgrade())
+                else {
+                    return;
+                };
+                let frosted = window.has_css_class("frosted-style");
+                let filter = filter.as_ref().and_then(glib::WeakRef::upgrade);
+                let anchor: &gtk::Widget =
+                    if let Some(filter) = filter.as_ref().filter(|_| !frosted) {
+                        filter.upcast_ref()
+                    } else {
+                        title.upcast_ref()
+                    };
+                if buttons.prev_sibling().as_ref() != Some(anchor) {
+                    header.reorder_child_after(&buttons, Some(anchor));
+                }
+                title.set_hexpand(!frosted);
+                if let Some(spacer) = spacer.upgrade() {
+                    spacer.set_visible(frosted);
+                }
+            }
+        });
+    }
     header
 }
 
-fn append_shelf_controls(header: &gtk::Box, shelf: &gtk::Widget) {
-    let Some(shelf) = shelf.downcast_ref::<gtk::ScrolledWindow>() else {
-        return;
-    };
-    let Some(row) = shelf
-        .child()
-        .and_downcast::<gtk::Viewport>()
-        .and_then(|viewport| viewport.child())
-    else {
-        return;
-    };
+fn shelf_controls(shelf: &gtk::Widget) -> Option<gtk::Box> {
+    let shelf = shelf.downcast_ref::<gtk::ScrolledWindow>()?;
+    let row = shelf.child().and_downcast::<gtk::Viewport>()?.child()?;
+    route_scrollbar_wheel(shelf);
     let adjustment = shelf.hadjustment();
     let animation = Rc::new(RefCell::new(None::<adw::TimedAnimation>));
     let animating = Rc::new(Cell::new(false));
@@ -718,7 +744,6 @@ fn append_shelf_controls(header: &gtk::Box, shelf: &gtk::Widget) {
         ));
         buttons.append(button);
     }
-    header.append(&buttons);
     let refresh = {
         let buttons = buttons.downgrade();
         let previous = previous.downgrade();
@@ -762,6 +787,72 @@ fn append_shelf_controls(header: &gtk::Box, shelf: &gtk::Widget) {
         }
     });
     shelf.connect_unmap(move |_| pause());
+    Some(buttons)
+}
+
+fn route_scrollbar_wheel(shelf: &gtk::ScrolledWindow) {
+    // GtkRange maps a wheel over its slider to the range's axis. Capture
+    // vertical input before the horizontal scrollbar can reinterpret it.
+    // The shelf and the scrollbar still handle horizontal input natively.
+    let route = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::BOTH_AXES);
+    route.set_name(Some("discover-scrollbar-wheel"));
+    route.set_propagation_phase(gtk::PropagationPhase::Capture);
+    route.connect_scroll(glib::clone!(
+        #[weak]
+        shelf,
+        #[upgrade_or]
+        glib::Propagation::Proceed,
+        move |controller, dx, dy| {
+            if !vertical_scrollbar_input(dx, dy, controller.current_event_state()) {
+                return glib::Propagation::Proceed;
+            }
+            let Some(page) = shelf
+                .parent()
+                .and_then(|parent| parent.ancestor(gtk::ScrolledWindow::static_type()))
+                .and_downcast::<gtk::ScrolledWindow>()
+            else {
+                return glib::Propagation::Proceed;
+            };
+            let vertical = page.vadjustment();
+            // Match GtkScrolledWindow's wheel step and surface delta scaling.
+            let step = if controller.unit() == gdk::ScrollUnit::Surface {
+                2.5
+            } else {
+                vertical.page_size().powf(2.0 / 3.0)
+            };
+            vertical.set_value(vertical.value() + dy * step);
+            glib::Propagation::Stop
+        }
+    ));
+    shelf.hscrollbar().add_controller(route);
+}
+
+fn vertical_scrollbar_input(dx: f64, dy: f64, state: gdk::ModifierType) -> bool {
+    dy.abs() > dx.abs() && !state.contains(gdk::ModifierType::SHIFT_MASK)
+}
+
+#[test]
+fn scrollbar_routes_only_vertical_unshifted_deltas() {
+    assert!(vertical_scrollbar_input(
+        0.0,
+        1.0,
+        gdk::ModifierType::empty()
+    ));
+    assert!(vertical_scrollbar_input(
+        0.3,
+        -0.8,
+        gdk::ModifierType::empty()
+    ));
+    assert!(!vertical_scrollbar_input(
+        1.0,
+        0.1,
+        gdk::ModifierType::empty()
+    ));
+    assert!(!vertical_scrollbar_input(
+        0.0,
+        1.0,
+        gdk::ModifierType::SHIFT_MASK
+    ));
 }
 
 fn shelf_target(

@@ -185,7 +185,7 @@ impl PlaylistDetailPage {
             DetailType::Playlist(playlist_id),
         );
 
-        let scaffold = build_detail_scaffold(&header.header_section, None, {
+        let scaffold = build_detail_scaffold(&header.header_section, None, None, {
             let controls = controls.clone();
             move |index| {
                 controls.play_playlist(playlist_id, index, false);
