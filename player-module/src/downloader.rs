@@ -38,20 +38,27 @@ impl Downloader {
         track: &Track,
     ) -> AppResult<(DownloadResult, StreamFormat)> {
         let (requested, info) = self.client.get_streaming_info(track.id).await?;
-        let format = StreamFormat {
+        let mut format = StreamFormat {
             track_id: track.id,
             mime_type: info.mime_type().to_owned(),
             bit_depth: info.bit_depth(),
             sample_rate: info.sampling_rate().filter(|rate| *rate > 0),
         };
+        let file_based = info.file_based();
         let cache_path = cache_path(
             track,
             requested,
-            info.file_based(),
+            file_based,
             info.format_id(),
             &format,
             &self.audio_cache_directory,
         );
+        if !file_based {
+            // The session reader validates and unwraps a FLAC header. A session
+            // cache hit contains that same decoded container, regardless of the
+            // server's outer MIME type. Player only publishes after sink acceptance.
+            format.mime_type = "audio/flac".into();
+        }
 
         self.database.set_cache_entry(cache_path.as_path()).await?;
         if cache_path.exists() {

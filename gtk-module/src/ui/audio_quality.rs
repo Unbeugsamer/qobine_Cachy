@@ -12,6 +12,15 @@ const CHOICES: [(AudioQuality, &str); 4] = [
     (AudioQuality::HIFI192, "Hi-Res · up to 24 bit / 192 kHz"),
 ];
 
+fn short_quality(quality: AudioQuality) -> &'static str {
+    match quality {
+        AudioQuality::Mp3 => "MP3",
+        AudioQuality::CD => "CD",
+        AudioQuality::HIFI96 => "96 kHz",
+        AudioQuality::HIFI192 => "192 kHz",
+    }
+}
+
 pub fn preferences_row(controls: &Controls, initial: AudioQuality) -> adw::ComboRow {
     let labels = CHOICES.map(|(_, label)| label);
     let row = adw::ComboRow::builder()
@@ -62,22 +71,22 @@ pub fn preferences_row(controls: &Controls, initial: AudioQuality) -> adw::Combo
 #[derive(Clone)]
 pub(super) struct QualityMenu {
     pub button: gtk::MenuButton,
-    pub catalog: gtk::Label,
-    icon: gtk::Image,
-    catalog_details: gtk::Label,
+    pub caption: gtk::Label,
+    compact: Rc<Cell<bool>>,
+    pub catalog_details: gtk::Label,
     track: Rc<Cell<Option<u32>>>,
-    update_stream: Rc<dyn Fn()>,
+    refresh: Rc<dyn Fn()>,
 }
 
 impl QualityMenu {
     pub fn new(controls: &Controls) -> Self {
-        let catalog = gtk::Label::builder()
+        let label = gtk::Label::builder()
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .css_classes(["player-quality", "dim-label"])
             .build();
         let icon = gtk::Image::from_icon_name("audio-x-generic-symbolic");
         let caption = gtk::Box::new(gtk::Orientation::Horizontal, 3);
-        caption.append(&catalog);
+        caption.append(&label);
         caption.append(&icon);
 
         let items = gtk::Box::builder()
@@ -154,36 +163,89 @@ impl QualityMenu {
                 updating.set(false);
             }
         };
-        set_active(*receiver.borrow_and_update());
-        let quality_task = glib::spawn_future_local(async move {
-            while receiver.changed().await.is_ok() {
-                set_active(*receiver.borrow_and_update());
+        let track = Rc::new(Cell::new(None));
+        let compact = Rc::new(Cell::new(false));
+        let format = controls.stream_format();
+        let refresh = Rc::new({
+            let source = source_details.downgrade();
+            let label = label.downgrade();
+            let icon = icon.downgrade();
+            let button = button.downgrade();
+            let track = track.clone();
+            let compact = compact.clone();
+            let format = format.clone();
+            let quality = receiver.clone();
+            move || {
+                let (Some(source_details), Some(label), Some(icon), Some(button)) = (
+                    source.upgrade(),
+                    label.upgrade(),
+                    icon.upgrade(),
+                    button.upgrade(),
+                ) else {
+                    return;
+                };
+                let current = format.borrow();
+                let format = current
+                    .as_ref()
+                    .filter(|current| Some(current.track_id) == track.get());
+                let stream = stream_summary(format);
+                let mut description = "Maximum streaming quality · waiting for settings".to_owned();
+                let mut caption = "Max · …".to_owned();
+                let has_quality = if let Some(quality) = *quality.borrow() {
+                    let name = CHOICES
+                        .iter()
+                        .find(|(value, _)| *value == quality)
+                        .map_or(short_quality(quality), |(_, name)| *name);
+                    description = format!("Maximum streaming quality · {name}");
+                    caption = if compact.get() {
+                        match quality {
+                            AudioQuality::HIFI96 => "96k",
+                            AudioQuality::HIFI192 => "192k",
+                            _ => short_quality(quality),
+                        }
+                        .to_owned()
+                    } else {
+                        format!("Max · {}", short_quality(quality))
+                    };
+                    true
+                } else {
+                    false
+                };
+                let source = format!(
+                    "Local stream · {}",
+                    stream.as_deref().unwrap_or("unavailable")
+                );
+                button.set_tooltip_text(Some(&format!("{description}\n{source}")));
+                button.update_property(&[gtk::accessible::Property::Label(&description)]);
+                source_details.set_label(&source);
+                if !compact.get()
+                    && let Some(stream) = stream
+                {
+                    let _ = write!(caption, "  |  Stream · {stream}");
+                }
+                label.set_label(&caption);
+                label.set_visible(!compact.get() || has_quality);
+                icon.set_visible(compact.get() && !has_quality);
             }
         });
-
-        let track = Rc::new(Cell::new(None));
-        let format = controls.stream_format();
-        let update_stream = Rc::new({
-            let source = source_details.downgrade();
-            let track = track.clone();
-            let format = format.clone();
-            move || {
-                if let Some(source) = source.upgrade() {
-                    let current = format.borrow();
-                    let format = current
-                        .as_ref()
-                        .filter(|current| Some(current.track_id) == track.get());
-                    source.set_label(&stream_description(format));
+        set_active(*receiver.borrow_and_update());
+        refresh();
+        let quality_task = glib::spawn_future_local({
+            let refresh = refresh.clone();
+            async move {
+                while receiver.changed().await.is_ok() {
+                    set_active(*receiver.borrow_and_update());
+                    refresh();
                 }
             }
         });
         let stream_task = glib::spawn_future_local({
             let mut format = format;
-            let update = update_stream.clone();
+            let refresh = refresh.clone();
             async move {
                 while format.changed().await.is_ok() {
                     format.borrow_and_update();
-                    update();
+                    refresh();
                 }
             }
         });
@@ -194,28 +256,33 @@ impl QualityMenu {
 
         Self {
             button,
-            catalog,
-            icon,
+            caption: label,
+            compact,
             catalog_details,
             track,
-            update_stream,
+            refresh,
         }
     }
 
     pub fn set_catalog(&self, id: Option<u32>, catalog: &str) {
         self.track.set(id);
-        self.catalog.set_label(catalog);
         self.catalog_details.set_label(if catalog.is_empty() {
             "Catalog · unavailable"
         } else {
             catalog
         });
-        (self.update_stream)();
+        (self.refresh)();
     }
 
-    pub fn set_compact(&self, compact: bool) {
-        self.catalog.set_visible(!compact);
-        self.icon.set_visible(compact);
+    pub fn set_presentation(&self, compact: bool, fullscreen: bool, width: i32) {
+        self.compact.set(compact);
+        size_caption(&self.caption, width, compact, fullscreen);
+        (self.refresh)();
+        if fullscreen {
+            self.button.add_css_class("quality-stage");
+        } else {
+            self.button.remove_css_class("quality-stage");
+        }
         if compact {
             self.button.remove_css_class("quality-caption");
         } else {
@@ -224,36 +291,63 @@ impl QualityMenu {
     }
 }
 
-fn stream_description(format: Option<&StreamFormat>) -> String {
-    let Some(format) = format else {
-        return "Local stream · unavailable".into();
+pub(super) fn size_caption(label: &gtk::Label, width: i32, compact: bool, fullscreen: bool) {
+    // Reserve room using the window width so updates to stream metadata
+    // cannot shift the transport or change the seek bar allocation.
+    let columns = if fullscreen {
+        // The metadata column must be able to contract beside the queue.
+        -1
+    } else if compact {
+        4
+    } else {
+        16_i32
+            .saturating_add(width.saturating_sub(640).max(0) / 28)
+            .min(44)
     };
-    let codec = match format.mime_type.as_str() {
-        "audio/flac" | "audio/x-flac" => "FLAC",
-        "audio/mp3" | "audio/mpeg" => "MP3",
-        _ => "Codec unavailable",
-    };
-    let mut label = format!("Local stream · {codec}");
+    if label.width_chars() != columns {
+        label.set_width_chars(columns);
+        label.set_max_width_chars(columns);
+    }
+}
+
+fn stream_summary(format: Option<&StreamFormat>) -> Option<String> {
+    let format = format?;
+    let mime = format
+        .mime_type
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim();
+    let mut fields = Vec::new();
+    if mime.eq_ignore_ascii_case("audio/flac") || mime.eq_ignore_ascii_case("audio/x-flac") {
+        fields.push("FLAC".to_owned());
+    } else if mime.eq_ignore_ascii_case("audio/mp3") || mime.eq_ignore_ascii_case("audio/mpeg") {
+        fields.push("MP3".to_owned());
+    }
     if let Some(depth) = format.bit_depth {
-        let _ = write!(label, " / {depth} bit");
+        fields.push(format!("{depth} bit"));
     }
     if let Some(rate) = format.sample_rate {
-        let _ = write!(label, " / {} kHz", f64::from(rate) / 1000.0);
+        fields.push(format!("{} kHz", f64::from(rate) / 1000.0));
     }
-    label
+    (!fields.is_empty()).then(|| fields.join(" / "))
 }
 
 #[test]
 fn report_only_known_source_metadata() {
-    let info = StreamFormat {
+    let mut info = StreamFormat {
         track_id: 17,
-        mime_type: "audio/flac".into(),
+        mime_type: "Audio/FLAC; profile=example".into(),
         sample_rate: Some(44_100),
         bit_depth: None,
     };
     assert_eq!(
-        stream_description(Some(&info)),
-        "Local stream · FLAC / 44.1 kHz"
+        stream_summary(Some(&info)).as_deref(),
+        Some("FLAC / 44.1 kHz")
     );
-    assert_eq!(stream_description(None), "Local stream · unavailable");
+    info.mime_type = "audio/mp4".into();
+    assert_eq!(stream_summary(Some(&info)).as_deref(), Some("44.1 kHz"));
+    info.sample_rate = None;
+    assert_eq!(stream_summary(Some(&info)), None);
+    assert_eq!(stream_summary(None), None);
 }

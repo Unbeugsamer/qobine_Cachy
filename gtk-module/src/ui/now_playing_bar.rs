@@ -237,6 +237,43 @@ impl NowPlayingBar {
         };
         let volume_scale = volume_slider(120);
         let inline_volume = volume_slider(84);
+        let quality_caption = quality.caption.clone();
+        let quality_button = quality.button.clone();
+        window.connect_realize(glib::clone!(
+            #[weak]
+            inline_volume,
+            #[weak]
+            quality_caption,
+            #[weak]
+            quality_button,
+            move |window| {
+                if let Some(surface) = window.surface() {
+                    surface.connect_layout(glib::clone!(
+                        #[weak]
+                        inline_volume,
+                        #[weak]
+                        window,
+                        #[weak]
+                        quality_caption,
+                        #[weak]
+                        quality_button,
+                        move |_, width, _| {
+                            set_inline_volume_width(
+                                &inline_volume,
+                                width,
+                                window.has_css_class("frosted-style"),
+                            );
+                            super::audio_quality::size_caption(
+                                &quality_caption,
+                                width,
+                                !quality_button.has_css_class("quality-caption"),
+                                quality_button.has_css_class("quality-stage"),
+                            );
+                        }
+                    ));
+                }
+            }
+        ));
         let full_volume = volume_slider(180);
         full_volume.set_halign(gtk::Align::Center);
 
@@ -667,6 +704,7 @@ impl NowPlayingBar {
             let full_volume = full_volume.clone();
             let icons = icons.clone();
             let playback_status = playback_status.clone();
+            let window = window.downgrade();
             move |fullscreen: bool, layout: &PlayerLayout| {
                 let compact = layout.size == PlayerSize::Compact && !fullscreen;
                 let floating_full = fullscreen && layout.floating;
@@ -887,7 +925,8 @@ impl NowPlayingBar {
                         quality_slot.append(&quality.button);
                     }
                 }
-                quality.set_compact(compact_quality);
+                let width = window.upgrade().map_or(0, |window| window.width());
+                quality.set_presentation(compact_quality, fullscreen, width);
                 quality.button.set_halign(if balanced {
                     gtk::Align::End
                 } else if fullscreen && !floating_full {
@@ -915,7 +954,7 @@ impl NowPlayingBar {
                     gtk::Align::End
                 });
                 inline_volume.set_visible(!compact && !fullscreen);
-                inline_volume.set_width_request(if layout.floating { 58 } else { 84 });
+                set_inline_volume_width(&inline_volume, width, layout.floating);
                 volume_button.set_visible(compact);
                 left_box.set_orientation(if fullscreen && !floating_full {
                     gtk::Orientation::Vertical
@@ -1524,6 +1563,18 @@ fn metadata_link(label: &gtk::Label, on_click: impl Fn() + 'static) -> gtk::Butt
     button
 }
 
+fn set_inline_volume_width(slider: &gtk::Scale, width: i32, floating: bool) {
+    let minimum: i32 = if floating { 58 } else { 84 };
+    // At wide sizes both sides of the floating player can grow symmetrically.
+    // GTK's scale padding uses part of the width request.
+    let target = minimum
+        .saturating_add(width.saturating_sub(930).max(0) / 4)
+        .min(156);
+    if slider.width_request() != target {
+        slider.set_width_request(target);
+    }
+}
+
 const fn play_presentation(status: Status) -> (&'static str, &'static str) {
     match status {
         Status::Playing => ("media-playback-pause-symbolic", "Pause"),
@@ -1567,6 +1618,7 @@ pub(super) fn check_quality_selection(bar: &NowPlayingBar, controls: &Controls) 
         glib::MainContext::default().iteration(false);
     }
     assert_eq!(preferences.selected(), 1);
+    assert!(bar.quality.caption.label().contains("CD"));
     preferences.set_selected(2);
     assert!(matches!(
         commands.try_recv().unwrap(),
@@ -1581,6 +1633,7 @@ pub(super) fn check_quality_selection(bar: &NowPlayingBar, controls: &Controls) 
         glib::MainContext::default().iteration(false);
     }
     assert!(choices[2].is_active());
+    assert!(bar.quality.caption.label().contains("96"));
     assert!(commands.try_recv().is_err());
     assert_eq!(bar.progress_scale.value().to_bits(), 5000_f64.to_bits());
 }
@@ -1593,7 +1646,10 @@ pub(super) fn check_profile_switch_playback(bar: &NowPlayingBar) {
         Some(bar.icons.get().icon("media-playback-pause-symbolic")),
     );
     assert_eq!(bar.play_button.tooltip_text().as_deref(), Some("Pause"));
-    assert_eq!(bar.quality.catalog.label(), "Catalog · 24 bit / 96 kHz");
+    assert_eq!(
+        bar.quality.catalog_details.label(),
+        "Catalog · 24 bit / 96 kHz"
+    );
     assert_eq!(bar.progress_scale.value().to_bits(), 5000_f64.to_bits());
     assert_eq!(bar.volume_scale.value().to_bits(), 0.25_f64.to_bits());
     assert_eq!(bar.inline_volume.value().to_bits(), 0.25_f64.to_bits());
@@ -1604,7 +1660,6 @@ pub(super) fn check_profile_switch_playback(bar: &NowPlayingBar) {
 #[cfg(test)]
 pub(super) fn check_player_layout(bar: &NowPlayingBar, timeline_below: bool) {
     let compact = bar.cover.height_request() == 32;
-    assert_eq!(bar.quality.catalog.is_visible(), timeline_below && !compact);
     assert_eq!(
         bar.play_button.has_css_class("player-primary"),
         timeline_below
@@ -1686,7 +1741,7 @@ pub(super) fn check_playback_reset(bar: &NowPlayingBar) {
     assert!(bar.cover.paintable().is_none());
     assert!(bar.track_title_label.text().is_empty());
     assert!(bar.subtitle_box.first_child().is_none());
-    assert!(bar.quality.catalog.label().is_empty());
+    assert_eq!(bar.quality.catalog_details.label(), "Catalog · unavailable");
     assert_eq!(bar.progress_current_label.text().as_str(), format_time(0));
     assert_eq!(bar.progress_total_label.text().as_str(), format_time(0));
 }
@@ -1699,6 +1754,11 @@ pub(super) fn close_fixture_view(bar: &NowPlayingBar) {
 #[cfg(test)]
 pub(super) fn fixture_cover_width(bar: &NowPlayingBar) -> i32 {
     bar.cover.width()
+}
+
+#[cfg(test)]
+pub(super) fn fixture_inline_volume_width(bar: &NowPlayingBar) -> i32 {
+    bar.inline_volume.width()
 }
 
 #[cfg(test)]
@@ -1734,7 +1794,10 @@ pub(super) fn check_now_playing(bar: &NowPlayingBar) {
     assert!(bar.now_playing.details.is_mapped());
     assert_eq!(bar.now_playing.details.text().lines().count(), 2);
     assert!(bar.quality.button.is_mapped());
-    assert_eq!(bar.quality.catalog.label(), "Catalog · 24 bit / 96 kHz");
+    assert_eq!(
+        bar.quality.catalog_details.label(),
+        "Catalog · 24 bit / 96 kHz"
+    );
     assert_eq!(bar.play_button.tooltip_text().as_deref(), Some("Pause"));
     assert_eq!(bar.volume_scale.value().to_bits(), 0.25_f64.to_bits());
     assert!(bar.full_volume.is_mapped());
