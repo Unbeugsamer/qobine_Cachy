@@ -258,8 +258,9 @@ impl DiscoverPage {
         let have_releases = !albums.is_empty();
         if have_releases {
             let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
-            section.append(&releases);
-            section.append(&album_shelf(albums, &self.on_open_album, true));
+            let releases_row = album_shelf(albums, &self.on_open_album, true);
+            section.append(&shelf_heading(&releases, &releases_row));
+            section.append(&releases_row);
             self.root.append(&section);
         }
     }
@@ -496,13 +497,13 @@ impl DiscoverPage {
         let playlist_tag_button = self.playlist_tag_selector_button(playlist_tags);
         header.append(&playlist_tag_button);
 
-        section.append(&header);
-
         let playlist_row = playlist_scroller(
             playlists,
             &self.on_open_playlist,
             build_editorial_playlist_tile,
         );
+        append_shelf_controls(&header, &playlist_row);
+        section.append(&header);
         section.append(&playlist_row);
     }
 
@@ -591,10 +592,65 @@ fn add_album_section(
         .css_classes(["title-2"])
         .build();
 
-    section.append(&label);
-    section.append(&album_shelf(albums, on_open_album, true));
+    let shelf = album_shelf(albums, on_open_album, true);
+    section.append(&shelf_heading(&label, &shelf));
+    section.append(&shelf);
 
     root.append(&section);
+}
+
+fn shelf_heading(label: &gtk::Label, shelf: &gtk::Widget) -> gtk::Box {
+    let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    label.set_hexpand(true);
+    header.append(label);
+    append_shelf_controls(&header, shelf);
+    header
+}
+
+fn append_shelf_controls(header: &gtk::Box, shelf: &gtk::Widget) {
+    let Some(shelf) = shelf.downcast_ref::<gtk::ScrolledWindow>() else {
+        return;
+    };
+    let adjustment = shelf.hadjustment();
+    let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    buttons.set_visible(false);
+    buttons.add_css_class("discover-shelf-controls");
+    let previous = gtk::Button::from_icon_name("go-previous-symbolic");
+    let next = gtk::Button::from_icon_name("go-next-symbolic");
+    for (button, label, direction) in [
+        (&previous, "Show previous items", -1.0),
+        (&next, "Show more items", 1.0),
+    ] {
+        button.set_tooltip_text(Some(label));
+        button.update_property(&[gtk::accessible::Property::Label(label)]);
+        button.add_css_class("flat");
+        button.connect_clicked(glib::clone!(
+            #[weak]
+            adjustment,
+            move |_| {
+                adjustment.set_value(adjustment.value() + direction * adjustment.page_size() * 0.8);
+            }
+        ));
+        buttons.append(button);
+    }
+    header.append(&buttons);
+    let refresh = {
+        let buttons = buttons.downgrade();
+        let previous = previous.downgrade();
+        let next = next.downgrade();
+        move |adjustment: &gtk::Adjustment| {
+            let max = adjustment.upper() - adjustment.page_size();
+            if let (Some(buttons), Some(previous), Some(next)) =
+                (buttons.upgrade(), previous.upgrade(), next.upgrade())
+            {
+                buttons.set_visible(max - adjustment.lower() > 1.0);
+                previous.set_sensitive(adjustment.value() > adjustment.lower() + 1.0);
+                next.set_sensitive(adjustment.value() < max - 1.0);
+            }
+        }
+    };
+    adjustment.connect_changed(refresh.clone());
+    adjustment.connect_value_changed(refresh);
 }
 
 #[derive(Debug, Clone)]

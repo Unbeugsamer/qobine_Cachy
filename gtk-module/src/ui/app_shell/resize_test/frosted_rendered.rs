@@ -191,7 +191,18 @@ pub(super) fn exercise(
             );
             let end = horizontal.upper() - horizontal.page_size();
             assert!(end > f64::from(first_x));
+            let controls = widgets_with_class(window, "discover-shelf-controls").remove(0);
+            let button =
+                |widget: Option<gtk4::Widget>| widget.and_downcast::<gtk4::Button>().unwrap();
+            let next = button(controls.last_child());
+            let previous = button(controls.first_child());
+            assert!(next.is_sensitive() && !previous.is_sensitive());
+            next.emit_clicked();
+            assert!(horizontal.value() > horizontal.lower());
+            previous.emit_clicked();
+            assert_eq!(horizontal.value(), horizontal.lower());
             horizontal.set_value(end);
+            assert!(!next.is_sensitive());
             wait_for_window_paint(window);
             assert!(cover.compute_bounds(&shelf).unwrap().x() < 0.0);
             horizontal.set_value(horizontal.lower());
@@ -534,6 +545,9 @@ fn check_wide_stage(window: &adw::ApplicationWindow, player: &NowPlayingBar, sav
         check_centered_stage(window);
     }
     let wide_cover = fixture_cover_width(player);
+    let bounds = || columns.compute_bounds(window).unwrap();
+    let closed = bounds();
+    save("frosted-stage-wide-idle");
     assert!(
         wide_cover > crate::ui::frosted::STAGE_SIZES.2,
         "wide cover {wide_cover}"
@@ -544,7 +558,9 @@ fn check_wide_stage(window: &adw::ApplicationWindow, player: &NowPlayingBar, sav
         .unwrap();
     stage_key(window, gdk::Key::Tab);
     queue_button.grab_focus();
-    queue_button.emit_clicked();
+    record_motion(window, "stage-queue-transition", || {
+        queue_button.emit_clicked()
+    });
     pump_for(Duration::from_millis(250));
     if let Some(panel) = widgets_with_class(window, "stage-queue").first() {
         eprintln!(
@@ -563,6 +579,15 @@ fn check_wide_stage(window: &adw::ApplicationWindow, player: &NowPlayingBar, sav
     });
     pump_for(Duration::from_millis(250));
     check_centered_stage(window);
+    let opened = bounds();
+    let panel = widgets_with_class(window, "stage-queue").remove(0);
+    let panel = panel.compute_bounds(window).unwrap();
+    assert!(opened.x() + opened.width() <= panel.x() + 1.0);
+    assert!((closed.x() - opened.x()).abs() < panel.width() * 0.4);
+    eprintln!(
+        "Frosted wide stage horizontal shift {:.0} px",
+        (closed.x() - opened.x()).abs()
+    );
     save("frosted-stage-queue");
     assert!(stage_escape(window));
     wait_for("wide queue closes", || {
@@ -1315,6 +1340,8 @@ fn stripe_contrast(texture: &gdk::Texture, rectangles: &[(f32, f32, f32, f32)]) 
 }
 
 fn check_preferences(window: &adw::ApplicationWindow, shell: &AppShell, save: &impl Fn(&str)) {
+    let (width, height) = (window.width(), window.height());
+    resize_fixture(window, 640, 500);
     assert!(WidgetExt::activate_action(window, "app.preferences", None).is_ok());
     let dialog = || {
         window
@@ -1335,6 +1362,23 @@ fn check_preferences(window: &adw::ApplicationWindow, shell: &AppShell, save: &i
         })
     });
     let rows = descendants(dialog.upcast_ref());
+    for title in [
+        "General",
+        "Appearance",
+        "Layout",
+        "Playback",
+        "Storage",
+        "Graphics",
+    ] {
+        assert!(
+            rows.iter().any(|widget| {
+                widget
+                    .downcast_ref::<gtk4::Label>()
+                    .is_some_and(|label| label.text() == title && is_mapped_in(label, window))
+            }),
+            "Preferences category {title} is clipped or absent"
+        );
+    }
     for (title, action) in [
         ("Qobuz Account", "app.account"),
         ("About Qobine Plasma", "app.about"),
@@ -1343,7 +1387,9 @@ fn check_preferences(window: &adw::ApplicationWindow, shell: &AppShell, save: &i
     ] {
         assert!(rows.iter().any(|widget| {
             widget.downcast_ref::<adw::ActionRow>().is_some_and(|row| {
-                row.title() == title && row.action_name().as_deref() == Some(action)
+                row.title() == title
+                    && row.action_name().as_deref() == Some(action)
+                    && is_mapped_in(row, window)
             })
         }));
     }
@@ -1356,6 +1402,7 @@ fn check_preferences(window: &adw::ApplicationWindow, shell: &AppShell, save: &i
     save("frosted-preferences");
     dialog.close();
     wait_for("preferences closed", || !dialog.is_mapped());
+    resize_fixture(window, width, height);
 
     assert!(
         !descendants(shell.root.upcast_ref())
@@ -1523,6 +1570,26 @@ fn check_stage_controls(
         .unwrap();
     assert_mapped_in(&duration, window);
     assert!(!duration.layout().is_ellipsized());
+    let mut switched = tracks.clone();
+    switched.skip_to_track(1);
+    player.update_progress(&Duration::from_secs(31));
+    player.update(&switched);
+    assert_eq!(
+        super::super::super::now_playing_bar::fixture_progress(player),
+        0.0
+    );
+    wait_for("queue marks the new title", || {
+        let icons = widgets_with_class(window, "stage-queue-current-icon");
+        icons.len() == 1
+            && icons[0]
+                .parent()
+                .and_then(|row| row.last_child())
+                .and_downcast::<gtk4::Label>()
+                .zip(switched.current_track())
+                .is_some_and(|(label, track)| {
+                    label.text() == track.title && title.text() == track.title
+                })
+    });
     player.update(tracks);
     set_fixture_cover(player, &fixture_art(0));
     wait_for_window_paint(window);

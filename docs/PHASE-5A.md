@@ -2,6 +2,46 @@
 
 ## Frosted Fusion
 
+### Abschließende UI/UX-Verfeinerung
+
+Die Videoanalyse bestätigte das Floating-Dock, die stabile Abfolge von
+globaler Suche und lokalen Filtern sowie den farblichen Bezug zur
+Wiedergabe. Die Korrekturen konzentrieren sich auf Queue, Vollbild und
+erkennbare Bedienzustände. Classic bleibt Standard. Die praktische
+Endabnahme unter KDE Plasma und Wayland steht aus.
+
+- Die Floating Queue heißt „Queue“. Laufende Wiedergabe erhält ein
+  kompaktes Symbol, eine Akzentkante und eine zugängliche Beschriftung.
+  Auswahl, Hover und sichtbarer Tastaturfokus haben eigene Zustände.
+  Die Reihenfolge und der aktuelle Eintrag stammen weiterhin aus dem
+  gemeinsamen Wiedergabemodell. Beim Wechsel der Queue-ID setzt die GTK-
+  Oberfläche die Zeitleiste mit den Metadaten zurück. Ladezeit und Timing
+  unter einer realen langsamen Qobuz-Verbindung bleiben praktische Prüfpunkte.
+- Die Bühne nutzt den seitlichen Freiraum bis zur Queue. Bei engerem
+  Platz verschiebt oder verkleinert die Allokation die Bühne nur so
+  weit, wie der aktuelle Queue-Platz es erfordert. Die Coverhöhe
+  bestimmt weiterhin die vertikale Zentrierung. Hover, Schließfrist,
+  Pin und der verblassende Player verwenden die bestehenden Zustände.
+- Der Ansichtswechsel folgt GTKs bestätigtem Vollbildstatus. Ein
+  erneuter Unfullscreen-Aufruf nach dem ersten Frame deckt den
+  bereits bekannten Fall früher Abmeldung oder Rückkehr ab.
+  Der Test mit Weston und X11 prüft Rückkehr und Fokus. Die sichtbare
+  Präsentation der Zwischenframes unter KWin bleibt Gegenstand der Abnahme.
+- Frosted verwendet getönte Primär- und Sekundäraktionen in Bibliothek und
+  Detailköpfen. Die Detailnavigation zeigt Zurück vor der Wortmarke.
+  Für fehlende Porträts werden lokal Initialen und eine begrenzte Palette
+  aus der Künstler-ID verwendet. Discover ergänzt bei überlaufenden
+  Reihen bedienbare Pfeile. Lokale Filter erhalten ein Trichtersymbol.
+  Der Frosted-Player zeigt den Interpreten vor Album bzw. Sammlung.
+  Der Player behält seine festen Transportpositionen.
+- Die vorhandenen sechs Einstellungskategorien bleiben erhalten. Die
+  GTK-Prüfung prüft ihre Darstellung und die allgemeinen Aktionen am
+  Bedienminimum. Sprachwahl und Organisation sind für 5D vorgemerkt.
+  Die Vorschau typisierter Parameter bleibt Teil des externen Editors in 5B.
+
+[Prüfanleitung](../gtk-module/QA.md#abschließende-uiux-verfeinerung)
+und [GitHub Actions](https://github.com/Unbeugsamer/qobine_Cachy/pull/1/checks).
+
 ### Bühnenzentrierung und adaptive Proportionen
 
 Die KDE-Praxisaufnahmen zu `d8e92b2` zeigten eine zu hoch angeordnete

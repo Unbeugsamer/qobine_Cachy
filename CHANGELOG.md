@@ -2,6 +2,15 @@
 
 ## Unveröffentlicht · Phase 5A
 
+- Now Playing kennzeichnet den aktuellen Queue-Eintrag mit Symbol und
+  Akzentkante. Die Bühne nutzt zuerst den seitlichen Freiraum. GTK koppelt
+  Ansichtswechsel an den gemeldeten Vollbildstatus und setzt beim Wechsel
+  des Queue-Eintrags die Zeitleiste mit den Metadaten zurück.
+- Frosted vereinheitlicht Bibliotheks- und Detailaktionen, ergänzt lokale
+  Filtersymbole, Künstlerinitialen und Discover-Pfeile und priorisiert
+  im Player den Interpreten vor dem Album. Die Roadmap trennt implementierte
+  Arbeiten, offene Abnahmen und separat freizugebende Phasen.
+
 - Frosted zentriert die Now-Playing-Bühne anhand der Coverhöhe.
   Auf breiten Fenstern wächst das Standarddock maßvoll, während
   Favorite Tracks und Queue samt Kopfbereich zentriert begrenzt sind.

@@ -247,10 +247,12 @@ impl AppShell {
 
         let filter_entry = gtk4::SearchEntry::builder()
             .placeholder_text("Filter albums…")
+            .css_classes(["view-filter"])
             .width_chars(9)
             .max_width_chars(32)
             .hexpand(true)
             .build();
+        super::use_filter_icon(&filter_entry);
         appearance.bind_workspace(glib::clone!(
             #[weak]
             content_title,

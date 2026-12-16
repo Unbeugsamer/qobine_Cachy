@@ -226,6 +226,7 @@ impl NowPlayingView {
         let stage_input = Rc::new(super::stage::StageInput::default());
         let queue_panel = super::stage::QueuePanel::new(&stage_input);
         let scrolling_stage = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        scrolling_stage.set_layout_manager(Some(glib::Object::new::<super::stage::StageLayout>()));
         scrolling_stage.set_vexpand(true);
         scrolling_stage.append(&scroll);
         scrolling_stage.append(&queue_panel.slot);
@@ -438,7 +439,15 @@ fn queue_button(queue: &gio::ListStore, controls: &Controls) -> (gtk::MenuButton
                     .ellipsize(gtk::pango::EllipsizeMode::End)
                     .build()
             };
-            row.append(&label());
+            let headline = gtk::Box::new(gtk::Orientation::Horizontal, 5);
+            let indicator = gtk::Image::from_icon_name("media-playback-start-symbolic");
+            indicator.set_accessible_role(gtk::AccessibleRole::Presentation);
+            indicator.add_css_class("stage-queue-current-icon");
+            headline.append(&indicator);
+            let title = label();
+            title.set_hexpand(true);
+            headline.append(&title);
+            row.append(&headline);
             let caption = gtk::Box::new(gtk::Orientation::Horizontal, 6);
             caption.add_css_class("stage-queue-caption");
             let artist = label();
@@ -455,19 +464,26 @@ fn queue_button(queue: &gio::ListStore, controls: &Controls) -> (gtk::MenuButton
         if let Some(item) = object.downcast_ref::<gtk::ListItem>()
             && let Some(track) = item.item().and_downcast::<glib::BoxedAnyObject>()
             && let Some(row) = item.child()
-            && let Some(title) = row.first_child().and_downcast::<gtk::Label>()
+            && let Some(headline) = row.first_child()
+            && let Some(indicator) = headline.first_child()
+            && let Some(title) = headline.last_child().and_downcast::<gtk::Label>()
             && let Some(caption) = row.last_child()
             && let Some(artist) = caption.first_child().and_downcast::<gtk::Label>()
             && let Some(duration) = caption.last_child().and_downcast::<gtk::Label>()
         {
             let track = track.borrow::<QueueEntry>();
+            title.set_label(&track.title);
             if track.current {
                 row.add_css_class("current-track");
-                title.set_label(&format!("Current track · {}", track.title));
+                title.update_property(&[gtk::accessible::Property::Label(&format!(
+                    "Current track: {}",
+                    track.title,
+                ))]);
             } else {
                 row.remove_css_class("current-track");
-                title.set_label(&track.title);
+                title.reset_property(gtk::AccessibleProperty::Label);
             }
+            indicator.set_visible(track.current);
             let duration_text = crate::ui::format_time(track.duration);
             artist.set_label(track.artist.as_deref().unwrap_or_default());
             duration.set_label(&duration_text);
@@ -480,6 +496,9 @@ fn queue_button(queue: &gio::ListStore, controls: &Controls) -> (gtk::MenuButton
         }
     });
     let selection = gtk::SingleSelection::new(Some(queue.clone()));
+    selection.set_autoselect(false);
+    selection.set_can_unselect(true);
+    selection.set_selected(gtk::INVALID_LIST_POSITION);
     let list = gtk::ListView::new(Some(selection), Some(factory));
     list.set_single_click_activate(true);
     list.update_property(&[gtk::accessible::Property::Label("Playback queue")]);

@@ -11,5 +11,6 @@
     <file>frosted-icons/scalable/actions/qobine-frosted-pause-symbolic.svg</file>
     <file>frosted-icons/scalable/actions/qobine-frosted-previous-symbolic.svg</file>
     <file>frosted-icons/scalable/actions/qobine-frosted-next-symbolic.svg</file>
+    <file>frosted-icons/scalable/actions/qobine-filter-symbolic.svg</file>
   </gresource>
 </gresources>

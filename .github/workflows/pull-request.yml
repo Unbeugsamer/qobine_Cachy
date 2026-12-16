@@ -279,15 +279,15 @@ jobs:
           done
           test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
           phase='rendering the GTK fixture in the installed app runtime'
-          # A standalone [ui-capture] line on the PR head opts in to stills
+          # A standalone [ui-capture] line on the PR head opts in to visual evidence
           # from this very build. Never evaluate commit text as shell code.
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
               git -c safe.directory="$GITHUB_WORKSPACE" log -1 --format=%B HEAD^2 | grep -Fx '[ui-capture]' >/dev/null; then
-            CAPTURE_VISUALS=stills
+            CAPTURE_VISUALS=true
           fi
-          views=(frosted-stage-idle frosted-stage-long frosted-stage-queue
-                 frosted-favorites-normal frosted-favorites-wide frosted-now-playing-minimum)
-          motion=metadata-motion
+          views=(frosted-stage-wide-idle frosted-stage-queue frosted-favorites-normal
+                 frosted-artists-gallery frosted-album-detail)
+          motion=stage-queue-transition
           capture_options=()
           if [[ "$CAPTURE_VISUALS" != false ]]; then
             mkdir -p "$output"
@@ -318,7 +318,7 @@ jobs:
           fi
 
       - name: Encode Frosted animation captures
-        if: inputs.capture_visuals == true && steps.gtk_fixture.outcome == 'success'
+        if: steps.gtk_fixture.outputs.captured == 'true' && steps.gtk_fixture.outcome == 'success'
         shell: bash
         run: |
           output="$PWD/out/ui-visuals"

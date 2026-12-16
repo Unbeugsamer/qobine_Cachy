@@ -976,10 +976,6 @@
   background-color: var(--frost-hover);
 }
 
-.frosted-style .stage-queue-list row:selected .stage-queue-row {
-  background-color: color-mix(in srgb, var(--frost-ink) 12%, transparent);
-}
-
 .frosted-style .stage-queue-list .current-track {
   box-shadow: inset 2px 0 color-mix(in srgb, var(--frost-ink) 30%, var(--accent-bg-color));
 }
@@ -987,4 +983,100 @@
 .frosted-style .stage-queue-list .stage-queue-caption {
   color: var(--frost-muted);
   font-size: var(--frost-type-caption);
+}
+
+.frosted-style .library-tools button.pill,
+.frosted-style .detail-actions button,
+.frosted-style .editorial-back {
+  color: var(--frost-ink);
+  background-color: var(--frost-hover);
+  border-radius: var(--frost-radius-control);
+  box-shadow: inset 0 0 0 1px var(--frost-line-subtle);
+}
+
+.frosted-style .library-tools button.suggested-action,
+.frosted-style .detail-actions button.suggested-action {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 25%, var(--frost-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-bg-color) 55%, var(--frost-line));
+}
+
+.frosted-style.glass-on .library-tools button.pill,
+.frosted-style.glass-on .detail-actions button,
+.frosted-style.glass-on .editorial-back {
+  background-image: var(--frost-reflection);
+}
+
+.frosted-style .library-tools button.pill:hover,
+.frosted-style .detail-actions button:hover,
+.frosted-style .editorial-back:hover {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 34%, var(--frost-surface));
+}
+
+.frosted-style .library-tools button.pill:active,
+.frosted-style .detail-actions button:active,
+.frosted-style .editorial-back:active {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 15%, var(--frost-surface));
+}
+
+.frosted-style .library-tools button.pill:disabled,
+.frosted-style .detail-actions button:disabled {
+  color: var(--frost-muted);
+  background-color: transparent;
+}
+
+.frosted-style .design-detail-metadata .dim-label {
+  color: var(--frost-muted);
+  opacity: 1;
+}
+
+.frosted-style .detail-actions {
+  margin-top: 3px;
+}
+
+.frosted-style .portrait-initials {
+  --portrait-tone: #286d9c;
+  background-color: var(--frost-surface);
+  background-image: linear-gradient(145deg,
+    color-mix(in srgb, var(--portrait-tone) 32%, var(--frost-surface)),
+    var(--frost-surface));
+  box-shadow: inset 0 0 0 1px var(--frost-line);
+  border-radius: 999px;
+  color: var(--frost-ink);
+  font-size: 1.65em;
+  font-weight: 700;
+}
+
+.frosted-style .portrait-violet { --portrait-tone: #7658ad; }
+.frosted-style .portrait-rose { --portrait-tone: #a3456a; }
+.frosted-style .portrait-green { --portrait-tone: #3b8660; }
+
+.frosted-style .discover-shelf-controls button {
+  color: var(--frost-ink);
+  background: var(--frost-hover);
+  border-radius: var(--frost-radius-control);
+}
+
+.frosted-style .discover-shelf-controls button:hover {
+  box-shadow: inset 0 0 0 1px var(--frost-line);
+}
+
+.frosted-style .discover-shelf-controls button:disabled {
+  background: transparent;
+  color: var(--frost-muted);
+}
+
+.frosted-style .stage-queue-list .stage-queue-current-icon {
+  color: var(--frost-ink);
+  -gtk-icon-size: 13px;
+}
+
+.frosted-style .stage-queue-list row:selected .stage-queue-row {
+  background-color: color-mix(in srgb, var(--frost-ink) 13%, transparent);
+  outline: 1px solid var(--frost-line);
+  outline-offset: -1px;
+}
+
+.frosted-style .stage-queue-list row:focus-visible {
+  outline: 2px solid var(--frost-ink);
+  outline-offset: -2px;
 }

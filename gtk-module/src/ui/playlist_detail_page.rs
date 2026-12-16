@@ -388,11 +388,13 @@ fn playlist_filter(
 ) -> (gtk::SearchEntry, gio::SimpleActionGroup) {
     let entry = gtk::SearchEntry::builder()
         .placeholder_text("Filter playlist tracks…")
+        .css_classes(["view-filter"])
         .tooltip_text("Filter playlist tracks (Ctrl+F)")
         .width_chars(10)
         .max_width_chars(40)
         .hexpand(true)
         .build();
+    super::use_filter_icon(&entry);
     entry.update_property(&[gtk::accessible::Property::Label("Filter playlist tracks")]);
     let row = adw::Clamp::builder()
         .maximum_size(560)

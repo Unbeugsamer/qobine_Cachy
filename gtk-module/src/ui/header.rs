@@ -129,14 +129,17 @@ impl GlobalHeader {
             .build();
         name.add_css_class("editorial-brand");
         brand.append(&name);
-        bar.pack_start(&brand);
         let back = gtk::Button::builder()
             .icon_name("go-previous-symbolic")
             .tooltip_text("Back")
             .visible(false)
             .build();
         back.add_css_class("editorial-back");
+        back.update_property(&[gtk::accessible::Property::Label(
+            "Back to the previous view",
+        )]);
         bar.pack_start(&back);
+        bar.pack_start(&brand);
         bar.pack_end(&toolbar_actions());
         for (page, id) in pages.into_iter().zip(["launcher", "catalog", "library"]) {
             let slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);

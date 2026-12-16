@@ -163,6 +163,7 @@ pub(super) fn build_detail_header(
     }
 
     let button_box = adw::WrapBox::builder()
+        .css_classes(["detail-actions"])
         .child_spacing(8)
         .line_spacing(6)
         .build();

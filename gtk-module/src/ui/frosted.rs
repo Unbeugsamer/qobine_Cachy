@@ -236,11 +236,32 @@ pub(super) fn artist_portrait(artist: &Artist) -> gtk::Box {
         .spacing(8)
         .css_classes(["gallery-artist"])
         .build();
-    let (artwork, _) = gallery_artwork(
-        artist.image.as_deref(),
-        "system-users-symbolic",
-        "gallery-portrait",
-    );
+    let initials: String = artist
+        .name
+        .split_whitespace()
+        .filter_map(|word| word.chars().find(|character| character.is_alphanumeric()))
+        .take(2)
+        .flat_map(char::to_uppercase)
+        .take(2)
+        .collect();
+    let fallback = gtk::Label::builder()
+        .label(if initials.is_empty() {
+            "♫"
+        } else {
+            &initials
+        })
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .css_classes([
+            "portrait-initials",
+            match artist.id % 4 {
+                0 => "portrait-blue",
+                1 => "portrait-violet",
+                2 => "portrait-rose",
+                _ => "portrait-green",
+            },
+        ])
+        .build();
+    let (artwork, _) = gallery_artwork(artist.image.as_deref(), &fallback, "gallery-portrait");
     portrait.append(&artwork);
     let title = gallery_label(&artist.name);
     title.set_justify(gtk::Justification::Center);
@@ -254,9 +275,12 @@ pub(super) fn playlist_card(playlist: &PlaylistSimple, open: impl Fn() + 'static
         .spacing(10)
         .css_classes(["gallery-playlist"])
         .build();
+    let placeholder = gtk::Image::from_icon_name("view-list-symbolic");
+    placeholder.set_pixel_size(28);
+    placeholder.add_css_class("dim-label");
     let (artwork, cover) = gallery_artwork(
         playlist.image.as_deref(),
-        "view-list-symbolic",
+        &placeholder,
         "gallery-playlist-cover",
     );
     card.append(&artwork);
@@ -311,15 +335,16 @@ fn gallery_label(text: &str) -> gtk::Label {
         .build()
 }
 
-fn gallery_artwork(url: Option<&str>, icon: &str, class: &str) -> (gtk::AspectFrame, gtk::Picture) {
+fn gallery_artwork(
+    url: Option<&str>,
+    placeholder: &impl IsA<gtk::Widget>,
+    class: &str,
+) -> (gtk::AspectFrame, gtk::Picture) {
     let picture = gtk::Picture::builder()
         .content_fit(gtk::ContentFit::Cover)
         .can_shrink(true)
         .build();
-    let placeholder = gtk::Image::from_icon_name(icon);
-    placeholder.set_pixel_size(28);
-    placeholder.add_css_class("dim-label");
-    let artwork = gtk::Overlay::builder().child(&placeholder).build();
+    let artwork = gtk::Overlay::builder().child(placeholder).build();
     artwork.add_overlay(&picture);
     super::set_picture_from_url(url, &picture, super::ArtworkSize::Tile);
     let frame = gtk::AspectFrame::builder()

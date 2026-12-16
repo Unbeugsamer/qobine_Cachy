@@ -260,7 +260,9 @@ und Player. Der Text beginnt mit einem definierten Abstand zum
 Coveranfang. Ein eigener GTK-Scrollbereich hält auch lange Metadaten
 erreichbar. Die
 Floating Queue reserviert bei Sichtbarkeit Breite neben der Bühne.
-Der Player hat seine eigene Zeile. Scrollen und Resize behalten die
+Die Allokation nutzt zuerst freien Platz neben der begrenzten Bühne
+und reduziert dann den Versatz oder die Bühnenbreite bis zur
+überschneidungsfreien Grenze. Der Player hat seine eigene Zeile. Scrollen und Resize behalten die
 Widget-Hierarchie bei. Bei explizitem Wechsel zur Frosted-Bühne
 verwendet die Queue dieselbe ListView wie der Popover.
 
@@ -286,7 +288,11 @@ Der visuelle Layout-Editor ist als eigenständige Anwendung für die
 Bearbeitung und Vorschau vorgesehen. Qobine Plasma verarbeitet,
 validiert und rendert kompatible Design- und Layoutdefinitionen.
 Der interne GTK-Layoutvertrag beschreibt die verwendeten Parameter
-und Größenregeln. Das externe Dateiformat wird separat festgelegt.
+und Größenregeln. Die Vorschau soll diese Grenzen und Materialzustände
+an synthetischen Beispielen abbilden. Deckende Renderer-Fallbacks,
+feste Anker und Erreichbarkeit von Bedienelementen bleiben verbindlich.
+Die Typen und zulässigen Bereiche werden gemeinsam für Editor und
+Anwendung abgestimmt. Das externe Dateiformat wird separat festgelegt.
 
 ## Grenzen für zukünftige Community-Designs
 

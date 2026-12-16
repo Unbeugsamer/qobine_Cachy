@@ -58,6 +58,98 @@ glib::wrapper! {
         @extends gtk::LayoutManager;
 }
 
+mod stage_layout {
+    use gtk::{graphene, gsk, prelude::*, subclass::prelude::*};
+    use gtk4 as gtk;
+
+    #[derive(Default)]
+    pub struct StageLayout;
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for StageLayout {
+        const NAME: &'static str = "QobineStageLayout";
+        type Type = super::StageLayout;
+        type ParentType = gtk::LayoutManager;
+    }
+
+    impl ObjectImpl for StageLayout {}
+
+    impl LayoutManagerImpl for StageLayout {
+        fn measure(
+            &self,
+            widget: &gtk::Widget,
+            orientation: gtk::Orientation,
+            _size: i32,
+        ) -> (i32, i32, i32, i32) {
+            // The workspace supplies the window minimum. An expanding queue
+            // must not change that minimum or negotiate a resize with KWin.
+            widget
+                .first_child()
+                .map_or((0, 0, -1, -1), |stage| stage.measure(orientation, -1))
+        }
+
+        fn allocate(&self, widget: &gtk::Widget, width: i32, height: i32, _baseline: i32) {
+            let Some(stage) = widget.first_child() else {
+                return;
+            };
+            let Some(queue) = stage.next_sibling().filter(WidgetExt::should_layout) else {
+                stage.allocate(width, height, -1, None);
+                return;
+            };
+            let queue_width = queue.measure(gtk::Orientation::Horizontal, -1).1.min(width);
+            let max_stage = stage
+                .downcast_ref::<gtk::ScrolledWindow>()
+                .and_then(gtk::ScrolledWindow::child)
+                .and_downcast::<libadwaita::Clamp>()
+                .map_or(width, |clamp| clamp.maximum_size());
+            let (stage_x, stage_width) = super::stage_bounds(width, queue_width, max_stage);
+            let allocate = |child: &gtk::Widget, x, width| {
+                let x = num_traits::cast(x).unwrap_or_default();
+                child.allocate(
+                    width,
+                    height,
+                    -1,
+                    Some(gsk::Transform::new().translate(&graphene::Point::new(x, 0.0))),
+                );
+            };
+            allocate(&stage, stage_x, stage_width);
+            allocate(&queue, width.saturating_sub(queue_width), queue_width);
+        }
+    }
+}
+
+glib::wrapper! {
+    pub struct StageLayout(ObjectSubclass<stage_layout::StageLayout>)
+        @extends gtk::LayoutManager;
+}
+
+fn stage_bounds(width: i32, queue: i32, maximum: i32) -> (i32, i32) {
+    let centered_width = width.min(maximum);
+    let available = width.saturating_sub(queue);
+    let centered_start = width.saturating_sub(centered_width) / 2;
+    let overflow = centered_start
+        .saturating_add(centered_width)
+        .saturating_sub(available)
+        .max(0);
+    // Wide stages can give up a little text width before moving their
+    // left edge. At the minimum size there is no such spare width.
+    let width_to_yield = overflow.min(centered_start).min(96);
+    let stage_width = centered_width.saturating_sub(width_to_yield).min(available);
+    (
+        centered_start.min(available.saturating_sub(stage_width)),
+        stage_width,
+    )
+}
+
+#[cfg(test)]
+#[test]
+fn stage_uses_free_space_before_moving() {
+    assert_eq!(stage_bounds(2400, 350, 1420), (490, 1420));
+    assert_eq!(stage_bounds(1920, 350, 1420), (246, 1324));
+    assert_eq!(stage_bounds(1120, 310, 1270), (0, 810));
+    assert_eq!(stage_bounds(640, 310, 1270), (0, 330));
+}
+
 fn cancel(source: &RefCell<Option<glib::SourceId>>) {
     if let Some(source) = source.take() {
         source.remove();
@@ -473,7 +565,7 @@ impl QueuePanel {
         let close = button("window-close-symbolic", "Close playback queue");
         close.add_css_class("stage-queue-close");
         let title = gtk::Label::builder()
-            .label("Up next")
+            .label("Queue")
             .hexpand(true)
             .xalign(0.0)
             .css_classes(["heading"])
@@ -522,6 +614,21 @@ impl QueuePanel {
             .build();
         slot.append(&reveal);
         slot.append(&hint);
+        super::super::frosted::observe_window(
+            &slot,
+            glib::clone!(
+                #[weak]
+                reveal,
+                #[weak]
+                fade,
+                move |window| {
+                    let animated = window.has_css_class("motion-normal")
+                        || window.has_css_class("motion-enhanced");
+                    reveal.set_transition_duration(if animated { 220 } else { 0 });
+                    fade.set_transition_duration(if animated { 160 } else { 0 });
+                }
+            ),
+        );
         let state = Rc::new(RevealState {
             input: Rc::downgrade(input),
             reveal: reveal.downgrade(),

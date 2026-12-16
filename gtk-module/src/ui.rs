@@ -401,6 +401,20 @@ fn album_shelf(
     scroller.upcast()
 }
 
+fn use_filter_icon(entry: &gtk::SearchEntry) {
+    // GtkSearchEntry has no public icon-name property. Change only the
+    // decorative search image when present. Leave the separate clear
+    // affordance and editable widget untouched.
+    for child in std::iter::successors(entry.first_child(), WidgetExt::next_sibling) {
+        if let Ok(image) = child.downcast::<gtk::Image>()
+            && image.icon_name().as_deref() == Some("system-search-symbolic")
+        {
+            image.set_icon_name(Some("qobine-filter-symbolic"));
+            break;
+        }
+    }
+}
+
 fn artist_scroller(
     artists: &[Artist],
     on_open_artist: &Rc<dyn Fn(ArtistHeaderInfo)>,

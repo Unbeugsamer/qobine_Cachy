@@ -48,7 +48,11 @@ enum MetadataDestination {
     Playlist(u32),
 }
 
-type Subtitle = Vec<(String, Option<MetadataDestination>)>;
+#[derive(Default, PartialEq)]
+struct Subtitle {
+    collection: Option<(String, Option<MetadataDestination>)>,
+    artist: Option<(String, Option<MetadataDestination>)>,
+}
 
 #[derive(Clone)]
 pub struct NowPlayingBar {
@@ -959,6 +963,7 @@ impl NowPlayingBar {
                     gtk::Justification::Left
                 });
                 subtitle.set_visible(!fullscreen);
+                prioritize_artist(&subtitle, layout.floating);
                 details.set_visible(fullscreen && !details.text().is_empty());
                 details.set_lines(if floating_full { 5 } else { 3 });
                 details.set_xalign(if floating_full { 0.0 } else { 0.5 });
@@ -1027,6 +1032,7 @@ impl NowPlayingBar {
         toggle.set_enabled(false);
         leave.set_enabled(false);
         let previous_focus = Rc::new(gtk::glib::WeakRef::<gtk::Widget>::new());
+        let requested = Rc::new(Cell::new(false));
         let show = {
             let stack = stack.downgrade();
             let normal = normal.downgrade();
@@ -1034,7 +1040,7 @@ impl NowPlayingBar {
             let back = now_playing.back.downgrade();
             let queue_button = now_playing.queue_button().downgrade();
             let leave = leave.downgrade();
-            move |window: &adw::ApplicationWindow, active: bool, fullscreen_window: bool| {
+            move |window: &adw::ApplicationWindow, active: bool| {
                 if open.replace(active) == active {
                     return;
                 }
@@ -1053,35 +1059,12 @@ impl NowPlayingBar {
                     if let Some(back) = back.upgrade() {
                         back.grab_focus();
                     }
-                    if fullscreen_window {
-                        window.fullscreen();
-                    }
                 } else {
                     if let Some(queue_button) = queue_button.upgrade() {
                         queue_button.popdown();
                     }
                     apply_layout(false, &layout.borrow());
                     stack.set_visible_child(&normal);
-                    window.unfullscreen();
-                    if window.is_fullscreen() {
-                        // A Wayland compositor can discard an unset request before
-                        // the first fullscreen buffer is committed. Retry once
-                        // after the next frame if this view is still closed.
-                        let open = open.clone();
-                        window.add_tick_callback(move |window, _| {
-                            let window = window.downgrade();
-                            let open = open.clone();
-                            gtk::glib::idle_add_local_once(move || {
-                                if !open.get()
-                                    && let Some(window) = window.upgrade()
-                                    && window.is_fullscreen()
-                                {
-                                    window.unfullscreen();
-                                }
-                            });
-                            gtk::glib::ControlFlow::Break
-                        });
-                    }
                     if let Some(focus) = previous_focus.upgrade() {
                         focus.grab_focus();
                     }
@@ -1089,29 +1072,70 @@ impl NowPlayingBar {
                 }
             }
         };
+        let request_leave = {
+            let requested = requested.clone();
+            let show = show.clone();
+            move |window: &adw::ApplicationWindow| {
+                let pending = requested.replace(false);
+                if window.is_fullscreen() || pending {
+                    window.unfullscreen();
+                }
+                if window.is_fullscreen() {
+                    // The state notification can arrive before GTK commits
+                    // its first fullscreen buffer. Retry after that frame if
+                    // the user has not requested fullscreen again.
+                    let requested = requested.clone();
+                    window.add_tick_callback(move |window, _| {
+                        let window = window.downgrade();
+                        let requested = requested.clone();
+                        glib::idle_add_local_once(move || {
+                            if !requested.get()
+                                && let Some(window) = window.upgrade()
+                                && window.is_fullscreen()
+                            {
+                                window.unfullscreen();
+                            }
+                        });
+                        glib::ControlFlow::Break
+                    });
+                } else {
+                    show(window, false);
+                }
+            }
+        };
         toggle.connect_activate({
             let window = window.downgrade();
             let stack = stack.downgrade();
             let full = now_playing.root.downgrade();
+            let requested = requested.clone();
+            let request_leave = request_leave.clone();
             let show = show.clone();
+            // The desktop acknowledges the window state asynchronously.
+            // Swap the view on that acknowledgement, in the same GTK update.
             move |_, _| {
                 if let (Some(window), Some(stack), Some(full)) =
                     (window.upgrade(), stack.upgrade(), full.upgrade())
                 {
-                    show(
-                        &window,
-                        stack.visible_child().as_ref() != Some(full.upcast_ref()),
-                        true,
-                    );
+                    if requested.get() || stack.visible_child().as_ref() == Some(full.upcast_ref())
+                    {
+                        request_leave(&window);
+                    } else {
+                        requested.set(true);
+                        if window.is_fullscreen() {
+                            show(&window, true);
+                        } else {
+                            window.fullscreen();
+                        }
+                    }
                 }
             }
         });
         leave.connect_activate({
             let window = window.downgrade();
-            let show = show.clone();
+            let request_leave = request_leave.clone();
             move |_, _| {
                 if let Some(window) = window.upgrade() {
-                    show(&window, false, false);
+                    request_leave(&window);
                 }
             }
         });
@@ -1121,15 +1145,20 @@ impl NowPlayingBar {
             let show = show.clone();
             Rc::new(move || {
                 if let Some(window) = window.upgrade() {
-                    show(&window, true, false);
+                    show(&window, true);
                 }
             })
         };
         window.connect_fullscreened_notify({
             let show = show.clone();
             move |window| {
-                if !window.is_fullscreen() {
-                    show(window, false, false);
+                if window.is_fullscreen() {
+                    if requested.get() {
+                        show(window, true);
+                    }
+                } else {
+                    requested.set(false);
+                    show(window, false);
                 }
             }
         });
@@ -1141,7 +1170,7 @@ impl NowPlayingBar {
                 if !revealer.reveals_child()
                     && let Some(window) = window.upgrade()
                 {
-                    show(&window, false, false);
+                    request_leave(&window);
                 }
             }
         });
@@ -1223,7 +1252,8 @@ impl NowPlayingBar {
         self.now_playing.update_queue(tracklist);
         self.modes.update(tracklist);
         let entry = tracklist.current_queue_id();
-        if self.playing_entry.replace(entry) != entry {
+        let entry_changed = self.playing_entry.replace(entry) != entry;
+        if entry_changed {
             self.title_motion.restart();
             for label in self.subtitle_labels() {
                 label.restart();
@@ -1234,7 +1264,7 @@ impl NowPlayingBar {
             self.update_artwork(None);
             self.track_title_label.set_text("");
             self.track_title_label.set_tooltip_text(None);
-            self.update_subtitle(Vec::new());
+            self.update_subtitle(Subtitle::default());
             self.quality.set_label("");
             self.quality.set_tooltip_text(None);
             self.progress_scale.set_range(0.0, 1.0);
@@ -1272,40 +1302,39 @@ impl NowPlayingBar {
             .collect::<Vec<_>>()
             .join("\n");
 
-        let mut subtitle = match tracklist.list_type() {
-            TracklistType::Album(album) => vec![(
+        let collection = match tracklist.list_type() {
+            TracklistType::Album(album) => Some((
                 album.title.clone(),
                 Some(MetadataDestination::Album(album.id.clone())),
-            )],
-            TracklistType::Playlist(playlist) => vec![(
+            )),
+            TracklistType::Playlist(playlist) => Some((
                 playlist.title.clone(),
                 Some(MetadataDestination::Playlist(playlist.id)),
-            )],
-            TracklistType::TopTracks(_) => Vec::new(),
-            TracklistType::Tracks => {
-                album
-                    .filter(|text| !text.is_empty())
-                    .map_or_else(Vec::new, |title| {
-                        vec![(
-                            title.to_owned(),
-                            track.album_id.clone().map(MetadataDestination::Album),
-                        )]
-                    })
-            }
+            )),
+            TracklistType::TopTracks(_) => None,
+            TracklistType::Tracks => album.filter(|text| !text.is_empty()).map(|title| {
+                (
+                    title.to_owned(),
+                    track.album_id.clone().map(MetadataDestination::Album),
+                )
+            }),
         };
         let artist_id = match tracklist.list_type() {
             TracklistType::TopTracks(top) => Some(top.id),
             _ => track.artist_id,
         };
-        if let Some(name) = artist.filter(|text| !text.is_empty()) {
-            subtitle.push((name.to_owned(), artist_id.map(MetadataDestination::Artist)));
-        }
-        self.update_subtitle(subtitle);
+        let artist = artist
+            .filter(|text| !text.is_empty())
+            .map(|name| (name.to_owned(), artist_id.map(MetadataDestination::Artist)));
+        self.update_subtitle(Subtitle { collection, artist });
 
         self.progress_scale
             .set_range(0.0, f64::from(track.duration_seconds.saturating_mul(1000)));
         self.progress_total_label
             .set_text(&format_time(track.duration_seconds));
+        if entry_changed {
+            self.update_progress(&Duration::ZERO);
+        }
 
         let mut available = Vec::new();
         if let Some(bits) = track.bit_depth.filter(|bits| *bits > 0) {
@@ -1342,7 +1371,11 @@ impl NowPlayingBar {
         while let Some(child) = self.subtitle_box.first_child() {
             self.subtitle_box.remove(&child);
         }
-        for (text, destination) in &subtitle {
+        for (is_artist, (text, destination)) in
+            [(false, &subtitle.collection), (true, &subtitle.artist)]
+                .into_iter()
+                .filter_map(|(artist, item)| item.as_ref().map(|item| (artist, item)))
+        {
             if self.subtitle_box.first_child().is_some() {
                 self.subtitle_box.append(
                     &gtk::Label::builder()
@@ -1385,7 +1418,16 @@ impl NowPlayingBar {
                 }
                 None => self.subtitle_box.append(&MetadataLabel::new(&label)),
             }
+            if is_artist && let Some(widget) = self.subtitle_box.last_child() {
+                widget.add_css_class("player-subtitle-artist");
+            }
         }
+        let frosted = self
+            .stack
+            .root()
+            .and_downcast::<adw::ApplicationWindow>()
+            .is_some_and(|window| window.has_css_class("frosted-style"));
+        prioritize_artist(&self.subtitle_box, frosted);
         self.subtitle.replace(subtitle);
     }
 
@@ -1451,6 +1493,23 @@ pub(super) fn fixture_metadata(bar: &NowPlayingBar) -> Vec<MetadataLabel> {
     std::iter::once(bar.title_motion.clone())
         .chain(bar.subtitle_labels())
         .collect()
+}
+
+#[cfg(test)]
+pub(super) fn fixture_progress(bar: &NowPlayingBar) -> f64 {
+    bar.progress_scale.value()
+}
+
+fn prioritize_artist(subtitle: &gtk::Box, artist_first: bool) {
+    // At most two labels with a separator. Reorder the same children so
+    // keyboard focus, metadata links and the transport geometry stay intact.
+    if let (Some(first), Some(last)) = (subtitle.first_child(), subtitle.last_child())
+        && first != last
+        && first.has_css_class("player-subtitle-artist") != artist_first
+    {
+        subtitle.reorder_child_after(&last, None::<&gtk::Widget>);
+        subtitle.reorder_child_after(&first, subtitle.last_child().as_ref());
+    }
 }
 
 fn metadata_link(label: &gtk::Label, on_click: impl Fn() + 'static) -> gtk::Button {

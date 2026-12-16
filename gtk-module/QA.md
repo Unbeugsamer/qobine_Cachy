@@ -354,9 +354,9 @@ Rücklauf und Stillstand.
   fraktionale Skalierung, Live-Wiedergabe und Now Playing mit F11/Esc prüfen.
   Die Software-Renderer der Cloud ersetzen keine NVIDIA-Messung.
 - Die x86_64-Prüfung läuft auch ohne Bildexport. Eine eigene Zeile
-  `[ui-capture]` in der letzten Commitnachricht des PR aktiviert sechs
-  synthetische PNGs aus dessen installierter Laufzeit. Der manuelle
-  Workflow mit `capture_visuals` ergänzt den Lauftextclip. Die vier
+  `[ui-capture]` in der letzten Commitnachricht des PR oder der manuelle
+  Workflow mit `capture_visuals` aktiviert die aktuell ausgewählten
+  synthetischen PNGs und den kurzen Clip aus der installierten Laufzeit. Die vier
   eigenen JPEG-Motive unter `gtk-module/qa/fusion` sind nur im Testprogramm
   enthalten. Die Pixelvergleiche verwenden weiterhin das Streifenmuster.
   [Frosted Fusion](../docs/PHASE-5A.md#frosted-fusion)
@@ -381,15 +381,37 @@ Rücklauf und Stillstand.
   sie vollständig außerhalb der Listenspalte. Bei 640 × 500 müssen
   Liste und Transport erreichbar bleiben. Glass Off, Renderer-Fallback
   und reduzierte Systembewegung gesondert prüfen.
-- Im installierten x86_64-Paket erzeugt CI sechs synthetische Aufnahmen.
-  Sie zeigen kurze und lange Titel in gleicher Größe, die Queue,
-  Now Playing am Bedienminimum und Favorite Tracks bei gewöhnlicher
-  sowie großer Fenstergröße. Der Layouttest misst die Covermitte
+- Die GTK-Fixture kann aus der installierten x86_64-Testlaufzeit
+  synthetische Aufnahmen der jeweiligen Änderung erzeugen.
+  Der Layouttest misst die Covermitte
   relativ zur Bühne, vergleicht Ankerpunkte, prüft die breite Queue
   und behält denselben Widget-Root über die Größenstufen.
   Die Pixelprobe vergleicht den lokalen Header auch bei Backdrop.
   Reale Scroll- und GPU-Leistung sowie Touch, Fokuswechsel und
   Spectacle unter KWin bleiben Teil der praktischen Abnahme.
+
+### Abschließende UI/UX-Verfeinerung
+
+- Now Playing mit 640 × 500, 1120 × 710 und 1920 × 1080 logischen Pixeln
+  öffnen. Bei offenem und geschlossenem Panel die Grenzwerte überschreiten.
+  Überlagerung, vertikale Lage und Positionsänderung der Bühne prüfen.
+  Glaseffekt, Idle-Rahmen und Folgeverhalten bei reduzierter Bewegung
+  prüfen.
+- Per Hover, Tastatur und Pin öffnen und schließen. Spielen, Auswahl,
+  Fokus und Hover getrennt beobachten. Beim Titelwechsel Queue-Markierung,
+  Titel und Zeitleiste zusammen prüfen. Ein langsamer Qobuz-Start wird
+  zusätzlich praktisch geprüft.
+- F11, Esc, Zurück und Logout aus dem echten Vollbild prüfen. Die Fixture
+  wartet auf den vom Fenstersystem gemeldeten Zustand. Unter KWin bleiben
+  die tatsächlich gezeigten Zwischenframes und die Rückkehr zur vorherigen
+  Fensterposition manuell zu prüfen.
+- Die Discover-Pfeile müssen bei Überlauf reagieren und am jeweiligen
+  Rand deaktiviert sein. Fehlende Künstlerporträts verwenden lokale
+  Initialen. Alle sechs Einstellungen am Bedienminimum öffnen.
+- Der optionale x86_64-Bildexport verwendet fünf zugeschnittene
+  Szenarien aus der installierten Testlaufzeit und einen kurzen
+  Queue-Clip mit synthetischen Inhalten. Er soll die gezielten Änderungen
+  zeigen. Er ersetzt weder die Rendererprüfungen noch die KDE-Endabnahme.
 
 ### Speicher und Ressourcen
 
