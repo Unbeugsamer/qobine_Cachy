@@ -24,6 +24,7 @@ pub mod albums_page;
 pub mod app_shell;
 pub mod appearance;
 mod artwork;
+mod audio_quality;
 use artwork::{ArtworkSize, load_picture};
 pub mod artist_detail_page;
 pub mod artists_page;

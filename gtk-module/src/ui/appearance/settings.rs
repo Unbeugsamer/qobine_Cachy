@@ -34,6 +34,7 @@ pub(super) struct Settings {
     pub(super) effects: Option<EffectStrength>,
     pub(super) glass_enabled: Option<bool>,
     pub(super) glass_intensity: Option<u8>,
+    pub(super) background_angle: u16,
     pub(super) motion: Option<Motion>,
     pub(super) metadata_scroll: Option<MetadataScroll>,
     pub(super) player_size: Option<PlayerSize>,
@@ -112,6 +113,12 @@ impl Settings {
                 .ok()
                 .and_then(|value| u8::try_from(value).ok())
                 .filter(|value| (GLASS_MIN..=GLASS_MAX).contains(value)),
+            background_angle: file
+                .integer(GROUP, "background-angle")
+                .ok()
+                .and_then(|value| u16::try_from(value).ok())
+                .filter(|value| *value <= 360)
+                .unwrap_or(super::atmosphere::DEFAULT_ANGLE),
             motion: file.string(GROUP, "motion").ok().and_then(|saved| {
                 Motion::CHOICES
                     .into_iter()
@@ -183,6 +190,7 @@ impl Settings {
         if let Some(intensity) = self.glass_intensity {
             file.set_integer(GROUP, "glass-intensity", i32::from(intensity));
         }
+        file.set_integer(GROUP, "background-angle", i32::from(self.background_angle));
         if let Some(selected) = self.metadata_scroll
             && let Some((_, id, _)) = MetadataScroll::CHOICES
                 .into_iter()
@@ -242,6 +250,25 @@ pub(super) fn choice_index<T: Copy + PartialEq>(choices: &[(T, &str)], value: T)
 mod tests {
     use super::*;
     use crate::{PROFILE_NAME, ui::design::DEFAULT_PROFILE};
+
+    #[test]
+    fn background_angle_round_trips_and_rejects_out_of_range_values() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("appearance.ini");
+        let mut settings = Settings::load(&path);
+        assert_eq!(
+            settings.background_angle,
+            super::super::atmosphere::DEFAULT_ANGLE
+        );
+        settings.background_angle = 360;
+        assert!(settings.save(&path));
+        assert_eq!(Settings::load(&path).background_angle, 360);
+        std::fs::write(&path, "[Appearance]\nbackground-angle=361\n").unwrap();
+        assert_eq!(
+            Settings::load(&path).background_angle,
+            super::super::atmosphere::DEFAULT_ANGLE
+        );
+    }
 
     #[test]
     fn glass_preserves_legacy_choices_and_new_motion_is_independent() {

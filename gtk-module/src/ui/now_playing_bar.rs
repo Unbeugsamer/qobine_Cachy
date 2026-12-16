@@ -24,6 +24,7 @@ use crate::ui::{
     album_detail_page::AlbumHeaderInfo,
     appearance::Appearance,
     artist_detail_page::ArtistHeaderInfo,
+    audio_quality::QualityMenu,
     clickable_tile,
     design::{IconSet, PlayerLayout, PlayerSize, TimelinePlacement},
     format_time, load_picture,
@@ -67,7 +68,7 @@ pub struct NowPlayingBar {
     subtitle: Rc<RefCell<Subtitle>>,
     cover: gtk::Picture,
     artwork_request: Rc<RefCell<Option<(String, gio::Cancellable)>>>,
-    quality: gtk::Label,
+    quality: QualityMenu,
     play_button: gtk::Button,
     playback_status: Rc<Cell<Status>>,
     icons: Rc<Cell<IconSet>>,
@@ -136,12 +137,8 @@ impl NowPlayingBar {
         track_info_box.append(&title_motion);
         track_info_box.append(&subtitle_box);
 
-        let quality = gtk::Label::builder()
-            .ellipsize(gtk::pango::EllipsizeMode::End)
-            .xalign(0.0)
-            .css_classes(["player-quality", "dim-label"])
-            .build();
-        track_info_box.append(&quality);
+        let quality = QualityMenu::new(controls);
+        track_info_box.append(&quality.button);
 
         let connect_button = gtk::MenuButton::builder()
             .icon_name("audio-speakers-symbolic")
@@ -871,17 +868,32 @@ impl NowPlayingBar {
                 } else {
                     bar.remove_css_class("frosted-standard");
                 }
-                if balanced && quality.parent().as_ref() != Some(output_slot.upcast_ref()) {
-                    track_info_box.remove(&quality);
-                    output_slot.prepend(&quality);
-                } else if !balanced && quality.parent().as_ref() == Some(output_slot.upcast_ref()) {
-                    output_slot.remove(&quality);
-                    track_info_box.append(&quality);
-                }
-                quality.set_halign(if balanced {
-                    gtk::Align::End
+                let compact_quality = !fullscreen && (compact || !layout.show_quality);
+                let quality_slot = if compact_quality {
+                    &output
+                } else if balanced {
+                    &output_slot
                 } else {
-                    gtk::Align::Fill
+                    &track_info_box
+                };
+                if quality.button.parent().as_ref() != Some(quality_slot.upcast_ref()) {
+                    quality.button.popdown();
+                    if let Some(parent) = quality.button.parent().and_downcast::<gtk::Box>() {
+                        parent.remove(&quality.button);
+                    }
+                    if balanced {
+                        quality_slot.prepend(&quality.button);
+                    } else {
+                        quality_slot.append(&quality.button);
+                    }
+                }
+                quality.set_compact(compact_quality);
+                quality.button.set_halign(if balanced {
+                    gtk::Align::End
+                } else if fullscreen && !floating_full {
+                    gtk::Align::Center
+                } else {
+                    gtk::Align::Start
                 });
                 playback_box.set_width_request(if balanced { 264 } else { -1 });
                 player_clamp.set_margin_top(if layout.floating { 6 } else { 0 });
@@ -976,13 +988,6 @@ impl NowPlayingBar {
                 } else {
                     gtk::Justification::Center
                 });
-                quality.set_visible(fullscreen || (!compact && layout.show_quality));
-                quality.set_xalign(if fullscreen && !floating_full {
-                    0.5
-                } else {
-                    0.0
-                });
-
                 fullscreen_button.set_icon_name(&layout.fullscreen_icon);
                 icons.set(layout.icons);
                 prev_button.set_icon_name(layout.icons.icon("media-skip-backward-symbolic"));
@@ -1269,8 +1274,7 @@ impl NowPlayingBar {
             self.track_title_label.set_text("");
             self.track_title_label.set_tooltip_text(None);
             self.update_subtitle(Subtitle::default());
-            self.quality.set_label("");
-            self.quality.set_tooltip_text(None);
+            self.quality.set_catalog(None, "");
             self.progress_scale.set_range(0.0, 1.0);
             self.progress_total_label.set_text(&format_time(0));
             self.update_progress(&Duration::ZERO);
@@ -1350,18 +1354,14 @@ impl NowPlayingBar {
         {
             available.push(format!("{rate} kHz"));
         }
-        if available.is_empty() {
-            self.quality.set_label("");
-            self.quality.set_tooltip_text(None);
+        let catalog = if available.is_empty() {
+            "Catalog · unavailable".into()
         } else {
-            let catalog = format!("Catalog · {}", available.join(" / "));
-            tooltip.push('\n');
-            tooltip.push_str(&catalog);
-            self.quality.set_label(&catalog);
-            self.quality.set_tooltip_text(Some(&format!(
-                "{catalog}\nThe audio output format is not reported."
-            )));
-        }
+            format!("Catalog · {}", available.join(" / "))
+        };
+        tooltip.push('\n');
+        tooltip.push_str(&catalog);
+        self.quality.set_catalog(Some(track.id), &catalog);
         self.track_title_label.set_tooltip_text(Some(&tooltip));
         self.update_artwork(image.as_deref());
 
@@ -1543,6 +1543,49 @@ pub(super) fn show_windowed_fixture(bar: &NowPlayingBar) {
 }
 
 #[cfg(test)]
+pub(super) fn check_quality_selection(bar: &NowPlayingBar, controls: &Controls) {
+    use controls_module::controls::{ControlCommand, StreamingConfiguration};
+    use player_module::AudioQuality;
+    let mut commands = controls.subscribe();
+    let preferences = super::audio_quality::preferences_row(controls, AudioQuality::HIFI192);
+    let list = bar.quality.button.popover().unwrap().child().unwrap();
+    let choices: Vec<_> = std::iter::successors(list.first_child(), WidgetExt::next_sibling)
+        .filter_map(|widget| widget.downcast::<gtk::CheckButton>().ok())
+        .collect();
+    assert_eq!(choices.len(), 4);
+    choices[1].set_active(true);
+    assert!(matches!(
+        commands.try_recv().unwrap(),
+        ControlCommand::StreamingConfiguration {
+            configuration: StreamingConfiguration::SetMaxAudioQuality {
+                new_quality: AudioQuality::CD
+            },
+        }
+    ));
+    controls.confirm_max_quality(AudioQuality::CD);
+    while glib::MainContext::default().pending() {
+        glib::MainContext::default().iteration(false);
+    }
+    assert_eq!(preferences.selected(), 1);
+    preferences.set_selected(2);
+    assert!(matches!(
+        commands.try_recv().unwrap(),
+        ControlCommand::StreamingConfiguration {
+            configuration: StreamingConfiguration::SetMaxAudioQuality {
+                new_quality: AudioQuality::HIFI96
+            },
+        }
+    ));
+    controls.confirm_max_quality(AudioQuality::HIFI96);
+    while glib::MainContext::default().pending() {
+        glib::MainContext::default().iteration(false);
+    }
+    assert!(choices[2].is_active());
+    assert!(commands.try_recv().is_err());
+    assert_eq!(bar.progress_scale.value().to_bits(), 5000_f64.to_bits());
+}
+
+#[cfg(test)]
 pub(super) fn check_profile_switch_playback(bar: &NowPlayingBar) {
     assert_eq!(bar.track_title_label.text(), "Layout test");
     assert_eq!(
@@ -1550,7 +1593,7 @@ pub(super) fn check_profile_switch_playback(bar: &NowPlayingBar) {
         Some(bar.icons.get().icon("media-playback-pause-symbolic")),
     );
     assert_eq!(bar.play_button.tooltip_text().as_deref(), Some("Pause"));
-    assert_eq!(bar.quality.label(), "Catalog · 24 bit / 96 kHz");
+    assert_eq!(bar.quality.catalog.label(), "Catalog · 24 bit / 96 kHz");
     assert_eq!(bar.progress_scale.value().to_bits(), 5000_f64.to_bits());
     assert_eq!(bar.volume_scale.value().to_bits(), 0.25_f64.to_bits());
     assert_eq!(bar.inline_volume.value().to_bits(), 0.25_f64.to_bits());
@@ -1561,7 +1604,7 @@ pub(super) fn check_profile_switch_playback(bar: &NowPlayingBar) {
 #[cfg(test)]
 pub(super) fn check_player_layout(bar: &NowPlayingBar, timeline_below: bool) {
     let compact = bar.cover.height_request() == 32;
-    assert_eq!(bar.quality.is_visible(), timeline_below && !compact);
+    assert_eq!(bar.quality.catalog.is_visible(), timeline_below && !compact);
     assert_eq!(
         bar.play_button.has_css_class("player-primary"),
         timeline_below
@@ -1643,7 +1686,7 @@ pub(super) fn check_playback_reset(bar: &NowPlayingBar) {
     assert!(bar.cover.paintable().is_none());
     assert!(bar.track_title_label.text().is_empty());
     assert!(bar.subtitle_box.first_child().is_none());
-    assert!(bar.quality.label().is_empty());
+    assert!(bar.quality.catalog.label().is_empty());
     assert_eq!(bar.progress_current_label.text().as_str(), format_time(0));
     assert_eq!(bar.progress_total_label.text().as_str(), format_time(0));
 }
@@ -1690,8 +1733,8 @@ pub(super) fn check_now_playing(bar: &NowPlayingBar) {
     assert_eq!(bar.track_title_label.lines(), 2);
     assert!(bar.now_playing.details.is_mapped());
     assert_eq!(bar.now_playing.details.text().lines().count(), 2);
-    assert!(bar.quality.is_mapped());
-    assert_eq!(bar.quality.label(), "Catalog · 24 bit / 96 kHz");
+    assert!(bar.quality.button.is_mapped());
+    assert_eq!(bar.quality.catalog.label(), "Catalog · 24 bit / 96 kHz");
     assert_eq!(bar.play_button.tooltip_text().as_deref(), Some("Pause"));
     assert_eq!(bar.volume_scale.value().to_bits(), 0.25_f64.to_bits());
     assert!(bar.full_volume.is_mapped());

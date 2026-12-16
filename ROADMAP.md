@@ -16,7 +16,7 @@ noch ein offizieller Qobuz-Client.
 | 2 · KDE-Integration, Bilder, Suche | Implementiert | Verbleibende Desktop-Praxistests in Phase 9 |
 | 3 · Sicherheit und Datenschutz | Schutzarchitektur und Korrekturen umgesetzt | Offene Wallet-, Rollback- und Anbieterfragen bleiben getrennt |
 | 4A · GTK-Designarchitektur, Player und Bedienung | Implementiert, wesentliche Bedienabläufe praktisch abgenommen | Einzelprüfungen in den Phasenberichten und in Phase 9 |
-| 5A · Frosted Fusion | Hintergrund- und Bedienungsfeinschliff, Phase offen | Praktische Endabnahme unter KDE Plasma und Wayland |
+| 5A · Frosted Fusion | Farbgestaltung und Audioqualität, Phase offen | Praktische Endabnahme unter KDE Plasma und Wayland |
 | 5B · Visueller Layout-Editor | Geplant | Stabile Designparameter aus 5A, separate Freigabe |
 | 5C · Mini-Player | Geplant | Gemeinsames Player- und Designmodell, separate Freigabe |
 | 5D · Lokalisierung und Einstellungen | Geplant | Sprachwahl und Begriffe klären, separate Freigabe |
@@ -127,8 +127,10 @@ Coververarbeitung ist begrenzt und ereignisbasiert. Der Ruhezustand kommt
 ohne dauerhafte dekorative Animation aus.
 
 **Phase offen.** Die adaptive Bühne und Queue aus `148458c` wurden im
-KDE-Vollbild praktisch bestätigt. Die Abnahme des neuen Fensterverlaufs,
-der Discover-Bedienung und der erweiterbaren Top Tracks steht aus.
+KDE-Vollbild praktisch bestätigt. Die Abnahme der geditherten
+Farbgestaltung, des Reglerverhaltens und der Qualitätsauswahl
+steht aus. Discover-Bedienung und erweiterbare Top Tracks gehören
+weiterhin zur praktischen Endabnahme.
 Weitere Prüfpunkte sind Fensterwechsel, unterschiedliche Größen und
 Verhalten bei Titelwechseln. Hardwarebeschleunigung auf
 einem zeitgemäßen Mittelklasse-PC ist die Referenz. Software-Rendering dient
@@ -137,7 +139,8 @@ ist vertretbar, dauerhaft hohe Last während der Wiedergabe und im Stillstand
 bleibt ein Prüfpunkt. Classic bleibt Standard. Ein späterer Wechsel erfordert
 eine Freigabe und respektiert gespeicherte Präferenzen.
 
-- [Hintergrund- und Bedienungsfeinschliff](docs/PHASE-5A.md#hintergrund--und-bedienungsfeinschliff),
+- [Farbgestaltung und Audioqualität](docs/PHASE-5A.md#farbgestaltung-und-audioqualität),
+  [Hintergrund- und Bedienungsfeinschliff](docs/PHASE-5A.md#hintergrund--und-bedienungsfeinschliff),
   [Abschließende Detailkorrekturen](docs/PHASE-5A.md#abschließende-detailkorrekturen),
   [Phasenbericht](docs/PHASE-5A.md) mit
   [Bedienkonsistenz](docs/PHASE-5A.md#bedienkonsistenz-und-immersive-now-playing),

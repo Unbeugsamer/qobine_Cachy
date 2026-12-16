@@ -11,7 +11,6 @@ use gtk4 as gtk;
 use adw::prelude::*;
 use controls_module::controls::Controls;
 use libadwaita as adw;
-use player_module::AudioQuality;
 use player_module::database::Configuration;
 use player_module::database::Database;
 use tokio::sync::mpsc;
@@ -407,40 +406,10 @@ fn audio_group(controls: Controls, configuration: &Configuration) -> adw::Prefer
     let group = adw::PreferencesGroup::new();
     group.set_title("Audio");
 
-    let initial_selected = match configuration.max_audio_quality {
-        AudioQuality::Mp3 => 0,
-        AudioQuality::CD => 1,
-        AudioQuality::HIFI96 => 2,
-        AudioQuality::HIFI192 => 3,
-    };
-
-    let quality = adw::ComboRow::new();
-    quality.set_title("Audio quality");
-
-    let model = gtk::StringList::new(&[
-        AudioQuality::Mp3.to_label_str(),
-        AudioQuality::CD.to_label_str(),
-        AudioQuality::HIFI96.to_label_str(),
-        AudioQuality::HIFI192.to_label_str(),
-    ]);
-
-    quality.set_model(Some(&model));
-    quality.set_selected(initial_selected);
-
-    quality.connect_selected_notify({
-        let controls = controls.clone();
-        move |r| {
-            let value = match r.selected() {
-                0 => AudioQuality::Mp3,
-                1 => AudioQuality::CD,
-                2 => AudioQuality::HIFI96,
-                _ => AudioQuality::HIFI192,
-            };
-            controls.set_audio_max_quality(value);
-        }
-    });
-
-    group.add(&quality);
+    group.add(&super::audio_quality::preferences_row(
+        &controls,
+        configuration.max_audio_quality,
+    ));
 
     let file_based_streaming = adw::SwitchRow::new();
     file_based_streaming.set_title("Use file based streaming");

@@ -29,6 +29,7 @@ enum Edit {
     Effects,
     Glass,
     Intensity,
+    BackgroundAngle,
     Motion,
     MetadataScroll,
     Color,
@@ -140,6 +141,32 @@ impl Appearance {
         slider.set_round_digits(0);
         slider.update_property(&[gtk::accessible::Property::Label("Glass intensity")]);
         intensity.add_suffix(&slider);
+        let angle_row = adw::ActionRow::builder()
+            .title("Background color angle")
+            .build();
+        let angle = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 360.0, 1.0);
+        angle.set_width_request(122);
+        angle.set_valign(gtk::Align::Center);
+        angle.set_draw_value(true);
+        angle.set_digits(0);
+        angle.set_format_value_func(|_, value| format!("{value:.0}°"));
+        angle.update_property(&[gtk::accessible::Property::Label("Background color angle")]);
+        let reset_angle = gtk::Button::builder()
+            .icon_name("edit-undo-symbolic")
+            .tooltip_text("Reset background angle")
+            .valign(gtk::Align::Center)
+            .css_classes(["flat"])
+            .build();
+        reset_angle.update_property(&[gtk::accessible::Property::Label("Reset background angle")]);
+        reset_angle.connect_clicked(glib::clone!(
+            #[weak]
+            angle,
+            move |_| {
+                angle.set_value(f64::from(super::atmosphere::DEFAULT_ANGLE));
+            }
+        ));
+        angle_row.add_suffix(&angle);
+        angle_row.add_suffix(&reset_angle);
         let motion = adw::ComboRow::builder()
             .title("Animation strength")
             .subtitle("Follows the system animation setting")
@@ -189,6 +216,7 @@ impl Appearance {
         materials.add(&effects);
         materials.add(&glass);
         materials.add(&intensity);
+        materials.add(&angle_row);
         materials.add(&motion);
         layout.add(&metadata_scroll);
         let materials = materials.downgrade();
@@ -263,6 +291,9 @@ impl Appearance {
         color_row
             .set_visible(active.accent_mode.resolve(settings.accent_mode) == AccentMode::Manual);
 
+        angle.set_value(f64::from(settings.background_angle));
+        angle_row.set_visible(active.glass_controls);
+        angle_row.set_sensitive(settings.glass().0);
         let edit = {
             let rows = rows.each_ref().map(glib::object::ObjectExt::downgrade);
             let color_row = color_row.downgrade();
@@ -271,6 +302,8 @@ impl Appearance {
             let intensity = intensity.downgrade();
             let slider = slider.downgrade();
             let failure = failure.downgrade();
+            let angle = angle.downgrade();
+            let angle_row = angle_row.downgrade();
             let appearance = self.clone();
             let updating = Cell::new(false);
             Rc::new(move |field| {
@@ -297,6 +330,9 @@ impl Appearance {
                 let (Some(glass), Some(intensity), Some(slider)) =
                     (glass.upgrade(), intensity.upgrade(), slider.upgrade())
                 else {
+                    return;
+                };
+                let (Some(angle), Some(angle_row)) = (angle.upgrade(), angle_row.upgrade()) else {
                     return;
                 };
                 let previous = appearance.settings.borrow().clone();
@@ -344,6 +380,11 @@ impl Appearance {
                     Edit::Intensity if active.glass_controls && settings.glass().0 => {
                         settings.glass_intensity = num_traits::cast(slider.value().round());
                     }
+                    Edit::BackgroundAngle if active.glass_controls && settings.glass().0 => {
+                        if let Some(value) = num_traits::cast(angle.value().round()) {
+                            settings.background_angle = value;
+                        }
+                    }
                     Edit::Motion if motion.is_visible() => {
                         settings.motion = selected(&active.motion.supported, &motion)
                             .copied()
@@ -389,6 +430,8 @@ impl Appearance {
                 if matches!(field, Edit::Profile | Edit::Glass) {
                     updating.set(true);
                     refresh_glass(active, &settings, &glass, &intensity, &slider);
+                    angle_row.set_visible(active.glass_controls);
+                    angle_row.set_sensitive(settings.glass().0);
                     updating.set(false);
                 }
                 color_row.set_visible(
@@ -417,6 +460,10 @@ impl Appearance {
         slider.connect_value_changed({
             let edit = edit.clone();
             move |_| edit(Edit::Intensity)
+        });
+        angle.connect_value_changed({
+            let edit = edit.clone();
+            move |_| edit(Edit::BackgroundAngle)
         });
         color.connect_rgba_notify(move |_| edit(Edit::Color));
         let presets = SizePreset::VALUES.map(|(preset, _, _)| preset);

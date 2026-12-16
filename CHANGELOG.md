@@ -2,8 +2,13 @@
 
 ## Unveröffentlicht · Phase 5A
 
-- Frosteds Fensterhintergrund verbindet Cover- und Akzentfarbe in einem
-  großflächigen diagonalen Verlauf. Discover zeigt die Pfeile neben den
+- Gegenüberliegende, statisch geditherte Frosted-Hintergrundfarben mit
+  gespeichertem Winkel und Reset.
+- Synchronisierte Schnellauswahl der maximalen Streamingqualität im
+  Player, in Now Playing und in Preferences. Getrennte Anzeige von
+  Katalog, lokalem Stream und Ausgabe. Qualitätsbezogene Cache-Zuordnung.
+
+- Discover zeigt die Pfeile neben den
   Kategorien. Vertikales Mausradscrollen über einer horizontalen
   Discover-Scrollleiste setzt das Scrollen der Seite fort.
 - Künstlerdetails zeigen bis zu zehn Top Tracks mit „Show more“ und

@@ -2,6 +2,89 @@
 
 ## Frosted Fusion
 
+### Farbgestaltung und Audioqualität
+
+Die Aufnahme vom 16. Dezember und der Start-Screenshot zeigen
+Farbstufen auch außerhalb der Covertextur. Die H.264-Aufnahme kann
+Banding verstärken. Der gleiche Effekt lässt sich in verlustfreien
+GTK-Pixeln des bisherigen Verlaufs nachvollziehen. In einem freien
+AMOLED-Ausschnitt bei 1120 × 710 logischen Pixeln sank die mediane
+horizontale Folge identischer RGB-Pixel von 26 auf 2 Pixel
+(95. Perzentil 71 → 9). Verglichen wurden dieselben synthetischen
+Cover- und Akzentfarben, Zeilen 254 bis 299 und Spalten 650 bis 969.
+Das prüft quantisierte Plateaus im gerenderten Bild. Die genaue
+Beteiligung von KWin, Display und Farbmanagement bleibt vor Ort
+zu beurteilen.
+
+- Die beiden gegenüberliegenden Farbbereiche überblenden sich über
+  eine breite gekrümmte Fläche. Die Cover- und Akzentfarben werden
+  getrennt gemischt, mit stärkerem Akzentanteil und mit schwächeren
+  Gewichten in AMOLED. Der Hintergrundfarbwinkel ist in Appearance
+  von 0 bis 360 Grad einstellbar. Reset stellt 136° wieder her.
+  `appearance.ini` speichert den Wert profilübergreifend, wirksam
+  ist er bei Frosted mit aktivem Glas.
+- Die Fläche wird in Gleitkommapräzision berechnet und mit
+  deterministischer, räumlich verteilter Rundung auf 8 Bit
+  übertragen. Pro Kanal liegt die Abweichung unter einem
+  8-Bit-Schritt. Beide Ansichten teilen eine 640 × 360 RGB-Textur
+  mit 675 KiB Nutzdaten. GSK-Upload und Renderer-Zwischenflächen
+  kommen je nach Backend hinzu. Die Berechnung läuft bei einer
+  geänderten Palette, Winkel- oder Farbschemawahl. Progress,
+  Queue und Fenstergröße verwenden die vorhandene Textur weiter.
+  Die weichgezeichnete Covertextur bildet weiterhin ihre eigene
+  Ebene in Now Playing.
+- Die Qualitätsanzeige im Player öffnet eine Auswahl mit MP3, CD,
+  Hi-Res bis 96 kHz und Hi-Res bis 192 kHz. Die bestätigte maximale
+  Qualität stammt aus der bestehenden SQLite-Konfiguration.
+  Player und Preferences übernehmen denselben bestätigten Stand.
+  Bei einem anderen aktiven Ausgabegerät bleibt der lokale
+  Grenzwert einstellbar. In der schmalen Original-Leiste kann
+  das zusätzliche Qualitätssymbol einen früheren Umbruch auslösen.
+  Der Dialog unterscheidet Katalogmetadaten und den lokalen
+  Stream. Codec und vorhandene Werte des Streams stammen aus der
+  tatsächlich akzeptierten Qobuz-Antwort. Die Session-Schnittstelle
+  liefert im vorhandenen Modell keine verlässliche Bittiefe.
+  Das Format am physischen Audioausgang und entfernte Streamdaten
+  bleiben in der Anzeige als unverfügbar gekennzeichnet.
+- Ein Qualitätswechsel wirkt auf neue Streamanfragen. Der laufende
+  Titel spielt weiter. Noch wartendes vorgepuffertes Audio wird
+  verworfen. Einen vom Sink bereits übernommenen Übergang
+  verarbeitet der Player regulär. Die Cache-Zuordnung enthält die
+  angeforderte Qualität, Streamingart und gemeldete Formatdaten.
+  Die bisherigen Cache-Dateien bleiben der bisherigen
+  Ablaufbereinigung überlassen.
+- Qobuz Connect übernimmt bestätigte Änderungen in der laufenden
+  Sitzung über seinen bestehenden Qualitätsbericht. Die bei
+  Start publizierten LAN-Discovery-Daten werden bei einer neuen
+  Registrierung aktualisiert. Der tatsächlich verfügbare Stream
+  bleibt vom Katalog, Konto und Server abhängig. Serverfehler
+  werden über die gemeinsame Wiedergabefehlerbehandlung angezeigt.
+
+Eine titelspezifische Qualität benötigt eine persistente oder
+ausdrücklich einmalige Zuordnung zur Queue-ID, eine Regel für
+Wiederholungen, Vorpufferung und den nächsten Titel sowie eine
+Connect-seitige Darstellung der Überschreibung. Qobuz bietet im
+vorhandenen Clientschema Kataloghöchstwerte und eine Antwort auf
+eine konkrete Streamanfrage. Daraus lässt sich keine zuverlässige
+Liste aller am Konto verfügbaren Formate eines Titels ableiten.
+Die titelspezifische Auswahl bleibt eine separate Erweiterung.
+
+Die bisherige Debug-Integration benötigte für einen Winkelwechsel
+unter headless Wayland mit Software-Vulkan rund 89 ms. Der isolierte
+Pixelalgorithmus mit Rust-Optimierung benötigte bei 300 Winkeln und
+Paletten im Median 7,8 ms (95. Perzentil 24,4 ms bei paralleler
+Systemlast). GTK-Upload und Bildaufbau sind im zweiten Wert nicht
+enthalten. Die GTK-Prüfung kontrolliert außerdem, dass nur eine
+Textur für beide Ansichten vorliegt und die Winkelwerte 0° und 360°
+denselben Hintergrund erzeugen. Ein früher OpenGL-Lauf erfasste
+beim Größenwechsel das alte Albumraster. Die Test-Fixture wartet
+jetzt auf den Frame, bevor sie die Spalten zählt.
+
+Hardware-Renderer unter KWin, realer Qobuz-Streamwechsel und
+Connect mit einem zweiten Gerät bleiben Teil der praktischen
+Abnahme. Die automatisierten Prüfungen verwenden synthetische
+Metadaten und Profile.
+
 ### Hintergrund- und Bedienungsfeinschliff
 
 Der Vollbildtest unter KDE Plasma bestätigte beim Stand `148458c`

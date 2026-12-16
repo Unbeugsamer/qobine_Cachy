@@ -462,6 +462,31 @@ Rücklauf und Stillstand.
   Qobuz-Reihenfolge. Einen erweiterten Titel starten, in die Queue
   übernehmen und mit „Show less“ zur Kurzliste zurückkehren.
 
+### Farbgestaltung und Audioqualität
+
+- Den Winkel zwischen 0°, 90°, 180° und 360° wechseln, zurücksetzen
+  und nach Neustart wieder prüfen. Kräftige Cover- und Akzentfarben
+  getrennt ändern. Light, Dark, AMOLED, Glasabschaltung, Vollbild
+  und 640 × 500 prüfen. Vorher und nachher dieselbe verlustfreie
+  Fixture und dieselben Farbwerte vergleichen. Referenz ist das
+  Bildartefakt von `45d2fcc`.
+- Die Qualitätsauswahl in regulärer und kompakter Leiste sowie in
+  Now Playing öffnen. Die Auswahl muss mit Preferences synchron
+  bleiben und nach Neustart erhalten sein. Bei laufendem Audio
+  prüfen, dass ein Grenzwertwechsel die Position und den aktuellen
+  Stream erhält. Den nächsten neu angeforderten Titel sowie einen
+  nahe am Titelende bereits vorgepufferten Titel prüfen.
+- Beim selben Titel unterschiedliche Qualitätsgrenzen anfordern.
+  Cache-Dateien müssen auch bei derselben gemeldeten Samplerate
+  der passenden Anforderung zugeordnet bleiben. Die Kennzeichnung
+  des Quellenformats darf nur gemeldete Felder zeigen. Das
+  Ausgabegerät und ein fremder Connect-Renderer liefern hierzu
+  keine verlässlichen Daten im GTK-Modell.
+- Reale Qobuz-Streams, Konto- und Formatgrenzen, Connect-Renderer
+  und Farbdarstellung auf KDE/Wayland und Zielhardware separat
+  praktisch prüfen. Die automatisierten Tests verwenden
+  synthetische Metadaten und isolierte Profile.
+
 ### Speicher und Ressourcen
 
 Für **Preferences → Appearance → Graphics** Automatic, OpenGL und Vulkan

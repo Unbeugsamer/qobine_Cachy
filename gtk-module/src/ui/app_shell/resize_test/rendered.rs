@@ -65,6 +65,7 @@ pub(super) fn exercise_rendered_ui(
         shell.sidebar.row_at_index(5).unwrap().widget_name(),
         "queue"
     );
+    wait_for_window_paint(window);
     let small = visible_album_columns(window);
     save("classic-standard-albums-small");
     assert!(small >= 4, "only {small} small tiles at this width");
@@ -76,7 +77,7 @@ pub(super) fn exercise_rendered_ui(
         PlayerSize::Compact,
         true,
     );
-    pump_for(Duration::from_millis(150));
+    wait_for_window_paint(window);
     let large = visible_album_columns(window);
     assert!(large < small, "{large} large and {small} small tiles");
     eprintln!(
@@ -90,7 +91,7 @@ pub(super) fn exercise_rendered_ui(
         PlayerSize::Compact,
         true,
     );
-    pump_for(Duration::from_millis(110));
+    wait_for_window_paint(window);
     assert!(visible_album_columns(window) < small);
     save("original-standard-albums-large");
 

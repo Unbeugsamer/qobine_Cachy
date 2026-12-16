@@ -5,8 +5,8 @@ use crate::ui::{
     DetailPage,
     album_detail_page::AlbumDetailPage,
     appearance::{
-        set_fixture_accent, set_fixture_colors, set_fixture_layout, set_fixture_material,
-        set_fixture_metadata_scroll,
+        set_fixture_accent, set_fixture_background_angle, set_fixture_colors, set_fixture_layout,
+        set_fixture_material, set_fixture_metadata_scroll,
     },
     artist_detail_page::ArtistDetailPage,
     design::{
@@ -2571,6 +2571,24 @@ fn check_atmosphere(
     let pink = samples();
     assert!(delta(pink[1], blue[1]) > 12);
     assert!(delta(pink[1], blue[1]) > delta(pink[0], blue[0]));
+    let backdrop = backdrop.clone().downcast::<gtk4::Picture>().unwrap();
+    let original = backdrop.paintable().unwrap();
+    player.update_progress(&Duration::from_secs(17));
+    assert_eq!(backdrop.paintable().as_ref(), Some(&original));
+    let start = Instant::now();
+    set_fixture_background_angle(appearance, 316);
+    eprintln!(
+        "Frosted angle update and texture creation: {:?}",
+        start.elapsed()
+    );
+    let reversed = samples();
+    assert!(delta(pink[0], reversed[1]) < delta(pink[0], reversed[0]));
+    assert!(delta(pink[1], reversed[0]) < delta(pink[1], reversed[1]));
+    set_fixture_background_angle(appearance, 0);
+    let zero = backdrop.paintable();
+    set_fixture_background_angle(appearance, 360);
+    assert_eq!(backdrop.paintable(), zero);
+    set_fixture_background_angle(appearance, 136);
     set_fixture_colors(appearance, ColorMode::Amoled, EffectStrength::Strong);
     let amoled = samples();
     for pixel in amoled {

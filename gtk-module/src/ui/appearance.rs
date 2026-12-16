@@ -14,6 +14,7 @@ use super::design::{
     PlayerLayout, SizePreset, WorkspaceLayout,
 };
 
+mod atmosphere;
 mod preferences;
 mod settings;
 use settings::Settings;
@@ -35,7 +36,10 @@ pub struct Appearance {
     registry: DesignRegistry,
     active_style: RefCell<Option<ActiveStyle>>,
     accent_provider: gtk::CssProvider,
-    backdrop_provider: gtk::CssProvider,
+    backdrop_angle: Cell<u16>,
+    backdrop_palette: Cell<Option<atmosphere::Palette>>,
+    backdrop_texture: RefCell<Option<gdk::Texture>>,
+    backdrops: RefCell<Vec<glib::WeakRef<gtk::Picture>>>,
     glass_provider: gtk::CssProvider,
     glass_intensity: Cell<Option<u8>>,
     motion_handlers: RefCell<Vec<glib::SignalHandlerId>>,
@@ -52,7 +56,7 @@ pub struct Appearance {
     settings: RefCell<Settings>,
     cover: glib::WeakRef<gtk::Picture>,
     cover_color: RefCell<OnceCell<Option<gdk::RGBA>>>,
-    dark_handler: Option<glib::SignalHandlerId>,
+    color_handlers: RefCell<Vec<glib::SignalHandlerId>>,
 }
 
 impl Appearance {
@@ -70,14 +74,6 @@ impl Appearance {
         let display = gtk::prelude::WidgetExt::display(window);
         let manager = adw::StyleManager::for_display(&display);
         set_class(window, "dark-scheme", manager.is_dark());
-        let dark_handler = manager.connect_dark_notify({
-            let window = window.downgrade();
-            move |manager| {
-                if let Some(window) = window.upgrade() {
-                    set_class(&window, "dark-scheme", manager.is_dark());
-                }
-            }
-        });
         let appearance = Rc::new(Self {
             window: window.downgrade(),
             display,
@@ -85,7 +81,10 @@ impl Appearance {
             registry: DesignRegistry::default(),
             active_style: RefCell::default(),
             accent_provider: gtk::CssProvider::new(),
-            backdrop_provider: gtk::CssProvider::new(),
+            backdrop_angle: Cell::new(settings.background_angle),
+            backdrop_palette: Cell::default(),
+            backdrop_texture: RefCell::default(),
+            backdrops: RefCell::default(),
             glass_provider: gtk::CssProvider::new(),
             glass_intensity: Cell::default(),
             motion_handlers: RefCell::default(),
@@ -102,7 +101,7 @@ impl Appearance {
             settings: RefCell::new(settings.clone()),
             cover: glib::WeakRef::new(),
             cover_color: RefCell::default(),
-            dark_handler: Some(dark_handler),
+            color_handlers: RefCell::default(),
         });
         gtk::style_context_add_provider_for_display(
             &appearance.display,
@@ -150,6 +149,27 @@ impl Appearance {
             );
             appearance.motion_handlers.borrow_mut().push(handler);
         }
+        let weak = Rc::downgrade(&appearance);
+        let dark = manager.connect_dark_notify(move |manager| {
+            if let Some(appearance) = weak.upgrade()
+                && let Some(window) = appearance.window.upgrade()
+            {
+                set_class(&window, "dark-scheme", manager.is_dark());
+                appearance.refresh_backdrop(&window);
+            }
+        });
+        let weak = Rc::downgrade(&appearance);
+        let accent = manager.connect_accent_color_notify(move |_| {
+            if let Some(appearance) = weak.upgrade()
+                && let Some(window) = appearance.window.upgrade()
+            {
+                appearance.refresh_backdrop(&window);
+            }
+        });
+        appearance
+            .color_handlers
+            .borrow_mut()
+            .extend([dark, accent]);
         appearance.apply(settings);
         appearance
     }
@@ -204,20 +224,42 @@ impl Appearance {
             .push(Box::new(listener));
     }
 
-    pub(super) fn backdrop(&self) -> gtk::Box {
-        let surface = gtk::Box::builder()
+    pub(super) fn backdrop(&self) -> gtk::Picture {
+        let surface = gtk::Picture::builder()
             .can_target(false)
+            .can_shrink(true)
+            .content_fit(gtk::ContentFit::Fill)
             .accessible_role(gtk::AccessibleRole::Presentation)
             .css_classes(["design-backdrop"])
             .build();
-        // Cover changes style only these decorative leaves when using a
-        // system or manual accent, rather than recalculating the library CSS.
-        #[allow(deprecated)]
-        surface.style_context().add_provider(
-            &self.backdrop_provider,
-            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 2,
-        );
+        surface.set_paintable(self.backdrop_texture.borrow().as_ref());
+        self.backdrops.borrow_mut().push(surface.downgrade());
         surface
+    }
+
+    fn refresh_backdrop(&self, window: &adw::ApplicationWindow) {
+        let palette = window
+            .has_css_class("glass-on")
+            .then(|| atmosphere::Palette {
+                angle: self.backdrop_angle.get() % 360,
+                dark: window.has_css_class("dark-scheme"),
+                amoled: window.has_css_class(AMOLED_CLASS),
+                cover: self.backdrop_tone.get(),
+                accent: self.active_color.get().unwrap_or_else(|| {
+                    adw::StyleManager::for_display(&self.display).accent_color_rgba()
+                }),
+            });
+        if self.backdrop_palette.replace(palette) == palette {
+            return;
+        }
+        let texture = palette.map(atmosphere::Palette::texture);
+        self.backdrops.borrow_mut().retain(|surface| {
+            surface.upgrade().is_some_and(|surface| {
+                surface.set_paintable(texture.as_ref());
+                true
+            })
+        });
+        self.backdrop_texture.replace(texture);
     }
 
     pub fn watch_cover(self: &Rc<Self>, picture: &gtk::Picture) {
@@ -355,6 +397,7 @@ impl Appearance {
 
         let accent_mode = profile.accent_mode.resolve(settings.accent_mode);
         self.accent_mode.set(accent_mode);
+        self.backdrop_angle.set(settings.background_angle);
         self.apply_accent(&window, accent_mode, settings.color);
         if settings.profile_id != profile.id {
             profile.id.as_ref().clone_into(&mut settings.profile_id);
@@ -401,13 +444,8 @@ impl Appearance {
         } else {
             None
         };
-        let tone = if frosted_color { sample } else { None };
-        if self.backdrop_tone.replace(tone) != tone {
-            let css = tone.map_or_else(String::new, |tone| {
-                format!(".design-backdrop {{ --frost-wash: {tone}; }}")
-            });
-            self.backdrop_provider.load_from_string(&css);
-        }
+        self.backdrop_tone
+            .set(if frosted_color { sample } else { None });
         let color = match mode {
             AccentMode::System => None,
             AccentMode::Manual => manual_color,
@@ -417,7 +455,9 @@ impl Appearance {
             color.set_alpha(1.0);
             color
         });
-        if self.active_color.replace(color) == color {
+        let previous = self.active_color.replace(color);
+        self.refresh_backdrop(window);
+        if previous == color {
             return;
         }
         let mut css = String::new();
@@ -445,8 +485,9 @@ impl Appearance {
 
 impl Drop for Appearance {
     fn drop(&mut self) {
-        if let Some(handler) = self.dark_handler.take() {
-            adw::StyleManager::for_display(&self.display).disconnect(handler);
+        let manager = adw::StyleManager::for_display(&self.display);
+        for handler in self.color_handlers.get_mut().drain(..) {
+            manager.disconnect(handler);
         }
         let gtk_settings = gtk::Settings::for_display(&self.display);
         for handler in self.motion_handlers.get_mut().drain(..) {
@@ -568,6 +609,13 @@ pub(super) fn set_fixture_accent(appearance: &Appearance, color: Option<gdk::RGB
         AccentMode::System
     });
     settings.color = color;
+    appearance.apply(settings);
+}
+
+#[cfg(test)]
+pub(super) fn set_fixture_background_angle(appearance: &Appearance, angle: u16) {
+    let mut settings = appearance.settings.borrow().clone();
+    settings.background_angle = angle;
     appearance.apply(settings);
 }
 
@@ -758,6 +806,16 @@ mod tests {
         assert!(window.has_css_class(ACCENT_CLASS));
         assert_eq!(appearance.player_layout().size, PlayerSize::Standard);
         super::super::now_playing_bar::check_player_layout(&player, true);
+        super::super::now_playing_bar::check_quality_selection(&player, &controls);
+        for expected in [
+            player_module::AudioQuality::CD,
+            player_module::AudioQuality::HIFI96,
+        ] {
+            assert!(matches!(commands.try_recv().unwrap(),
+                controls_module::controls::ControlCommand::StreamingConfiguration {
+                    configuration: controls_module::controls::StreamingConfiguration::SetMaxAudioQuality { new_quality },
+                } if new_quality == expected));
+        }
 
         settings.effects = Some(EffectStrength::Strong);
         appearance.apply(settings.clone());
@@ -771,6 +829,28 @@ mod tests {
             .and_downcast::<adw::SwitchRow>()
             .unwrap();
         let intensity = preference_row(preferences.upcast_ref(), "Glass intensity").unwrap();
+        let angle_row = preference_row(preferences.upcast_ref(), "Background color angle").unwrap();
+        let find_in_row = |kind: glib::Type| {
+            let mut queue =
+                std::collections::VecDeque::from([angle_row.clone().upcast::<gtk::Widget>()]);
+            while let Some(widget) = queue.pop_front() {
+                if widget.type_().is_a(kind) {
+                    return Some(widget);
+                }
+                queue.extend(std::iter::successors(
+                    widget.first_child(),
+                    WidgetExt::next_sibling,
+                ));
+            }
+            None
+        };
+        let angle = find_in_row(gtk::Scale::static_type())
+            .and_downcast::<gtk::Scale>()
+            .unwrap();
+        let reset_angle = find_in_row(gtk::Button::static_type())
+            .and_downcast::<gtk::Button>()
+            .unwrap();
+
         let motion = combo(preferences.upcast_ref(), "Animation strength").unwrap();
         let album_size = combo(layout_page.upcast_ref(), "Album tile size").unwrap();
         let row_size = combo(layout_page.upcast_ref(), "Track row height").unwrap();
@@ -795,6 +875,14 @@ mod tests {
         assert!(glass.is_active());
         assert!(window.has_css_class("glass-on"));
         assert!(intensity.is_sensitive());
+        assert!(angle_row.is_visible());
+        angle.set_value(270.0);
+        assert_eq!(Settings::load(&appearance.path).background_angle, 270);
+        reset_angle.emit_clicked();
+        assert_eq!(
+            Settings::load(&appearance.path).background_angle,
+            atmosphere::DEFAULT_ANGLE
+        );
         glass.set_active(false);
         assert!(!window.has_css_class("glass-on"));
         assert!(!intensity.is_sensitive());
