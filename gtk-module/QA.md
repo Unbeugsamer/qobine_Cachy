@@ -438,6 +438,30 @@ Rücklauf und Stillstand.
   prüfen. Die Beobachtung ist bisher keiner Anwendungskomponente
   eindeutig zugeordnet.
 
+### Hintergrund- und Bedienungsfeinschliff
+
+- Mit kräftigem Cover und davon abweichender manueller Akzentfarbe
+  den Verlauf in Discover, Bibliothek, Künstlerdetails und Now
+  Playing vergleichen. Bei AMOLED bleibt der Verlauf dunkler.
+  Glass Off deaktiviert die Farbkomposition. Die vier PNG-Aufnahmen
+  stammen aus der GTK-Fixture in der installierten Testlaufzeit.
+- In Discover die Pfeile am Kategorietitel und den Playlistfilter
+  am rechten Rand prüfen. Bei schmalem Fenster zurück und weiter
+  blättern und den Fokus mit Tab verfolgen.
+- Den Zeiger fest auf einer horizontalen Zeile lassen und vertikal
+  weiterdrehen, bis sich die Scrollleiste unter den Zeiger bewegt.
+  Die Vertikalposition muss weiterlaufen und die Horizontalposition
+  unverändert bleiben. Danach Umschalt+Mausrad und eine horizontale
+  Touchpad-Geste testen. Die GTK-Fixture prüft die Weiterleitung,
+  optional auch mit echten X11-Mausradereignissen aus
+  `qa/fusion/discover-wheel.c`. Den Helfer nur im isolierten Xvfb
+  mit `cc discover-wheel.c -lX11 -lXtst -o discover-wheel` bauen.
+  `QOBINE_X11_DISCOVER_WHEEL` verweist auf den ausführbaren Helfer.
+- Bei Künstlern mit höchstens zehn Top Tracks fehlt „Show more“.
+  Weitere Titel erscheinen in Zehnerschritten in der erhaltenen
+  Qobuz-Reihenfolge. Einen erweiterten Titel starten, in die Queue
+  übernehmen und mit „Show less“ zur Kurzliste zurückkehren.
+
 ### Speicher und Ressourcen
 
 Für **Preferences → Appearance → Graphics** Automatic, OpenGL und Vulkan

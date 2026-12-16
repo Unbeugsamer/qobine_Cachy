@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht · Phase 5A
 
+- Frosteds Fensterhintergrund verbindet Cover- und Akzentfarbe in einem
+  großflächigen diagonalen Verlauf. Discover zeigt die Pfeile neben den
+  Kategorien. Vertikales Mausradscrollen über einer horizontalen
+  Discover-Scrollleiste setzt das Scrollen der Seite fort.
+- Künstlerdetails zeigen bis zu zehn Top Tracks mit „Show more“ und
+  „Show less“, sofern die Künstlerantwort weitere Titel enthält.
+
 - Frosted hält das Cover beim Öffnen der Floating Queue stabil, solange
   der Platz ausreicht. Der Coverhintergrund im Querformat blendet über
   asymmetrische Verläufe in den Fenstergrund aus.

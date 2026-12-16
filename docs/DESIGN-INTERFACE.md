@@ -204,6 +204,12 @@ Hinlauf, der Faktor 1,4 für die durchschnittliche Rücklaufgeschwindigkeit
 und die Pausen sind Laufzeitparameter. Die Einstellung `metadata-scroll`
 bleibt kompatibel.
 
+Frosteds gemeinsame Fläche `design-backdrop` mischt Cover- und
+Akzentfarbe getrennt in den Fenstergrund. Der diagonale Verlauf verwendet
+dieselben Abstufungen in Haupt- und Detailansichten sowie in Now Playing.
+AMOLED mischt beide Farben schwächer ein. Die Covertextur in Now Playing
+bleibt eine eigene Ebene. Glass Off zeigt die neutrale Grundfarbe.
+
 In Frosted Now Playing bleibt die Bühnenbreite an das ganze Fenster
 gebunden. Die Floating Queue belegt ihren eigenen Bereich. Bei wenig
 Platz werden erst die Metadatenbreite und der Spaltenabstand angepasst.
@@ -211,7 +217,8 @@ Der Reveal-Fortschritt begrenzt den nutzbaren Platz auch während des
 Schließens. Der Player bleibt unabhängig davon zentriert. Die Pfeile in
 Discover nutzen die GTK-Allokationen der Karten als Scrollziele, mit
 einem kurzen Übergang bei Normal oder Enhanced und aktiver
-Systemanimation. Am Listenende hat vollständige Erreichbarkeit Vorrang
+Systemanimation. In Frosted folgt die Pfeilgruppe direkt auf den
+Kategorietitel. Am Listenende hat vollständige Erreichbarkeit Vorrang
 vor einer links bündigen Karte. Beide Verhaltensweisen sind Laufzeitlogik
 und ergänzen keine neuen gespeicherten Designparameter.
 

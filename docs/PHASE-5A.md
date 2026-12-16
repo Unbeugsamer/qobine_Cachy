@@ -2,6 +2,56 @@
 
 ## Frosted Fusion
 
+### Hintergrund- und Bedienungsfeinschliff
+
+Der Vollbildtest unter KDE Plasma bestätigte beim Stand `148458c`
+die adaptive Bühnenposition, Queue-Darstellung und Covergröße.
+Der nun bearbeitete Lichteffekt stammt aus den radialen Farbverläufen
+des gemeinsamen Fensterhintergrunds.
+
+- Frosted mischt die getrennten Cover- und Akzentfarben in einen
+  durchgehenden diagonalen Verlauf über die Fensterfläche. Die
+  Endpunkte behalten die bisherigen Mischanteile von 27 und 14
+  Prozent, in AMOLED 13 und 6 Prozent. Damit bleibt der Schwarzwert
+  bei Glass Off erhalten und die farbige AMOLED-Fläche zurückhaltend.
+  Der Verlauf reagiert auf die bestehende Farbauswahl und fügt
+  keine laufende Animation hinzu. Now Playing legt weiterhin dieselbe
+  weichgezeichnete 768 × 432 Covertextur darüber.
+- Frosted setzt die vorhandene Discover-Pfeilgruppe links neben den
+  Kategorietitel. Der Playlistfilter bleibt rechts. Classic und
+  Original behalten ihre Anordnung. Scrollziele, Zustände und
+  Bewegungsdauer entsprechen der vorigen Implementierung.
+- GTK verarbeitet vertikales Scrollen über einem horizontalen
+  Scrollbar-Regler sonst entlang der Achse des Reglers. Discover
+  leitet vertikal dominierende Eingaben in der Capture-Phase an die
+  vertikale Seitenposition weiter. Horizontale Gesten und
+  Umschalt+Mausrad bleiben bei GTK. Der Eingriff betrifft nur die
+  horizontalen Discover-Scrollleisten. Drag, Pfeile und Tastatur
+  verwenden weiterhin die bestehenden Steuerelemente.
+- `artist/page` liefert `top_tracks` als geordnete Liste. Der
+  bestehende Aufruf und der Mapper begrenzen sie nicht. Für Top
+  Tracks ist in dieser Schnittstelle keine Pagination vorgesehen.
+  Ein Abruf ohne Konto lieferte HTTP 401. Die tatsächliche
+  Antwortlänge und eine mögliche Obergrenze des Dienstes bleiben
+  ohne Sitzung unbestätigt. Das GTK-
+  Detail zeigt bis zu zehn Einträge und blendet weitere in
+  Zehnerschritten bis zu 100 sichtbaren Titeln ein. „Show less“
+  reduziert auf zehn. Beide Aktionen arbeiten auf der vorhandenen
+  Antwort. Die Zeilen behalten die Qobuz-Reihenfolge, den
+  ursprünglichen Wiedergabeindex und die bestehende Queue-Aktion.
+
+
+Die GTK-Fixture vergleicht die getrennte Wirkung von Cover- und
+Akzentwechseln im gerenderten Verlauf sowie die dunklere AMOLED-
+Mischung. Unter Xvfb blieb der Zeiger während echter Mausradereignisse
+stehen, bis die Leiste darunter lag. Dann scrollte die Seite weiter,
+während Umschalt+Mausrad die Kategorie bewegte. Mit synthetischen
+Antworten aus sieben und 23 Titeln prüft die Fixture das Ausblenden
+der Aktion, die Schritte 10 → 20 → 23 → 10, den Wiedergabeindex und
+die Track-ID beim Einreihen des letzten Titels. Farbwahrnehmung,
+Touchpad-Gesten und reale Qobuz-Künstlerdaten bleiben Punkte der
+praktischen Abnahme.
+
 ### Abschließende Detailkorrekturen
 
 Die praktische Prüfung von `8e22f9b` zeigte beim Öffnen der Floating

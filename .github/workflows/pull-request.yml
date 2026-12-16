@@ -285,15 +285,12 @@ jobs:
               git -c safe.directory="$GITHUB_WORKSPACE" log -1 --format=%B HEAD^2 | grep -Fx '[ui-capture]' >/dev/null; then
             CAPTURE_VISUALS=true
           fi
-          views=(frosted-stage-wide-idle frosted-stage-queue frosted-discover-arrows)
-          motion=stage-queue-transition
+          views=(frosted-discover-arrows frosted-atmosphere-library
+                 frosted-artist-top-tracks frosted-stage-wide-idle)
           capture_options=()
           if [[ "$CAPTURE_VISUALS" != false ]]; then
             mkdir -p "$output"
             capture=$(IFS=,; echo "${views[*]}")
-            if [[ "$CAPTURE_VISUALS" == true ]]; then
-              capture+=",$motion"
-            fi
             capture_options=(--env=QOBINE_UI_CAPTURE="$capture" --env=QOBINE_UI_SCREENSHOTS="$output")
           fi
           flatpak run --user --command=sh --socket=wayland --share=ipc \
@@ -310,25 +307,10 @@ jobs:
             for view in "${views[@]}"; do
               test -s "$output/$view.png"
             done
-            if [[ "$CAPTURE_VISUALS" == true ]]; then
-              test -s "$output/motion/$motion-00.png"
-            fi
             echo "captured=true" >>"$GITHUB_OUTPUT"
           fi
 
-      - name: Encode Frosted animation captures
-        if: steps.gtk_fixture.outputs.captured == 'true' && steps.gtk_fixture.outcome == 'success'
-        shell: bash
-        run: |
-          output="$PWD/out/ui-visuals"
-          for first_frame in "$output"/motion/*-00.png; do
-            name=${first_frame%-00.png}
-            ffmpeg -hide_banner -loglevel error -framerate 12 -i "$name-%02d.png" \
-              -vf 'scale=960:-2' -pix_fmt yuv420p -an -c:v libvpx-vp9 -b:v 0 -crf 30 "$name.webm"
-          done
-          rm "$output"/motion/*.png
-
-      - name: Upload Frosted screenshots and animations
+      - name: Upload Frosted screenshots
         if: ${{ !cancelled() && steps.gtk_fixture.outputs.captured == 'true' && steps.gtk_fixture.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
