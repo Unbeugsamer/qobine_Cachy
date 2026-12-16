@@ -93,6 +93,7 @@ impl NowPlayingView {
     pub(super) fn new<F>(
         controls: &Controls,
         cover: &gtk::Picture,
+        columns: &gtk::Box,
         request_favorite: impl Fn(u32, bool) -> F + 'static,
     ) -> Self
     where
@@ -187,8 +188,8 @@ impl NowPlayingView {
         let body = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(16)
-            .margin_start(16)
-            .margin_end(16)
+            .margin_start(super::stage::STAGE_INSET)
+            .margin_end(super::stage::STAGE_INSET)
             .margin_top(16)
             .margin_bottom(24)
             .valign(gtk::Align::Center)
@@ -226,7 +227,7 @@ impl NowPlayingView {
         let stage_input = Rc::new(super::stage::StageInput::default());
         let queue_panel = super::stage::QueuePanel::new(&stage_input);
         let scrolling_stage = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        scrolling_stage.set_layout_manager(Some(super::stage::StageLayout::for_content(&content)));
+        scrolling_stage.set_layout_manager(Some(super::stage::StageLayout::for_columns(columns)));
         scrolling_stage.set_vexpand(true);
         scrolling_stage.append(&scroll);
         scrolling_stage.append(&queue_panel.slot);
@@ -440,9 +441,7 @@ fn queue_button(queue: &gio::ListStore, controls: &Controls) -> (gtk::MenuButton
                     .build()
             };
             let headline = gtk::Box::new(gtk::Orientation::Horizontal, 5);
-            let indicator = gtk::Image::from_icon_name("media-playback-start-symbolic");
-            indicator.set_accessible_role(gtk::AccessibleRole::Presentation);
-            indicator.add_css_class("stage-queue-current-icon");
+            let indicator = super::super::queue::current_track_icon();
             headline.append(&indicator);
             let title = label();
             title.set_hexpand(true);

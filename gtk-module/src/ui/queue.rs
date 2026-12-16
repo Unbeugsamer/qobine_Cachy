@@ -248,18 +248,12 @@ fn refresh_rows(
     items: &[QueueItem],
     rows_by_queue_id: &RefCell<HashMap<u64, gtk::ListBoxRow>>,
 ) {
-    let mut playing_row = None;
-
     for item in items {
         let Some(row) = rows_by_queue_id.borrow().get(&item.queue_id).cloned() else {
             continue;
         };
 
         apply_track_status_to_row(&row, &item.track);
-
-        if is_playing(&item.track) {
-            playing_row = Some(row);
-        }
     }
 
     for (wanted_index, item) in items.iter().enumerate() {
@@ -277,12 +271,6 @@ fn refresh_rows(
             listbox.remove(&row);
             listbox.insert(&row, wanted_index);
         }
-    }
-
-    if let Some(row) = playing_row {
-        listbox.select_row(Some(&row));
-    } else {
-        listbox.unselect_all();
     }
 }
 
@@ -306,6 +294,7 @@ fn build_queue_row(
         &owned_playlists.borrow(),
     );
 
+    row.add_css_class("playback-queue-row");
     if let Some(child) = row.child()
         && let Ok(hbox) = child.downcast::<gtk::Box>()
     {
@@ -317,6 +306,21 @@ fn build_queue_row(
             .build();
         remove_btn.update_property(&[gtk::accessible::Property::Label("Remove from queue")]);
 
+        let indicator = current_track_icon();
+        indicator.set_visible(false);
+        hbox.insert_child_after(&indicator, hbox.first_child().as_ref());
+        super::frosted::observe_window(
+            &row,
+            glib::clone!(
+                #[weak]
+                row,
+                #[weak]
+                indicator,
+                move |window| indicator.set_visible(
+                    window.has_css_class("frosted-style") && row.has_css_class("current-track")
+                )
+            ),
+        );
         hbox.append(&remove_btn);
         remove_btn.set_widget_name("queue-remove-button");
     }
@@ -325,16 +329,40 @@ fn build_queue_row(
 }
 
 fn apply_track_status_to_row(row: &gtk::ListBoxRow, track: &Track) {
-    if is_playing(track) {
+    let current = is_playing(track);
+    if current {
         row.add_css_class("current-track");
+        row.update_property(&[gtk::accessible::Property::Description("Current track")]);
     } else {
         row.remove_css_class("current-track");
+        row.reset_property(gtk::AccessibleProperty::Description);
+    }
+    if let Some(indicator) = row
+        .child()
+        .and_then(|child| child.first_child())
+        .and_then(|cover| cover.next_sibling())
+        .filter(|child| child.has_css_class("queue-current-icon"))
+    {
+        indicator.set_visible(
+            current
+                && row
+                    .root()
+                    .and_downcast::<libadwaita::ApplicationWindow>()
+                    .is_some_and(|window| window.has_css_class("frosted-style")),
+        );
     }
     if is_played(track) {
         row.add_css_class("played-track");
     } else {
         row.remove_css_class("played-track");
     }
+}
+
+pub(super) fn current_track_icon() -> gtk::Image {
+    let icon = gtk::Image::from_icon_name("media-playback-start-symbolic");
+    icon.set_accessible_role(gtk::AccessibleRole::Presentation);
+    icon.add_css_class("queue-current-icon");
+    icon
 }
 
 const fn is_playing(track: &Track) -> bool {

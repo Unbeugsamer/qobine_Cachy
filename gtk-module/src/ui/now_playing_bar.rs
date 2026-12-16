@@ -494,7 +494,6 @@ impl NowPlayingBar {
             .build();
         let artwork_layout = gtk::Box::builder()
             .orientation(gtk::Orientation::Horizontal)
-            .homogeneous(true)
             .hexpand(true)
             .css_classes(["stage-columns"])
             .build();
@@ -579,7 +578,13 @@ impl NowPlayingBar {
             .vexpand(false)
             .build();
 
-        let now_playing = NowPlayingView::new(controls, &cover, request_favorite);
+        artwork_layout.set_layout_manager(Some(stage::StageColumns::new(&text_column)));
+        title_label.connect_label_notify(glib::clone!(
+            #[weak]
+            artwork_layout,
+            move |_| artwork_layout.queue_resize()
+        ));
+        let now_playing = NowPlayingView::new(controls, &cover, &artwork_layout, request_favorite);
         let set_stage_size = glib::clone!(
             #[weak(rename_to = cover_clamp)]
             clamp,
@@ -926,7 +931,6 @@ impl NowPlayingBar {
                 cover.set_size_request(cover_min, cover_min);
                 placeholder.set_pixel_size(if fullscreen { 64 } else { 20 });
                 left_box.set_spacing(gap);
-                artwork_layout.set_spacing(gap);
                 content.set_child_spacing(gap);
                 controls_box.set_spacing(gap / 2);
                 controls_box.set_valign(gtk::Align::Center);

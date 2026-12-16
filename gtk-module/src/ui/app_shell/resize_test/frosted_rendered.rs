@@ -170,21 +170,21 @@ pub(super) fn exercise(
         check_header(window, heading, tools);
         if view == "classic-discover" {
             resize_fixture(window, 640, 500);
-            let shelf = widgets_with_class(window, "discover-album-shelf")
+            let carousel = widgets_with_class(window, "discover-album-shelf")
                 .remove(0)
                 .downcast::<gtk4::ScrolledWindow>()
                 .unwrap();
-            let cover = descendants(shelf.upcast_ref())
+            let cover = descendants(carousel.upcast_ref())
                 .into_iter()
                 .find(|widget| widget.has_css_class("library-cover"))
                 .unwrap();
             let title = cover.next_sibling().and_downcast::<gtk4::Label>().unwrap();
             assert!(title.wraps());
             assert_eq!(title.lines(), 2);
-            let horizontal = shelf.hadjustment();
+            let horizontal = carousel.hadjustment();
             horizontal.set_value(horizontal.lower());
             wait_for_window_paint(window);
-            let first_x = cover.compute_bounds(&shelf).unwrap().x();
+            let first_x = cover.compute_bounds(&carousel).unwrap().x();
             assert!(
                 first_x >= 0.0,
                 "first Discover cover clipped at scroll origin"
@@ -198,14 +198,43 @@ pub(super) fn exercise(
             let previous = button(controls.first_child());
             assert!(next.is_sensitive() && !previous.is_sensitive());
             next.emit_clicked();
-            assert!(horizontal.value() > horizontal.lower());
+            wait_for("Discover arrow advances", || {
+                horizontal.value() > horizontal.lower()
+            });
+            pump_for(Duration::from_millis(220));
+            let row = carousel
+                .child()
+                .and_downcast::<gtk4::Viewport>()
+                .unwrap()
+                .child()
+                .unwrap();
+            let starts: Vec<_> =
+                std::iter::successors(row.first_child(), gtk4::Widget::next_sibling)
+                    .filter_map(|card| card.compute_bounds(&row))
+                    .map(|card| f64::from(card.x()))
+                    .collect();
+            assert!(
+                starts.iter().any(|x| (horizontal.value() - x).abs() <= 1.0),
+                "arrow offset {}, card positions {starts:?}, scroll end {end}",
+                horizontal.value()
+            );
             previous.emit_clicked();
-            assert_eq!(horizontal.value(), horizontal.lower());
+            wait_for("Discover returns to first card", || {
+                horizontal.value() == horizontal.lower()
+            });
             horizontal.set_value(end);
             assert!(!next.is_sensitive());
+            assert!(previous.is_sensitive());
             wait_for_window_paint(window);
-            assert!(cover.compute_bounds(&shelf).unwrap().x() < 0.0);
+            assert!(cover.compute_bounds(&carousel).unwrap().x() < 0.0);
+            let settings = window.settings();
+            let system_motion = settings.is_gtk_enable_animations();
+            settings.set_gtk_enable_animations(false);
+            previous.emit_clicked();
+            assert!(horizontal.value() < end);
+            settings.set_gtk_enable_animations(system_motion);
             horizontal.set_value(horizontal.lower());
+            save("frosted-discover-arrows");
 
             let scroller = shell
                 .stack
@@ -272,6 +301,11 @@ pub(super) fn exercise(
     });
     check_header(window, "Queue", true);
     paint_track_rows(window);
+    let icons = widgets_with_class(window, "queue-current-icon");
+    assert_eq!(icons.len(), 1);
+    let row = icons[0].ancestor(gtk4::ListBoxRow::static_type()).unwrap();
+    assert!(row.has_css_class("current-track"));
+    assert!(!row.state_flags().contains(gtk4::StateFlags::SELECTED));
     save("frosted-queue-light-off");
 
     set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Strong);
@@ -372,6 +406,7 @@ pub(super) fn exercise(
     set_fixture_cover(player, &cover_motif(0));
     set_fixture_cover(player, &fixture_art(0));
     check_stage_controls(window, player, &tracks, &long_title, &save);
+    set_fixture_cover(player, &cover_motif(3));
     check_wide_stage(window, player, &save);
     resize_fixture(window, 640, 500);
     wait_for_window_paint(window);
@@ -399,6 +434,20 @@ pub(super) fn exercise(
         window.renderer().unwrap().type_().name()
     );
     check_mask(&layer);
+    if std::env::var_os("QOBINE_COVER_BENCH").is_some() {
+        let covers: Vec<_> = (0..15).map(|i| cover_motif(i % 3)).collect();
+        let mut time = Vec::new();
+        for cover in covers {
+            let start = Instant::now();
+            set_fixture_cover(player, &cover);
+            time.push(start.elapsed());
+        }
+        time.sort();
+        eprintln!(
+            "Cover generation median {:?}, range {:?}–{:?}",
+            time[7], time[0], time[14]
+        );
+    }
     let first = layer.paintable();
     player.update_progress(&Duration::from_secs(103));
     pump_for(Duration::from_millis(100));
@@ -545,57 +594,89 @@ fn check_wide_stage(window: &adw::ApplicationWindow, player: &NowPlayingBar, sav
         check_centered_stage(window);
     }
     let wide_cover = fixture_cover_width(player);
-    let bounds = || columns.compute_bounds(window).unwrap();
-    let closed = bounds();
-    save("frosted-stage-wide-idle");
     assert!(
         wide_cover > crate::ui::frosted::STAGE_SIZES.2,
         "wide cover {wide_cover}"
     );
+    let cover = widgets_with_class(window, "player-cover").remove(0);
+    let footer = widgets_with_class(window, "now-playing-footer").remove(0);
+    let metadata = widgets_with_class(window, "stage-metadata-viewport").remove(0);
     let queue_button = widgets_with_class(window, "stage-queue-toggle")
         .remove(0)
         .downcast::<gtk4::ToggleButton>()
         .unwrap();
-    stage_key(window, gdk::Key::Tab);
-    queue_button.grab_focus();
-    record_motion(window, "stage-queue-transition", || {
-        queue_button.emit_clicked()
-    });
-    pump_for(Duration::from_millis(250));
-    if let Some(panel) = widgets_with_class(window, "stage-queue").first() {
-        eprintln!(
-            "Frosted wide queue bounds {:?}",
-            panel.compute_bounds(window)
+    // 1536x864 is the logical size of a 1080p output at 125% scaling.
+    for (width, height) in [(640, 500), (1120, 710), (1536, 864), (1920, 1080)] {
+        resize_fixture(window, width, height);
+        wait_for_window_paint(window);
+        let bounds = || cover.compute_bounds(window).unwrap();
+        let closed = bounds();
+        let controls = footer.compute_bounds(window).unwrap();
+        if width == 1920 {
+            save("frosted-stage-wide-idle");
+        }
+
+        let frames = Rc::new(RefCell::new(Vec::new()));
+        let tick = window.add_tick_callback({
+            let frames = frames.clone();
+            let cover = cover.clone();
+            move |window, _| {
+                frames
+                    .borrow_mut()
+                    .push(cover.compute_bounds(window).unwrap());
+                glib::ControlFlow::Continue
+            }
+        });
+        stage_key(window, gdk::Key::Tab);
+        queue_button.grab_focus();
+        if width == 1920 {
+            record_motion(window, "stage-queue-transition", || {
+                queue_button.emit_clicked()
+            });
+        } else {
+            queue_button.emit_clicked();
+        }
+        pump_for(Duration::from_millis(320));
+        check_centered_stage(window);
+        let opened = bounds();
+        let panel = widgets_with_class(window, "stage-queue").remove(0);
+        let panel = panel.compute_bounds(window).unwrap();
+        let text = metadata.compute_bounds(window).unwrap();
+        assert!(
+            text.x() + text.width() <= panel.x() + 1.0,
+            "{text:?} overlaps {panel:?}"
         );
+        assert!(opened.x() + opened.width() <= text.x());
+        assert_eq!(footer.compute_bounds(window).unwrap(), controls);
+        eprintln!(
+            "Stage {}x{} cover {closed:?} -> {opened:?}",
+            window.width(),
+            window.height()
+        );
+
+        if width == 1920 {
+            save("frosted-stage-queue");
+        }
+        assert!(stage_escape(window));
+        pump_for(Duration::from_millis(320));
+        tick.remove();
+        assert!(widgets_with_class(window, "stage-queue").is_empty());
+        assert_eq!(closed, bounds());
+        let frames = frames.borrow();
+        assert!(frames.len() >= 3);
+        if width >= 1536 {
+            for frame in frames.iter() {
+                assert!(
+                    (frame.x() - closed.x()).abs() <= 1.0,
+                    "{closed:?} -> {frame:?}"
+                );
+                assert!(
+                    (frame.width() - closed.width()).abs() <= 1.0,
+                    "{closed:?} -> {frame:?}"
+                );
+            }
+        }
     }
-    wait_for("wide stage reserves queue width", || {
-        widgets_with_class(window, "stage-queue")
-            .first()
-            .is_some_and(|panel| {
-                panel
-                    .compute_bounds(window)
-                    .is_some_and(|bounds| bounds.width() >= 309.0)
-            })
-    });
-    pump_for(Duration::from_millis(250));
-    check_centered_stage(window);
-    let opened = bounds();
-    let panel = widgets_with_class(window, "stage-queue").remove(0);
-    let panel = panel.compute_bounds(window).unwrap();
-    assert!(opened.x() + opened.width() <= panel.x() + 1.0);
-    assert!(
-        (closed.x() - opened.x()).abs() < panel.width() * 0.4,
-        "queue displacement: stage {closed:?} → {opened:?}, queue {panel:?}",
-    );
-    eprintln!(
-        "Frosted wide stage horizontal shift {:.0} px",
-        (closed.x() - opened.x()).abs()
-    );
-    save("frosted-stage-queue");
-    assert!(stage_escape(window));
-    wait_for("wide queue closes", || {
-        widgets_with_class(window, "stage-queue").is_empty()
-    });
     assert_eq!(roots.get(), 0);
     eprintln!("Frosted cover {normal_cover} → {wide_cover}");
 }
@@ -1515,6 +1596,8 @@ fn check_stage_controls(
     let leave = || motion.emit_by_name::<()>("leave", &[]);
     enter();
     wait_for("queue opens after hover", panel_open);
+    let hint = widgets_with_class(window, "stage-queue-hint").remove(0);
+    assert_eq!(hint.tooltip_text().as_deref(), Some("Close playback queue"));
     assert!(stage_escape(window));
     wait_for("Escape closes hovered queue", || !panel_open());
     pump_for(Duration::from_millis(330));
@@ -1527,6 +1610,7 @@ fn check_stage_controls(
     wait_for("queue reopens after leaving and re-entering", panel_open);
     leave();
     wait_for("queue hides after pointer leaves", || !panel_open());
+    assert_eq!(hint.tooltip_text().as_deref(), Some("Show playback queue"));
 
     let hint = widgets_with_class(window, "stage-queue-hint")
         .remove(0)
@@ -1565,7 +1649,6 @@ fn check_stage_controls(
         "{text:?} intersects queue at {panel_x}"
     );
     assert!(reserved_anchors.0.x() + reserved_anchors.0.width() <= panel_x);
-    assert_ne!(reserved_anchors, original_anchors);
     let duration = descendants(&panel)
         .into_iter()
         .find(|widget| widget.has_css_class("stage-queue-duration"))
@@ -1582,7 +1665,7 @@ fn check_stage_controls(
         0.0
     );
     wait_for("queue marks the new title", || {
-        let icons = widgets_with_class(window, "stage-queue-current-icon");
+        let icons = widgets_with_class(window, "queue-current-icon");
         icons.len() == 1
             && icons[0]
                 .parent()
@@ -1673,8 +1756,8 @@ fn check_minimum_stage_queue(
         .unwrap();
     assert_eq!(fade.transition_duration(), 0);
     assert_eq!(slide.transition_duration(), 0);
-    let columns = widgets_with_class(window, "stage-columns").remove(0);
-    let bounds_columns = columns.compute_bounds(window).unwrap();
+    let metadata = widgets_with_class(window, "stage-metadata-viewport").remove(0);
+    let bounds_columns = metadata.compute_bounds(window).unwrap();
     assert!(
         bounds_columns.x() + bounds_columns.width() <= panel.compute_bounds(window).unwrap().x()
     );
@@ -1706,15 +1789,22 @@ fn check_minimum_stage_queue(
 
 fn check_mask(layer: &gtk4::Picture) {
     let texture = layer.paintable().and_downcast::<gdk::Texture>().unwrap();
-    assert_eq!((texture.width(), texture.height()), (320, 320));
+    assert_eq!((texture.width(), texture.height()), (768, 432));
     let mut downloader = gdk::TextureDownloader::new(&texture);
     downloader.set_format(gdk::MemoryFormat::R8g8b8a8);
     let (pixels, stride) = downloader.download_bytes();
     let alpha = |x: usize, y: usize| pixels.as_ref()[y * stride + x * 4 + 3];
     assert_eq!(alpha(0, 0), 0);
-    assert_eq!(alpha(319, 319), 0);
-    assert!(alpha(160, 160) > alpha(280, 160));
-    assert!(alpha(280, 160) > alpha(317, 160));
+    assert_eq!(alpha(767, 431), 0);
+    assert!(alpha(384, 216) > alpha(590, 216));
+    assert!(alpha(590, 216) > alpha(758, 216));
+    assert!(alpha(180, 95) > 40, "cover still reaches the diagonal");
+    assert!(alpha(384, 416) < 30, "cover fades into the lower edge");
+    assert_ne!(
+        alpha(180, 216),
+        alpha(587, 216),
+        "horizontal fade is asymmetric"
+    );
 }
 
 fn check_dock(shell: &AppShell, window: &adw::ApplicationWindow, compact: bool) {
@@ -2060,7 +2150,8 @@ fn cover_motif(variant: usize) -> gdk::MemoryTexture {
             [249, 218, 183],
             [255, 249, 224],
         ],
-        [[20, 23, 49], [152, 62, 70], [238, 126, 62], [253, 229, 176]],
+        [[91, 4, 17], [164, 13, 30], [238, 40, 35], [255, 195, 160]],
+        [[35, 2, 20], [155, 2, 18], [230, 15, 21], [254, 113, 90]],
     ][variant];
     let pixels = (0..SIZE)
         .flat_map(|y| {

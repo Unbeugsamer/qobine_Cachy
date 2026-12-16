@@ -1,11 +1,18 @@
-use std::{cell::RefCell, fmt, future::Future, rc::Rc, sync::Arc};
+use std::{
+    cell::{Cell, RefCell},
+    fmt,
+    future::Future,
+    rc::Rc,
+    sync::Arc,
+};
 
 use futures_util::{
     future::{Either, select},
     pin_mut,
 };
-use gtk::{gio, glib, prelude::*};
+use gtk::{gio, glib};
 use gtk4 as gtk;
+use libadwaita::{self as adw, prelude::*};
 
 use controls_module::models::{AlbumSimple, Genre, PlaylistSimple, PlaylistTag};
 use player_module::client::{GenrePlaylistSlug, StreamClient};
@@ -611,8 +618,26 @@ fn append_shelf_controls(header: &gtk::Box, shelf: &gtk::Widget) {
     let Some(shelf) = shelf.downcast_ref::<gtk::ScrolledWindow>() else {
         return;
     };
+    let Some(row) = shelf
+        .child()
+        .and_downcast::<gtk::Viewport>()
+        .and_then(|viewport| viewport.child())
+    else {
+        return;
+    };
     let adjustment = shelf.hadjustment();
-    let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    let animation = Rc::new(RefCell::new(None::<adw::TimedAnimation>));
+    let animating = Rc::new(Cell::new(false));
+    let pause = {
+        let animation = animation.clone();
+        move || {
+            let previous = animation.take();
+            if let Some(previous) = previous {
+                previous.pause();
+            }
+        }
+    };
+    let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     buttons.set_visible(false);
     buttons.add_css_class("discover-shelf-controls");
     let previous = gtk::Button::from_icon_name("go-previous-symbolic");
@@ -627,8 +652,68 @@ fn append_shelf_controls(header: &gtk::Box, shelf: &gtk::Widget) {
         button.connect_clicked(glib::clone!(
             #[weak]
             adjustment,
+            #[weak]
+            row,
+            #[weak]
+            shelf,
+            #[strong]
+            animation,
+            #[strong]
+            animating,
+            #[strong]
+            pause,
             move |_| {
-                adjustment.set_value(adjustment.value() + direction * adjustment.page_size() * 0.8);
+                let origin = animation
+                    .borrow()
+                    .as_ref()
+                    .map_or_else(|| adjustment.value(), adw::TimedAnimation::value_to);
+                pause();
+                let cards = std::iter::successors(row.first_child(), gtk::Widget::next_sibling)
+                    .filter(WidgetExt::should_layout)
+                    .filter_map(|card| card.compute_bounds(&row))
+                    .map(|bounds| f64::from(bounds.x()) + adjustment.lower());
+                let end = (adjustment.upper() - adjustment.page_size()).max(adjustment.lower());
+                let target = shelf_target(
+                    cards,
+                    origin,
+                    adjustment.lower(),
+                    end,
+                    adjustment.page_size(),
+                    direction,
+                );
+                let motion = shelf
+                    .root()
+                    .and_downcast::<adw::ApplicationWindow>()
+                    .is_some_and(|window| {
+                        window.has_css_class("motion-normal")
+                            || window.has_css_class("motion-enhanced")
+                    });
+                if !motion || (target - adjustment.value()).abs() <= 1.0 {
+                    adjustment.set_value(target);
+                    return;
+                }
+                let callback = adw::CallbackAnimationTarget::new(glib::clone!(
+                    #[weak]
+                    adjustment,
+                    #[strong]
+                    animating,
+                    move |value| {
+                        animating.set(true);
+                        adjustment.set_value(value);
+                        animating.set(false);
+                    }
+                ));
+                let next =
+                    adw::TimedAnimation::new(&shelf, adjustment.value(), target, 180, callback);
+                next.set_easing(adw::Easing::EaseOutCubic);
+                let running = Rc::downgrade(&animation);
+                next.connect_done(move |_| {
+                    if let Some(running) = running.upgrade() {
+                        running.take();
+                    }
+                });
+                animation.replace(Some(next.clone()));
+                next.play();
             }
         ));
         buttons.append(button);
@@ -649,8 +734,70 @@ fn append_shelf_controls(header: &gtk::Box, shelf: &gtk::Widget) {
             }
         }
     };
-    adjustment.connect_changed(refresh.clone());
-    adjustment.connect_value_changed(refresh);
+    refresh(&adjustment);
+    adjustment.connect_changed({
+        let pause = pause.clone();
+        let refresh = refresh.clone();
+        move |adjustment| {
+            pause();
+            refresh(adjustment);
+        }
+    });
+    adjustment.connect_value_changed({
+        let pause = pause.clone();
+        move |adjustment| {
+            // Touchpad, keyboard and scrollbars keep their normal GTK behavior.
+            if !animating.get() {
+                pause();
+            }
+            refresh(adjustment);
+        }
+    });
+    super::frosted::observe_window(shelf, {
+        let pause = pause.clone();
+        move |window| {
+            if !window.has_css_class("motion-normal") && !window.has_css_class("motion-enhanced") {
+                pause();
+            }
+        }
+    });
+    shelf.connect_unmap(move |_| pause());
+}
+
+fn shelf_target(
+    cards: impl Iterator<Item = f64>,
+    current: f64,
+    start: f64,
+    end: f64,
+    page: f64,
+    direction: f64,
+) -> f64 {
+    let edge = if direction > 0.0 { end } else { start };
+    if direction < 0.0 && current - page <= start {
+        return start;
+    }
+    cards
+        .map(|card| (card, (card - current) * direction))
+        .filter(|&(card, step)| step > 1.0 && (card - edge) * direction < 0.0)
+        // Prefer the last edge within one viewport. If even one card is
+        // wider than the viewport, use the next available edge.
+        .min_by(|&(_, a), &(_, b)| {
+            (a > page)
+                .cmp(&(b > page))
+                .then_with(|| (a - page).abs().total_cmp(&(b - page).abs()))
+        })
+        .map_or(edge, |(card, _)| card)
+}
+
+#[test]
+fn shelf_navigation_respects_card_edges_and_final_items() {
+    let cards = || [0.0, 120.0, 270.0, 394.0, 530.0, 638.0].into_iter();
+    assert_eq!(shelf_target(cards(), 0.0, 0.0, 480.0, 260.0, 1.0), 120.0);
+    assert_eq!(shelf_target(cards(), 120.0, 0.0, 480.0, 260.0, 1.0), 270.0);
+    assert_eq!(shelf_target(cards(), 270.0, 0.0, 480.0, 260.0, 1.0), 394.0);
+    assert_eq!(shelf_target(cards(), 394.0, 0.0, 480.0, 260.0, 1.0), 480.0);
+    assert_eq!(shelf_target(cards(), 480.0, 0.0, 480.0, 260.0, -1.0), 270.0);
+    assert_eq!(shelf_target(cards(), 120.0, 0.0, 480.0, 260.0, -1.0), 0.0);
 }
 
 #[derive(Debug, Clone)]

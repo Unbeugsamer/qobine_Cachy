@@ -58,13 +58,27 @@ glib::wrapper! {
         @extends gtk::LayoutManager;
 }
 
+pub(super) const STAGE_INSET: i32 = 16;
+const COLUMN_GAP: i32 = 24;
+const MIN_COVER: i32 = 120;
+
+fn allocate_at(child: &gtk::Widget, x: i32, width: i32, height: i32) {
+    let x = num_traits::cast(x).unwrap_or_default();
+    child.allocate(
+        width,
+        height,
+        -1,
+        Some(gtk::gsk::Transform::new().translate(&gtk::graphene::Point::new(x, 0.0))),
+    );
+}
+
 mod stage_layout {
-    use gtk::{graphene, gsk, prelude::*, subclass::prelude::*};
+    use gtk::{prelude::*, subclass::prelude::*};
     use gtk4 as gtk;
 
     #[derive(Default)]
     pub struct StageLayout {
-        pub(super) content: glib::WeakRef<libadwaita::Clamp>,
+        pub(super) columns: glib::WeakRef<gtk::Box>,
     }
 
     #[glib::object_subclass]
@@ -81,40 +95,39 @@ mod stage_layout {
             &self,
             widget: &gtk::Widget,
             orientation: gtk::Orientation,
-            _size: i32,
+            size: i32,
         ) -> (i32, i32, i32, i32) {
-            // The workspace supplies the window minimum. An expanding queue
-            // must not change that minimum or negotiate a resize with KWin.
+            // The queue never participates in the window size request.
             widget
                 .first_child()
-                .map_or((0, 0, -1, -1), |stage| stage.measure(orientation, -1))
+                .map_or((0, 0, -1, -1), |stage| stage.measure(orientation, size))
         }
 
         fn allocate(&self, widget: &gtk::Widget, width: i32, height: i32, _baseline: i32) {
             let Some(stage) = widget.first_child() else {
                 return;
             };
-            let Some(queue) = stage.next_sibling().filter(WidgetExt::should_layout) else {
-                stage.allocate(width, height, -1, None);
-                return;
-            };
-            let queue_width = queue.measure(gtk::Orientation::Horizontal, -1).1.min(width);
-            let max_stage = self
-                .content
-                .upgrade()
-                .map_or(width, |clamp| clamp.maximum_size());
-            let (stage_x, stage_width) = super::stage_bounds(width, queue_width, max_stage);
-            let allocate = |child: &gtk::Widget, x, width| {
-                let x = num_traits::cast(x).unwrap_or_default();
-                child.allocate(
-                    width,
+            let queue = stage.next_sibling().filter(WidgetExt::should_layout);
+            let queue_width = queue.as_ref().map_or(0, |queue| {
+                queue.measure(gtk::Orientation::Horizontal, -1).1.min(width)
+            });
+            if let Some(columns) = self.columns.upgrade()
+                && let Some(layout) = columns
+                    .layout_manager()
+                    .and_downcast::<super::StageColumns>()
+                && layout.imp().viewport.replace((width, queue_width)) != (width, queue_width)
+            {
+                columns.queue_resize();
+            }
+            stage.allocate(width, height, -1, None);
+            if let Some(queue) = queue {
+                super::allocate_at(
+                    &queue,
+                    width.saturating_sub(queue_width),
+                    queue_width,
                     height,
-                    -1,
-                    Some(gsk::Transform::new().translate(&graphene::Point::new(x, 0.0))),
                 );
-            };
-            allocate(&stage, stage_x, stage_width);
-            allocate(&queue, width.saturating_sub(queue_width), queue_width);
+            }
         }
     }
 }
@@ -125,40 +138,132 @@ glib::wrapper! {
 }
 
 impl StageLayout {
-    pub(super) fn for_content(content: &libadwaita::Clamp) -> Self {
+    pub(super) fn for_columns(columns: &gtk::Box) -> Self {
         use gtk::subclass::prelude::ObjectSubclassIsExt;
 
         let layout: Self = glib::Object::new();
-        layout.imp().content.set(Some(content));
+        layout.imp().columns.set(Some(columns));
         layout
     }
 }
 
-fn stage_bounds(width: i32, queue: i32, maximum: i32) -> (i32, i32) {
-    let centered_width = width.min(maximum);
-    let available = width.saturating_sub(queue);
-    let centered_start = width.saturating_sub(centered_width) / 2;
-    let overflow = centered_start
-        .saturating_add(centered_width)
-        .saturating_sub(available)
-        .max(0);
-    // Wide stages can give up a little text width before moving their
-    // left edge. At the minimum size there is no such spare width.
-    let width_to_yield = overflow.min(centered_start).min(96);
-    let stage_width = centered_width.saturating_sub(width_to_yield).min(available);
-    (
-        centered_start.min(available.saturating_sub(stage_width)),
-        stage_width,
-    )
+mod columns {
+    use std::cell::Cell;
+
+    use gtk::{prelude::*, subclass::prelude::*};
+    use gtk4 as gtk;
+
+    #[derive(Default)]
+    pub struct StageColumns {
+        pub(super) viewport: Cell<(i32, i32)>,
+        pub(super) metadata: glib::WeakRef<gtk::Box>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for StageColumns {
+        const NAME: &'static str = "QobineStageColumns";
+        type Type = super::StageColumns;
+        type ParentType = gtk::LayoutManager;
+    }
+
+    impl ObjectImpl for StageColumns {}
+
+    impl LayoutManagerImpl for StageColumns {
+        fn request_mode(&self, _widget: &gtk::Widget) -> gtk::SizeRequestMode {
+            gtk::SizeRequestMode::HeightForWidth
+        }
+
+        fn measure(
+            &self,
+            widget: &gtk::Widget,
+            orientation: gtk::Orientation,
+            size: i32,
+        ) -> (i32, i32, i32, i32) {
+            let Some(cover) = widget.first_child() else {
+                return (0, 0, -1, -1);
+            };
+            if orientation == gtk::Orientation::Horizontal {
+                let (min, natural, _, _) = cover.measure(orientation, -1);
+                let columns_width =
+                    |artwork: i32| artwork.saturating_mul(2).saturating_add(super::COLUMN_GAP);
+                return (columns_width(min), columns_width(natural), -1, -1);
+            }
+
+            let (_, cover_width, _, _) = self.geometry(size.max(0));
+            cover.measure(orientation, if size == -1 { -1 } else { cover_width })
+        }
+
+        fn allocate(&self, widget: &gtk::Widget, width: i32, height: i32, _baseline: i32) {
+            if let Some(cover) = widget.first_child()
+                && let Some(metadata) = cover.next_sibling()
+            {
+                let (x, cover_width, text_x, text_width) = self.geometry(width);
+                super::allocate_at(&cover, x, cover_width, height);
+                super::allocate_at(&metadata, text_x, text_width, height);
+            }
+        }
+    }
+
+    impl StageColumns {
+        fn geometry(&self, width: i32) -> (i32, i32, i32, i32) {
+            let (viewport, queue) = self.viewport.get();
+            let gap = super::COLUMN_GAP.min(width);
+            let cover = width.saturating_sub(gap) / 2;
+            let text_x = cover.saturating_add(gap);
+            let text_width = width.saturating_sub(text_x);
+            if queue == 0 {
+                return (0, cover, text_x, text_width);
+            }
+
+            // The clamp keeps the full-width stage centered. Use the revealer's
+            // current width so layout follows both directions of the transition.
+            let left = viewport.saturating_sub(width).max(0) / 2;
+            let right = viewport
+                .saturating_sub(queue)
+                .saturating_sub(left)
+                .saturating_sub(12)
+                .clamp(0, width);
+            let natural = self
+                .metadata
+                .upgrade()
+                .map_or(120, |text| text.measure(gtk::Orientation::Horizontal, -1).1);
+            let readable = natural.clamp(120, 224).min(text_width);
+            let gap = gap.min(right.saturating_sub(cover).saturating_sub(readable).max(12));
+            // Compress the text and gap first. Use the left margin before
+            // reducing the cover, and only then if the two columns cannot fit.
+            let needed = cover.saturating_add(gap).saturating_add(readable);
+            let shift = needed
+                .saturating_sub(right)
+                .clamp(0, left.saturating_sub(super::STAGE_INSET).max(0));
+            let room = right.saturating_add(shift).saturating_sub(gap).max(0);
+            let readable = readable
+                .min((room.saturating_mul(45) / 100).max(120))
+                .min(room.saturating_sub(cover.min(super::MIN_COVER)).max(0));
+            let cover = cover.min(room.saturating_sub(readable));
+            let text_x = cover.saturating_add(gap).saturating_sub(shift);
+            (
+                shift.saturating_neg(),
+                cover,
+                text_x,
+                right.saturating_sub(text_x).max(0),
+            )
+        }
+    }
 }
 
-#[cfg(test)]
-#[test]
-fn stage_uses_free_space_before_moving() {
-    assert_eq!(stage_bounds(2400, 350, 1420), (490, 1420));
-    assert_eq!(stage_bounds(1920, 350, 1420), (246, 1324));
-    assert_eq!(stage_bounds(1120, 310, 1270), (0, 810));
-    assert_eq!(stage_bounds(640, 310, 1270), (0, 330));
+glib::wrapper! {
+    pub struct StageColumns(ObjectSubclass<columns::StageColumns>)
+        @extends gtk::LayoutManager;
+}
+
+impl StageColumns {
+    pub(super) fn new(metadata: &gtk::Box) -> Self {
+        use gtk::subclass::prelude::ObjectSubclassIsExt;
+
+        let layout: Self = glib::Object::new();
+        layout.imp().metadata.set(Some(metadata));
+        layout
+    }
 }
 
 fn cancel(source: &RefCell<Option<glib::SourceId>>) {
@@ -424,6 +529,7 @@ struct RevealState {
     reveal: glib::WeakRef<gtk::Revealer>,
     fade: glib::WeakRef<gtk::Revealer>,
     toggle: glib::WeakRef<gtk::ToggleButton>,
+    hint: glib::WeakRef<gtk::Button>,
     close: glib::WeakRef<gtk::Button>,
     pin: glib::WeakRef<gtk::ToggleButton>,
     hover: Cell<bool>,
@@ -451,6 +557,27 @@ impl RevealState {
         }
         if let Some(toggle) = self.toggle.upgrade() {
             toggle.set_active(open);
+            toggle.set_tooltip_text(Some(if open {
+                "Close playback queue"
+            } else {
+                "Show playback queue"
+            }));
+        }
+        if let Some(hint) = self.hint.upgrade() {
+            // Keep the edge target in place for pointer and keyboard focus.
+            // When open it serves as another way to dismiss the panel.
+            let label = if open {
+                "Close playback queue"
+            } else {
+                "Show playback queue"
+            };
+            hint.set_tooltip_text(Some(label));
+            hint.update_property(&[gtk::accessible::Property::Label(label)]);
+            hint.set_icon_name(if open {
+                "go-next-symbolic"
+            } else {
+                "go-previous-symbolic"
+            });
         }
     }
 
@@ -645,6 +772,7 @@ impl QueuePanel {
             reveal: reveal.downgrade(),
             fade: fade.downgrade(),
             toggle: toggle.downgrade(),
+            hint: hint.downgrade(),
             close: close.downgrade(),
             pin: pin.downgrade(),
             hover: Cell::new(false),
@@ -695,7 +823,16 @@ impl QueuePanel {
         });
         hint.connect_clicked({
             let state = state.clone();
-            move |button| state.open_from_button(button)
+            move |button| {
+                if state.is_open() {
+                    if let Some(pin) = state.pin.upgrade() {
+                        pin.set_active(false);
+                    }
+                    state.dismiss();
+                } else {
+                    state.open_from_button(button);
+                }
+            }
         });
         toggle.connect_clicked({
             let state = state.clone();
@@ -729,13 +866,6 @@ impl QueuePanel {
                 state.reset();
                 slot.remove_css_class("stage-keyboard-focus");
             }
-        });
-        super::super::frosted::observe_window(&slot, move |window| {
-            let animate =
-                window.has_css_class("motion-normal") || window.has_css_class("motion-enhanced");
-            let duration = if animate { 220 } else { 0 };
-            reveal.set_transition_duration(duration);
-            fade.set_transition_duration(duration);
         });
         Self {
             slot,

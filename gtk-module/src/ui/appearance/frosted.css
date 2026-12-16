@@ -1050,24 +1050,45 @@
 .frosted-style .portrait-rose { --portrait-tone: #a3456a; }
 .frosted-style .portrait-green { --portrait-tone: #3b8660; }
 
-.frosted-style .discover-shelf-controls button {
-  color: var(--frost-ink);
+.frosted-style .discover-shelf-controls {
   background: var(--frost-hover);
+  border: 1px solid var(--frost-line-subtle);
   border-radius: var(--frost-radius-control);
+  padding: 2px;
 }
 
-.frosted-style .discover-shelf-controls button:hover {
+.frosted-style .discover-shelf-controls button {
+  color: var(--frost-ink);
+  background: transparent;
+  border-radius: var(--frost-radius-control);
+  min-width: 24px;
+  min-height: 24px;
+  padding: 2px 6px;
+}
+
+.frosted-style .discover-shelf-controls button:hover:not(:disabled) {
+  background-color: var(--frost-selection);
   box-shadow: inset 0 0 0 1px var(--frost-line);
 }
 
 .frosted-style .discover-shelf-controls button:disabled {
-  background: transparent;
   color: var(--frost-muted);
+  opacity: 0.6;
 }
 
-.frosted-style .stage-queue-list .stage-queue-current-icon {
+.frosted-style .queue-current-icon {
   color: var(--frost-ink);
   -gtk-icon-size: 13px;
+}
+
+.frosted-style list > row.playback-queue-row:selected {
+  outline: 1px solid var(--frost-line);
+  outline-offset: -1px;
+}
+
+.frosted-style list > row.playback-queue-row:focus-visible {
+  outline: 2px solid var(--frost-ink);
+  outline-offset: -2px;
 }
 
 .frosted-style .stage-queue-list row:selected .stage-queue-row {

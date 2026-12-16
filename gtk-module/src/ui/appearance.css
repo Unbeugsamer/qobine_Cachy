@@ -38,6 +38,12 @@
   box-shadow: inset 2px 0 var(--accent-bg-color);
 }
 
+/* The playing row remains visible independently of keyboard selection. */
+.playback-queue-row.current-track {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 20%, transparent);
+  box-shadow: inset 2px 0 var(--accent-bg-color);
+}
+
 
 .library-grid > child {
   padding: 3px;

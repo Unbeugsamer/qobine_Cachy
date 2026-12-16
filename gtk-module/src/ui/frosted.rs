@@ -366,7 +366,7 @@ pub(super) fn blurred_layer(cover: &gtk::Picture) -> gtk::Picture {
         .can_target(false)
         .focusable(false)
         .can_shrink(true)
-        .content_fit(gtk::ContentFit::Contain)
+        .content_fit(gtk::ContentFit::Cover)
         .accessible_role(gtk::AccessibleRole::Presentation)
         .css_classes(["now-playing-artwork-blur"])
         .build();
@@ -494,43 +494,62 @@ pub(super) fn tint_detail(hero: &gtk::Box, cover: &gtk::Picture) {
 }
 
 fn blurred_cover(layer: &gtk::Picture, cover: &gdk::Texture) -> Option<gdk::Texture> {
-    const SIZE: f32 = 320.0;
+    const WIDTH: f32 = 768.0;
+    const HEIGHT: f32 = 432.0;
     let renderer = layer.native()?.renderer()?;
-    let bounds = graphene::Rect::new(0.0, 0.0, SIZE, SIZE);
+    let bounds = graphene::Rect::new(0.0, 0.0, WIDTH, HEIGHT);
     let width: f32 = num_traits::cast(cover.width())?;
     let height: f32 = num_traits::cast(cover.height())?;
-    let scale = SIZE / width.min(height);
+    let scale = (WIDTH / width).max(HEIGHT / height);
     let [image_width, image_height] = [width * scale, height * scale];
     let image = graphene::Rect::new(
-        (SIZE - image_width) / 2.0,
-        (SIZE - image_height) / 2.0,
+        (WIDTH - image_width) / 2.0,
+        (HEIGHT - image_height) * 0.42,
         image_width,
         image_height,
     );
     let snapshot = gtk::Snapshot::new();
     snapshot.push_mask(gsk::MaskMode::Alpha);
-    snapshot.append_radial_gradient(
-        &bounds,
-        &graphene::Point::new(SIZE / 2.0, SIZE / 2.0),
-        SIZE / 2.0,
-        SIZE / 2.0,
-        0.0,
-        1.0,
-        &[
-            gsk::ColorStop::new(0.0, gdk::RGBA::WHITE),
-            gsk::ColorStop::new(0.45, gdk::RGBA::new(1.0, 1.0, 1.0, 0.94)),
-            gsk::ColorStop::new(0.77, gdk::RGBA::new(1.0, 1.0, 1.0, 0.41)),
-            gsk::ColorStop::new(1.0, gdk::RGBA::new(1.0, 1.0, 1.0, 0.0)),
-        ],
-    );
+    COVER_FALLOFF.with(|mask| snapshot.append_texture(mask, &bounds));
     snapshot.pop();
-    snapshot.push_blur(7.5);
-    snapshot.push_clip(&bounds);
+    snapshot.push_blur(12.0);
     snapshot.append_texture(cover, &image);
     snapshot.pop();
     snapshot.pop();
-    snapshot.pop();
     Some(renderer.render_texture(&snapshot.to_node()?, Some(&bounds)))
+}
+
+thread_local! {
+    static COVER_FALLOFF: gdk::MemoryTexture = cover_falloff();
+}
+
+fn cover_falloff() -> gdk::MemoryTexture {
+    const WIDTH: u16 = 128;
+    const HEIGHT: u16 = 72;
+    let rise = |position: f32, from: f32, to: f32| {
+        let t = ((position - from) / (to - from)).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    // Multiply independent, soft fades once. Only the cover and blur need
+    // to be rendered for each track. This neutral texture contains no artwork.
+    let pixels = (0..HEIGHT)
+        .flat_map(|y| {
+            let y = f32::from(y) / f32::from(HEIGHT.saturating_sub(1));
+            let vertical = rise(y, 0.0, 0.34) * (1.0 - rise(y, 0.53, 1.0));
+            (0..WIDTH).map(move |x| {
+                let x = f32::from(x) / f32::from(WIDTH.saturating_sub(1));
+                let horizontal = rise(x, 0.0, 0.40) * (1.0 - rise(x, 0.46, 1.0));
+                num_traits::cast((horizontal * vertical * 255.0).round()).unwrap_or_default()
+            })
+        })
+        .collect::<Vec<u8>>();
+    gdk::MemoryTexture::new(
+        i32::from(WIDTH),
+        i32::from(HEIGHT),
+        gdk::MemoryFormat::A8,
+        &glib::Bytes::from_owned(pixels),
+        usize::from(WIDTH),
+    )
 }
 
 #[cfg(test)]
