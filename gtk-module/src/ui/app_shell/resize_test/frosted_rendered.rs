@@ -583,7 +583,10 @@ fn check_wide_stage(window: &adw::ApplicationWindow, player: &NowPlayingBar, sav
     let panel = widgets_with_class(window, "stage-queue").remove(0);
     let panel = panel.compute_bounds(window).unwrap();
     assert!(opened.x() + opened.width() <= panel.x() + 1.0);
-    assert!((closed.x() - opened.x()).abs() < panel.width() * 0.4);
+    assert!(
+        (closed.x() - opened.x()).abs() < panel.width() * 0.4,
+        "queue displacement: stage {closed:?} → {opened:?}, queue {panel:?}",
+    );
     eprintln!(
         "Frosted wide stage horizontal shift {:.0} px",
         (closed.x() - opened.x()).abs()

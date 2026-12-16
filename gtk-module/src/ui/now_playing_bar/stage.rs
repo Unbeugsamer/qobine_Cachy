@@ -63,7 +63,9 @@ mod stage_layout {
     use gtk4 as gtk;
 
     #[derive(Default)]
-    pub struct StageLayout;
+    pub struct StageLayout {
+        pub(super) content: glib::WeakRef<libadwaita::Clamp>,
+    }
 
     #[glib::object_subclass]
     impl ObjectSubclass for StageLayout {
@@ -97,10 +99,9 @@ mod stage_layout {
                 return;
             };
             let queue_width = queue.measure(gtk::Orientation::Horizontal, -1).1.min(width);
-            let max_stage = stage
-                .downcast_ref::<gtk::ScrolledWindow>()
-                .and_then(gtk::ScrolledWindow::child)
-                .and_downcast::<libadwaita::Clamp>()
+            let max_stage = self
+                .content
+                .upgrade()
                 .map_or(width, |clamp| clamp.maximum_size());
             let (stage_x, stage_width) = super::stage_bounds(width, queue_width, max_stage);
             let allocate = |child: &gtk::Widget, x, width| {
@@ -121,6 +122,16 @@ mod stage_layout {
 glib::wrapper! {
     pub struct StageLayout(ObjectSubclass<stage_layout::StageLayout>)
         @extends gtk::LayoutManager;
+}
+
+impl StageLayout {
+    pub(super) fn for_content(content: &libadwaita::Clamp) -> Self {
+        use gtk::subclass::prelude::ObjectSubclassIsExt;
+
+        let layout: Self = glib::Object::new();
+        layout.imp().content.set(Some(content));
+        layout
+    }
 }
 
 fn stage_bounds(width: i32, queue: i32, maximum: i32) -> (i32, i32) {

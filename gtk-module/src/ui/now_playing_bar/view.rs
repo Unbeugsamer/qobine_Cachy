@@ -226,7 +226,7 @@ impl NowPlayingView {
         let stage_input = Rc::new(super::stage::StageInput::default());
         let queue_panel = super::stage::QueuePanel::new(&stage_input);
         let scrolling_stage = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        scrolling_stage.set_layout_manager(Some(glib::Object::new::<super::stage::StageLayout>()));
+        scrolling_stage.set_layout_manager(Some(super::stage::StageLayout::for_content(&content)));
         scrolling_stage.set_vexpand(true);
         scrolling_stage.append(&scroll);
         scrolling_stage.append(&queue_panel.slot);
