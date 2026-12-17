@@ -1,5 +1,5 @@
 use controls_module::{TracklistReceiver, controls::Controls};
-use gtk4::glib;
+use gtk4::{glib, prelude::*};
 use libadwaita as adw;
 use player_module::client::StreamClient;
 use std::{
@@ -39,7 +39,7 @@ pub fn build_callbacks(
     app_nav: &adw::NavigationView,
     controls: &Controls,
     client: Arc<StreamClient>,
-    detail_pages: Rc<std::cell::RefCell<Vec<Rc<dyn DetailPage>>>>,
+    detail_pages: &Rc<std::cell::RefCell<Vec<Rc<dyn DetailPage>>>>,
     tracklist_receiver: &TracklistReceiver,
     sender: &mpsc::UnboundedSender<UiEvent>,
 ) -> CallbackHandles {
@@ -49,10 +49,10 @@ pub fn build_callbacks(
         let weak_for_album = weak_callbacks.clone();
         let open_album: OpenAlbumCb = Rc::new({
             let main_ctx = main_ctx.clone();
-            let app_nav = app_nav.clone();
+            let app_nav = app_nav.downgrade();
             let controls = controls.clone();
             let client = client.clone();
-            let detail_pages = detail_pages.clone();
+            let detail_pages = Rc::downgrade(detail_pages);
             let tracklist_receiver = tracklist_receiver.clone();
             let sender = sender.clone();
 
@@ -66,15 +66,21 @@ pub fn build_callbacks(
                 let sender = sender.clone();
 
                 main_ctx.invoke_local(move || {
+                    let (Some(app_nav), Some(detail_pages)) =
+                        (app_nav.upgrade(), detail_pages.upgrade())
+                    else {
+                        return;
+                    };
                     let Some(callbacks) = weak_for_album.upgrade() else {
                         return;
                     };
 
                     let already_open = {
                         let pages = detail_pages.borrow();
-                        pages
-                            .last()
-                            .is_some_and(|page| page.detail_type().is_album(&info.id))
+                        pages.last().is_some_and(|page| {
+                            Some(page.page()) == app_nav.visible_page().as_ref()
+                                && page.detail_type().is_album(&info.id)
+                        })
                     };
 
                     if already_open {
@@ -94,6 +100,7 @@ pub fn build_callbacks(
                         open_album,
                     );
 
+                    detail.load_album();
                     app_nav.push(detail.page());
                     detail_pages.borrow_mut().push(Rc::new(detail));
                 });
@@ -103,10 +110,10 @@ pub fn build_callbacks(
         let weak_for_artist = weak_callbacks.clone();
         let open_artist: OpenArtistCb = Rc::new({
             let main_ctx = main_ctx.clone();
-            let app_nav = app_nav.clone();
+            let app_nav = app_nav.downgrade();
             let controls = controls.clone();
             let client = client.clone();
-            let detail_pages = detail_pages.clone();
+            let detail_pages = Rc::downgrade(detail_pages);
             let tracklist_receiver = tracklist_receiver.clone();
             let sender = sender.clone();
 
@@ -120,15 +127,21 @@ pub fn build_callbacks(
                 let sender = sender.clone();
 
                 main_ctx.invoke_local(move || {
+                    let (Some(app_nav), Some(detail_pages)) =
+                        (app_nav.upgrade(), detail_pages.upgrade())
+                    else {
+                        return;
+                    };
                     let Some(callbacks) = weak_for_artist.upgrade() else {
                         return;
                     };
 
                     let already_open = {
                         let pages = detail_pages.borrow();
-                        pages
-                            .last()
-                            .is_some_and(|page| page.detail_type().is_artist(info.id))
+                        pages.last().is_some_and(|page| {
+                            Some(page.page()) == app_nav.visible_page().as_ref()
+                                && page.detail_type().is_artist(info.id)
+                        })
                     };
 
                     if already_open {
@@ -148,6 +161,7 @@ pub fn build_callbacks(
                         sender,
                     );
 
+                    detail.load_artist();
                     app_nav.push(detail.page());
                     detail_pages.borrow_mut().push(Rc::new(detail));
                 });
@@ -156,7 +170,8 @@ pub fn build_callbacks(
 
         let open_playlist: OpenPlaylistCb = Rc::new({
             let main_ctx = main_ctx.clone();
-            let app_nav = app_nav.clone();
+            let app_nav = app_nav.downgrade();
+            let detail_pages = Rc::downgrade(detail_pages);
             let controls = controls.clone();
             let tracklist_receiver = tracklist_receiver.clone();
             let sender = sender.clone();
@@ -170,11 +185,17 @@ pub fn build_callbacks(
                 let sender = sender.clone();
 
                 main_ctx.invoke_local(move || {
+                    let (Some(app_nav), Some(detail_pages)) =
+                        (app_nav.upgrade(), detail_pages.upgrade())
+                    else {
+                        return;
+                    };
                     let already_open = {
                         let pages = detail_pages.borrow();
-                        pages
-                            .last()
-                            .is_some_and(|page| page.detail_type().is_playlist(info.id))
+                        pages.last().is_some_and(|page| {
+                            Some(page.page()) == app_nav.visible_page().as_ref()
+                                && page.detail_type().is_playlist(info.id)
+                        })
                     };
 
                     if already_open {
@@ -189,6 +210,7 @@ pub fn build_callbacks(
                         sender,
                     );
 
+                    detail.load_playlist();
                     app_nav.push(detail.page());
                     detail_pages.borrow_mut().push(Rc::new(detail));
                 });

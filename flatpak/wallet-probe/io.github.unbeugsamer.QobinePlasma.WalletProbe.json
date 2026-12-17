@@ -1,0 +1,26 @@
+{
+  "app-id": "io.github.unbeugsamer.QobinePlasma.WalletProbe",
+  "runtime": "org.gnome.Platform",
+  "runtime-version": "50",
+  "sdk": "org.gnome.Sdk",
+  "command": "qobine-wallet-probe",
+  "finish-args": [],
+  "modules": [
+    {
+      "name": "wallet-probe",
+      "buildsystem": "simple",
+      "build-commands": [
+        "install -Dm755 wallet_probe.py /app/bin/qobine-wallet-probe",
+        "install -Dm644 LICENSE /app/share/licenses/qobine-wallet-probe/LICENSE"
+      ],
+      "test-commands": [
+        "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v wallet_probe_test"
+      ],
+      "sources": [
+        {"type": "file", "path": "wallet_probe.py"},
+        {"type": "file", "path": "wallet_probe_test.py"},
+        {"type": "file", "path": "../../LICENSE"}
+      ]
+    }
+  ]
+}

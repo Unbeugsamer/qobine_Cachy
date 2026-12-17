@@ -1,0 +1,56 @@
+{
+  "app-id": "io.github.unbeugsamer.QobinePlasma",
+  "runtime": "org.gnome.Platform",
+  "runtime-version": "50",
+  "sdk": "org.gnome.Sdk",
+  "sdk-extensions": ["org.freedesktop.Sdk.Extension.rust-stable"],
+  "command": "qobine-plasma",
+
+  "finish-args": [
+    "--share=network",
+    "--share=ipc",
+    "--socket=wayland",
+    "--socket=fallback-x11",
+    "--socket=pulseaudio",
+    "--own-name=org.mpris.MediaPlayer2.io.github.unbeugsamer.QobinePlasma",
+    "--device=dri"
+  ],
+
+  "modules": [
+    {
+      "name": "gtk-module",
+      "buildsystem": "simple",
+
+      "build-options": {
+        "append-path": "/usr/lib/sdk/rust-stable/bin",
+
+        "env": {
+          "CARGO_HOME": "/run/build/gtk-module/cargo",
+          "SQLX_OFFLINE": "true"
+        }
+      },
+
+      "build-commands": [
+        "cargo build --locked --offline --release --manifest-path gtk-module/Cargo.toml",
+
+        "install -Dm755 ./target/release/qobine-plasma /app/bin/qobine-plasma",
+        "install -Dm644 flatpak/icon.svg /app/share/icons/hicolor/scalable/apps/io.github.unbeugsamer.QobinePlasma.svg",
+        "install -Dm644 flatpak/io.github.unbeugsamer.QobinePlasma.desktop /app/share/applications/io.github.unbeugsamer.QobinePlasma.desktop",
+        "install -Dm644 flatpak/io.github.unbeugsamer.QobinePlasma.metainfo.xml /app/share/metainfo/io.github.unbeugsamer.QobinePlasma.metainfo.xml"
+      ],
+
+      "test-commands": [
+        "cargo test --locked --offline --release -p gtk-module --lib"
+      ],
+
+      "sources": [
+        {
+          "type": "dir",
+          "path": ".",
+          "skip": [".git", ".flatpak-builder", "target", "out", "web-module/node_modules", ".env", ".envrc"]
+        },
+        "cargo-sources.json"
+      ]
+    }
+  ]
+}

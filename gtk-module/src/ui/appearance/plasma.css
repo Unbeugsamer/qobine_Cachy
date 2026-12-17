@@ -1,0 +1,58 @@
+.plasma-style {
+  --qobine-tile-margin: 2px;
+  --qobine-tile-padding: 8px;
+  --qobine-cover-size: 156px;
+}
+
+.plasma-style .library-tile {
+  padding: var(--qobine-tile-padding);
+  border-radius: 12px;
+}
+
+.plasma-style .library-tile:hover,
+.plasma-style .library-tile:focus-within {
+  background-color: color-mix(in srgb, currentColor 7%, transparent);
+}
+
+.plasma-style .library-cover,
+.plasma-style .player-cover {
+  border-radius: 8px;
+  background-color: var(--card-bg-color);
+}
+
+.plasma-style .player-bar {
+  background-color: var(--headerbar-bg-color);
+}
+
+.plasma-style .player-primary {
+  background-color: var(--accent-bg-color);
+  color: var(--accent-fg-color);
+  border-radius: 999px;
+  min-width: 38px;
+  min-height: 38px;
+}
+
+.plasma-style .player-primary:hover {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 87%, currentColor);
+}
+
+.plasma-style .player-quality {
+  font-size: 0.85em;
+}
+
+.plasma-style.compact {
+  --qobine-tile-padding: 3px;
+  --qobine-cover-size: 128px;
+}
+
+.plasma-style.amoled {
+  --window-bg-color: #000;
+  --view-bg-color: #000;
+  --headerbar-bg-color: #101014;
+  --sidebar-bg-color: #0a0a0d;
+  --secondary-sidebar-bg-color: #0a0a0d;
+  --card-bg-color: #15151a;
+  --popover-bg-color: #15151a;
+  --dialog-bg-color: #101014;
+  background-color: #000;
+}

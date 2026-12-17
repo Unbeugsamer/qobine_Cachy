@@ -1,0 +1,79 @@
+.library-tile {
+  margin: var(--qobine-tile-margin, 4px);
+}
+
+.library-cover {
+  min-width: var(--qobine-user-album-size, var(--qobine-cover-size, 200px));
+  min-height: var(--qobine-user-album-size, var(--qobine-cover-size, 200px));
+}
+
+.album-tile-size-small { --qobine-user-album-size: 112px; }
+.album-tile-size-medium { --qobine-user-album-size: 156px; }
+.album-tile-size-large { --qobine-user-album-size: 224px; }
+
+.track-row-size-small { --qobine-track-row-height: 36px; --qobine-track-inset: 3px; }
+.track-row-size-medium { --qobine-track-row-height: 56px; --qobine-track-inset: 6px; }
+.track-row-size-large { --qobine-track-row-height: 84px; --qobine-track-inset: 10px; }
+
+.track-cover-size-small { --qobine-track-cover-size: 24px; }
+.track-cover-size-medium { --qobine-track-cover-size: 40px; }
+.track-cover-size-large { --qobine-track-cover-size: 64px; }
+
+.track-row-content {
+  min-height: var(--qobine-track-row-height, 52px);
+  padding: var(--qobine-track-inset, 6px) 12px;
+}
+
+.track-list-cover {
+  min-width: var(--qobine-track-cover-size, 40px);
+  min-height: var(--qobine-track-cover-size, 40px);
+}
+
+.media-track-row.played-track {
+  opacity: 0.45;
+}
+
+.favorite-track-list .media-track-row.current-track {
+  border-radius: 8px;
+  box-shadow: inset 2px 0 var(--accent-bg-color);
+}
+
+/* The playing row remains visible independently of keyboard selection. */
+.playback-queue-row.current-track {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 20%, transparent);
+  box-shadow: inset 2px 0 var(--accent-bg-color);
+}
+
+
+.library-grid > child {
+  padding: 3px;
+}
+
+.library-grid-cell {
+  margin: 3px;
+}
+
+.navigation-heading {
+  color: var(--sidebar-fg-color, currentColor);
+}
+
+.search-choice {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+.player-controls .audio-quality-menu.quality-caption > button {
+  min-height: 21px;
+  min-width: 24px;
+  padding: 1px 5px;
+}
+
+.discover-playlist-shortcut {
+  min-width: 220px;
+  padding: 6px;
+}
+
+.discover-playlist-shortcut .gallery-playlist-cover {
+  min-width: 52px;
+  min-height: 52px;
+}

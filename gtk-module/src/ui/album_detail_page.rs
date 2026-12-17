@@ -2,7 +2,6 @@ use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
 
 use adw::prelude::*;
 use glib::WeakRef;
-use gtk::gio;
 use gtk4::{self as gtk, pango};
 use libadwaita as adw;
 
@@ -16,7 +15,7 @@ use crate::{
         artist_detail_page::ArtistHeaderInfo,
         build_track_row, clickable_tile,
         detail_page::{
-            DetailType, build_detail_header, build_detail_scaffold, populate_playlist_menu,
+            DetailActions, DetailLoad, DetailType, build_detail_header, build_detail_scaffold,
         },
         format_time, section, set_picture_from_url,
     },
@@ -42,7 +41,8 @@ pub struct AlbumDetailPage {
     title: gtk::Label,
     artist_box: gtk::Box,
     meta: gtk::Label,
-    playlist_menu: gio::Menu,
+    album_info: gtk::Box,
+    actions: DetailActions,
 
     content: gtk::Box,
     tracks_list: gtk::ListBox,
@@ -54,7 +54,7 @@ pub struct AlbumDetailPage {
 
     on_open_artist: Rc<dyn Fn(ArtistHeaderInfo)>,
     on_open_album: Rc<dyn Fn(AlbumHeaderInfo)>,
-    loaded: RefCell<bool>,
+    load: DetailLoad,
     ui_event_sender: UiEventSender,
 }
 
@@ -68,11 +68,9 @@ impl AlbumDetailPage {
         on_open_artist: Rc<dyn Fn(ArtistHeaderInfo)>,
         on_open_album: Rc<dyn Fn(AlbumHeaderInfo)>,
     ) -> Self {
-        let empty_title = gtk::Box::builder().hexpand(true).build();
-        let nav_bar = adw::HeaderBar::builder().title_widget(&empty_title).build();
-
         let title = gtk::Label::builder()
             .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
             .css_classes(vec!["title-1"])
             .build();
 
@@ -83,12 +81,12 @@ impl AlbumDetailPage {
 
         let meta = gtk::Label::builder()
             .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
             .css_classes(vec!["dim-label"])
             .build();
 
         let play_button = gtk::Button::builder()
             .label("Play")
-            .icon_name("media-playback-start-symbolic")
             .css_classes(vec!["suggested-action", "pill"])
             .build();
 
@@ -103,7 +101,6 @@ impl AlbumDetailPage {
 
         let info_button = gtk::Button::builder()
             .label("More info")
-            .icon_name("info-outline-symbolic")
             .css_classes(vec!["pill"])
             .build();
 
@@ -120,7 +117,15 @@ impl AlbumDetailPage {
             DetailType::Album(album_id.clone()),
         );
 
-        let scaffold = build_detail_scaffold(&header.header_section, {
+        let album_info = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(12)
+            .valign(gtk::Align::Start)
+            .width_request(165)
+            .css_classes(["album-facts"])
+            .visible(false)
+            .build();
+        let scaffold = build_detail_scaffold(&header.header_section, Some(&album_info), None, {
             let controls = controls.clone();
             let album_id = album_id.clone();
             move |index| {
@@ -131,18 +136,19 @@ impl AlbumDetailPage {
         let cover = header.cover;
         let stack = scaffold.stack;
         let tracks_list = scaffold.tracks_list;
-        let menu = header.playlist_menu;
 
         let toolbar = adw::ToolbarView::new();
+        let nav_bar = super::header::detail_bar(&toolbar);
         toolbar.add_top_bar(&nav_bar);
         toolbar.set_content(Some(&stack));
+        super::frosted::underlay_toolbar(&toolbar, &stack, true);
 
         let page = adw::NavigationPage::builder()
             .title("Album")
             .child(&toolbar)
             .build();
 
-        let s = Self {
+        Self {
             page,
             client,
             controls,
@@ -154,28 +160,40 @@ impl AlbumDetailPage {
             title,
             artist_box,
             meta,
+            album_info,
             tracks_list,
-            loaded: RefCell::new(false),
+            load: DetailLoad::default(),
             track_rows: Rc::new(RefCell::new(HashMap::new())),
             current_selected_id: Rc::new(RefCell::new(None)),
             info_button,
             on_open_artist,
             on_open_album,
             ui_event_sender,
-            playlist_menu: menu,
-        };
-
-        s.load_album();
-
-        s
+            actions: header.actions,
+        }
     }
 
-    fn load_album(&self) {
-        if *self.loaded.borrow() {
+    #[cfg(test)]
+    pub(crate) fn fixture_render(&self, artwork: &gtk::gdk::Texture) {
+        self.title.set_label("Beyond the Breakwater");
+        fill_album_facts(
+            &self.album_info,
+            Some(2026),
+            Some("North Current"),
+            Some(24),
+            Some(96.0),
+        );
+        self.artist_box
+            .append(&gtk::Label::new(Some("Northern Lights")));
+        self.meta.set_label("2026 · 48 min · Hi-res");
+        self.cover.set_paintable(Some(artwork));
+        self.stack.set_visible_child_name("content");
+    }
+
+    pub(crate) fn load_album(&self) {
+        if self.load.started() {
             return;
         }
-
-        *self.loaded.borrow_mut() = true;
 
         let client = self.client.clone();
         let ui_event_sender = self.ui_event_sender.clone();
@@ -189,6 +207,7 @@ impl AlbumDetailPage {
         let title = self.title.clone();
         let artist_box = self.artist_box.clone();
         let meta = self.meta.clone();
+        let album_info = self.album_info.clone();
         let tracks_list = self.tracks_list.clone();
         let track_rows = self.track_rows.clone();
         let current_selected_id = self.current_selected_id.clone();
@@ -198,12 +217,24 @@ impl AlbumDetailPage {
 
         stack.set_visible_child_name("loading");
 
-        populate_playlist_menu(self.playlist_menu.clone(), client.clone());
+        let actions = self.actions.clone();
 
-        glib::MainContext::default().spawn_local(async move {
-            match tokio::try_join!(client.album(&album_id), client.suggested_albums(&album_id)) {
-                Ok((album, suggestions)) => {
+        self.load.start(async move {
+            match tokio::try_join!(
+                async {
+                    tokio::try_join!(client.album(&album_id), client.suggested_albums(&album_id))
+                },
+                async { Ok(actions.favorites(&client).await) },
+            ) {
+                Ok(((album, suggestions), favorites)) => {
                     title.set_label(&album.title);
+                    fill_album_facts(
+                        &album_info,
+                        album.release_year,
+                        album.label.as_deref(),
+                        album.bit_depth,
+                        album.sampling_rate,
+                    );
 
                     while let Some(child) = artist_box.first_child() {
                         artist_box.remove(&child);
@@ -212,6 +243,7 @@ impl AlbumDetailPage {
                     let artist_label = gtk::Label::builder()
                         .label(&album.artist.name)
                         .wrap(true)
+                        .wrap_mode(gtk::pango::WrapMode::WordChar)
                         .css_classes(vec!["title-3", "dim-label"])
                         .build();
 
@@ -249,20 +281,19 @@ impl AlbumDetailPage {
 
                     meta.set_label(&meta_info_label);
 
-                    set_picture_from_url(Some(&album.image), &cover);
+                    set_picture_from_url(Some(&album.image), &cover, super::ArtworkSize::Full);
 
                     clear_listbox(&tracks_list);
 
-                    let favorites = client.favorites().await.unwrap_or_default();
-
                     let favorite_tracks = favorites.tracks.into_iter().map(|x| x.id).collect();
 
-                    let owned_playlists = favorites
+                    let owned_playlists: Vec<_> = favorites
                         .playlists
                         .into_iter()
                         .filter(|x| x.is_owned)
                         .map(std::convert::Into::into)
                         .collect();
+                    let playlists = super::playlist_submenu(&owned_playlists);
 
                     for track in &album.tracks {
                         let row = build_track_row(
@@ -274,7 +305,7 @@ impl AlbumDetailPage {
                             client.clone(),
                             ui_event_sender.clone(),
                             &favorite_tracks,
-                            &owned_playlists,
+                            &playlists,
                         );
 
                         let weak = glib::WeakRef::new();
@@ -285,7 +316,7 @@ impl AlbumDetailPage {
                         tracks_list.append(&row);
                     }
 
-                    let dialog_album = album.clone();
+                    let dialog_album = album;
 
                     info_button.connect_clicked(move |button| {
                         let dialog = adw::Dialog::builder()
@@ -312,6 +343,7 @@ impl AlbumDetailPage {
                             .label(&dialog_album.artist.name)
                             .xalign(0.0)
                             .wrap(true)
+                            .wrap_mode(gtk::pango::WrapMode::WordChar)
                             .css_classes(vec!["title-2"])
                             .focusable(false)
                             .selectable(false)
@@ -321,11 +353,23 @@ impl AlbumDetailPage {
                             .label(&dialog_album.title)
                             .xalign(0.0)
                             .wrap(true)
+                            .wrap_mode(gtk::pango::WrapMode::WordChar)
                             .css_classes(vec!["title-1"])
                             .focusable(false)
                             .selectable(false)
                             .build();
 
+                        let facts = gtk::Box::builder()
+                            .orientation(gtk::Orientation::Vertical)
+                            .spacing(10)
+                            .build();
+                        fill_album_facts(
+                            &facts,
+                            dialog_album.release_year,
+                            dialog_album.label.as_deref(),
+                            dialog_album.bit_depth,
+                            dialog_album.sampling_rate,
+                        );
                         let label_text = dialog_album
                             .label
                             .clone()
@@ -341,6 +385,7 @@ impl AlbumDetailPage {
                             ))
                             .xalign(0.0)
                             .wrap(true)
+                            .wrap_mode(gtk::pango::WrapMode::WordChar)
                             .css_classes(vec!["dim-label"])
                             .focusable(false)
                             .selectable(false)
@@ -354,6 +399,7 @@ impl AlbumDetailPage {
                             ))
                             .xalign(0.0)
                             .wrap(true)
+                            .wrap_mode(gtk::pango::WrapMode::WordChar)
                             .css_classes(vec!["dim-label"])
                             .focusable(false)
                             .selectable(false)
@@ -362,6 +408,12 @@ impl AlbumDetailPage {
                         sidebar.append(&artist_label);
                         sidebar.append(&album_label);
                         sidebar.append(&released_label);
+                        if let Some(window) = button.root().and_downcast::<adw::ApplicationWindow>()
+                            && window.has_css_class("editorial-layout")
+                        {
+                            released_label.set_visible(false);
+                            sidebar.append(&facts);
+                        }
                         sidebar.append(&tracks_label);
 
                         if !dialog_album.awards.is_empty() {
@@ -378,6 +430,7 @@ impl AlbumDetailPage {
                                 .label(dialog_album.awards.join("\n"))
                                 .xalign(0.0)
                                 .wrap(true)
+                                .wrap_mode(gtk::pango::WrapMode::WordChar)
                                 .focusable(false)
                                 .selectable(false)
                                 .build();
@@ -460,7 +513,7 @@ impl AlbumDetailPage {
                     stack.set_visible_child_name("content");
                 }
                 Err(err) => {
-                    tracing::error!("Failed to load album {album_id}: {err}");
+                    tracing::error!("Failed to load album: {err}");
 
                     clear_listbox(&tracks_list);
 
@@ -522,5 +575,64 @@ fn update_current_playing(
 fn clear_listbox(list: &gtk::ListBox) {
     while let Some(child) = list.first_child() {
         list.remove(&child);
+    }
+}
+
+fn fill_album_facts(
+    panel: &gtk::Box,
+    released: Option<u32>,
+    label: Option<&str>,
+    bit_depth: Option<u32>,
+    rate: Option<f32>,
+) {
+    while let Some(child) = panel.first_child() {
+        panel.remove(&child);
+    }
+    let rate = rate.filter(|rate| rate.is_finite() && *rate > 0.0);
+    let quality = match (bit_depth.filter(|depth| *depth > 0), rate) {
+        (Some(bits), Some(rate)) => Some(format!("{bits} bit / {rate} kHz")),
+        (Some(bits), None) => Some(format!("{bits} bit")),
+        (None, Some(rate)) => Some(format!("{rate} kHz")),
+        (None, None) => None,
+    };
+    let year = released
+        .filter(|year| *year > 0)
+        .map(|year| year.to_string());
+    let fields = [
+        ("Released", year.as_deref()),
+        ("Label", label.filter(|label| !label.trim().is_empty())),
+        ("Catalog quality", quality.as_deref()),
+    ];
+    let available = fields.iter().any(|(_, value)| value.is_some());
+    panel.set_visible(available);
+    if !available {
+        return;
+    }
+    let heading = gtk::Label::builder()
+        .label("Album details")
+        .xalign(0.0)
+        .css_classes(["heading"])
+        .accessible_role(gtk::AccessibleRole::Heading)
+        .build();
+    panel.append(&heading);
+    for (caption, value) in fields {
+        let Some(value) = value else { continue };
+        let row = gtk::Box::new(gtk::Orientation::Vertical, 3);
+        let caption = gtk::Label::builder()
+            .label(caption)
+            .xalign(0.0)
+            .css_classes(["caption", "dim-label"])
+            .build();
+        let value = gtk::Label::builder()
+            .label(value)
+            .xalign(0.0)
+            .wrap(true)
+            .wrap_mode(pango::WrapMode::WordChar)
+            .max_width_chars(21)
+            .selectable(true)
+            .build();
+        row.append(&caption);
+        row.append(&value);
+        panel.append(&row);
     }
 }

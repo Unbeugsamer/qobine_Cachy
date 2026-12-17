@@ -1,9 +1,9 @@
 use std::{path::PathBuf, time::Duration};
 
 use qobuz_client::client::AudioQuality;
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 
-use crate::models::Track;
+use crate::{models::Track, tracklist::RepeatMode};
 
 #[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
 pub enum ControlCommand {
@@ -46,6 +46,14 @@ pub enum ControlCommand {
     SetVolume {
         volume: f32,
     },
+    SetShuffle {
+        enabled: bool,
+    },
+    #[serde(skip)]
+    ReshuffleEntireQueue,
+    SetRepeat {
+        mode: RepeatMode,
+    },
     SetAutoPlay {
         enable: bool,
     },
@@ -83,9 +91,20 @@ pub enum StreamingConfiguration {
     UseFileBasedStreaming { use_file_based_streaming: bool },
 }
 
+/// Format fields supplied by Qobuz for the source currently loaded by the local player.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StreamFormat {
+    pub track_id: u32,
+    pub mime_type: String,
+    pub bit_depth: Option<u32>,
+    pub sample_rate: Option<u32>,
+}
+
 #[derive(Debug, Clone)]
 pub struct Controls {
     tx: broadcast::Sender<ControlCommand>,
+    max_quality: watch::Sender<Option<AudioQuality>>,
+    stream_format: watch::Sender<Option<StreamFormat>>,
 }
 
 impl Default for Controls {
@@ -98,12 +117,34 @@ impl Controls {
     #[must_use]
     pub fn new() -> Self {
         let (tx, _) = broadcast::channel(20);
-        Self { tx }
+        Self {
+            tx,
+            max_quality: watch::channel(None).0,
+            stream_format: watch::channel(None).0,
+        }
     }
 
     #[must_use]
     pub fn subscribe(&self) -> broadcast::Receiver<ControlCommand> {
         self.tx.subscribe()
+    }
+
+    #[must_use]
+    pub fn max_quality(&self) -> watch::Receiver<Option<AudioQuality>> {
+        self.max_quality.subscribe()
+    }
+
+    pub fn confirm_max_quality(&self, quality: AudioQuality) {
+        self.max_quality.send_replace(Some(quality));
+    }
+
+    #[must_use]
+    pub fn stream_format(&self) -> watch::Receiver<Option<StreamFormat>> {
+        self.stream_format.subscribe()
+    }
+
+    pub fn publish_stream_format(&self, stream: Option<StreamFormat>) {
+        self.stream_format.send_replace(stream);
     }
 
     pub fn send(&self, command: ControlCommand) {
@@ -180,6 +221,18 @@ impl Controls {
         self.send(ControlCommand::SetVolume { volume });
     }
 
+    pub fn set_shuffle(&self, enabled: bool) {
+        self.send(ControlCommand::SetShuffle { enabled });
+    }
+
+    pub fn reshuffle_entire_queue(&self) {
+        self.send(ControlCommand::ReshuffleEntireQueue);
+    }
+
+    pub fn set_repeat(&self, mode: RepeatMode) {
+        self.send(ControlCommand::SetRepeat { mode });
+    }
+
     pub fn set_auto_play(&self, enable: bool) {
         self.send(ControlCommand::SetAutoPlay { enable });
     }
@@ -252,4 +305,15 @@ impl Controls {
 pub struct NewQueueItem {
     pub track_id: u32,
     pub connect_id: i32,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn full_reshuffle_is_local_only() {
+        assert!(serde_json::to_string(&ControlCommand::ReshuffleEntireQueue).is_err());
+        assert!(serde_json::from_str::<ControlCommand>("\"ReshuffleEntireQueue\"").is_err());
+    }
 }

@@ -1,75 +1,60 @@
-use std::path::PathBuf;
+use std::path::Path;
 
-use crate::{Error, Result, stream::flac_source_stream::SeekableStreamReader};
-
+use crate::{
+    Error, Result,
+    stream::{flac_source_stream::SeekableStreamReader, media_url},
+};
 use stream_download::http::HttpStream;
-use stream_download::http::reqwest::{Client as SdClient, Url as SdUrl};
+use stream_download::http::reqwest::Client as SdClient;
 use stream_download::source::SourceStream;
 use stream_download::{Settings, StreamDownload};
 
 use crate::stream::passthrough_storage::PassthroughStorageProvider;
 
-pub async fn stream_track_file_based(
-    url: &str,
-    cache_path: &std::path::Path,
-) -> Result<SeekableStreamReader> {
-    let url_parsed: SdUrl = url.parse().map_err(|e: url::ParseError| Error::Stream {
-        message: format!("invalid track URL: {e}"),
-    })?;
-
-    let stream = HttpStream::new(SdClient::new(), url_parsed)
+pub async fn stream_track_file_based(url: &str, cache_path: &Path) -> Result<SeekableStreamReader> {
+    let url = media_url(url)?;
+    let client = SdClient::builder()
+        .https_only(true)
+        .referer(false)
+        .build()
+        .map_err(|_| cache_error("Could not configure media HTTPS"))?;
+    let stream = HttpStream::new(client, url)
         .await
-        .map_err(|e| Error::Stream {
-            message: format!("failed to open HTTP stream: {e}"),
-        })?;
+        .map_err(|_| cache_error("Could not open the HTTPS media stream"))?;
 
     let content_length = stream.content_length().unwrap_or(0);
-
-    let partial_path = cache_path.with_extension("partial");
-    let provider = PassthroughStorageProvider {
-        partial_path: partial_path.clone(),
-    };
-
+    let temporary = super::cache_temporary_file(cache_path)
+        .map_err(|_| cache_error("Could not create the media cache file"))?;
+    // Separate OS handles allow the downloader and playback to seek independently.
+    let reader = temporary
+        .reopen()
+        .map_err(|_| cache_error("Could not reopen the media cache file"))?;
+    let (writer, partial) = temporary.into_parts();
     let download = StreamDownload::from_stream(
         stream,
-        provider,
+        PassthroughStorageProvider { reader, writer },
         Settings::default().prefetch_bytes(64 * 1024),
     )
     .await
-    .map_err(|e| Error::Stream {
-        message: format!("failed to create stream-download: {e}"),
-    })?;
+    .map_err(|_| cache_error("Could not initialize the media download"))?;
 
-    if content_length > 0 {
-        let handle = download.handle();
-        let final_path = cache_path.to_path_buf();
-        tokio::spawn(async move {
-            handle.wait_for_completion().await;
-            finalize_cache(&partial_path, &final_path, content_length);
-        });
-    }
+    let handle = download.handle();
+    let final_path = cache_path.to_owned();
+    tokio::spawn(async move {
+        handle.wait_for_completion().await;
+        if content_length > 0
+            && std::fs::metadata(&partial).is_ok_and(|info| info.len() == content_length)
+            && partial.persist(&final_path).is_err()
+        {
+            tracing::warn!("Could not finalize the media cache");
+        }
+    });
 
     Ok(SeekableStreamReader::new(download, content_length))
 }
 
-fn finalize_cache(partial: &PathBuf, final_path: &PathBuf, expected: u64) {
-    match std::fs::metadata(partial) {
-        Ok(meta) if meta.len() == expected => {
-            if let Err(e) = std::fs::rename(partial, final_path) {
-                tracing::warn!("Failed to finalize cache: {e}");
-                let _ = std::fs::remove_file(partial);
-            } else {
-                tracing::info!("Cached: {} ({} bytes)", final_path.display(), expected);
-            }
-        }
-        Ok(meta) => {
-            tracing::debug!(
-                "Stream incomplete ({} of {} bytes), discarding partial",
-                meta.len(),
-                expected
-            );
-            let _ = std::fs::remove_file(partial);
-        }
-        Err(_) => {}
+fn cache_error(message: &str) -> Error {
+    Error::Stream {
+        message: message.into(),
     }
 }
