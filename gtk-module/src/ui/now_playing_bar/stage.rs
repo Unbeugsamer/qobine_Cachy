@@ -898,6 +898,22 @@ impl QueuePanel {
         }
     }
 
+    pub(super) fn bind_stage_layout(&self, stage: &gtk::Box) {
+        let Some(reveal) = self.state.reveal.upgrade() else {
+            return;
+        };
+        reveal.connect_reveal_child_notify(glib::clone!(
+            #[weak]
+            stage,
+            move |_| stage.queue_resize()
+        ));
+        reveal.connect_child_revealed_notify(glib::clone!(
+            #[weak]
+            stage,
+            move |_| stage.queue_resize()
+        ));
+    }
+
     pub(super) fn widen_at(&self, breakpoint: &libadwaita::Breakpoint) {
         let width = super::super::frosted::STAGE_QUEUE_WIDE_WIDTH.to_value();
         breakpoint.add_setter(&self.panel_width, "maximum-size", Some(&width));

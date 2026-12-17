@@ -281,6 +281,7 @@ impl NowPlayingView {
         scrolling_stage.set_vexpand(true);
         scrolling_stage.append(&scroll);
         scrolling_stage.append(&queue_panel.slot);
+        queue_panel.bind_stage_layout(&scrolling_stage);
         view.append(&scrolling_stage);
         let footer_transport = gtk::Box::builder().width_request(220).hexpand(true).build();
         let footer_volume = gtk::Box::new(gtk::Orientation::Horizontal, 0);

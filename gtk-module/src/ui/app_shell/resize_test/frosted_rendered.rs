@@ -747,9 +747,10 @@ fn check_wide_stage(window: &adw::ApplicationWindow, player: &NowPlayingBar, sav
             save("frosted-stage-queue");
         }
         assert!(stage_escape(window));
-        wait_for("stage queue finishes closing", || {
-            widgets_with_class(window, "stage-queue").is_empty()
-        });
+        wait_for(
+            "stage queue finishes closing and restores the stage",
+            || widgets_with_class(window, "stage-queue").is_empty() && closed == bounds(),
+        );
         wait_for_window_paint(window);
         tick.remove();
         assert_eq!(closed, bounds());
@@ -2004,14 +2005,18 @@ fn record_queue_clip(window: &adw::ApplicationWindow, mut change: impl FnMut(u32
         return;
     };
     let file = std::fs::File::create(output.join("queue-corrections.gif")).unwrap();
-    let mut encoder = image::codecs::gif::GifEncoder::new(file);
+    let mut encoder = image::codecs::gif::GifEncoder::new_with_speed(file, 15);
     encoder
         .set_repeat(image::codecs::gif::Repeat::Infinite)
         .unwrap();
-    for frame in 0..34 {
-        change(frame);
-        pump_for(Duration::from_millis(32));
-        let texture = capture_window(window);
+    let frames: Vec<_> = (0..34)
+        .map(|frame| {
+            change(frame);
+            pump_for(Duration::from_millis(32));
+            capture_window(window)
+        })
+        .collect();
+    for texture in frames {
         let width = u32::try_from(texture.width()).unwrap();
         let height = u32::try_from(texture.height()).unwrap();
         let mut downloader = gdk::TextureDownloader::new(&texture);
