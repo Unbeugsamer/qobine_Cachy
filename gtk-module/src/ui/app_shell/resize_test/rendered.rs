@@ -241,6 +241,9 @@ pub(super) fn exercise_rendered_ui(
             });
             assert!(shell.header_search.width() >= 180);
             assert!(shell.stack.height() >= 200);
+            if view == "playlists" {
+                check_create_playlist(window);
+            }
         }
         save(&format!("{profile}-minimum-standard-player"));
     }
@@ -323,8 +326,29 @@ pub(super) fn check_collection_views(
             visible_album_columns(window);
             check_editorial_artwork(window);
         }
+        if view == "playlists" {
+            check_create_playlist(window);
+        }
         save(&format!("classic-{view}"));
     }
+}
+
+pub(super) fn check_create_playlist(window: &adw::ApplicationWindow) {
+    let plus = descendants(window.upcast_ref())
+        .into_iter()
+        .find(|widget| widget.has_css_class("create-playlist"))
+        .and_downcast::<gtk4::Button>()
+        .unwrap();
+    assert_mapped_in(&plus, window);
+    assert_eq!(plus.tooltip_text().as_deref(), Some("New playlist"));
+    assert_eq!(plus.icon_name().as_deref(), Some("qobine-add-symbolic"));
+    let theme = gtk4::IconTheme::for_display(&WidgetExt::display(window));
+    assert!(theme.has_icon("qobine-add-symbolic"));
+    assert_mapped_in(&plus.child().and_downcast::<gtk4::Image>().unwrap(), window);
+    assert!(gtk4::test_accessible_has_property(
+        &plus,
+        gtk4::AccessibleProperty::Label
+    ));
 }
 
 fn check_editorial_artwork(window: &adw::ApplicationWindow) {

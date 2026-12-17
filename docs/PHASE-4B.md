@@ -2,7 +2,8 @@
 
 Die Implementierung des bestätigten und lokal realisierbaren Umfangs ist
 freigegeben. Die [Roadmap](../ROADMAP.md#phase-4b--discover-und-personalisierung)
-führt Phase 4B eigenständig. Die praktische Abnahme steht aus.
+führt Phase 4B eigenständig. Die praktische Abnahme erfolgt gemeinsam
+mit den [Playlist- und Now-Playing-Korrekturen](PHASE-5A.md#playlist--und-now-playing-korrekturen).
 
 ## Implementierungsstand
 

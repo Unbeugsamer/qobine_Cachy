@@ -192,10 +192,9 @@ impl AppShell {
             .accessible_role(gtk4::AccessibleRole::Heading)
             .build();
         let create_playlist_button = gtk4::Button::builder()
-            .icon_name("list-add-symbolic")
+            .icon_name("qobine-add-symbolic")
             .tooltip_text("New playlist")
-            .css_classes(vec!["flat"])
-            .visible(true)
+            .css_classes(["pill", "create-playlist"])
             .build();
         create_playlist_button
             .update_property(&[gtk4::accessible::Property::Label("New playlist")]);

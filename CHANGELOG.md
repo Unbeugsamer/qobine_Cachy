@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht · Phase 4B
 
+- Sichtbares Playlist-Plus und kontrastreichere Now-Playing-Steuerung.
+  Titelwechsel bewahren Queue-Scrollposition und Auswahl. Lange Titel
+  behalten während der Frosted-Queue-Animation ihren Zeilenumbruch.
+
 - Discover bietet Home mit Bibliothekszugängen, Qobuz Selection mit den
   redaktionellen Reihen und For You mit objektbezogenen Qobuz-Vorschlägen
   sowie lokaler Bibliothekswiederentdeckung.

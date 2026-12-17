@@ -572,3 +572,22 @@ aus. Für visuelle Prüfungen lässt sich beim manuellen Start zusätzlich
   `phase4b-home`, `phase4b-qobuz-selection` und `phase4b-for-you`.
   Live-Qobuz, KDE/KWin und reale Speichermessungen bleiben Gegenstand
   der praktischen Prüfung.
+
+### Playlist- und Now-Playing-Korrekturen
+
+- Im Playlist-Kopf in Classic, Original und Frosted das Plus mit Maus
+  und Tastatur prüfen. Tooltip und zugänglicher Name lauten „New
+  playlist“. Mit 640 × 500 und normaler Fenstergröße testen.
+- In Now Playing und in der regulären Queue weit nach unten scrollen,
+  einen sichtbaren Titel starten und den automatischen Wechsel abwarten.
+  Scrollposition, Fokus und Auswahl bleiben erhalten. Die
+  Wiedergabemarkierung folgt dem neuen Titel. Anschließend die Queue
+  durch eine andere Liste ersetzen.
+- Frosted mit einem langen Titel bei 640 × 500, 1120 × 710,
+  1536 × 864 und 1920 × 1080 testen. Die Queue öffnen und schließen.
+  Prüfen, dass der Zeilenumbruch während des Slides stabil bleibt
+  und die Metadaten das Panel freihalten. Stern und Randpfeil vor
+  hellen und dunklen Covern prüfen.
+- Der Bildexport des installierten Test-Flatpaks enthält drei PNGs
+  und einen gemeinsamen GIF-Clip mit synthetischen Titeln.
+  Die praktische Abnahme umfasst dieselben Schritte und Discover.

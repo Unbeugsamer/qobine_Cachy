@@ -16,7 +16,7 @@ noch ein offizieller Qobuz-Client.
 | 2 · KDE-Integration, Bilder, Suche | Implementiert | Verbleibende Desktop-Praxistests in Phase 9 |
 | 3 · Sicherheit und Datenschutz | Schutzarchitektur und Korrekturen umgesetzt | Offene Wallet-, Rollback- und Anbieterfragen bleiben getrennt |
 | 4A · GTK-Designarchitektur, Player und Bedienung | Implementiert, wesentliche Bedienabläufe praktisch abgenommen | Einzelprüfungen in den Phasenberichten und in Phase 9 |
-| 4B · Discover und Personalisierung | Freigegebener Umfang umgesetzt | Praktische Abnahme, Nachweis autorisierter Qobuz-Kontoschnittstellen für spätere Erweiterungen |
+| 4B · Discover und Personalisierung | Freigegebener Umfang umgesetzt | Gemeinsame praktische Abnahme mit den Playlist- und Now-Playing-Korrekturen |
 | 5A · Frosted Fusion | Jüngste Bedieneinstellungen praktisch erprobt und vorläufig positiv bewertet | Offene Hardware-, Langzeit-, Sicherheits- und Performance-Prüfungen in Phase 9 |
 | 5B · Visueller Layout-Editor | Geplant | Stabile Designparameter aus 5A, separate Freigabe |
 | 5C · Mini-Player | Geplant | Gemeinsames Player- und Designmodell, separate Freigabe |
@@ -117,7 +117,7 @@ Das Format am physischen Ausgang bleibt ein eigener Prüfpunkt.
 ## Phase 4B · Discover und Personalisierung
 
 **Status:** Der freigegebene Umfang ist umgesetzt. Die praktische Abnahme
-steht aus. Der [Phasenbericht](docs/PHASE-4B.md) enthält den
+steht gemeinsam mit den [Playlist- und Now-Playing-Korrekturen](docs/PHASE-5A.md#playlist--und-now-playing-korrekturen) aus. Der [Phasenbericht](docs/PHASE-4B.md) enthält den
 Implementierungsstand und die ursprüngliche Machbarkeitsmatrix.
 
 - **Home:** Schnellzugriffe auf eigene Playlists und Favoriten, Links zur

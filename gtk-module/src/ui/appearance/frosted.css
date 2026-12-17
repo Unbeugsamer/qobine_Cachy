@@ -910,10 +910,11 @@
   outline-offset: -2px;
 }
 
-.frosted-style .stage-columns .stage-favorite:not(.player-selected):not(:hover):not(:focus-visible) {
-  color: var(--frost-muted);
-  background: transparent;
-  box-shadow: none;
+.frosted-style .stage-columns .stage-favorite:not(.player-selected):not(:hover):not(:focus-visible),
+.frosted-style .stage-queue-hint:not(:hover):not(:focus-visible) {
+  color: var(--frost-ink);
+  background-color: color-mix(in srgb, var(--frost-base) 85%, var(--frost-surface));
+  box-shadow: inset 0 0 0 1px var(--frost-line);
 }
 
 .frosted-style .now-playing-view .stage-queue {
@@ -931,7 +932,7 @@
 }
 
 .frosted-style .stage-queue-hint {
-  color: var(--frost-muted);
+  color: var(--frost-ink);
   min-width: 32px;
   min-height: 36px;
   padding: 0;

@@ -171,6 +171,9 @@ pub(super) fn exercise(
             _ => unreachable!(),
         };
         check_header(window, heading, tools);
+        if view == "classic-playlists" {
+            save("playlist-create");
+        }
         if view == "classic-discover" {
             resize_fixture(window, 640, 500);
             let carousel = widgets_with_class(window, "discover-album-shelf")
@@ -373,6 +376,7 @@ pub(super) fn exercise(
     assert!(row.has_css_class("current-track"));
     assert!(!row.state_flags().contains(gtk4::StateFlags::SELECTED));
     save("frosted-queue-light-off");
+    check_regular_queue_position(window, shell, &tracks);
 
     set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Strong);
     detail_views(window, navigation, appearance, shell, &tracks, &save);
@@ -472,6 +476,8 @@ pub(super) fn exercise(
     set_fixture_cover(player, &cover_motif(0));
     set_fixture_cover(player, &fixture_art(0));
     check_stage_controls(window, player, &tracks, &long_title, &save);
+    check_queue_position(window, player, &tracks, &save);
+    player.update(&long_title);
     set_fixture_cover(player, &cover_motif(3));
     check_wide_stage(window, player, &save);
     resize_fixture(window, 640, 500);
@@ -667,6 +673,11 @@ fn check_wide_stage(window: &adw::ApplicationWindow, player: &NowPlayingBar, sav
     let cover = widgets_with_class(window, "player-cover").remove(0);
     let footer = widgets_with_class(window, "now-playing-footer").remove(0);
     let metadata = widgets_with_class(window, "stage-metadata-viewport").remove(0);
+    let title = descendants(&metadata)
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk4::Label>().ok())
+        .find(|widget| widget.has_css_class("title-1"))
+        .unwrap();
     let queue_button = widgets_with_class(window, "stage-queue-toggle")
         .remove(0)
         .downcast::<gtk4::ToggleButton>()
@@ -687,14 +698,17 @@ fn check_wide_stage(window: &adw::ApplicationWindow, player: &NowPlayingBar, sav
             save("frosted-stage-wide-idle");
         }
 
+        let closed_wrap = title.layout().line_count();
         let frames = Rc::new(RefCell::new(Vec::new()));
         let tick = window.add_tick_callback({
             let frames = frames.clone();
             let cover = cover.clone();
+            let title = title.clone();
             move |window, _| {
-                frames
-                    .borrow_mut()
-                    .push(cover.compute_bounds(window).unwrap());
+                frames.borrow_mut().push((
+                    cover.compute_bounds(window).unwrap(),
+                    title.layout().line_count(),
+                ));
                 glib::ControlFlow::Continue
             }
         });
@@ -713,6 +727,7 @@ fn check_wide_stage(window: &adw::ApplicationWindow, player: &NowPlayingBar, sav
         wait_for_window_paint(window);
         check_centered_stage(window);
         let opened = bounds();
+        let open_wrap = title.layout().line_count();
         let panel = widgets_with_class(window, "stage-queue").remove(0);
         let panel = panel.compute_bounds(window).unwrap();
         let text = metadata.compute_bounds(window).unwrap();
@@ -740,8 +755,18 @@ fn check_wide_stage(window: &adw::ApplicationWindow, player: &NowPlayingBar, sav
         assert_eq!(closed, bounds());
         let frames = frames.borrow();
         assert!(frames.len() >= 3);
+        assert!(
+            frames
+                .iter()
+                .all(|(_, lines)| *lines == closed_wrap || *lines == open_wrap)
+        );
+        let wrap_changes = frames
+            .windows(2)
+            .filter(|pair| pair[0].1 != pair[1].1)
+            .count();
+        assert!(wrap_changes <= 2, "{width}px: {wrap_changes} wrap changes");
         if width >= 1536 {
-            for frame in frames.iter() {
+            for (frame, _) in frames.iter() {
                 assert!(
                     (frame.x() - closed.x()).abs() <= 1.0,
                     "{closed:?} -> {frame:?}"
@@ -1794,6 +1819,226 @@ fn stage_pointer_press(window: &adw::ApplicationWindow) {
 fn stage_key(window: &adw::ApplicationWindow, key: gdk::Key) -> bool {
     let controller = stage_controller::<gtk4::EventControllerKey>(window);
     controller.emit_by_name("key-pressed", &[&key, &0u32, &gdk::ModifierType::empty()])
+}
+
+fn queue_fixture() -> Tracklist {
+    let mut tracks = Tracklist::default();
+    for index in 0..64 {
+        tracks.push_track(Track {
+            id: index + 100,
+            title: format!("North Sea Archive · Recording {index:02}"),
+            artist_name: Some("Northern Lights".into()),
+            duration_seconds: 210,
+            ..Default::default()
+        });
+    }
+    tracks.skip_to_track(27);
+    tracks
+}
+
+fn check_regular_queue_position(
+    window: &adw::ApplicationWindow,
+    shell: &AppShell,
+    original: &Tracklist,
+) {
+    let mut tracks = queue_fixture();
+    shell.queue_page.load(&tracks);
+    let regular = shell.queue_page.widget();
+    wait_for("regular queue shows the longer list", || {
+        regular.is_mapped() && shell.queue_page.rendered_rows() == 64
+    });
+    let scroller = regular
+        .first_child()
+        .and_downcast::<gtk4::ScrolledWindow>()
+        .unwrap();
+    let list = scroller
+        .child()
+        .and_downcast::<gtk4::Viewport>()
+        .unwrap()
+        .child()
+        .and_downcast::<gtk4::ListBox>()
+        .unwrap();
+    let row = list.row_at_index(28).unwrap();
+    let scroll = scroller.vadjustment();
+    wait_for("regular queue gets a scroll range for 64 items", || {
+        scroll.upper() - scroll.page_size() > 900.0
+    });
+    scroll.set_value((scroll.upper() - scroll.page_size()) * 0.43);
+    wait_for_window_paint(window);
+    let before = scroll.value();
+    assert!(before > 400.0);
+    tracks.skip_to_track(28);
+    shell.queue_page.load(&tracks);
+    let next = tracks.next_position(true).unwrap();
+    tracks.skip_to_track(next);
+    shell.queue_page.load(&tracks);
+    wait_for_window_paint(window);
+    assert_eq!(scroll.value(), before);
+    assert_eq!(list.row_at_index(28).as_ref(), Some(&row));
+    assert!(
+        list.row_at_index(29)
+            .unwrap()
+            .has_css_class("current-track")
+    );
+    shell.queue_page.load(original);
+    assert!(row.parent().is_none());
+}
+
+fn check_queue_position(
+    window: &adw::ApplicationWindow,
+    player: &NowPlayingBar,
+    original: &Tracklist,
+    save: &impl Fn(&str),
+) {
+    let tracks = queue_fixture();
+    player.update(&tracks);
+    set_fixture_cover(player, &fixture_art(0));
+    let hint = widgets_with_class(window, "stage-queue-hint")
+        .remove(0)
+        .downcast::<gtk4::Button>()
+        .unwrap();
+    assert_mapped_in(&hint, window);
+    assert_eq!(hint.tooltip_text().as_deref(), Some("Show playback queue"));
+    save("now-playing-queue-edge");
+    hint.emit_clicked();
+    wait_for("the queue finishes opening before scrolling", || {
+        let slot = hint.parent().unwrap();
+        slot.first_child()
+            .and_downcast::<gtk4::Revealer>()
+            .is_some_and(|reveal| reveal.is_child_revealed())
+    });
+    let pin = widgets_with_class(window, "stage-queue-pin")
+        .remove(0)
+        .downcast::<gtk4::ToggleButton>()
+        .unwrap();
+    pin.set_active(true);
+    wait_for_window_paint(window);
+    let panel = widgets_with_class(window, "stage-queue").remove(0);
+    let list = descendants(&panel)
+        .into_iter()
+        .find_map(|widget| widget.downcast::<gtk4::ListView>().ok())
+        .unwrap();
+    let scroll = list
+        .ancestor(gtk4::ScrolledWindow::static_type())
+        .and_downcast::<gtk4::ScrolledWindow>()
+        .unwrap()
+        .vadjustment();
+    wait_for("Now Playing queue gets a scroll range for 64 items", || {
+        scroll.upper() - scroll.page_size() > 900.0
+    });
+    let model = list
+        .model()
+        .and_downcast::<gtk4::SingleSelection>()
+        .unwrap();
+    assert!(list.grab_focus());
+    list.scroll_to(
+        28,
+        gtk4::ListScrollFlags::FOCUS | gtk4::ListScrollFlags::SELECT,
+        None,
+    );
+    wait_for_window_paint(window);
+    list.scroll_to(30, gtk4::ListScrollFlags::NONE, None);
+    wait_for_window_paint(window);
+    let focus = gtk4::prelude::RootExt::focus(window).unwrap();
+    let before = scroll.value();
+    assert!(before > 400.0);
+    assert!(focus == *list.upcast_ref::<gtk4::Widget>() || focus.is_ancestor(&list));
+    let marked = || {
+        widgets_with_class(window, "stage-queue-row")
+            .into_iter()
+            .find(|row| row.has_css_class("current-track"))
+            .and_then(|row| row.first_child())
+            .and_then(|headline| headline.last_child())
+            .and_downcast::<gtk4::Label>()
+            .map(|label| label.text())
+    };
+    let selected = model.selected_item().unwrap();
+    let inserts = Rc::new(Cell::new(0));
+    model.connect_items_changed({
+        let inserts = inserts.clone();
+        move |_, _, _, _| inserts.set(inserts.get() + 1)
+    });
+    let mut pressed = tracks.clone();
+    record_queue_clip(window, |frame| {
+        if frame == 5 {
+            pressed.skip_to_track(28);
+        } else if frame == 13 {
+            let next = pressed.next_position(true).unwrap();
+            pressed.skip_to_track(next);
+        } else if frame == 24 {
+            pin.set_active(false);
+            hint.emit_clicked();
+            return;
+        } else {
+            return;
+        }
+        player.update(&pressed);
+        wait_for_window_paint(window);
+        assert_eq!(scroll.value(), before);
+        assert_eq!(
+            marked().as_deref(),
+            pressed.current_track().map(|track| track.title.as_str())
+        );
+        assert_eq!(model.selected_item().as_ref(), Some(&selected));
+        assert_eq!(gtk4::prelude::RootExt::focus(window).as_ref(), Some(&focus));
+        if frame == 13 {
+            save("now-playing-queue-scrolled");
+        }
+    });
+    assert_eq!(inserts.get(), 0);
+    wait_for("the queue closes after the title change", || {
+        !pin.is_mapped()
+    });
+    player.update(original);
+    assert!(
+        inserts.get() > 0,
+        "queue replacement must update the list model"
+    );
+}
+
+fn record_queue_clip(window: &adw::ApplicationWindow, mut change: impl FnMut(u32)) {
+    let Some(output) = capture_directory("queue-corrections") else {
+        for frame in [5, 13, 24] {
+            change(frame);
+        }
+        return;
+    };
+    let file = std::fs::File::create(output.join("queue-corrections.gif")).unwrap();
+    let mut encoder = image::codecs::gif::GifEncoder::new(file);
+    encoder
+        .set_repeat(image::codecs::gif::Repeat::Infinite)
+        .unwrap();
+    for frame in 0..34 {
+        change(frame);
+        pump_for(Duration::from_millis(32));
+        let texture = capture_window(window);
+        let width = u32::try_from(texture.width()).unwrap();
+        let height = u32::try_from(texture.height()).unwrap();
+        let mut downloader = gdk::TextureDownloader::new(&texture);
+        downloader.set_format(gdk::MemoryFormat::R8g8b8a8);
+        let (bytes, stride) = downloader.download_bytes();
+        let row_length = usize::try_from(width).unwrap() * 4;
+        let pixels = bytes
+            .as_ref()
+            .chunks(stride)
+            .flat_map(|row| row.iter().take(row_length).copied())
+            .collect();
+        let frame = image::RgbaImage::from_raw(width, height, pixels).unwrap();
+        let frame = image::imageops::resize(
+            &frame,
+            width * 3 / 4,
+            height * 3 / 4,
+            image::imageops::FilterType::Triangle,
+        );
+        encoder
+            .encode_frame(image::Frame::from_parts(
+                frame,
+                0,
+                0,
+                image::Delay::from_numer_denom_ms(90, 1),
+            ))
+            .unwrap();
+    }
 }
 
 fn check_minimum_stage_queue(

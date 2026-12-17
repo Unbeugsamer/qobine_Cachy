@@ -330,6 +330,11 @@ fn build_queue_row(
 
 fn apply_track_status_to_row(row: &gtk::ListBoxRow, track: &Track) {
     let current = is_playing(track);
+    if current == row.has_css_class("current-track")
+        && is_played(track) == row.has_css_class("played-track")
+    {
+        return;
+    }
     if current {
         row.add_css_class("current-track");
         row.update_property(&[gtk::accessible::Property::Description("Current track")]);

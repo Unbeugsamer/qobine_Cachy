@@ -79,6 +79,7 @@ mod stage_layout {
     #[derive(Default)]
     pub struct StageLayout {
         pub(super) columns: glib::WeakRef<gtk::Box>,
+        pub(super) panel: glib::WeakRef<libadwaita::Clamp>,
     }
 
     #[glib::object_subclass]
@@ -111,11 +112,30 @@ mod stage_layout {
             let queue_width = queue.as_ref().map_or(0, |queue| {
                 queue.measure(gtk::Orientation::Horizontal, -1).1.min(width)
             });
+            // Reserve the endpoint width from the beginning of opening
+            // until the panel has fully cleared the stage on closing.
+            let reserved_width = queue
+                .as_ref()
+                .and_then(|slot| {
+                    let reveal = slot.first_child().and_downcast::<gtk::Revealer>()?;
+                    let hint = slot.last_child()?;
+                    let hint_width = hint.measure(gtk::Orientation::Horizontal, -1).1;
+                    if !reveal.reveals_child() && queue_width <= hint_width {
+                        return Some(hint_width);
+                    }
+                    let panel_width = self
+                        .panel
+                        .upgrade()?
+                        .measure(gtk::Orientation::Horizontal, -1)
+                        .1;
+                    Some(hint_width.saturating_add(panel_width).min(width))
+                })
+                .unwrap_or(queue_width);
             if let Some(columns) = self.columns.upgrade()
                 && let Some(layout) = columns
                     .layout_manager()
                     .and_downcast::<super::StageColumns>()
-                && layout.imp().viewport.replace((width, queue_width)) != (width, queue_width)
+                && layout.imp().viewport.replace((width, reserved_width)) != (width, reserved_width)
             {
                 columns.queue_resize();
             }
@@ -138,11 +158,12 @@ glib::wrapper! {
 }
 
 impl StageLayout {
-    pub(super) fn for_columns(columns: &gtk::Box) -> Self {
+    pub(super) fn for_columns(columns: &gtk::Box, queue: &QueuePanel) -> Self {
         use gtk::subclass::prelude::ObjectSubclassIsExt;
 
         let layout: Self = glib::Object::new();
         layout.imp().columns.set(Some(columns));
+        layout.imp().panel.set(Some(&queue.panel_width));
         layout
     }
 }
@@ -215,8 +236,8 @@ mod columns {
                 return (0, cover, text_x, text_width);
             }
 
-            // The clamp keeps the full-width stage centered. Use the revealer's
-            // current width so layout follows both directions of the transition.
+            // The clamp keeps the full-width stage centered. The reserved
+            // queue width is stable throughout the slide.
             let left = viewport.saturating_sub(width).max(0) / 2;
             let right = viewport
                 .saturating_sub(queue)

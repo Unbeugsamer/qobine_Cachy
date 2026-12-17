@@ -1,6 +1,6 @@
 use std::{
     cell::{Cell, RefCell},
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     future::Future,
     rc::Rc,
 };
@@ -28,16 +28,62 @@ pub(super) struct NowPlayingView {
     pub(super) details: gtk::Label,
     pub(super) back: gtk::Button,
     queue: gio::ListStore,
+    queue_markers: Rc<QueueMarkers>,
     queue_button: gtk::MenuButton,
     favorite: Rc<Favorite>,
 }
 
-#[derive(PartialEq)]
 struct QueueEntry {
+    id: u64,
+    track_id: u32,
     title: String,
     artist: Option<String>,
     duration: u32,
-    current: bool,
+}
+
+#[derive(Default)]
+struct QueueMarkers {
+    current: Cell<Option<u64>>,
+    rows: RefCell<HashMap<u64, glib::WeakRef<gtk::Widget>>>,
+}
+
+impl QueueMarkers {
+    fn set_current(&self, current: Option<u64>) {
+        let previous = self.current.replace(current);
+        if previous == current {
+            return;
+        }
+        let rows = self.rows.borrow();
+        for id in previous.into_iter().chain(current) {
+            if let Some(row) = rows.get(&id).and_then(glib::WeakRef::upgrade) {
+                Self::mark(&row, current == Some(id));
+            }
+        }
+    }
+
+    fn mark(row: &gtk::Widget, current: bool) {
+        let Some(headline) = row.first_child() else {
+            return;
+        };
+        if let Some(indicator) = headline.first_child() {
+            indicator.set_visible(current);
+        }
+        if current {
+            row.add_css_class("current-track");
+        } else {
+            row.remove_css_class("current-track");
+        }
+        if let Some(title) = headline.last_child().and_downcast::<gtk::Label>() {
+            if current {
+                title.update_property(&[gtk::accessible::Property::Label(&format!(
+                    "Current track: {}",
+                    title.text(),
+                ))]);
+            } else {
+                title.reset_property(gtk::AccessibleProperty::Label);
+            }
+        }
+    }
 }
 
 struct Favorite {
@@ -159,7 +205,8 @@ impl NowPlayingView {
         });
 
         let queue = gio::ListStore::new::<glib::BoxedAnyObject>();
-        let (queue_button, queue_content) = queue_button(&queue, controls);
+        let queue_markers = Rc::new(QueueMarkers::default());
+        let (queue_button, queue_content) = queue_button(&queue, &queue_markers, controls);
         let header = adw::HeaderBar::builder()
             .show_start_title_buttons(false)
             .show_end_title_buttons(false)
@@ -227,7 +274,10 @@ impl NowPlayingView {
         let stage_input = Rc::new(super::stage::StageInput::default());
         let queue_panel = super::stage::QueuePanel::new(&stage_input);
         let scrolling_stage = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        scrolling_stage.set_layout_manager(Some(super::stage::StageLayout::for_columns(columns)));
+        scrolling_stage.set_layout_manager(Some(super::stage::StageLayout::for_columns(
+            columns,
+            &queue_panel,
+        )));
         scrolling_stage.set_vexpand(true);
         scrolling_stage.append(&scroll);
         scrolling_stage.append(&queue_panel.slot);
@@ -325,6 +375,7 @@ impl NowPlayingView {
             details,
             back,
             queue,
+            queue_markers,
             queue_button,
             favorite,
         }
@@ -380,30 +431,41 @@ impl NowPlayingView {
     }
 
     pub(super) fn update_queue(&self, tracklist: &Tracklist) {
-        let current = tracklist.current_queue_id();
-        let entries: Vec<_> = tracklist
-            .queue()
-            .into_iter()
-            .map(|item| QueueEntry {
-                title: item.track.title.clone(),
-                artist: item.track.artist_name.clone(),
-                duration: item.track.duration_seconds,
-                current: Some(item.queue_id) == current,
-            })
-            .collect();
-        let unavailable = entries.is_empty();
-        let same =
-            Some(entries.len()) == usize::try_from(self.queue.n_items()).ok()
-                && self.queue.iter::<glib::BoxedAnyObject>().zip(&entries).all(
-                    |(stored, entry)| {
-                        stored.is_ok_and(|stored| *stored.borrow::<QueueEntry>() == *entry)
-                    },
-                );
+        let items = tracklist.queue();
+        let same = Some(items.len()) == usize::try_from(self.queue.n_items()).ok()
+            && self
+                .queue
+                .iter::<glib::BoxedAnyObject>()
+                .zip(&items)
+                .all(|(stored, item)| {
+                    stored.is_ok_and(|stored| {
+                        let entry = stored.borrow::<QueueEntry>();
+                        (entry.id, entry.track_id) == (item.queue_id, item.track.id)
+                            && entry.title == item.track.title
+                            && entry.artist == item.track.artist_name
+                            && entry.duration == item.track.duration_seconds
+                    })
+                });
+        self.queue_markers.set_current(tracklist.current_queue_id());
         if !same {
-            let entries: Vec<_> = entries.into_iter().map(glib::BoxedAnyObject::new).collect();
+            let entries: Vec<_> = items
+                .iter()
+                .map(|item| {
+                    glib::BoxedAnyObject::new(QueueEntry {
+                        id: item.queue_id,
+                        track_id: item.track.id,
+                        title: item.track.title.clone(),
+                        artist: item.track.artist_name.clone(),
+                        duration: item.track.duration_seconds,
+                    })
+                })
+                .collect();
+            // The ListView retains its anchor and selection across marker-only
+            // changes. Structural changes still use the existing replacement path.
+            self.queue_markers.rows.borrow_mut().clear();
             self.queue.splice(0, self.queue.n_items(), &entries);
         }
-        self.queue_button.set_sensitive(!unavailable);
+        self.queue_button.set_sensitive(!items.is_empty());
     }
 
     pub(super) fn update_favorites(&self, tracks: &HashSet<u32>) {
@@ -421,7 +483,11 @@ impl NowPlayingView {
     }
 }
 
-fn queue_button(queue: &gio::ListStore, controls: &Controls) -> (gtk::MenuButton, gtk::Box) {
+fn queue_button(
+    queue: &gio::ListStore,
+    markers: &Rc<QueueMarkers>,
+    controls: &Controls,
+) -> (gtk::MenuButton, gtk::Box) {
     let factory = gtk::SignalListItemFactory::new();
     factory.connect_setup(|_, object| {
         if let Some(item) = object.downcast_ref::<gtk::ListItem>() {
@@ -459,39 +525,45 @@ fn queue_button(queue: &gio::ListStore, controls: &Controls) -> (gtk::MenuButton
             item.set_child(Some(&row));
         }
     });
-    factory.connect_bind(|_, object| {
-        if let Some(item) = object.downcast_ref::<gtk::ListItem>()
-            && let Some(track) = item.item().and_downcast::<glib::BoxedAnyObject>()
-            && let Some(row) = item.child()
-            && let Some(headline) = row.first_child()
-            && let Some(indicator) = headline.first_child()
-            && let Some(title) = headline.last_child().and_downcast::<gtk::Label>()
-            && let Some(caption) = row.last_child()
-            && let Some(artist) = caption.first_child().and_downcast::<gtk::Label>()
-            && let Some(duration) = caption.last_child().and_downcast::<gtk::Label>()
-        {
-            let track = track.borrow::<QueueEntry>();
-            title.set_label(&track.title);
-            if track.current {
-                row.add_css_class("current-track");
-                title.update_property(&[gtk::accessible::Property::Label(&format!(
-                    "Current track: {}",
-                    track.title,
-                ))]);
-            } else {
-                row.remove_css_class("current-track");
-                title.reset_property(gtk::AccessibleProperty::Label);
+    factory.connect_bind({
+        let markers = markers.clone();
+        move |_, object| {
+            if let Some(item) = object.downcast_ref::<gtk::ListItem>()
+                && let Some(track) = item.item().and_downcast::<glib::BoxedAnyObject>()
+                && let Some(row) = item.child()
+                && let Some(headline) = row.first_child()
+                && let Some(title) = headline.last_child().and_downcast::<gtk::Label>()
+                && let Some(caption) = row.last_child()
+                && let Some(artist) = caption.first_child().and_downcast::<gtk::Label>()
+                && let Some(duration) = caption.last_child().and_downcast::<gtk::Label>()
+            {
+                let track = track.borrow::<QueueEntry>();
+                title.set_label(&track.title);
+                markers.rows.borrow_mut().insert(track.id, row.downgrade());
+                QueueMarkers::mark(&row, Some(track.id) == markers.current.get());
+                let duration_text = crate::ui::format_time(track.duration);
+                artist.set_label(track.artist.as_deref().unwrap_or_default());
+                duration.set_label(&duration_text);
+                row.set_tooltip_text(Some(&format!(
+                    "{}\n{} {}",
+                    title.text(),
+                    artist.text(),
+                    duration_text,
+                )));
             }
-            indicator.set_visible(track.current);
-            let duration_text = crate::ui::format_time(track.duration);
-            artist.set_label(track.artist.as_deref().unwrap_or_default());
-            duration.set_label(&duration_text);
-            row.set_tooltip_text(Some(&format!(
-                "{}\n{} {}",
-                title.text(),
-                artist.text(),
-                duration_text,
-            )));
+        }
+    });
+    factory.connect_unbind({
+        let markers = markers.clone();
+        move |_, object| {
+            if let Some(item) = object.downcast_ref::<gtk::ListItem>()
+                && let Some(track) = item.item().and_downcast::<glib::BoxedAnyObject>()
+            {
+                markers
+                    .rows
+                    .borrow_mut()
+                    .remove(&track.borrow::<QueueEntry>().id);
+            }
         }
     });
     let selection = gtk::SingleSelection::new(Some(queue.clone()));

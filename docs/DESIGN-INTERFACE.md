@@ -246,8 +246,8 @@ einstellbar und wird in der Qualitätsanzeige entsprechend gekennzeichnet.
 In Frosted Now Playing bleibt die Bühnenbreite an das ganze Fenster
 gebunden. Die Floating Queue belegt ihren eigenen Bereich. Bei wenig
 Platz werden erst die Metadatenbreite und der Spaltenabstand angepasst.
-Der Reveal-Fortschritt begrenzt den nutzbaren Platz auch während des
-Schließens. Der Player bleibt unabhängig davon zentriert. Die Pfeile in
+Der Platz für die Queue bleibt bis zum Ende ihrer Schließanimation
+reserviert. Der Player bleibt unabhängig davon zentriert. Die Pfeile in
 Discover nutzen die GTK-Allokationen der Karten als Scrollziele, mit
 einem kurzen Übergang bei Normal oder Enhanced und aktiver
 Systemanimation. In Frosted folgt die Pfeilgruppe direkt auf den
@@ -313,12 +313,16 @@ Die Coverhöhe bestimmt die vertikal zentrierte Zeile zwischen Kopf
 und Player. Der Text beginnt mit einem definierten Abstand zum
 Coveranfang. Ein eigener GTK-Scrollbereich hält auch lange Metadaten
 erreichbar. Die
-Floating Queue reserviert bei Sichtbarkeit Breite neben der Bühne.
+Floating Queue reserviert beim Öffnen ihre Zielbreite neben der Bühne
+und gibt sie am Ende des Schließens frei. Die Textbreite bleibt
+während des Slides stabil.
 Die Allokation nutzt zuerst freien Platz neben der begrenzten Bühne
 und reduziert dann den Versatz oder die Bühnenbreite bis zur
 überschneidungsfreien Grenze. Der Player hat seine eigene Zeile. Scrollen und Resize behalten die
 Widget-Hierarchie bei. Bei explizitem Wechsel zur Frosted-Bühne
-verwendet die Queue dieselbe ListView wie der Popover.
+verwendet die Queue dieselbe ListView wie der Popover. Ein Titelwechsel
+aktualisiert die Wiedergabemarkierung anhand der Queue-ID im bestehenden
+Modell. Scrollposition, Auswahl und Fokus bleiben erhalten.
 
 Hover, Tastaturfokus, aktive Bedienung und Anheftung bestimmen die
 Darstellung. GTK-Controller unterscheiden Zeiger- und Tastatureingaben.
