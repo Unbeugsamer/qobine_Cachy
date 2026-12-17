@@ -194,8 +194,9 @@ impl AppShell {
         let create_playlist_button = gtk4::Button::builder()
             .icon_name("qobine-add-symbolic")
             .tooltip_text("New playlist")
-            .css_classes(["pill", "create-playlist"])
             .build();
+        create_playlist_button.add_css_class("pill");
+        create_playlist_button.add_css_class("create-playlist");
         create_playlist_button
             .update_property(&[gtk4::accessible::Property::Label("New playlist")]);
         create_playlist_button.connect_clicked({

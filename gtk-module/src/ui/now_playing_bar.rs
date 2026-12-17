@@ -1029,6 +1029,7 @@ impl NowPlayingBar {
                 });
                 fullscreen_button.set_icon_name(&layout.fullscreen_icon);
                 icons.set(layout.icons);
+                stage.set_icons(layout.icons);
                 prev_button.set_icon_name(layout.icons.icon("media-skip-backward-symbolic"));
                 next_button.set_icon_name(layout.icons.icon("media-skip-forward-symbolic"));
                 queue_button.set_icon_name(layout.icons.icon("view-list-ordered-symbolic"));

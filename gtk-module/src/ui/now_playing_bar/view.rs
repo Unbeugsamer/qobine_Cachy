@@ -7,6 +7,8 @@ use std::{
 
 use controls_module::{controls::Controls, tracklist::Tracklist};
 use gtk4::{self as gtk, gio, glib};
+
+use crate::ui::design::IconSet;
 use libadwaita::{self as adw, prelude::*};
 
 #[derive(Clone)]
@@ -88,6 +90,7 @@ impl QueueMarkers {
 
 struct Favorite {
     button: gtk::Button,
+    icons: Cell<IconSet>,
     current: Cell<Option<u32>>,
     tracks: RefCell<Option<HashSet<u32>>>,
     busy: Cell<bool>,
@@ -112,11 +115,12 @@ impl Favorite {
         };
         self.button
             .set_sensitive(!self.busy.get() && tracks.is_some() && current.is_some());
-        self.button.set_icon_name(if selected {
-            "starred-symbolic"
-        } else {
-            "non-starred-symbolic"
-        });
+        self.button
+            .set_icon_name(self.icons.get().icon(if selected {
+                "starred-symbolic"
+            } else {
+                "non-starred-symbolic"
+            }));
         if selected {
             self.button.add_css_class("player-selected");
         } else {
@@ -160,6 +164,7 @@ impl NowPlayingView {
                 .css_classes(["stage-favorite"])
                 .build(),
             current: Cell::new(None),
+            icons: Cell::new(IconSet::System),
             tracks: RefCell::new(None),
             busy: Cell::new(false),
         });
@@ -467,6 +472,12 @@ impl NowPlayingView {
             self.queue.splice(0, self.queue.n_items(), &entries);
         }
         self.queue_button.set_sensitive(!items.is_empty());
+    }
+
+    pub(super) fn set_icons(&self, icons: IconSet) {
+        if self.favorite.icons.replace(icons) != icons {
+            self.favorite.render();
+        }
     }
 
     pub(super) fn update_favorites(&self, tracks: &HashSet<u32>) {

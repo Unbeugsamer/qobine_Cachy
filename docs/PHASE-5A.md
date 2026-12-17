@@ -36,7 +36,8 @@ Das Plus hing vom Theme-Symbol `list-add-symbolic` ab. Im GNOME-50-SDK
 war dieser Name auflösbar. Die konkrete Darstellung auf dem gemeldeten
 Plasma-System steht zur praktischen Nachprüfung aus. Die Schaltfläche
 verwendet jetzt ein eigenes symbolisches Plus aus der App-Ressource und
-eine sichtbare Frosted-Fläche. Tooltip und zugänglicher Name lauten
+eine sichtbare Frosted-Fläche. Die GTK-eigene Klasse für
+Symbolschaltflächen bleibt dabei erhalten. Tooltip und zugänglicher Name lauten
 „New playlist“. GTK und der bestehende Button-Stil steuern Hover,
 Klick und Tastaturfokus.
 
@@ -53,7 +54,11 @@ des Panels und gibt sie nach dem Ausblenden wieder frei. So bleibt
 die Textbreite während des Slides konstant. Breite Fenster nutzen den
 seitlichen Freiraum. Auf kleinen Fenstern wird die Bühne einmalig
 an den freien Platz angepasst. Favoritenstern und Randpfeil erhalten
-kräftigere Symbolfarben und eine kompakte Frosted-Fläche.
+kräftigere Symbolfarben und eine kompakte Frosted-Fläche. Frosted
+verwendet für unmarkierte Titel eine eigene Sternkontur mit voller
+Deckkraft. Das im SDK geprüfte Adwaita-Symbol hat für diese Kontur eine
+Deckkraft von rund 35 Prozent. Der gefüllte Stern zeigt weiterhin
+gespeicherte Favoriten an.
 
 [GTK-Prüfung](../gtk-module/QA.md#playlist--und-now-playing-korrekturen) ·
 [Gemeinsame praktische Abnahme mit Phase 4B](PHASE-4B.md)

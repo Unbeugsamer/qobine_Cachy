@@ -100,6 +100,7 @@ impl IconSet {
         match (self, name.as_bytes()) {
             (Self::Frosted, b"find-location-symbolic") => "qobine-frosted-discover-symbolic",
             (Self::Frosted, b"folder-music-symbolic") => "qobine-frosted-favorites-symbolic",
+            (Self::Frosted, b"non-starred-symbolic") => "qobine-frosted-star-outline-symbolic",
             (Self::Frosted, b"media-optical-symbolic") => "qobine-frosted-albums-symbolic",
             (Self::Frosted, b"system-users-symbolic") => "qobine-frosted-artists-symbolic",
             (Self::Frosted, b"view-list-symbolic") => "qobine-frosted-playlists-symbolic",

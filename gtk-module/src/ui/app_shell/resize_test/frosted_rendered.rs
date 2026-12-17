@@ -211,11 +211,6 @@ pub(super) fn exercise(
             let next = button(controls.last_child());
             let previous = button(controls.first_child());
             assert!(next.is_sensitive() && !previous.is_sensitive());
-            next.emit_clicked();
-            wait_for("Discover arrow advances", || {
-                horizontal.value() > horizontal.lower()
-            });
-            pump_for(Duration::from_millis(220));
             let row = carousel
                 .child()
                 .and_downcast::<gtk4::Viewport>()
@@ -227,11 +222,20 @@ pub(super) fn exercise(
                     .filter_map(|card| card.compute_bounds(&row))
                     .map(|card| f64::from(card.x()))
                     .collect();
-            assert!(
-                starts.iter().any(|x| (horizontal.value() - x).abs() <= 1.0),
-                "arrow offset {}, card positions {starts:?}, scroll end {end}",
-                horizontal.value()
-            );
+            let target = starts
+                .iter()
+                .copied()
+                .filter(|edge| {
+                    *edge > horizontal.lower()
+                        && *edge < end
+                        && *edge <= horizontal.lower() + horizontal.page_size()
+                })
+                .next_back()
+                .unwrap();
+            next.emit_clicked();
+            wait_for("Discover arrow settles on its card edge", || {
+                (horizontal.value() - target).abs() <= 1.0
+            });
             previous.emit_clicked();
             wait_for("Discover returns to first card", || {
                 horizontal.value() == horizontal.lower()
@@ -1899,6 +1903,17 @@ fn check_queue_position(
         .downcast::<gtk4::Button>()
         .unwrap();
     assert_mapped_in(&hint, window);
+    let star = widgets_with_class(window, "stage-favorite")
+        .remove(0)
+        .downcast::<gtk4::Button>()
+        .unwrap();
+    assert_mapped_in(&star, window);
+    assert_eq!(
+        star.icon_name().as_deref(),
+        Some("qobine-frosted-star-outline-symbolic")
+    );
+    let theme = gtk4::IconTheme::for_display(&WidgetExt::display(window));
+    assert!(theme.has_icon("qobine-frosted-star-outline-symbolic"));
     assert_eq!(hint.tooltip_text().as_deref(), Some("Show playback queue"));
     save("now-playing-queue-edge");
     hint.emit_clicked();
