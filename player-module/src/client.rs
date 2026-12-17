@@ -48,12 +48,12 @@ pub struct StreamClient {
     file_based_streaming: RwLock<bool>,
     database: Arc<Database>,
     secrets: OnceCell<Secrets>,
-    favorites_cache: SimpleCache<Favorites>,
+    favorites_cache: SimpleCache<(i64, Favorites)>,
     genres_cache: SimpleCache<Vec<Genre>>,
-    genre_playlists_cache: Cache<GenrePlaylistSlug, Vec<PlaylistSimple>>,
+    genre_playlists_cache: Cache<(i64, GenrePlaylistSlug), Vec<PlaylistSimple>>,
     metadata: MetadataCaches,
     search_cache: Cache<String, SearchResults>,
-    discover_cache: Cache<Option<u32>, DiscoverPage>,
+    discover_cache: Cache<(i64, Option<u32>), DiscoverPage>,
     stream_tokens: Cache<u32, StreamToken>,
 }
 
@@ -80,6 +80,15 @@ fn album_has_complete_tracks(album: &qobuz_client::qobuz_models::album::Album) -
 impl StreamClient {
     pub fn credentials_is_set(&self) -> AppResult<bool> {
         Ok(self.credentials.lock()?.is_some())
+    }
+
+    pub fn account_id(&self) -> AppResult<Option<i64>> {
+        Ok(self
+            .credentials
+            .lock()?
+            .as_ref()
+            .map(|account| account.user_id)
+            .filter(|id| *id > 0))
     }
 
     pub async fn set_credentials(&self, credentials: Credentials) -> AppResult<()> {
@@ -160,11 +169,11 @@ impl StreamClient {
             .time_to_live(std::time::Duration::from_hours(24))
             .build();
 
-        let genre_playlists_cache = moka::future::CacheBuilder::new(1000)
+        let genre_playlists_cache = moka::future::CacheBuilder::new(48)
             .time_to_live(std::time::Duration::from_hours(24))
             .build();
 
-        let discover_cache = moka::future::CacheBuilder::new(1000)
+        let discover_cache = moka::future::CacheBuilder::new(32)
             .time_to_live(std::time::Duration::from_hours(24))
             .build();
 
@@ -473,11 +482,34 @@ impl StreamClient {
     }
 
     pub async fn suggested_albums(&self, id: &str) -> AppResult<Vec<AlbumSimple>> {
-        if let Some(cache) = self.metadata.suggestions.get(id).await {
+        self.album_suggestions(id, None).await
+    }
+
+    pub async fn discover_album_suggestions(
+        &self,
+        account: i64,
+        id: &str,
+    ) -> AppResult<Vec<AlbumSimple>> {
+        self.album_suggestions(id, Some(account)).await
+    }
+
+    async fn album_suggestions(
+        &self,
+        id: &str,
+        expected_account: Option<i64>,
+    ) -> AppResult<Vec<AlbumSimple>> {
+        let client = self.get_client().await?;
+        let account = client.user_id();
+        if expected_account.is_some_and(|expected| expected != account) {
+            return Err(PlayerError::Client {
+                message: "Qobuz account changed".into(),
+            });
+        }
+        let key = (account, id.to_owned());
+        if let Some(cache) = self.metadata.suggestions.get(&key).await {
             return Ok(cache);
         }
 
-        let client = self.get_client().await?;
         let audio_quality = self.max_audio_quality.read().await;
         let suggested_albums = client.suggested_albums(id).await?;
         let suggested_albums: Vec<_> = suggested_albums
@@ -489,10 +521,26 @@ impl StreamClient {
 
         self.metadata
             .suggestions
-            .insert(id.to_string(), suggested_albums.clone())
+            .insert(key, suggested_albums.clone())
             .await;
-
         Ok(suggested_albums)
+    }
+
+    pub async fn discover_similar_artists(&self, account: i64, id: u32) -> AppResult<Vec<Artist>> {
+        let client = self.get_client().await?;
+        if client.user_id() != account {
+            return Err(PlayerError::Client {
+                message: "Qobuz account changed".into(),
+            });
+        }
+        Ok(client
+            .similar_artists(id, None)
+            .await?
+            .artists
+            .items
+            .into_iter()
+            .map(parse_artist)
+            .collect())
     }
 
     pub async fn suggest_track(&self, queue_track_ids: Vec<u32>) -> AppResult<Track> {
@@ -587,11 +635,13 @@ impl StreamClient {
     }
 
     pub async fn favorites(&self) -> AppResult<Favorites> {
-        if let Some(cache) = self.favorites_cache.get().await {
+        let client = self.get_client().await?;
+        let account = client.user_id();
+        if let Some((owner, cache)) = self.favorites_cache.get().await
+            && owner == account
+        {
             return Ok(cache);
         }
-
-        let client = self.get_client().await?;
         let audio_quality = self.max_audio_quality.read().await;
 
         let favorites_result = client.favorites(1000).await?;
@@ -632,7 +682,7 @@ impl StreamClient {
             tracks,
         };
 
-        self.favorites_cache.set(favorites.clone()).await;
+        self.favorites_cache.set((account, favorites.clone())).await;
         Ok(favorites)
     }
 
@@ -725,10 +775,12 @@ impl StreamClient {
         );
         let cache = self.favorites_cache.get().await;
 
-        if let Some(mut cache) = cache {
+        if let Some((account, mut cache)) = cache
+            && account == client.user_id()
+        {
             cache.playlists.push(playlist.clone());
             cache.playlists.sort_by(|a, b| a.title.cmp(&b.title));
-            self.favorites_cache.set(cache).await;
+            self.favorites_cache.set((account, cache)).await;
         }
 
         Ok(playlist)
@@ -797,40 +849,39 @@ impl StreamClient {
     }
 
     pub async fn genre_playlists(&self, tag: GenrePlaylistSlug) -> AppResult<Vec<PlaylistSimple>> {
-        if let Some(cache) = self.genre_playlists_cache.get(&tag).await {
-            return Ok(cache);
-        }
-
         let client = self.get_client().await?;
-        let playlists: Vec<_> = client
-            .genre_playlists(tag.genre_id, tag.playlist_slug.as_deref())
-            .await?
-            .items
-            .into_iter()
-            .map(|x| parse_playlist_simple(x, client.user_id()))
-            .collect();
-
+        let account = client.user_id();
         self.genre_playlists_cache
-            .insert(tag.clone(), playlists.clone())
-            .await;
-
-        Ok(playlists)
+            .try_get_with((account, tag.clone()), async {
+                Ok::<_, qobuz_client::Error>(
+                    client
+                        .genre_playlists(tag.genre_id, tag.playlist_slug.as_deref())
+                        .await?
+                        .items
+                        .into_iter()
+                        .map(|playlist| parse_playlist_simple(playlist, account))
+                        .collect(),
+                )
+            })
+            .await
+            .map_err(|_| PlayerError::Client {
+                message: "Failed to load editorial playlists".into(),
+            })
     }
 
     pub async fn discover_page(&self, genre_id: Option<u32>) -> AppResult<DiscoverPage> {
-        if let Some(cache) = self.discover_cache.get(&genre_id).await {
-            return Ok(cache);
-        }
-
         let client = self.get_client().await?;
-        let result = client.discover_index(genre_id).await?;
-
-        let audio_quality = &*self.max_audio_quality.read().await;
-
-        let parsed = parse_discover(result, audio_quality, client.user_id());
-        self.discover_cache.insert(genre_id, parsed.clone()).await;
-
-        Ok(parsed)
+        let account = client.user_id();
+        self.discover_cache
+            .try_get_with((account, genre_id), async {
+                let result = client.discover_index(genre_id).await?;
+                let quality = self.max_audio_quality.read().await;
+                Ok::<_, qobuz_client::Error>(parse_discover(result, &quality, account))
+            })
+            .await
+            .map_err(|_| PlayerError::Client {
+                message: "Failed to load editorial albums".into(),
+            })
     }
 }
 

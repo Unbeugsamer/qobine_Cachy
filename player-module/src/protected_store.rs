@@ -5,6 +5,7 @@ use zeroize::Zeroizing;
 pub enum SecretRecord {
     Qobuz,
     Disconnect,
+    DiscoverPreferences,
 }
 
 impl SecretRecord {
@@ -13,6 +14,7 @@ impl SecretRecord {
         match self {
             Self::Qobuz => "qobuz",
             Self::Disconnect => "disconnect",
+            Self::DiscoverPreferences => "discover-preferences",
         }
     }
 }

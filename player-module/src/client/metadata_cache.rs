@@ -14,7 +14,7 @@ pub(super) struct MetadataCaches {
     pub albums: Cache<String, Album>,
     pub artists: Cache<u32, ArtistPage>,
     pub playlists: Cache<u32, Playlist>,
-    pub suggestions: Cache<String, Vec<AlbumSimple>>,
+    pub suggestions: Cache<(i64, String), Vec<AlbumSimple>>,
 }
 
 impl MetadataCaches {
@@ -30,7 +30,7 @@ impl MetadataCaches {
             suggestions: weighted(
                 SUGGESTION_BUDGET,
                 week,
-                |id: &String, albums: &Vec<AlbumSimple>| {
+                |(_, id): &(i64, String), albums: &Vec<AlbumSimple>| {
                     id.capacity()
                         .saturating_add(vec_heap(albums, album_summary_heap))
                 },

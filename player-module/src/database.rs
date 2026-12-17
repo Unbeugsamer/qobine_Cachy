@@ -8,6 +8,7 @@ use qobuz_client::client::{OAuthResult, Secrets, delegated_user_id};
 use serde_json::to_string;
 use sqlx::types::Json;
 use sqlx::{Pool, Sqlite, SqlitePool, sqlite::SqliteConnectOptions};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::Arc;
@@ -17,6 +18,7 @@ pub struct Database {
     pool: Pool<Sqlite>,
     default_cache_directory: PathBuf,
     protected: Option<Arc<dyn ProtectedStore>>,
+    discover_preferences: tokio::sync::Mutex<()>,
 }
 
 impl Database {
@@ -71,6 +73,39 @@ impl Database {
             return Err(StorageError::Write.into());
         }
         store.write(record, bytes).await?;
+        Ok(())
+    }
+
+    pub async fn discover_genres(&self, account: i64) -> AppResult<BTreeSet<u32>> {
+        let store = self.protected.as_deref().ok_or(StorageError::Unavailable)?;
+        let _access = self.discover_preferences.lock().await;
+        let mut preferences: BTreeMap<i64, BTreeSet<u32>> =
+            Self::read_protected(store, SecretRecord::DiscoverPreferences)
+                .await?
+                .unwrap_or_default();
+        Ok(preferences.remove(&account).unwrap_or_default())
+    }
+
+    pub async fn set_discover_genres(&self, account: i64, genres: BTreeSet<u32>) -> AppResult<()> {
+        if account <= 0 {
+            return Err(StorageError::Write.into());
+        }
+        let store = self.protected.as_deref().ok_or(StorageError::Unavailable)?;
+        let _access = self.discover_preferences.lock().await;
+        let record = SecretRecord::DiscoverPreferences;
+        let mut preferences: BTreeMap<i64, BTreeSet<u32>> = Self::read_protected(store, record)
+            .await?
+            .unwrap_or_default();
+        if genres.is_empty() {
+            preferences.remove(&account);
+        } else {
+            preferences.insert(account, genres);
+        }
+        if preferences.is_empty() {
+            store.remove(record).await?;
+        } else {
+            Self::write_protected(store, record, &preferences).await?;
+        }
         Ok(())
     }
 
@@ -133,6 +168,7 @@ impl Database {
             pool,
             default_cache_directory,
             protected,
+            discover_preferences: tokio::sync::Mutex::new(()),
         })
     }
 
@@ -881,6 +917,78 @@ mod tests {
             self.records.lock().await.remove(record.name());
             Ok(())
         }
+    }
+
+    #[tokio::test]
+    async fn discover_genres_are_private_per_account_and_can_be_reset() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("data.db");
+        let store = Arc::new(FixtureStore::default());
+        let database = Database::open(path.clone(), PathBuf::new(), Some(store.clone()))
+            .await
+            .unwrap();
+        assert!(database.discover_genres(17).await.unwrap().is_empty());
+        let (first, second) = tokio::join!(
+            database.set_discover_genres(17, BTreeSet::from([10, 20])),
+            database.set_discover_genres(28, BTreeSet::from([30])),
+        );
+        first.unwrap();
+        second.unwrap();
+        assert!(
+            database
+                .set_discover_genres(0, BTreeSet::from([4]))
+                .await
+                .is_err()
+        );
+        database.pool.close().await;
+
+        let reopened = Database::open(path, PathBuf::new(), Some(store.clone()))
+            .await
+            .unwrap();
+        assert_eq!(
+            reopened.discover_genres(17).await.unwrap(),
+            BTreeSet::from([10, 20])
+        );
+        assert_eq!(
+            reopened.discover_genres(28).await.unwrap(),
+            BTreeSet::from([30])
+        );
+        store
+            .locked
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        assert!(
+            reopened
+                .set_discover_genres(17, BTreeSet::new())
+                .await
+                .is_err()
+        );
+        store
+            .locked
+            .store(false, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(
+            reopened.discover_genres(17).await.unwrap(),
+            BTreeSet::from([10, 20])
+        );
+        reopened
+            .set_discover_genres(17, BTreeSet::new())
+            .await
+            .unwrap();
+        assert!(reopened.discover_genres(17).await.unwrap().is_empty());
+        assert_eq!(
+            reopened.discover_genres(28).await.unwrap(),
+            BTreeSet::from([30])
+        );
+        reopened
+            .set_discover_genres(28, BTreeSet::new())
+            .await
+            .unwrap();
+        assert!(
+            !store
+                .records
+                .lock()
+                .await
+                .contains_key(SecretRecord::DiscoverPreferences.name())
+        );
     }
 
     #[tokio::test]
