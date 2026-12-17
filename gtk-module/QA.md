@@ -544,3 +544,31 @@ Detail-Ladetasks. Die opt-in Navigationsmessung wiederholt eine Route mit
 Der x86_64-Workflow führt den GTK-Test im installierten Laufzeitprofil
 aus. Für visuelle Prüfungen lässt sich beim manuellen Start zusätzlich
 `capture_visuals` aktivieren.
+
+## Phase 4B · Discover und Personalisierung
+
+- Unter Home, Qobuz Selection und For You per Tastatur wechseln. Bei
+  640 × 500, normaler Größe und Vollbild die Ansichts- und Filterwahl,
+  horizontale Pfeile und Erreichbarkeit aller Kategorien prüfen.
+  In Classic, Original und Frosted Fusion prüfen. Detailseite öffnen
+  und zurückkehren. Bereich, Scrollposition und Fokus beobachten.
+- Mit leerer und großer Bibliothek eigene Playlists von abonnierten
+  unterscheiden. Einen Favoriten und eine eigene Playlist ändern.
+  Home und For You sollen dieselbe aktualisierte Übersicht verwenden.
+- Genres erstmals ohne Vorauswahl öffnen. Zwei Genres speichern,
+  Anwendung neu starten, eines öffnen und die redaktionelle Reihe
+  prüfen. In einem anderen Konto dürfen die zuvor gewählten Genres
+  nicht erscheinen. Auswahl mit **Clear selection** und **Save**
+  zurücksetzen. Bei gesperrtem Speicher muss die Änderung sichtbar
+  fehlschlagen. Auf Qobuz wird nur der ausdrücklich geöffnete
+  Genrefilter angewendet.
+- Netzwerkfehler getrennt für Index, Genre-Taxonomie, Playlists und
+  objektbezogene Vorschläge prüfen. Mit schnell wechselnden Filtern
+  und Logout während eines Abrufs auf veraltete Inhalte achten.
+  Bei wiederholten Besuchen des gleichen Bereichs Zahl der Anfragen
+  sowie Speicher nach Ruhephase beobachten.
+- Die GTK-Fixture prüft verspätete und doppelte Aufgaben mit
+  synthetischen Ergebnissen. Der CI-Bildexport verwendet
+  `phase4b-home`, `phase4b-qobuz-selection` und `phase4b-for-you`.
+  Live-Qobuz, KDE/KWin und reale Speichermessungen bleiben Gegenstand
+  der praktischen Prüfung.

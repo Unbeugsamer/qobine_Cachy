@@ -248,7 +248,8 @@ pub(super) fn exercise(
             save("frosted-discover-arrows");
 
             let scroller = shell
-                .stack
+                .discover_page
+                .view_stack()
                 .visible_child()
                 .and_downcast::<gtk4::ScrolledWindow>()
                 .unwrap();
@@ -256,6 +257,8 @@ pub(super) fn exercise(
             resize_fixture(window, 1120, 545);
             let toolbar = widgets_with_class(window, "discover-tools").remove(0);
             let menu = toolbar
+                .first_child()
+                .unwrap()
                 .last_child()
                 .and_downcast::<gtk4::MenuButton>()
                 .unwrap();
@@ -270,10 +273,35 @@ pub(super) fn exercise(
             assert_eq!(toolbar.compute_bounds(window).unwrap(), before);
             assert_mapped_in(&menu, window);
             save("frosted-discover-fixed");
+            let tabs = toolbar.last_child().unwrap();
+            assert_mapped_in(&tabs, window);
+            let views = shell.discover_page.view_stack();
+            for id in ["discover-home", "discover-for-you", "discover-selection"] {
+                views.set_visible_child_name(id);
+                wait_for_window_paint(window);
+                assert_mapped_in(&tabs, window);
+                assert!(views.visible_child().unwrap().is_mapped());
+            }
+            assert!((scroll.value() - max * 0.68).abs() <= 1.0);
             scroll.set_value(scroll.lower());
             resize_fixture(window, 1120, 710);
         }
     });
+    shell.stack.set_visible_child_name("discover");
+    shell.discover_page.fixture_dashboard(&fixture_albums[..6]);
+    for (id, name) in [
+        ("discover-home", "phase4b-home"),
+        ("discover-selection", "phase4b-qobuz-selection"),
+        ("discover-for-you", "phase4b-for-you"),
+    ] {
+        shell.discover_page.view_stack().set_visible_child_name(id);
+        wait_for_window_paint(window);
+        save(name);
+    }
+    shell
+        .discover_page
+        .view_stack()
+        .set_visible_child_name("discover-selection");
     collection_variants(window, shell, opened_playlist, &save);
 
     set_fixture_layout(

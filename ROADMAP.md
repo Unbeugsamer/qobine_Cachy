@@ -16,7 +16,7 @@ noch ein offizieller Qobuz-Client.
 | 2 · KDE-Integration, Bilder, Suche | Implementiert | Verbleibende Desktop-Praxistests in Phase 9 |
 | 3 · Sicherheit und Datenschutz | Schutzarchitektur und Korrekturen umgesetzt | Offene Wallet-, Rollback- und Anbieterfragen bleiben getrennt |
 | 4A · GTK-Designarchitektur, Player und Bedienung | Implementiert, wesentliche Bedienabläufe praktisch abgenommen | Einzelprüfungen in den Phasenberichten und in Phase 9 |
-| 4B · Discover und Personalisierung | Technische Voruntersuchung abgeschlossen | Implementierungsfreigabe und Nachweis autorisierter Qobuz-Kontoschnittstellen |
+| 4B · Discover und Personalisierung | Freigegebener Umfang umgesetzt | Praktische Abnahme, Nachweis autorisierter Qobuz-Kontoschnittstellen für spätere Erweiterungen |
 | 5A · Frosted Fusion | Jüngste Bedieneinstellungen praktisch erprobt und vorläufig positiv bewertet | Offene Hardware-, Langzeit-, Sicherheits- und Performance-Prüfungen in Phase 9 |
 | 5B · Visueller Layout-Editor | Geplant | Stabile Designparameter aus 5A, separate Freigabe |
 | 5C · Mini-Player | Geplant | Gemeinsames Player- und Designmodell, separate Freigabe |
@@ -116,19 +116,20 @@ Das Format am physischen Ausgang bleibt ein eigener Prüfpunkt.
 
 ## Phase 4B · Discover und Personalisierung
 
-**Status:** Technische Voruntersuchung abgeschlossen. Die Implementierung
-erfordert eine ausdrückliche Freigabe. Der [Untersuchungsbericht](docs/PHASE-4B.md)
-enthält die Quellen, Machbarkeitsmatrix und technischen Voraussetzungen.
+**Status:** Der freigegebene Umfang ist umgesetzt. Die praktische Abnahme
+steht aus. Der [Phasenbericht](docs/PHASE-4B.md) enthält den
+Implementierungsstand und die ursprüngliche Machbarkeitsmatrix.
 
-- **Home:** Schnellzugriffe auf eigene Playlists und Favoriten, ausgewählte
-  Neuerscheinungen sowie ein optionaler, lokal begrenzter Hörverlauf.
+- **Home:** Schnellzugriffe auf eigene Playlists und Favoriten, Links zur
+  Bibliothek und ausgewählte redaktionelle Neuerscheinungen.
 - **Qobuz Selection:** Bestehende Neuerscheinungen, redaktionelle Playlists,
   Genres, Essential Discography und weitere vorhandene Kategorien erhalten.
-- **For You:** Objektbezogene Qobuz-Vorschläge und freiwillige lokale
-  Bibliothekswiederentdeckung mit erkennbarer Herkunft. DailyQ, WeeklyQ,
-  Release-Radar, persönliche Radios und Qobuz-Präferenzen setzen belegte,
-  autorisierte Datenzugänge voraus. Lokale Vorlieben und serverseitige
-  Kontoeinstellungen bleiben unabhängig.
+- **For You:** Objektbezogene Qobuz-Vorschläge, lokale Vorauswahl nach
+  Lieblingskünstlern, Bibliothekswiederentdeckung und freiwillige,
+  kontogebunden gespeicherte Genrevorlieben. DailyQ, WeeklyQ, Release-Radar,
+  persönliche Radios und Synchronisierung erfordern belegte, autorisierte
+  Datenzugänge und eine separate Freigabe. Ein lokaler Hörverlauf
+  bleibt separat vorgemerkt.
 - Discover bleibt ein gemeinsamer Navigationseinstieg für Frosted Fusion,
   Classic und Original. Bestehende Detailaktionen, horizontale Reihen,
   bedarfsgesteuerte Abrufe, Kontoisolation und zugängliche Bedienung sind

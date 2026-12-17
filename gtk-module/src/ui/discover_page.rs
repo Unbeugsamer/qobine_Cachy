@@ -1,6 +1,6 @@
 use std::{
     cell::{Cell, RefCell},
-    fmt,
+    collections::{BTreeSet, HashMap, HashSet},
     future::Future,
     rc::Rc,
     sync::Arc,
@@ -10,889 +10,1034 @@ use futures_util::{
     future::{Either, select},
     pin_mut,
 };
-use gtk::{gdk, gio, glib};
+use gtk::glib;
+use gtk::prelude::*;
 use gtk4 as gtk;
-use libadwaita::{self as adw, prelude::*};
 
-use controls_module::models::{AlbumSimple, Genre, PlaylistSimple, PlaylistTag};
-use player_module::client::{GenrePlaylistSlug, StreamClient};
+use controls_module::models::{
+    AlbumSimple, Artist, DiscoverPage as Editorial, Genre, PlaylistSimple, PlaylistTag,
+};
+use player_module::{
+    AppResult,
+    client::{GenrePlaylistSlug, StreamClient},
+    database::Database,
+};
 
 use crate::ui::{
-    album_detail_page::AlbumHeaderInfo, album_shelf, build_editorial_playlist_tile,
+    album_detail_page::AlbumHeaderInfo, album_shelf, artist_detail_page::ArtistHeaderInfo,
+    artist_scroller, build_editorial_playlist_tile, build_playlist_tile,
     playlist_detail_page::PlaylistHeaderInfo, playlist_scroller,
 };
 
+mod preferences;
+mod selection;
+mod shelf;
+use shelf::shelf_heading;
+
 const LOAD_TIMEOUT_SECONDS: u32 = 10;
+const PREVIEW_SIZE: usize = 8;
 
-#[derive(Debug)]
-enum LoadError {
-    Timeout,
-    Request(String),
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+enum Request {
+    Catalog,
+    Editorial,
+    Playlists,
+    Genres,
+    Preferences,
+    SavePreferences,
+    SimilarAlbums,
+    SimilarArtists,
+    PreferredGenre,
 }
 
-impl fmt::Display for LoadError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Timeout => write!(f, "Request timed out"),
-            Self::Request(err) => write!(f, "{err}"),
-        }
-    }
+#[derive(Default, PartialEq)]
+struct LibraryPreview {
+    albums: Vec<AlbumSimple>,
+    artists: Vec<Artist>,
+    own_playlists: Vec<PlaylistSimple>,
 }
 
-async fn with_timeout<T, E, F>(future: F) -> Result<T, LoadError>
-where
-    F: Future<Output = Result<T, E>>,
-    E: fmt::Display,
-{
-    let timeout = glib::timeout_future_seconds(LOAD_TIMEOUT_SECONDS);
-
-    pin_mut!(future);
-    pin_mut!(timeout);
-
-    match select(future, timeout).await {
-        Either::Left((result, _)) => result.map_err(|err| LoadError::Request(err.to_string())),
-        Either::Right(((), _)) => Err(LoadError::Timeout),
-    }
-}
-
-#[derive(Clone)]
 pub struct DiscoverPage {
-    root: gtk::Box,
-    scroller: gtk::ScrolledWindow,
+    widget: gtk::Box,
+    header: gtk::Box,
     pinned: gtk::Box,
-    pin_header: Rc<std::cell::Cell<bool>>,
-    client: Arc<StreamClient>,
+    views: gtk::Stack,
+    home_library: gtk::Box,
+    home_releases: gtk::Box,
+    selection_releases: gtk::Box,
+    selection_playlists: gtk::Box,
+    library_failed: Cell<bool>,
+    home_library_dirty: Cell<bool>,
+    for_you_library_dirty: Cell<bool>,
+    home_catalog_dirty: Cell<bool>,
+    for_you_catalog_dirty: Cell<bool>,
+    selection_editorial: gtk::Box,
+    genre_filter: gtk::MenuButton,
+    tag_filter: gtk::MenuButton,
+    genres_status: gtk::Box,
+    for_you_library: gtk::Box,
+    for_you_releases: gtk::Box,
+    similar_albums: gtk::Box,
+    similar_artists: gtk::Box,
+    preferred_genres: gtk::Box,
+    genre_releases: gtk::Box,
+    preferences_button: gtk::MenuButton,
 
-    selected: Rc<RefCell<GenrePlaylistTag>>,
-    playlist_section: Rc<RefCell<Option<gtk::Box>>>,
+    client: Arc<StreamClient>,
+    database: Arc<Database>,
+    account: Cell<Option<i64>>,
+    account_generation: Cell<u64>,
+    active: Cell<bool>,
+    requested: RefCell<HashSet<Request>>,
+    pending: RefCell<HashMap<Request, glib::JoinHandle<()>>>,
+    library: RefCell<Option<LibraryPreview>>,
+    catalog: RefCell<Option<Editorial>>,
+    genres: RefCell<Option<Vec<Genre>>>,
+    preferences: RefCell<Option<BTreeSet<u32>>>,
+    selected_genre: Cell<Option<u32>>,
+    selection_loaded: Cell<bool>,
+    selected_tag: RefCell<Option<String>>,
+    playlist_tags: RefCell<Vec<PlaylistTag>>,
+    preferred_genre: Cell<Option<u32>>,
+    album_seed: RefCell<Option<AlbumSimple>>,
+    artist_seed: RefCell<Option<Artist>>,
 
     on_open_album: Rc<dyn Fn(AlbumHeaderInfo)>,
+    on_open_artist: Rc<dyn Fn(ArtistHeaderInfo)>,
     on_open_playlist: Rc<dyn Fn(PlaylistHeaderInfo)>,
 }
 
 impl DiscoverPage {
     pub fn new(
         client: Arc<StreamClient>,
+        database: Arc<Database>,
         on_open_album: Rc<dyn Fn(AlbumHeaderInfo)>,
+        on_open_artist: Rc<dyn Fn(ArtistHeaderInfo)>,
         on_open_playlist: Rc<dyn Fn(PlaylistHeaderInfo)>,
-    ) -> Self {
-        let root = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(16)
-            .margin_top(14)
-            .margin_bottom(14)
-            .margin_start(12)
-            .margin_end(12)
-            .build();
+        on_open_library: impl Fn(&str) + Clone + 'static,
+    ) -> Rc<Self> {
+        let widget = column(0);
+        let header = column(8);
+        header.add_css_class("discover-tools");
+        header.add_css_class("design-control-group");
+        let title_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let title = heading("Discover", "title-1");
+        title.add_css_class("design-page-title");
+        title.set_hexpand(true);
+        title_row.append(&title);
+        let genre_filter = gtk::MenuButton::builder().can_shrink(true).build();
+        title_row.append(&genre_filter);
+        header.append(&title_row);
 
-        let scroller = gtk::ScrolledWindow::builder()
-            .css_classes(["glass-scroll"])
+        let views = gtk::Stack::builder()
+            .hhomogeneous(false)
+            .vhomogeneous(false)
             .vexpand(true)
-            .hexpand(true)
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .child(&root)
             .build();
+        let switcher = gtk::StackSwitcher::builder()
+            .stack(&views)
+            .halign(gtk::Align::Start)
+            .build();
+        switcher.update_property(&[gtk::accessible::Property::Label("Discover views")]);
+        header.append(&switcher);
+        widget.append(&header);
+        widget.append(&views);
 
-        let selected = GenrePlaylistTag {
-            genre_id: None,
-            playlist_tag: None,
-        };
-
-        Self {
-            root,
-            scroller,
-            pinned: gtk::Box::new(gtk::Orientation::Vertical, 0),
-            pin_header: Rc::default(),
-            client,
-            selected: Rc::new(RefCell::new(selected)),
-            playlist_section: Rc::new(RefCell::new(None)),
-            on_open_album,
-            on_open_playlist,
+        let library_links = gtk::FlowBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .max_children_per_line(4)
+            .column_spacing(6)
+            .row_spacing(6)
+            .build();
+        for (id, label) in [
+            ("tracks", "Favorite Tracks"),
+            ("albums", "Albums"),
+            ("artists", "Artists"),
+            ("playlists", "Playlists"),
+        ] {
+            let button = gtk::Button::with_label(label);
+            let open = on_open_library.clone();
+            button.connect_clicked(move |_| open(id));
+            library_links.append(&button);
         }
+
+        let home = column(16);
+        let home_library = column(16);
+        let home_releases = column(0);
+        home.append(&heading("Your library", "title-2"));
+        home.append(&library_links);
+        home.append(&home_library);
+        home.append(&home_releases);
+        add_view(&views, &home, "discover-home", "Home");
+
+        let selection = column(16);
+        let genres_status = column(0);
+        let selection_releases = column(0);
+        let selection_playlists = column(0);
+        let selection_editorial = column(16);
+        let tag_filter = gtk::MenuButton::builder().can_shrink(true).build();
+        for section in [
+            &genres_status,
+            &selection_releases,
+            &selection_playlists,
+            &selection_editorial,
+        ] {
+            selection.append(section);
+        }
+        add_view(&views, &selection, "discover-selection", "Qobuz Selection");
+
+        let for_you = column(16);
+        let preferences_button = gtk::MenuButton::builder()
+            .label("Preferred genres")
+            .halign(gtk::Align::Start)
+            .build();
+        let preferred_genres = column(8);
+        let genre_releases = column(0);
+        let for_you_releases = column(0);
+        let similar_albums = column(0);
+        let similar_artists = column(0);
+        let for_you_library = column(16);
+        let genre_tools = column(8);
+        genre_tools.append(&preferences_button);
+        genre_tools.append(&preferred_genres);
+        for section in [
+            &genre_tools,
+            &genre_releases,
+            &for_you_releases,
+            &similar_albums,
+            &similar_artists,
+            &for_you_library,
+        ] {
+            for_you.append(section);
+        }
+        add_view(&views, &for_you, "discover-for-you", "For You");
+
+        let page = Rc::new(Self {
+            widget,
+            header,
+            pinned: column(0),
+            views,
+            home_library,
+            home_releases,
+            selection_releases,
+            selection_playlists,
+            library_failed: Cell::new(false),
+            home_library_dirty: Cell::new(true),
+            for_you_library_dirty: Cell::new(true),
+            home_catalog_dirty: Cell::new(true),
+            for_you_catalog_dirty: Cell::new(true),
+            selection_editorial,
+            genre_filter,
+            tag_filter,
+            genres_status,
+            for_you_library,
+            for_you_releases,
+            similar_albums,
+            similar_artists,
+            preferred_genres,
+            genre_releases,
+            preferences_button,
+            client,
+            database,
+            account: Cell::new(None),
+            account_generation: Cell::new(0),
+            active: Cell::new(false),
+            requested: RefCell::default(),
+            pending: RefCell::default(),
+            library: RefCell::default(),
+            catalog: RefCell::default(),
+            genres: RefCell::default(),
+            preferences: RefCell::default(),
+            selected_genre: Cell::new(None),
+            selection_loaded: Cell::new(false),
+            selected_tag: RefCell::default(),
+            playlist_tags: RefCell::default(),
+            preferred_genre: Cell::new(None),
+            album_seed: RefCell::default(),
+            artist_seed: RefCell::default(),
+            on_open_album,
+            on_open_artist,
+            on_open_playlist,
+        });
+        page.views.connect_visible_child_name_notify({
+            let page = Rc::downgrade(&page);
+            move |_| {
+                if let Some(page) = page.upgrade() {
+                    page.load_visible();
+                }
+            }
+        });
+        page.update_genre_filter();
+        page.update_tag_filter();
+        page.genre_filter.set_visible(false);
+        status(&page.home_library, "Sign in to see your music.");
+        status(&page.for_you_library, "Sign in to see your music.");
+        page.render_preferences();
+        page
     }
 
-    pub const fn widget(&self) -> &gtk::ScrolledWindow {
-        &self.scroller
+    pub const fn widget(&self) -> &gtk::Box {
+        &self.widget
     }
 
     pub(super) fn pinned_tools(&self, appearance: &super::appearance::Appearance) -> &gtk::Box {
-        let body = self.root.downgrade();
+        let host = self.widget.downgrade();
+        let header = self.header.downgrade();
         let tools = self.pinned.downgrade();
-        let pin_header = self.pin_header.clone();
         appearance.bind_workspace(move |layout| {
-            let pinned = layout.header == super::design::HeaderLayout::Editorial;
-            if pin_header.replace(pinned) == pinned {
+            let (Some(host), Some(header), Some(tools)) =
+                (host.upgrade(), header.upgrade(), tools.upgrade())
+            else {
                 return;
-            }
-            if let (Some(body), Some(tools)) = (body.upgrade(), tools.upgrade()) {
-                let (from, to) = if pinned {
-                    (&body, &tools)
-                } else {
-                    (&tools, &body)
-                };
-                if let Some(header) = from.first_child()
-                    && header.has_css_class("discover-tools")
-                {
-                    if let Some(menu) = header.last_child().and_downcast::<gtk::MenuButton>() {
-                        menu.popdown();
-                    }
-                    from.remove(&header);
-                    to.prepend(&header);
-                }
+            };
+            let (from, to) = if layout.header == super::design::HeaderLayout::Editorial {
+                (&host, &tools)
+            } else {
+                (&tools, &host)
+            };
+            if header.parent().as_ref() == Some(from.upcast_ref()) {
+                from.remove(&header);
+                to.prepend(&header);
             }
         });
         &self.pinned
     }
 
-    pub fn load(&self) {
-        self.clear();
-        self.render_loading();
-
-        let page = self.clone();
-        let client = self.client.clone();
-        let selected = self.selected.borrow().clone();
-
-        glib::MainContext::default().spawn_local(async move {
-            let discover_data =
-                match with_timeout(client.discover_page(selected.clone().genre_id)).await {
-                    Ok(data) => data,
-                    Err(err) => {
-                        tracing::error!("{err}");
-                        page.render_error("Failed to load Discover");
-                        return;
-                    }
-                };
-
-            let genres = match with_timeout(client.genres()).await {
-                Ok(genres) => genres,
-                Err(err) => {
-                    tracing::error!("{err}");
-                    page.render_error("Failed to load genres");
-                    return;
-                }
-            };
-
-            let playlists = match with_timeout(client.genre_playlists(GenrePlaylistSlug {
-                genre_id: selected.genre_id,
-                playlist_slug: selected.playlist_tag.map(|x| x.slug),
-            }))
-            .await
-            {
-                Ok(playlists) => playlists,
-                Err(err) => {
-                    tracing::error!("{err}");
-                    page.render_error("Failed to load playlists");
-                    return;
-                }
-            };
-
-            page.clear();
-
-            page.show_new_releases(&genres, &discover_data.new_releases);
-            page.add_playlist_section(&discover_data.playlists_tags, &playlists);
-
-            add_album_section(
-                &page.root,
-                "Essential Discography",
-                &discover_data.ideal_discography,
-                &page.on_open_album,
-            );
-
-            add_album_section(
-                &page.root,
-                "Qobuzissime",
-                &discover_data.qobuzissims,
-                &page.on_open_album,
-            );
-
-            add_album_section(
-                &page.root,
-                "Album of the week",
-                &discover_data.album_of_the_week,
-                &page.on_open_album,
-            );
-
-            add_album_section(
-                &page.root,
-                "Press Accolades",
-                &discover_data.press_awards,
-                &page.on_open_album,
-            );
-
-            add_album_section(
-                &page.root,
-                "Most streamed",
-                &discover_data.most_streamed,
-                &page.on_open_album,
-            );
-        });
+    pub(super) fn set_active(self: &Rc<Self>, active: bool) {
+        self.active.set(active);
+        self.load_visible();
     }
 
-    #[cfg(test)]
-    pub(super) fn fixture_sections(&self, albums: &[AlbumSimple], playlists: &[PlaylistSimple]) {
-        self.clear();
-        self.show_new_releases(&[], albums);
-        self.add_playlist_section(&[], playlists);
-    }
-
-    fn show_new_releases(&self, genres: &[Genre], albums: &[AlbumSimple]) {
-        let title = gtk::Label::builder()
-            .label("Discover")
-            .accessible_role(gtk::AccessibleRole::Heading)
-            .xalign(0.0)
-            .hexpand(true)
-            .css_classes(["title-1", "design-page-title"])
-            .build();
-        let genre_button = self.genre_selector_button(genres);
-        let header = gtk::Box::builder()
-            .orientation(gtk::Orientation::Horizontal)
-            .spacing(12)
-            .css_classes(["design-control-group", "discover-tools"])
-            .build();
-        header.append(&title);
-        header.append(&genre_button);
-        if self.pin_header.get() {
-            self.pinned.append(&header);
-        } else {
-            self.root.append(&header);
+    pub(super) fn set_account(self: &Rc<Self>, account: Option<i64>) {
+        if account.is_some() && self.account.get() == account {
+            return;
         }
-
-        let releases = gtk::Label::builder()
-            .label("New releases")
-            .xalign(0.0)
-            .css_classes(["title-2"])
-            .build();
-        let have_releases = !albums.is_empty();
-        if have_releases {
-            let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
-            let releases_row = album_shelf(albums, &self.on_open_album, true);
-            section.append(&shelf_heading(&releases, &releases_row, None));
-            section.append(&releases_row);
-            self.root.append(&section);
-        }
-    }
-
-    fn clear(&self) {
-        while let Some(child) = self.pinned.first_child() {
-            self.pinned.remove(&child);
-        }
-        while let Some(child) = self.root.first_child() {
-            self.root.remove(&child);
-        }
-
-        *self.playlist_section.borrow_mut() = None;
-    }
-
-    fn render_loading(&self) {
-        let spinner = gtk::Spinner::builder()
-            .spinning(true)
-            .halign(gtk::Align::Center)
-            .valign(gtk::Align::Center)
-            .margin_top(48)
-            .margin_bottom(48)
-            .build();
-
-        self.root.append(&spinner);
-    }
-
-    fn render_error(&self, message: &str) {
-        self.clear();
-
-        let box_ = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(12)
-            .halign(gtk::Align::Center)
-            .valign(gtk::Align::Center)
-            .margin_top(48)
-            .margin_bottom(48)
-            .build();
-
-        let label = gtk::Label::builder()
-            .label(message)
-            .css_classes(["title-3"])
-            .build();
-
-        let retry = gtk::Button::builder().label("Retry").build();
-
-        let page = self.clone();
-        retry.connect_clicked(move |_| {
-            page.load();
-        });
-
-        box_.append(&label);
-        box_.append(&retry);
-
-        self.root.append(&box_);
-    }
-
-    fn genre_selector_button(&self, genres: &[Genre]) -> gtk::MenuButton {
-        let menu = gio::Menu::new();
-
-        let all_item = gio::MenuItem::new(Some("All genres"), None);
-        all_item
-            .set_action_and_target_value(Some("discover.select-genre"), Some(&"all".to_variant()));
-        menu.append_item(&all_item);
-
-        for genre in genres {
-            let id = genre.id.to_string();
-            let name = genre.name.clone();
-
-            let item = gio::MenuItem::new(Some(&name), None);
-            item.set_action_and_target_value(Some("discover.select-genre"), Some(&id.to_variant()));
-
-            menu.append_item(&item);
-        }
-
-        let action = gio::SimpleAction::new("select-genre", Some(&String::static_variant_type()));
-
-        let page = self.clone();
-
-        action.connect_activate(move |_action, target| {
-            let Some(target) = target.and_then(glib::Variant::get::<String>) else {
-                return;
-            };
-
-            {
-                let mut selected = page.selected.borrow_mut();
-
-                selected.genre_id = if target == "all" {
-                    None
-                } else {
-                    target.parse::<u32>().ok()
-                };
-
-                selected.playlist_tag = None;
+        self.account.set(account);
+        self.account_generation
+            .set(self.account_generation.get().wrapping_add(1));
+        for (request, task) in self.pending.borrow_mut().drain() {
+            if request != Request::SavePreferences {
+                task.abort();
             }
-
-            page.load();
-        });
-
-        let action_group = gio::SimpleActionGroup::new();
-        action_group.add_action(&action);
-
-        let selected = self.selected.borrow();
-
-        let label = selected
-            .genre_id
-            .and_then(|selected_id| {
-                genres
-                    .iter()
-                    .find(|genre| genre.id == selected_id)
-                    .map(|genre| genre.name.clone())
-            })
-            .unwrap_or_else(|| "All genres".to_string());
-
-        let popover = gtk::PopoverMenu::from_model(Some(&menu));
-        popover.insert_action_group("discover", Some(&action_group));
-
-        gtk::MenuButton::builder()
-            .label(&label)
-            .popover(&popover)
-            .build()
+        }
+        self.requested.borrow_mut().clear();
+        self.library.take();
+        self.library_failed.set(false);
+        self.invalidate_library_views();
+        self.home_catalog_dirty.set(true);
+        self.catalog.take();
+        self.genres.take();
+        self.preferences.take();
+        self.selected_genre.set(None);
+        self.selection_loaded.set(false);
+        self.selected_tag.take();
+        self.playlist_tags.borrow_mut().clear();
+        self.preferred_genre.set(None);
+        self.album_seed.take();
+        self.artist_seed.take();
+        self.preferences_button.popdown();
+        self.update_genre_filter();
+        self.update_tag_filter();
+        self.render_preferences();
+        for region in [
+            &self.home_releases,
+            &self.selection_releases,
+            &self.selection_playlists,
+            &self.selection_editorial,
+            &self.genres_status,
+            &self.genre_releases,
+            &self.for_you_releases,
+            &self.similar_albums,
+            &self.similar_artists,
+        ] {
+            clear(region);
+        }
+        for region in [&self.home_library, &self.for_you_library] {
+            status(
+                region,
+                if account.is_some() {
+                    "Loading your library…"
+                } else {
+                    "Sign in to see your music."
+                },
+            );
+        }
+        self.views.set_visible_child_name("discover-home");
+        self.load_visible();
     }
 
-    fn playlist_tag_selector_button(&self, playlist_tags: &[PlaylistTag]) -> gtk::MenuButton {
-        let menu = gio::Menu::new();
-
-        let all_item = gio::MenuItem::new(Some("All playlists"), None);
-        all_item.set_action_and_target_value(
-            Some("discover.select-playlist-tag"),
-            Some(&"all".to_variant()),
-        );
-        menu.append_item(&all_item);
-
-        for tag in playlist_tags {
-            let item = gio::MenuItem::new(Some(&tag.name), None);
-            item.set_action_and_target_value(
-                Some("discover.select-playlist-tag"),
-                Some(&tag.slug.to_variant()),
-            );
-
-            menu.append_item(&item);
+    fn load_visible(self: &Rc<Self>) {
+        let visible = self.views.visible_child_name();
+        let selection = visible.as_deref() == Some("discover-selection");
+        self.genre_filter.set_visible(selection);
+        if !self.active.get() || self.account.get().is_none() {
+            return;
         }
+        match visible.as_deref() {
+            Some("discover-selection") => {
+                self.load_genres();
+                self.load_editorial();
+                self.load_playlists();
+            }
+            Some("discover-for-you") => {
+                self.render_library(false);
+                self.render_matching_releases();
+                self.load_catalog();
+                self.load_genres();
+                self.load_preferences();
+                self.load_similarity();
+            }
+            _ => {
+                self.render_library(true);
+                self.render_home_releases();
+                self.load_catalog();
+            }
+        }
+    }
 
-        let action =
-            gio::SimpleAction::new("select-playlist-tag", Some(&String::static_variant_type()));
-
-        let page = self.clone();
-        let tags = playlist_tags.to_vec();
-
-        action.connect_activate(move |_action, target| {
-            let Some(target) = target.and_then(glib::Variant::get::<String>) else {
-                return;
+    // One request per section. Filter changes abort that section's future,
+    // while signing out discards all tasks, data and pending UI updates.
+    fn request<T: 'static>(
+        self: &Rc<Self>,
+        key: Request,
+        future: impl Future<Output = AppResult<T>> + 'static,
+        finish: impl FnOnce(&Rc<Self>, AppResult<T>) + 'static,
+    ) -> bool {
+        let Some(account) = self.account.get() else {
+            return false;
+        };
+        if self.client.account_id().ok().flatten() != Some(account)
+            || !self.requested.borrow_mut().insert(key)
+        {
+            return false;
+        }
+        let page = Rc::downgrade(self);
+        let generation = self.account_generation.get();
+        let handle = glib::MainContext::default().spawn_local(async move {
+            let result = if key == Request::SavePreferences {
+                // A confirmed write belongs to the captured account. Let the
+                // protected store finish even if the user leaves this session.
+                future.await
+            } else {
+                let timeout = glib::timeout_future_seconds(LOAD_TIMEOUT_SECONDS);
+                pin_mut!(future, timeout);
+                match select(future, timeout).await {
+                    Either::Left((result, _)) => result,
+                    Either::Right(_) => Err(player_module::error::PlayerError::Client {
+                        message: "Request timed out".into(),
+                    }),
+                }
             };
-
+            if let Some(page) = page.upgrade()
+                && page.account_generation.get() == generation
             {
-                let mut selected = page.selected.borrow_mut();
-
-                if target == "all" {
-                    if selected.playlist_tag.is_none() {
-                        return;
-                    }
-
-                    selected.playlist_tag = None;
-                } else {
-                    let current = selected.playlist_tag.as_ref().map(|tag| tag.slug.clone());
-
-                    if current.as_deref() == Some(target.as_str()) {
-                        return;
-                    }
-
-                    selected.playlist_tag = tags.iter().find(|tag| tag.slug == target).cloned();
+                page.pending.borrow_mut().remove(&key);
+                if page.client.account_id().ok().flatten() == Some(account) {
+                    finish(&page, result);
                 }
             }
-
-            page.reload_playlist_section(tags.clone());
         });
-
-        let action_group = gio::SimpleActionGroup::new();
-        action_group.add_action(&action);
-
-        let selected = self.selected.borrow();
-
-        let label = selected
-            .playlist_tag
-            .as_ref()
-            .map_or_else(|| "All playlists".to_string(), |tag| tag.name.clone());
-
-        let popover = gtk::PopoverMenu::from_model(Some(&menu));
-        popover.insert_action_group("discover", Some(&action_group));
-
-        gtk::MenuButton::builder()
-            .label(&label)
-            .popover(&popover)
-            .build()
+        self.pending.borrow_mut().insert(key, handle);
+        true
     }
 
-    fn add_playlist_section(&self, playlist_tags: &[PlaylistTag], playlists: &[PlaylistSimple]) {
-        let section = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(8)
-            .build();
-
-        self.render_playlist_section_content(&section, playlist_tags, playlists);
-
-        *self.playlist_section.borrow_mut() = Some(section.clone());
-
-        self.root.append(&section);
+    fn invalidate(&self, key: Request) {
+        self.requested.borrow_mut().remove(&key);
+        if let Some(task) = self.pending.borrow_mut().remove(&key) {
+            task.abort();
+        }
     }
 
-    fn render_playlist_section_content(
-        &self,
-        section: &gtk::Box,
-        playlist_tags: &[PlaylistTag],
-        playlists: &[PlaylistSimple],
+    fn failure(
+        self: &Rc<Self>,
+        region: &gtk::Box,
+        message: &str,
+        key: Request,
+        retry: impl Fn(&Rc<Self>) + 'static,
     ) {
-        while let Some(child) = section.first_child() {
-            section.remove(&child);
-        }
-
-        let title = gtk::Label::builder()
-            .label("Playlists")
-            .xalign(0.0)
-            .css_classes(["title-2"])
+        status(region, message);
+        let button = gtk::Button::builder()
+            .label("Retry")
+            .halign(gtk::Align::Start)
             .build();
-        let filter = self.playlist_tag_selector_button(playlist_tags);
-        let playlist_row = playlist_scroller(
-            playlists,
-            &self.on_open_playlist,
-            build_editorial_playlist_tile,
-        );
-        section.append(&shelf_heading(&title, &playlist_row, Some(&filter)));
-        section.append(&playlist_row);
+        let page = Rc::downgrade(self);
+        button.connect_clicked(move |_| {
+            if let Some(page) = page.upgrade() {
+                page.invalidate(key);
+                retry(&page);
+            }
+        });
+        region.append(&button);
     }
 
-    fn render_playlist_section_loading(&self, section: &gtk::Box, playlist_tags: &[PlaylistTag]) {
-        while let Some(child) = section.first_child() {
-            section.remove(&child);
+    pub(super) fn update_library(
+        self: &Rc<Self>,
+        albums: &[AlbumSimple],
+        artists: &[Artist],
+        own_playlists: &[PlaylistSimple],
+    ) {
+        if self.account.get().is_none() {
+            return;
         }
-
-        let header = gtk::Box::builder()
-            .orientation(gtk::Orientation::Horizontal)
-            .spacing(12)
-            .build();
-
-        let title = gtk::Label::builder()
-            .label("Playlists")
-            .xalign(0.0)
-            .hexpand(true)
-            .css_classes(["title-2"])
-            .build();
-
-        header.append(&title);
-
-        let playlist_tag_button = self.playlist_tag_selector_button(playlist_tags);
-        header.append(&playlist_tag_button);
-
-        section.append(&header);
-
-        let spinner = gtk::Spinner::builder()
-            .spinning(true)
-            .halign(gtk::Align::Center)
-            .margin_top(24)
-            .margin_bottom(24)
-            .build();
-
-        section.append(&spinner);
+        let album_seed = albums.first().cloned();
+        if self.album_seed.borrow().as_ref().map(|seed| &seed.id)
+            != album_seed.as_ref().map(|seed| &seed.id)
+        {
+            self.invalidate(Request::SimilarAlbums);
+            self.album_seed.replace(album_seed);
+            clear(&self.similar_albums);
+        }
+        let artist_seed = artists.first().cloned();
+        if self.artist_seed.borrow().as_ref().map(|seed| seed.id)
+            != artist_seed.as_ref().map(|seed| seed.id)
+        {
+            self.invalidate(Request::SimilarArtists);
+            self.artist_seed.replace(artist_seed);
+            clear(&self.similar_artists);
+        }
+        self.library_failed.set(false);
+        let preview = LibraryPreview {
+            albums: albums.iter().take(PREVIEW_SIZE * 2).cloned().collect(),
+            artists: artists.iter().take(PREVIEW_SIZE * 2).cloned().collect(),
+            own_playlists: own_playlists
+                .iter()
+                .take(PREVIEW_SIZE * 2)
+                .cloned()
+                .collect(),
+        };
+        if self.library.borrow().as_ref() != Some(&preview) {
+            self.library.replace(Some(preview));
+            self.invalidate_library_views();
+            self.load_visible();
+        }
     }
 
-    fn reload_playlist_section(&self, playlist_tags: Vec<PlaylistTag>) {
-        let Some(section) = self.playlist_section.borrow().clone() else {
+    pub(super) fn library_failed(self: &Rc<Self>) {
+        if self.library.borrow().is_none() {
+            self.library_failed.set(true);
+            self.invalidate_library_views();
+            self.load_visible();
+        }
+    }
+
+    fn invalidate_library_views(&self) {
+        self.home_library_dirty.set(true);
+        self.for_you_library_dirty.set(true);
+        self.for_you_catalog_dirty.set(true);
+    }
+
+    fn render_library(&self, home: bool) {
+        let (region, dirty) = if home {
+            (&self.home_library, &self.home_library_dirty)
+        } else {
+            (&self.for_you_library, &self.for_you_library_dirty)
+        };
+        if !dirty.replace(false) {
+            return;
+        }
+        clear(region);
+        let library = self.library.borrow();
+        let Some(library) = library.as_ref() else {
+            let message = if self.library_failed.get() {
+                "Could not load your library."
+            } else {
+                "Loading your library…"
+            };
+            status(region, message);
             return;
         };
 
-        self.render_playlist_section_loading(&section, &playlist_tags);
+        if home {
+            self.playlist_shelf(
+                region,
+                "Your playlists",
+                "discover-home-playlists",
+                first(&library.own_playlists),
+            );
+            album_section(
+                region,
+                "Favorite albums",
+                "discover-favorite-albums",
+                first(&library.albums),
+                &self.on_open_album,
+            );
+            self.artist_shelf(
+                region,
+                "Favorite artists",
+                "discover-favorite-artists",
+                first(&library.artists),
+            );
+            if region.first_child().is_none() {
+                status(
+                    region,
+                    "Saved albums, artists and your playlists will appear here.",
+                );
+            }
+        } else {
+            album_section(
+                region,
+                "Rediscover favorite albums",
+                "discover-rediscover-albums",
+                last(&library.albums),
+                &self.on_open_album,
+            );
+            self.artist_shelf(
+                region,
+                "Rediscover favorite artists",
+                "discover-rediscover-artists",
+                last(&library.artists),
+            );
+            self.playlist_shelf(
+                region,
+                "Rediscover your playlists",
+                "discover-rediscover-playlists",
+                last(&library.own_playlists),
+            );
+            if region.first_child().is_some() {
+                region.prepend(&note("From your library · Selected on this device"));
+            } else {
+                status(region, "Save music to get suggestions from your library.");
+            }
+        }
+    }
 
-        let page = self.clone();
+    fn playlist_shelf(
+        &self,
+        parent: &gtk::Box,
+        title: &str,
+        id: &str,
+        playlists: &[PlaylistSimple],
+    ) {
+        if !playlists.is_empty() {
+            let row = playlist_scroller(playlists, &self.on_open_playlist, build_playlist_tile);
+            add_shelf(parent, title, id, &row);
+        }
+    }
+
+    fn artist_shelf(&self, parent: &gtk::Box, title: &str, id: &str, artists: &[Artist]) {
+        if !artists.is_empty() {
+            add_shelf(
+                parent,
+                title,
+                id,
+                &artist_scroller(artists, &self.on_open_artist),
+            );
+        }
+    }
+
+    fn load_catalog(self: &Rc<Self>) {
         let client = self.client.clone();
-        let selected = self.selected.borrow().clone();
-
-        glib::MainContext::default().spawn_local(async move {
-            let playlists = match with_timeout(client.genre_playlists(GenrePlaylistSlug {
-                genre_id: selected.genre_id,
-                playlist_slug: selected.playlist_tag.map(|x| x.slug),
-            }))
-            .await
-            {
-                Ok(playlists) => playlists,
-                Err(err) => {
-                    tracing::error!("{err}");
-                    return;
+        if self.request(
+            Request::Catalog,
+            async move { client.discover_page(None).await },
+            |page, result| {
+                if let Ok(editorial) = result {
+                    page.catalog.replace(Some(editorial));
+                    page.home_catalog_dirty.set(true);
+                    page.for_you_catalog_dirty.set(true);
+                    page.load_visible();
+                } else {
+                    for region in [&page.home_releases, &page.for_you_releases] {
+                        page.failure(
+                            region,
+                            "Could not load new releases.",
+                            Request::Catalog,
+                            Self::load_catalog,
+                        );
+                    }
+                    if page.selected_genre.get().is_none()
+                        && page.views.visible_child_name().as_deref() == Some("discover-selection")
+                    {
+                        page.failure(
+                            &page.selection_releases,
+                            "Could not load editorial albums.",
+                            Request::Catalog,
+                            Self::load_catalog,
+                        );
+                    }
                 }
-            };
+            },
+        ) {
+            status(&self.home_releases, "Loading new releases…");
+            status(&self.for_you_releases, "Loading new releases…");
+        }
+    }
 
-            page.render_playlist_section_content(&section, &playlist_tags, &playlists);
-        });
+    fn render_home_releases(&self) {
+        let catalog = self.catalog.borrow();
+        let Some(catalog) = catalog.as_ref() else {
+            return;
+        };
+        if !self.home_catalog_dirty.replace(false) {
+            return;
+        }
+        let home = &self.home_releases;
+        clear(home);
+        if album_section(
+            home,
+            "New releases",
+            "discover-home-releases",
+            first(&catalog.new_releases),
+            &self.on_open_album,
+        ) {
+            home.prepend(&note("Qobuz editorial selection"));
+        } else {
+            status(home, "No new releases are available.");
+        }
+    }
+
+    fn render_matching_releases(&self) {
+        let catalog = self.catalog.borrow();
+        let library = self.library.borrow();
+        let Some(catalog) = catalog.as_ref() else {
+            return;
+        };
+        if !self.for_you_catalog_dirty.replace(false) {
+            return;
+        }
+        let Some(library) = library.as_ref() else {
+            status(
+                &self.for_you_releases,
+                if self.library_failed.get() {
+                    "Favorite artists could not be loaded."
+                } else {
+                    "Waiting for favorite artists…"
+                },
+            );
+            return;
+        };
+        let favorite_artists: HashSet<_> = library.artists.iter().map(|artist| artist.id).collect();
+        let matched: Vec<_> = catalog
+            .new_releases
+            .iter()
+            .filter(|album| favorite_artists.contains(&album.artist.id))
+            .take(PREVIEW_SIZE)
+            .cloned()
+            .collect();
+        clear(&self.for_you_releases);
+        if album_section(
+            &self.for_you_releases,
+            "New releases by favorite artists",
+            "discover-matching-releases",
+            &matched,
+            &self.on_open_album,
+        ) {
+            self.for_you_releases
+                .prepend(&note("Local match from Qobuz editorial releases"));
+        } else {
+            status(
+                &self.for_you_releases,
+                "No releases by favorite artists in the current selection.",
+            );
+        }
+    }
+
+    fn load_similarity(self: &Rc<Self>) {
+        let Some(account) = self.account.get() else {
+            return;
+        };
+        if let Some(seed) = self.album_seed.borrow().clone() {
+            let client = self.client.clone();
+            let title = format!("Similar to {}", seed.title);
+            if self.request(
+                Request::SimilarAlbums,
+                async move { client.discover_album_suggestions(account, &seed.id).await },
+                move |page, result| {
+                    let region = &page.similar_albums;
+                    match result {
+                        Ok(albums) => {
+                            clear(region);
+                            if album_section(
+                                region,
+                                &title,
+                                "discover-similar-albums",
+                                first(&albums),
+                                &page.on_open_album,
+                            ) {
+                                region.prepend(&note("Qobuz suggestions for a favorite album"));
+                            } else {
+                                status(region, "No similar albums available for this favorite.");
+                            }
+                        }
+                        Err(_) => page.failure(
+                            region,
+                            "Could not load similar albums.",
+                            Request::SimilarAlbums,
+                            Self::load_similarity,
+                        ),
+                    }
+                },
+            ) {
+                status(&self.similar_albums, "Loading similar albums…");
+            }
+        }
+        if let Some(seed) = self.artist_seed.borrow().clone() {
+            let client = self.client.clone();
+            let title = format!("Artists like {}", seed.name);
+            if self.request(
+                Request::SimilarArtists,
+                async move { client.discover_similar_artists(account, seed.id).await },
+                move |page, result| {
+                    let region = &page.similar_artists;
+                    match result {
+                        Ok(artists) => {
+                            clear(region);
+                            page.artist_shelf(
+                                region,
+                                &title,
+                                "discover-similar-artists",
+                                first(&artists),
+                            );
+                            if region.first_child().is_some() {
+                                region.prepend(&note("Qobuz suggestions for a favorite artist"));
+                            } else {
+                                status(region, "No similar artists available for this favorite.");
+                            }
+                        }
+                        Err(_) => page.failure(
+                            region,
+                            "Could not load similar artists.",
+                            Request::SimilarArtists,
+                            Self::load_similarity,
+                        ),
+                    }
+                },
+            ) {
+                status(&self.similar_artists, "Loading similar artists…");
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn fixture_sections(
+        self: &Rc<Self>,
+        albums: &[AlbumSimple],
+        playlists: &[PlaylistSimple],
+    ) {
+        let editorial = Editorial {
+            new_releases: albums.to_vec(),
+            ..Default::default()
+        };
+        self.catalog.replace(Some(editorial.clone()));
+        self.render_editorial(&editorial);
+        self.render_playlists(playlists);
+        self.views.set_visible_child_name("discover-selection");
+    }
+
+    #[cfg(test)]
+    pub(super) fn fixture_dashboard(self: &Rc<Self>, albums: &[AlbumSimple]) {
+        self.library.replace(Some(LibraryPreview {
+            albums: albums.iter().take(6).cloned().collect(),
+            artists: vec![Artist {
+                id: 21,
+                name: "Northline".into(),
+                ..Default::default()
+            }],
+            own_playlists: vec![PlaylistSimple {
+                id: 24,
+                title: "Slow Mornings".into(),
+                is_owned: true,
+                ..Default::default()
+            }],
+        }));
+        self.genres.replace(Some(vec![
+            Genre {
+                id: 1,
+                name: "Jazz".into(),
+            },
+            Genre {
+                id: 2,
+                name: "Classical".into(),
+            },
+        ]));
+        self.preferences.replace(Some(BTreeSet::from([1])));
+        self.render_preferences();
+        self.update_genre_filter();
+        self.invalidate_library_views();
+        self.home_catalog_dirty.set(true);
+        self.render_library(true);
+        self.render_home_releases();
+        self.render_library(false);
+        self.render_matching_releases();
+        clear(&self.similar_albums);
+        clear(&self.similar_artists);
+        self.similar_albums
+            .append(&note("Qobuz suggestions for a favorite album"));
+        album_section(
+            &self.similar_albums,
+            "Similar to Harbor Lights",
+            "discover-similar-albums",
+            albums,
+            &self.on_open_album,
+        );
+    }
+
+    #[cfg(test)]
+    pub(super) fn view_stack(&self) -> &gtk::Stack {
+        &self.views
     }
 }
 
-fn add_album_section(
-    root: &gtk::Box,
-    title: &str,
-    albums: &[AlbumSimple],
-    on_open_album: &Rc<dyn Fn(AlbumHeaderInfo)>,
-) {
-    if albums.is_empty() {
-        return;
+impl Drop for DiscoverPage {
+    fn drop(&mut self) {
+        for (request, task) in self.pending.get_mut().drain() {
+            if request != Request::SavePreferences {
+                task.abort();
+            }
+        }
     }
+}
 
-    let section = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(8)
+fn first<T>(items: &[T]) -> &[T] {
+    items.get(..PREVIEW_SIZE).unwrap_or(items)
+}
+
+fn last<T>(items: &[T]) -> &[T] {
+    items
+        .get(items.len().saturating_sub(PREVIEW_SIZE)..)
+        .unwrap_or(items)
+}
+
+fn add_view(stack: &gtk::Stack, content: &gtk::Box, id: &str, title: &str) {
+    content.set_margin_top(12);
+    content.set_margin_bottom(14);
+    content.set_margin_start(12);
+    content.set_margin_end(12);
+    let scroller = gtk::ScrolledWindow::builder()
+        .css_classes(["glass-scroll", id])
+        .vexpand(true)
+        .hexpand(true)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .child(content)
         .build();
+    stack.add_titled(&scroller, Some(id), title);
+}
 
-    let label = gtk::Label::builder()
+fn column(spacing: i32) -> gtk::Box {
+    gtk::Box::new(gtk::Orientation::Vertical, spacing)
+}
+
+fn heading(title: &str, style: &str) -> gtk::Label {
+    gtk::Label::builder()
         .label(title)
         .xalign(0.0)
-        .css_classes(["title-2"])
-        .build();
-
-    let shelf = album_shelf(albums, on_open_album, true);
-    section.append(&shelf_heading(&label, &shelf, None));
-    section.append(&shelf);
-
-    root.append(&section);
+        .css_classes([style])
+        .accessible_role(gtk::AccessibleRole::Heading)
+        .build()
 }
 
-fn shelf_heading(
-    label: &gtk::Label,
-    shelf: &gtk::Widget,
-    filter: Option<&gtk::MenuButton>,
-) -> gtk::Box {
-    let header = gtk::Box::new(
-        gtk::Orientation::Horizontal,
-        if filter.is_some() { 12 } else { 8 },
-    );
-    label.set_hexpand(true);
-    label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-    label.set_tooltip_text(Some(label.label().as_str()));
-    header.append(label);
-    let spacer = gtk::Box::builder().hexpand(true).visible(false).build();
-    if let Some(filter) = filter {
-        header.append(&spacer);
-        header.append(filter);
-    }
-    if let Some(buttons) = shelf_controls(shelf) {
-        header.append(&buttons);
-        super::frosted::observe_window(&header, {
-            let header = header.downgrade();
-            let title = label.downgrade();
-            let buttons = buttons.downgrade();
-            let spacer = spacer.downgrade();
-            let filter = filter.map(gtk::MenuButton::downgrade);
-            move |window| {
-                let (Some(header), Some(title), Some(buttons)) =
-                    (header.upgrade(), title.upgrade(), buttons.upgrade())
-                else {
-                    return;
-                };
-                let frosted = window.has_css_class("frosted-style");
-                let filter = filter.as_ref().and_then(glib::WeakRef::upgrade);
-                let anchor: &gtk::Widget =
-                    if let Some(filter) = filter.as_ref().filter(|_| !frosted) {
-                        filter.upcast_ref()
-                    } else {
-                        title.upcast_ref()
-                    };
-                if buttons.prev_sibling().as_ref() != Some(anchor) {
-                    header.reorder_child_after(&buttons, Some(anchor));
-                }
-                title.set_hexpand(!frosted);
-                if let Some(spacer) = spacer.upgrade() {
-                    spacer.set_visible(frosted);
-                }
-            }
-        });
-    }
-    header
+fn note(message: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .label(message)
+        .xalign(0.0)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .css_classes(["dim-label"])
+        .build()
 }
 
-fn shelf_controls(shelf: &gtk::Widget) -> Option<gtk::Box> {
-    let shelf = shelf.downcast_ref::<gtk::ScrolledWindow>()?;
-    let row = shelf.child().and_downcast::<gtk::Viewport>()?.child()?;
-    route_scrollbar_wheel(shelf);
-    let adjustment = shelf.hadjustment();
-    let animation = Rc::new(RefCell::new(None::<adw::TimedAnimation>));
-    let animating = Rc::new(Cell::new(false));
-    let pause = {
-        let animation = animation.clone();
-        move || {
-            let previous = animation.take();
-            if let Some(previous) = previous {
-                previous.pause();
-            }
-        }
-    };
-    let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    buttons.set_visible(false);
-    buttons.add_css_class("discover-shelf-controls");
-    let previous = gtk::Button::from_icon_name("go-previous-symbolic");
-    let next = gtk::Button::from_icon_name("go-next-symbolic");
-    for (button, label, direction) in [
-        (&previous, "Show previous items", -1.0),
-        (&next, "Show more items", 1.0),
-    ] {
-        button.set_tooltip_text(Some(label));
-        button.update_property(&[gtk::accessible::Property::Label(label)]);
-        button.add_css_class("flat");
-        button.connect_clicked(glib::clone!(
-            #[weak]
-            adjustment,
-            #[weak]
-            row,
-            #[weak]
-            shelf,
-            #[strong]
-            animation,
-            #[strong]
-            animating,
-            #[strong]
-            pause,
-            move |_| {
-                let origin = animation
-                    .borrow()
-                    .as_ref()
-                    .map_or_else(|| adjustment.value(), adw::TimedAnimation::value_to);
-                pause();
-                let cards = std::iter::successors(row.first_child(), gtk::Widget::next_sibling)
-                    .filter(WidgetExt::should_layout)
-                    .filter_map(|card| card.compute_bounds(&row))
-                    .map(|bounds| f64::from(bounds.x()) + adjustment.lower());
-                let end = (adjustment.upper() - adjustment.page_size()).max(adjustment.lower());
-                let target = shelf_target(
-                    cards,
-                    origin,
-                    adjustment.lower(),
-                    end,
-                    adjustment.page_size(),
-                    direction,
-                );
-                let motion = shelf
-                    .root()
-                    .and_downcast::<adw::ApplicationWindow>()
-                    .is_some_and(|window| {
-                        window.has_css_class("motion-normal")
-                            || window.has_css_class("motion-enhanced")
-                    });
-                if !motion || (target - adjustment.value()).abs() <= 1.0 {
-                    adjustment.set_value(target);
-                    return;
-                }
-                let callback = adw::CallbackAnimationTarget::new(glib::clone!(
-                    #[weak]
-                    adjustment,
-                    #[strong]
-                    animating,
-                    move |value| {
-                        animating.set(true);
-                        adjustment.set_value(value);
-                        animating.set(false);
-                    }
-                ));
-                let next =
-                    adw::TimedAnimation::new(&shelf, adjustment.value(), target, 180, callback);
-                next.set_easing(adw::Easing::EaseOutCubic);
-                let running = Rc::downgrade(&animation);
-                next.connect_done(move |_| {
-                    if let Some(running) = running.upgrade() {
-                        running.take();
-                    }
-                });
-                animation.replace(Some(next.clone()));
-                next.play();
-            }
+fn status(region: &gtk::Box, message: &str) {
+    clear(region);
+    region.append(&note(message));
+}
+
+fn clear(region: &gtk::Box) {
+    while let Some(child) = region.first_child() {
+        region.remove(&child);
+    }
+}
+
+fn add_shelf(region: &gtk::Box, title: &str, id: &str, shelf: &gtk::Widget) {
+    let section = column(6);
+    section.add_css_class(id);
+    section.append(&shelf_heading(&heading(title, "title-2"), shelf, None));
+    section.append(shelf);
+    region.append(&section);
+}
+
+fn album_section(
+    region: &gtk::Box,
+    title: &str,
+    id: &str,
+    albums: &[AlbumSimple],
+    open: &Rc<dyn Fn(AlbumHeaderInfo)>,
+) -> bool {
+    if albums.is_empty() {
+        return false;
+    }
+    add_shelf(region, title, id, &album_shelf(albums, open, true));
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use player_module::{AudioQuality, database::Credentials};
+
+    // Run alongside the display fixture on its existing GTK thread.
+    pub(in crate::ui) async fn check_request_lifecycle(database: Arc<Database>) {
+        let client = Arc::new(StreamClient::new(
+            Some(Credentials {
+                user_id: 17,
+                user_auth_token: "fixture".into(),
+            }),
+            AudioQuality::Mp3,
+            false,
+            database.clone(),
         ));
-        buttons.append(button);
+        let page = DiscoverPage::new(
+            client.clone(),
+            database,
+            Rc::new(|_| {}),
+            Rc::new(|_| {}),
+            Rc::new(|_| {}),
+            |_| {},
+        );
+        page.set_account(Some(17));
+        let applied = Rc::new(Cell::new(0));
+        let (old, pending) = futures::channel::oneshot::channel::<u32>();
+        assert!(page.request(
+            Request::Editorial,
+            async move { Ok(pending.await.unwrap()) },
+            |_, _| panic!("cancelled filter request updated the UI"),
+        ));
+        assert!(
+            !page.request(Request::Editorial, async { Ok(0) }, |_, _| panic!(
+                "duplicate request was scheduled"
+            ),)
+        );
+        page.invalidate(Request::Editorial);
+        let _ = old.send(1);
+        assert!(page.request(Request::Editorial, async { Ok(2) }, {
+            let applied = applied.clone();
+            move |_, result| applied.set(result.unwrap())
+        }));
+        while applied.get() == 0 {
+            glib::timeout_future(std::time::Duration::from_millis(5)).await;
+        }
+        assert_eq!(applied.get(), 2);
+
+        let (late, pending) = futures::channel::oneshot::channel::<u32>();
+        assert!(page.request(
+            Request::SimilarArtists,
+            async move { Ok(pending.await.unwrap()) },
+            |_, _| panic!("response from a previous account updated the UI"),
+        ));
+        client
+            .set_credentials(Credentials {
+                user_id: 28,
+                user_auth_token: "fixture".into(),
+            })
+            .await
+            .unwrap();
+        page.set_account(Some(28));
+        let _ = late.send(3);
+        glib::timeout_future(std::time::Duration::from_millis(10)).await;
+        assert!(page.pending.borrow().is_empty());
+        assert!(page.requested.borrow().is_empty());
+        page.set_account(None);
+        assert!(!page.request(Request::Catalog, async { Ok(1) }, |_, _| {}));
     }
-    let refresh = {
-        let buttons = buttons.downgrade();
-        let previous = previous.downgrade();
-        let next = next.downgrade();
-        move |adjustment: &gtk::Adjustment| {
-            let max = adjustment.upper() - adjustment.page_size();
-            if let (Some(buttons), Some(previous), Some(next)) =
-                (buttons.upgrade(), previous.upgrade(), next.upgrade())
-            {
-                buttons.set_visible(max - adjustment.lower() > 1.0);
-                previous.set_sensitive(adjustment.value() > adjustment.lower() + 1.0);
-                next.set_sensitive(adjustment.value() < max - 1.0);
-            }
-        }
-    };
-    refresh(&adjustment);
-    adjustment.connect_changed({
-        let pause = pause.clone();
-        let refresh = refresh.clone();
-        move |adjustment| {
-            pause();
-            refresh(adjustment);
-        }
-    });
-    adjustment.connect_value_changed({
-        let pause = pause.clone();
-        move |adjustment| {
-            // Touchpad, keyboard and scrollbars keep their normal GTK behavior.
-            if !animating.get() {
-                pause();
-            }
-            refresh(adjustment);
-        }
-    });
-    super::frosted::observe_window(shelf, {
-        let pause = pause.clone();
-        move |window| {
-            if !window.has_css_class("motion-normal") && !window.has_css_class("motion-enhanced") {
-                pause();
-            }
-        }
-    });
-    shelf.connect_unmap(move |_| pause());
-    Some(buttons)
 }
-
-fn route_scrollbar_wheel(shelf: &gtk::ScrolledWindow) {
-    // GtkRange maps a wheel over its slider to the range's axis. Capture
-    // vertical input before the horizontal scrollbar can reinterpret it.
-    // The shelf and the scrollbar still handle horizontal input natively.
-    let route = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::BOTH_AXES);
-    route.set_name(Some("discover-scrollbar-wheel"));
-    route.set_propagation_phase(gtk::PropagationPhase::Capture);
-    route.connect_scroll(glib::clone!(
-        #[weak]
-        shelf,
-        #[upgrade_or]
-        glib::Propagation::Proceed,
-        move |controller, dx, dy| {
-            if !vertical_scrollbar_input(dx, dy, controller.current_event_state()) {
-                return glib::Propagation::Proceed;
-            }
-            let Some(page) = shelf
-                .parent()
-                .and_then(|parent| parent.ancestor(gtk::ScrolledWindow::static_type()))
-                .and_downcast::<gtk::ScrolledWindow>()
-            else {
-                return glib::Propagation::Proceed;
-            };
-            let vertical = page.vadjustment();
-            // Match GtkScrolledWindow's wheel step and surface delta scaling.
-            let step = if controller.unit() == gdk::ScrollUnit::Surface {
-                2.5
-            } else {
-                vertical.page_size().powf(2.0 / 3.0)
-            };
-            vertical.set_value(vertical.value() + dy * step);
-            glib::Propagation::Stop
-        }
-    ));
-    shelf.hscrollbar().add_controller(route);
-}
-
-fn vertical_scrollbar_input(dx: f64, dy: f64, state: gdk::ModifierType) -> bool {
-    dy.abs() > dx.abs() && !state.contains(gdk::ModifierType::SHIFT_MASK)
-}
-
-#[test]
-fn scrollbar_routes_only_vertical_unshifted_deltas() {
-    assert!(vertical_scrollbar_input(
-        0.0,
-        1.0,
-        gdk::ModifierType::empty()
-    ));
-    assert!(vertical_scrollbar_input(
-        0.3,
-        -0.8,
-        gdk::ModifierType::empty()
-    ));
-    assert!(!vertical_scrollbar_input(
-        1.0,
-        0.1,
-        gdk::ModifierType::empty()
-    ));
-    assert!(!vertical_scrollbar_input(
-        0.0,
-        1.0,
-        gdk::ModifierType::SHIFT_MASK
-    ));
-}
-
-fn shelf_target(
-    cards: impl Iterator<Item = f64>,
-    current: f64,
-    start: f64,
-    end: f64,
-    page: f64,
-    direction: f64,
-) -> f64 {
-    let edge = if direction > 0.0 { end } else { start };
-    if direction < 0.0 && current - page <= start {
-        return start;
-    }
-    cards
-        .map(|card| (card, (card - current) * direction))
-        .filter(|&(card, step)| step > 1.0 && (card - edge) * direction < 0.0)
-        // Prefer the last edge within one viewport. If even one card is
-        // wider than the viewport, use the next available edge.
-        .min_by(|&(_, a), &(_, b)| {
-            (a > page)
-                .cmp(&(b > page))
-                .then_with(|| (a - page).abs().total_cmp(&(b - page).abs()))
-        })
-        .map_or(edge, |(card, _)| card)
-}
-
-#[test]
-fn shelf_navigation_respects_card_edges_and_final_items() {
-    let cards = || [0.0, 120.0, 270.0, 394.0, 530.0, 638.0].into_iter();
-    assert_eq!(shelf_target(cards(), 0.0, 0.0, 480.0, 260.0, 1.0), 120.0);
-    assert_eq!(shelf_target(cards(), 120.0, 0.0, 480.0, 260.0, 1.0), 270.0);
-    assert_eq!(shelf_target(cards(), 270.0, 0.0, 480.0, 260.0, 1.0), 394.0);
-    assert_eq!(shelf_target(cards(), 394.0, 0.0, 480.0, 260.0, 1.0), 480.0);
-    assert_eq!(shelf_target(cards(), 480.0, 0.0, 480.0, 260.0, -1.0), 270.0);
-    assert_eq!(shelf_target(cards(), 120.0, 0.0, 480.0, 260.0, -1.0), 0.0);
-}
-
-#[derive(Debug, Clone)]
-struct GenrePlaylistTag {
-    pub genre_id: Option<u32>,
-    pub playlist_tag: Option<PlaylistTag>,
-}
+#[cfg(test)]
+pub(in crate::ui) use tests::check_request_lifecycle;

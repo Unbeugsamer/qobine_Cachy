@@ -1,9 +1,61 @@
 # Phase 4B · Discover und Personalisierung
 
-Technische Voruntersuchung vom 17. Dezember 2026 auf Basis von `5dd764b`.
-Die Implementierung bedarf einer ausdrücklichen Freigabe. Die
-[Roadmap](../ROADMAP.md#phase-4b--discover-und-personalisierung) führt sie
-als eigenständige Phase.
+Die Implementierung des bestätigten und lokal realisierbaren Umfangs ist
+freigegeben. Die [Roadmap](../ROADMAP.md#phase-4b--discover-und-personalisierung)
+führt Phase 4B eigenständig. Die praktische Abnahme steht aus.
+
+## Implementierungsstand
+
+- **Home** verwendet die Bibliotheksübersicht aus demselben Abruf wie
+  die Bibliotheksansichten. Es zeigt je bis zu acht eigene Playlists,
+  Lieblingsalben und Lieblingskünstler sowie redaktionelle Neuheiten
+  und direkte Bibliothekszugänge. Für das Dashboard werden keine
+  Playlist-Inhalte nachgeladen oder Titel im Hintergrund indexiert.
+- **Qobuz Selection** übernimmt alle bisherigen redaktionellen Reihen
+  und Filter. Index, Genre-Taxonomie und Playlist-Reihe haben getrennte
+  Lade- und Fehlerzustände. Der Endpunkt für redaktionelle Playlists
+  liefert wie bisher die erste Seite mit bis zu 20 Einträgen.
+- **For You** verwendet je ein Lieblingsalbum und einen
+  Lieblingskünstler als Ausgangspunkt für die objektbezogenen
+  Qobuz-Abfragen. Aus den vorhandenen Vorschlägen zeigt die Ansicht
+  jeweils bis zu acht Einträge. Zusätzlich erscheinen lokale Ausschnitte
+  aus Favoriten und eigenen Playlists sowie Treffer aus der
+  redaktionellen Neuheiten-Auswahl anhand geladener Künstlerfavoriten.
+  Letzteres ist eine begrenzte Auswahl nach Künstler-ID. Ein zeitlich
+  vollständiger Feed und Bewertungen anhand eines Hörverlaufs sind
+  außerhalb dieses Umfangs.
+- **Preferred genres** erlaubt eine zunächst leere Mehrfachauswahl aus
+  der Genre-Taxonomie. **Clear selection** und **Save** setzen die
+  Einstellung zurück. Die Ansicht zeigt die gewählten Genres als lokale
+  Schnellzugriffe. Nur beim bewussten Öffnen eines Genres geht dessen
+  einzelne ID als regulärer Katalogfilter an Qobuz. Die gespeicherte
+  Auswahl wird nicht als Profil übertragen.
+- Der Genre-Datensatz ist nach Konto-ID zugeordnet und nutzt den
+  bestehenden Secret-Service-Speicher bzw. unter Flatpak den mit
+  Portal-Schlüssel authentifiziert verschlüsselten Profilspeicher.
+  Es gibt keinen Klartextpfad. Logout gibt die Daten der Ansicht frei.
+  Beim erneuten Anmelden mit demselben Konto ist dessen gespeicherte
+  Auswahl wieder verfügbar. Zurücksetzen löscht den Eintrag dieses
+  Kontos. Anderen Konten zugeordnete Präferenzen bleiben getrennt.
+- Der App-Shell-Start öffnet Discover ohne vorauslaufende
+  Discover-Netzabfragen. Ein Abschnitt startet bei Bedarf höchstens
+  einen laufenden Abruf. Wechselnde Filter brechen überholte Tasks ab.
+  Geschützte Account-Wechsel verwerfen sämtliche Ansichtsantworten und
+  lokale GTK-Daten. Qobuz-Index und redaktionelle Playlists werden nach
+  Konto und Filter zwischengespeichert, laufende identische Abrufe
+  werden zusammengefasst. Die Eintragsgrenzen sind 32 bzw. 48. Die
+  Bibliothekskarte hält höchstens 16 Zusammenfassungen pro Objektart
+  für Home und Wiederentdeckung. Bereits aufgerufene Ansichten behalten
+  ihre Scrollbereiche und nutzen die gemeinsame Detailnavigation.
+- Ausstehend sind DailyQ, WeeklyQ, offizieller Release-Radar,
+  personalisierte Qobuz-Radios, Qobuz-Kontosynchronisierung und
+  Erfassung eines Hörverlaufs. Es wurden keine zusätzlichen
+  Anbieter-Endpunkte oder Flatpak-Berechtigungen eingeführt.
+
+## Technische Voruntersuchung
+
+Stand vom 17. Dezember 2026 auf Basis von `5dd764b`. Die folgenden
+Befunde beschreiben die Ausgangslage vor der Implementierung.
 
 ## Befund
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unveröffentlicht · Phase 4B
+
+- Discover bietet Home mit Bibliothekszugängen, Qobuz Selection mit den
+  redaktionellen Reihen und For You mit objektbezogenen Qobuz-Vorschlägen
+  sowie lokaler Bibliothekswiederentdeckung.
+- Mehrere bevorzugte Genres lassen sich freiwillig und geschützt je
+  Konto speichern und als persönliche Discover-Zugänge verwenden.
+
 ## Unveröffentlicht · Phase 5A
 
 - Min, Mid und Max vereinfachen die Qualitätswahl im Player. Unter

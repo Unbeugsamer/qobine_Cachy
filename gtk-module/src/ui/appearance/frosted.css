@@ -816,7 +816,9 @@
 }
 
 
-.frosted-style .discover-tools ~ box .title-2,
+.frosted-style .discover-home .title-2,
+.frosted-style .discover-selection .title-2,
+.frosted-style .discover-for-you .title-2,
 .frosted-style .detail-columns .title-2,
 .frosted-style .search-tools .title-2 {
   font-size: var(--frost-type-section);

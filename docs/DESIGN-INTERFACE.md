@@ -141,6 +141,18 @@ dem eingegebenen Begriff. Sichtbare Schaltflächengruppen für Suchbereich
 und Kategorien brechen bei kleinem Fenster innerhalb ihrer Hierarchie
 um. Die drei Suchmöglichkeiten sind in allen Designs verfügbar. [Bibliothekssuche](PHASE-4A4.md)
 
+Discover verwendet einen gemeinsamen Ansichtsumschalter für Home,
+Qobuz Selection und For You. Die drei Scrollflächen behalten bei
+Ansichtswechseln ihre Allokation innerhalb der GTK-Hierarchie. Frosted
+integriert die gemeinsame Discover-Werkzeuggruppe in die Materialfläche
+der Bibliothek. Original und Classic zeigen sie im Inhaltsbereich.
+Die CSS-Bereichs-IDs `discover-home`, `discover-selection` und
+`discover-for-you` sowie Reihen wie `discover-favorite-albums`,
+`discover-editorial-playlists` und `discover-similar-artists` können
+für eine spätere Layoutvorschau verwendet werden. Die Auswahl der
+Genres ist eine geschützte Kontoeinstellung außerhalb des Designvertrags.
+[Phase 4B](PHASE-4B.md#implementierungsstand)
+
 ## CSS und Layout-Erweiterungen
 
 Der gemeinsame CSS-Provider lädt `ui/appearance.css` einmal. Der

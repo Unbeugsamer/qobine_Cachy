@@ -57,7 +57,7 @@ pub struct AppShell {
     spinner: gtk4::Spinner,
     waiting_label: gtk4::Label,
     library_refresh: Rc<RefCell<Option<glib::JoinHandle<()>>>>,
-    discover_page: DiscoverPage,
+    discover_page: Rc<DiscoverPage>,
     albums_page: Rc<RefCell<AlbumsPage>>,
     artists_page: Rc<RefCell<ArtistsPage>>,
     playlists_page: Rc<RefCell<PlaylistsPage>>,
@@ -91,11 +91,35 @@ impl AppShell {
             },
         );
         let queue_page = QueuePage::new(controls.clone(), client.clone(), ui_event_sender.clone());
+        let stack = adw::ViewStack::builder()
+            .hhomogeneous(false)
+            .vhomogeneous(false)
+            .vexpand(true)
+            .hexpand(true)
+            .build();
         let discover_page = DiscoverPage::new(
             client.clone(),
+            database.clone(),
             on_open_album.clone(),
+            on_open_artist.clone(),
             on_open_playlist.clone(),
+            {
+                let stack = stack.downgrade();
+                move |view| {
+                    if let Some(stack) = stack.upgrade() {
+                        stack.set_visible_child_name(view);
+                    }
+                }
+            },
         );
+        stack.connect_visible_child_notify({
+            let discover = Rc::downgrade(&discover_page);
+            move |stack| {
+                if let Some(discover) = discover.upgrade() {
+                    discover.set_active(stack.visible_child_name().as_deref() == Some("discover"));
+                }
+            }
+        });
 
         let search_page = SearchPage::new(
             client.clone(),
@@ -115,13 +139,6 @@ impl AppShell {
             on_open_playlist,
             true,
         );
-
-        let stack = adw::ViewStack::builder()
-            .hhomogeneous(false)
-            .vhomogeneous(false)
-            .vexpand(true)
-            .hexpand(true)
-            .build();
 
         stack.add_named(queue_page.widget(), Some("queue"));
         stack.add_named(discover_page.widget(), Some("discover"));
@@ -813,6 +830,7 @@ impl AppShell {
         self.show_account_status("Qobuz Account · signed out");
         self.favorite_tracks_page.set_current_track(None);
         self.library_search.reset_library(false);
+        self.discover_page.set_account(None);
     }
 
     pub fn library_changed(&self, playlist: Option<u32>) {
@@ -822,7 +840,8 @@ impl AppShell {
     pub fn signed_in(&self, on_track_favorites: impl FnOnce(&HashSet<u32>) + 'static) {
         self.show_account_status("Qobuz Account · signed in");
         self.library_search.reset_library(true);
-        self.discover_page.load();
+        self.discover_page
+            .set_account(self.client.account_id().ok().flatten());
         self.reload(on_track_favorites);
     }
 
@@ -846,6 +865,7 @@ impl AppShell {
             &self.favorite_tracks_page,
             &self.queue_page,
             &self.search_page,
+            &self.discover_page,
             on_track_favorites,
         );
         self.library_refresh.replace(Some(task));
@@ -895,9 +915,12 @@ fn reload_favorites(
     favorite_tracks_page: &FavoriteTracksPage,
     queue_page: &Rc<QueuePage>,
     search_page: &Rc<SearchPage>,
+    discover: &Rc<DiscoverPage>,
     on_track_favorites: impl FnOnce(&HashSet<u32>) + 'static,
 ) -> glib::JoinHandle<()> {
     let search_page = search_page.clone();
+    let discover = Rc::downgrade(discover);
+    let account = client.account_id().ok().flatten();
     let albums_page = albums_page.clone();
     let artists_page = artists_page.clone();
     let playlists_page = playlists_page.clone();
@@ -915,13 +938,16 @@ fn reload_favorites(
         let result = client.favorites().await;
         spinner.set_visible(false);
         spinner.stop();
+        if client.account_id().ok().flatten() != account {
+            return;
+        }
         let Ok(favorites) = result else {
+            if let Some(discover) = discover.upgrade() {
+                discover.library_failed();
+            }
             tracing::warn!("Could not refresh the Qobuz library");
             return;
         };
-
-        albums_page.borrow_mut().load(favorites.albums);
-        artists_page.borrow_mut().load(favorites.artists);
 
         let favorite_playlists: Vec<PlaylistSimple> = favorites
             .playlists
@@ -937,6 +963,11 @@ fn reload_favorites(
             .cloned()
             .collect();
 
+        if let Some(discover) = discover.upgrade() {
+            discover.update_library(&favorites.albums, &favorites.artists, &owned_playlists);
+        }
+        albums_page.borrow_mut().load(favorites.albums);
+        artists_page.borrow_mut().load(favorites.artists);
         favorite_tracks_page.load(favorites.tracks, &owned_playlists);
 
         playlists_page.borrow_mut().load(favorite_playlists);

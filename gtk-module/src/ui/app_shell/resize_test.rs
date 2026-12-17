@@ -39,6 +39,16 @@ pub(in crate::ui) fn exercise(
         false,
         database.clone(),
     ));
+    let request_checks = Rc::new(Cell::new(false));
+    glib::MainContext::default().spawn_local({
+        let database = database.clone();
+        let request_checks = request_checks.clone();
+        async move {
+            crate::ui::discover_page::check_request_lifecycle(database).await;
+            request_checks.set(true);
+        }
+    });
+    wait_for("Discover request lifecycle", || request_checks.get());
     let app = adw::Application::builder()
         .application_id("io.github.unbeugsamer.QobinePlasma.ResizeTest")
         .flags(gio::ApplicationFlags::NON_UNIQUE)
