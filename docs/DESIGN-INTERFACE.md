@@ -68,7 +68,7 @@ kompatiblen Profil wieder wirksam.
 | Glaseffekte | `glass-enabled` | Boolescher Schalter. In Frosted bei frischem Profil aktiv. |
 | Hintergrundfarbwinkel | `background-angle` | Ganzzahl von 0 bis 360 Grad, Standard 136°. Frosted richtet die beiden gegenüberliegenden Hintergrundfarben gemeinsam aus. |
 | Hintergrundrotation | `background-rotation` | Boolescher Schalter, standardmäßig aus. Der manuelle Winkel ist der Startpunkt. Bewegung ist bei Frosted mit aktivem Glas und Animation strength Normal oder Enhanced möglich. |
-| Rotationsdauer | `background-rotation-period` | 600, 300 oder 120 Sekunden je Umdrehung. Neue und ungültige Einträge verwenden 600 Sekunden. |
+| Rotationsdauer | `background-rotation-period` | 60 bis 900 Sekunden je Umdrehung in Minutenschritten. Die Oberfläche zeigt 1 bis 15 Minuten. Der Standard sind 600 Sekunden. Gespeicherte 120, 300 und 600 Sekunden bleiben gültig. |
 | Glasintensität | `glass-intensity` | Ganzzahl von 20 bis 80, Standard 55. Sie steuert Materialien und Hintergrund, auch den Anteil der maskierten Covertextur in Now Playing. |
 | Animationsstärke | `motion` | `off`, `reduced`, `normal`, `enhanced`. Frosted verwendet Normal. Original und Classic lösen eigene Mikroanimationen als Off auf. |
 | Lange Metadaten scrollen | `metadata-scroll` | `off`, `once` (Standard), `repeat`. Gilt für abgeschnittenen Text in der regulären Frosted-Playerleiste bei Normal und Enhanced und aktiver Systemanimation. Hover startet einen Durchlauf. |
@@ -227,6 +227,9 @@ zeigt denselben bestätigten Grenzwert wie Preferences und kennzeichnet
 bekannte Daten des lokalen Streams separat. Im Popup stehen zusätzlich
 Katalogqualität und der Status der Ausgabeinformationen. Diese Werte betreffen das
 Wiedergabemodell und gehören nicht zu den Designparametern.
+Min, Mid und Max stehen für MP3, CD Lossless und Hi-Res bis 192 kHz.
+Die individuelle 96-kHz-Grenze ist unter **Playback → Advanced audio**
+einstellbar und wird in der Qualitätsanzeige entsprechend gekennzeichnet.
 
 In Frosted Now Playing bleibt die Bühnenbreite an das ganze Fenster
 gebunden. Die Floating Queue belegt ihren eigenen Bereich. Bei wenig

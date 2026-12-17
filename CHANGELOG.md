@@ -2,12 +2,17 @@
 
 ## Unveröffentlicht · Phase 5A
 
+- Min, Mid und Max vereinfachen die Qualitätswahl im Player. Unter
+  **Playback → Advanced audio** bleibt die individuelle 96-kHz-Grenze
+  auswählbar.
+
 - Player und Now Playing zeigen den bestätigten Qualitätsgrenzwert
   neben bekannten Daten des lokalen Streams. Die Katalogqualität
   steht im Popup. Der Standard-Player nutzt breite Fenster für
   einen längeren Lautstärkeregler.
 - Frosted bietet eine standardmäßig ausgeschaltete Rotation der
-  Hintergrundfarben mit 10, 5 oder 2 Minuten pro Umdrehung.
+  Hintergrundfarben mit 1–15 Minuten pro Umdrehung in Minutenschritten.
+  Vorhandene Werte bleiben gültig.
   GTK-Bewegungseinstellungen und sichtbares Fenster steuern die
   Animation. Der statische Verlauf bleibt verfügbar.
 

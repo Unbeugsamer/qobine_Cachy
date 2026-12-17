@@ -16,7 +16,7 @@ noch ein offizieller Qobuz-Client.
 | 2 · KDE-Integration, Bilder, Suche | Implementiert | Verbleibende Desktop-Praxistests in Phase 9 |
 | 3 · Sicherheit und Datenschutz | Schutzarchitektur und Korrekturen umgesetzt | Offene Wallet-, Rollback- und Anbieterfragen bleiben getrennt |
 | 4A · GTK-Designarchitektur, Player und Bedienung | Implementiert, wesentliche Bedienabläufe praktisch abgenommen | Einzelprüfungen in den Phasenberichten und in Phase 9 |
-| 5A · Frosted Fusion | Gestalterischer Feinschliff, Phase offen | Praktische Endabnahme unter KDE Plasma und Wayland |
+| 5A · Frosted Fusion | Farbgestaltung und Rotation praktisch erprobt, vereinfachte Bedieneinstellungen umgesetzt | Praktische Endabnahme unter KDE Plasma und Wayland |
 | 5B · Visueller Layout-Editor | Geplant | Stabile Designparameter aus 5A, separate Freigabe |
 | 5C · Mini-Player | Geplant | Gemeinsames Player- und Designmodell, separate Freigabe |
 | 5D · Lokalisierung und Einstellungen | Geplant | Sprachwahl und Begriffe klären, separate Freigabe |
@@ -128,9 +128,9 @@ Coververarbeitung ist begrenzt und ereignisbasiert. Die langsame Drehung
 der Hintergrundfarben ist optional und standardmäßig ausgeschaltet.
 
 **Phase offen.** Die adaptive Bühne und Queue aus `148458c` wurden im
-KDE-Vollbild praktisch bestätigt. Die statischen geditherten Farbverläufe
-wurden praktisch abgenommen. Rotation, Reglerverhalten und die
-überarbeitete Qualitätsanzeige stehen zur Abnahme aus.
+KDE-Vollbild praktisch bestätigt. Die geditherten Farbverläufe und die
+optionale Rotation wurden praktisch erprobt. Für die Endabnahme stehen
+der neue Regler mit 1–15 Minuten und die Stufen Min, Mid und Max aus.
 Discover-Bedienung und erweiterbare Top Tracks gehören
 weiterhin zur praktischen Endabnahme.
 Weitere Prüfpunkte sind Fensterwechsel, unterschiedliche Größen und
@@ -141,7 +141,8 @@ ist vertretbar, dauerhaft hohe Last während der Wiedergabe und im Stillstand
 bleibt ein Prüfpunkt. Classic bleibt Standard. Ein späterer Wechsel erfordert
 eine Freigabe und respektiert gespeicherte Präferenzen.
 
-- [Abschließender Feinschliff](docs/PHASE-5A.md#abschließender-feinschliff),
+- [Vereinfachung der Bedieneinstellungen](docs/PHASE-5A.md#vereinfachung-der-bedieneinstellungen),
+  [Abschließender Feinschliff](docs/PHASE-5A.md#abschließender-feinschliff),
   [Farbgestaltung und Audioqualität](docs/PHASE-5A.md#farbgestaltung-und-audioqualität),
   [Hintergrund- und Bedienungsfeinschliff](docs/PHASE-5A.md#hintergrund--und-bedienungsfeinschliff),
   [Abschließende Detailkorrekturen](docs/PHASE-5A.md#abschließende-detailkorrekturen),

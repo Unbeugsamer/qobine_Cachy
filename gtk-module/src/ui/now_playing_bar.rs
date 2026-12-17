@@ -1598,43 +1598,69 @@ pub(super) fn check_quality_selection(bar: &NowPlayingBar, controls: &Controls) 
     use controls_module::controls::{ControlCommand, StreamingConfiguration};
     use player_module::AudioQuality;
     let mut commands = controls.subscribe();
-    let preferences = super::audio_quality::preferences_row(controls, AudioQuality::HIFI192);
+    controls.confirm_max_quality(AudioQuality::HIFI96);
+    let preferences = super::audio_quality::preferences_row(controls, AudioQuality::HIFI96);
     let list = bar.quality.button.popover().unwrap().child().unwrap();
     let choices: Vec<_> = std::iter::successors(list.first_child(), WidgetExt::next_sibling)
         .filter_map(|widget| widget.downcast::<gtk::CheckButton>().ok())
         .collect();
-    assert_eq!(choices.len(), 4);
-    choices[1].set_active(true);
-    assert!(matches!(
-        commands.try_recv().unwrap(),
-        ControlCommand::StreamingConfiguration {
-            configuration: StreamingConfiguration::SetMaxAudioQuality {
-                new_quality: AudioQuality::CD
-            },
+    let custom_status = std::iter::successors(list.first_child(), WidgetExt::next_sibling)
+        .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+        .find(|label| label.label().starts_with("Custom limit"))
+        .unwrap();
+    let pump = || {
+        while glib::MainContext::default().pending() {
+            glib::MainContext::default().iteration(false);
         }
-    ));
-    controls.confirm_max_quality(AudioQuality::CD);
-    while glib::MainContext::default().pending() {
-        glib::MainContext::default().iteration(false);
+    };
+    let expect_command = |commands: &mut tokio::sync::broadcast::Receiver<_>, expected| {
+        assert!(matches!(
+            commands.try_recv().unwrap(),
+            ControlCommand::StreamingConfiguration {
+                configuration: StreamingConfiguration::SetMaxAudioQuality { new_quality },
+            } if new_quality == expected
+        ));
+    };
+    pump();
+    assert_eq!(choices.len(), 3);
+    assert_eq!(preferences.selected(), 2);
+    assert!(custom_status.get_visible());
+    assert!(choices.iter().all(|choice| !choice.is_active()));
+    assert!(commands.try_recv().is_err());
+
+    controls.publish_stream_format(Some(controls_module::controls::StreamFormat {
+        track_id: 0,
+        mime_type: "audio/flac".into(),
+        bit_depth: Some(24),
+        sample_rate: Some(48_000),
+    }));
+    for (choice, (quality, caption, index)) in choices.iter().zip([
+        (AudioQuality::Mp3, "Min", 0),
+        (AudioQuality::CD, "Mid", 1),
+        (AudioQuality::HIFI192, "Max", 3),
+    ]) {
+        choice.set_active(true);
+        expect_command(&mut commands, quality);
+        controls.confirm_max_quality(quality);
+        pump();
+        assert_eq!(preferences.selected(), index);
+        assert_eq!(
+            bar.quality.caption.label(),
+            format!("{caption}  |  Stream · FLAC / 24 bit / 48 kHz"),
+        );
+        assert!(!custom_status.get_visible());
     }
-    assert_eq!(preferences.selected(), 1);
-    assert!(bar.quality.caption.label().contains("CD"));
+
     preferences.set_selected(2);
-    assert!(matches!(
-        commands.try_recv().unwrap(),
-        ControlCommand::StreamingConfiguration {
-            configuration: StreamingConfiguration::SetMaxAudioQuality {
-                new_quality: AudioQuality::HIFI96
-            },
-        }
-    ));
+    expect_command(&mut commands, AudioQuality::HIFI96);
     controls.confirm_max_quality(AudioQuality::HIFI96);
-    while glib::MainContext::default().pending() {
-        glib::MainContext::default().iteration(false);
-    }
-    assert!(choices[2].is_active());
+    pump();
+    assert!(choices.iter().all(|choice| !choice.is_active()));
+    assert!(custom_status.get_visible());
     assert!(bar.quality.caption.label().contains("96"));
     assert!(commands.try_recv().is_err());
+    controls.publish_stream_format(None);
+    pump();
     assert_eq!(bar.progress_scale.value().to_bits(), 5000_f64.to_bits());
 }
 

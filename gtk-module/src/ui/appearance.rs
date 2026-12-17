@@ -836,6 +836,19 @@ mod tests {
             let layout_changes = layout_changes.clone();
             move |_| layout_changes.set(layout_changes.get().saturating_add(1))
         });
+        let rotation: atmosphere::RotatingBackdrop = glib::Object::new();
+        rotation.set_period(60);
+        rotation.advance(0);
+        rotation.advance(30_000);
+        assert!(rotation.fixture().0.abs() < f64::EPSILON);
+        rotation.advance(66_667);
+        let phase = rotation.fixture().0;
+        assert!((phase - 0.400_002).abs() < 0.000_001);
+        rotation.set_period(900);
+        assert!((rotation.fixture().0 - phase).abs() < f64::EPSILON);
+        rotation.advance(133_334);
+        assert!((rotation.fixture().0 - phase - 0.026_666_8).abs() < 0.000_001);
+
         let mut settings = Settings {
             color_mode: Some(ColorMode::Amoled),
             density: Some(Density::Compact),
@@ -892,7 +905,9 @@ mod tests {
         super::super::now_playing_bar::check_player_layout(&player, true);
         super::super::now_playing_bar::check_quality_selection(&player, &controls);
         for expected in [
+            player_module::AudioQuality::Mp3,
             player_module::AudioQuality::CD,
+            player_module::AudioQuality::HIFI192,
             player_module::AudioQuality::HIFI96,
         ] {
             assert!(matches!(commands.try_recv().unwrap(),
@@ -917,10 +932,9 @@ mod tests {
         let rotation = preference_row(preferences.upcast_ref(), "Rotate background colors")
             .and_downcast::<adw::SwitchRow>()
             .unwrap();
-        let period = combo(preferences.upcast_ref(), "Time per rotation").unwrap();
-        let find_in_row = |kind: glib::Type| {
-            let mut queue =
-                std::collections::VecDeque::from([angle_row.clone().upcast::<gtk::Widget>()]);
+        let period_row = preference_row(preferences.upcast_ref(), "Time per rotation").unwrap();
+        let find_in_row = |row: &adw::PreferencesRow, kind: glib::Type| {
+            let mut queue = std::collections::VecDeque::from([row.clone().upcast::<gtk::Widget>()]);
             while let Some(widget) = queue.pop_front() {
                 if widget.type_().is_a(kind) {
                     return Some(widget);
@@ -932,11 +946,14 @@ mod tests {
             }
             None
         };
-        let angle = find_in_row(gtk::Scale::static_type())
+        let angle = find_in_row(&angle_row, gtk::Scale::static_type())
             .and_downcast::<gtk::Scale>()
             .unwrap();
-        let reset_angle = find_in_row(gtk::Button::static_type())
+        let reset_angle = find_in_row(&angle_row, gtk::Button::static_type())
             .and_downcast::<gtk::Button>()
+            .unwrap();
+        let period = find_in_row(&period_row, gtk::Scale::static_type())
+            .and_downcast::<gtk::Scale>()
             .unwrap();
 
         let motion = combo(preferences.upcast_ref(), "Animation strength").unwrap();
@@ -965,14 +982,22 @@ mod tests {
         assert!(intensity.is_sensitive());
         assert!(angle_row.is_visible());
         assert!(rotation.is_visible());
-        assert!(!rotation.is_active() && !period.is_sensitive());
-        assert_eq!(period.selected(), 0);
+        assert!(!rotation.is_active() && !period_row.is_sensitive());
+        assert_eq!(period.value().to_bits(), 10.0_f64.to_bits());
+        assert_eq!(period.adjustment().lower().to_bits(), 1.0_f64.to_bits());
+        assert_eq!(period.adjustment().upper().to_bits(), 15.0_f64.to_bits());
+        assert_eq!(
+            period.adjustment().step_increment().to_bits(),
+            1.0_f64.to_bits()
+        );
         rotation.set_active(true);
-        assert!(period.is_sensitive());
-        period.set_selected(2);
-        let saved_rotation = Settings::load(&appearance.path);
-        assert!(saved_rotation.background_rotation);
-        assert_eq!(saved_rotation.background_rotation_period, 120);
+        assert!(period_row.is_sensitive());
+        for minutes in [1_u16, 15, 2] {
+            period.set_value(f64::from(minutes));
+            let saved = Settings::load(&appearance.path);
+            assert!(saved.background_rotation);
+            assert_eq!(saved.background_rotation_period, minutes * 60);
+        }
         angle.set_value(270.0);
         assert_eq!(Settings::load(&appearance.path).background_angle, 270);
         reset_angle.emit_clicked();
@@ -983,14 +1008,14 @@ mod tests {
         glass.set_active(false);
         assert!(!window.has_css_class("glass-on"));
         assert!(!intensity.is_sensitive());
-        assert!(!rotation.is_sensitive() && !period.is_sensitive());
+        assert!(!rotation.is_sensitive() && !period_row.is_sensitive());
         motion.set_selected(3);
         let stored = Settings::load(&appearance.path);
         assert_eq!(stored.glass(), (false, design::GLASS_HIGH));
         assert_eq!(stored.motion, Some(Motion::Enhanced));
         profile.set_selected(0);
         assert!(!glass.is_visible());
-        assert!(!rotation.is_visible() && !period.is_visible());
+        assert!(!rotation.is_visible() && !period_row.is_visible());
         assert!(!motion.is_visible());
         profile.set_selected(2);
         assert!(!glass.is_active());

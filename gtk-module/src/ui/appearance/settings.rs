@@ -2,6 +2,9 @@ use std::path::Path;
 
 use gtk4::{gdk, glib};
 
+use super::atmosphere::{
+    DEFAULT_ROTATION_PERIOD, MAX_ROTATION_MINUTES, MIN_ROTATION_MINUTES, SECONDS_PER_MINUTE,
+};
 use crate::ui::design::{
     AccentMode, CLASSIC_ID, ColorMode, Density, EffectStrength, GLASS_HIGH, GLASS_LOW, GLASS_MAX,
     GLASS_MIN, LibrarySizes, MetadataScroll, Motion, NavigationMode, ORIGINAL_ID, PlayerSize,
@@ -127,11 +130,11 @@ impl Settings {
                 .ok()
                 .and_then(|value| u16::try_from(value).ok())
                 .filter(|value| {
-                    super::atmosphere::ROTATION_PERIODS
-                        .iter()
-                        .any(|(period, _)| period == value)
+                    value.is_multiple_of(SECONDS_PER_MINUTE)
+                        && (MIN_ROTATION_MINUTES..=MAX_ROTATION_MINUTES)
+                            .contains(&(value / SECONDS_PER_MINUTE))
                 })
-                .unwrap_or(super::atmosphere::ROTATION_PERIODS[0].0),
+                .unwrap_or(DEFAULT_ROTATION_PERIOD),
             motion: file.string(GROUP, "motion").ok().and_then(|saved| {
                 Motion::CHOICES
                     .into_iter()
@@ -393,6 +396,29 @@ mod tests {
         assert_eq!(file.integer(GROUP, "theme"), Ok(3));
         assert_eq!(file.boolean(GROUP, "compact"), Ok(true));
         assert_eq!(file.integer(GROUP, "accent-mode"), Ok(2));
+    }
+
+    #[test]
+    fn rotation_duration_reads_old_periods_and_rejects_invalid_values() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("appearance.ini");
+        for (seconds, expected) in [
+            (60, 60),
+            (120, 120),
+            (300, 300),
+            (600, 600),
+            (900, 900),
+            (0, 600),
+            (61, 600),
+            (960, 600),
+        ] {
+            std::fs::write(
+                &path,
+                format!("[Appearance]\nbackground-rotation-period={seconds}\n"),
+            )
+            .unwrap();
+            assert_eq!(Settings::load(&path).background_rotation_period, expected);
+        }
     }
 
     #[test]

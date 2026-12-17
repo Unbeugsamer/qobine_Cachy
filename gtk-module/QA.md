@@ -465,8 +465,10 @@ Rücklauf und Stillstand.
 ### Farbgestaltung und Audioqualität
 
 - Unter Appearance die Hintergrundrotation zunächst ausgeschaltet
-  prüfen. Aktivieren, Startwinkel ändern, Geschwindigkeiten
-  durchschalten und bei 359° den Übergang zu 0° beobachten.
+  prüfen. Aktivieren, Startwinkel ändern und den Regler auf 1 und
+  15 Minuten stellen. Beim Wechsel soll der aktuelle Winkel erhalten
+  bleiben. Bei 359° den Übergang zu 0° beobachten. Gespeicherte
+  2, 5 und 10 Minuten müssen nach einem Update erhalten bleiben.
   In Bibliothek und Now Playing sollen nur die Farbbereiche
   rotieren. Die Vorschau auch mit AMOLED und zwei stark
   unterschiedlichen Akzent- und Coverfarben vergleichen.
@@ -485,7 +487,10 @@ Rücklauf und Stillstand.
   Fixture und dieselben Farbwerte vergleichen. Referenz ist das
   Bildartefakt von `45d2fcc`.
 - Die Qualitätsauswahl in regulärer und kompakter Leiste sowie in
-  Now Playing öffnen. Die Auswahl muss mit Preferences synchron
+  Now Playing öffnen. Min, Mid und Max wählen. In **Playback →
+  Advanced audio** 96 kHz setzen und die Kennzeichnung des
+  individuellen Grenzwerts im Player prüfen. Die Auswahl muss
+  mit Preferences synchron
   bleiben und nach Neustart erhalten sein. Das Hauptlabel muss den
   bestätigten Grenzwert anzeigen. Die Katalogangaben stehen im
   Popup. Bei laufendem Audio
@@ -498,10 +503,11 @@ Rücklauf und Stillstand.
   des Quellenformats darf nur gemeldete Felder zeigen. Das
   Ausgabegerät und ein fremder Connect-Renderer liefern hierzu
   keine verlässlichen Daten im GTK-Modell.
-- Reale Qobuz-Streams, Konto- und Formatgrenzen, Connect-Renderer
-  und Farbdarstellung auf KDE/Wayland und Zielhardware separat
-  praktisch prüfen. Die automatisierten Tests verwenden
-  synthetische Metadaten und isolierte Profile.
+- Die [Qobuz-Praxisprüfung](../docs/PHASE-5A.md#qobuz-praxisprüfung)
+  für beide Streamingverfahren durchführen. Connect-Renderer und
+  die Farbdarstellung auf KDE/Wayland und Zielhardware separat
+  praktisch prüfen. Die automatisierten Tests verwenden synthetische
+  Metadaten und isolierte Profile.
 
 ### Speicher und Ressourcen
 

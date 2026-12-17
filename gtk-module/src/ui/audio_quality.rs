@@ -5,30 +5,39 @@ use gtk4::{self as gtk, glib};
 use libadwaita::{self as adw, prelude::*};
 use player_module::AudioQuality;
 
-const CHOICES: [(AudioQuality, &str); 4] = [
-    (AudioQuality::Mp3, "MP3"),
-    (AudioQuality::CD, "CD Lossless · 16 bit / 44.1 kHz"),
-    (AudioQuality::HIFI96, "Hi-Res · up to 24 bit / 96 kHz"),
-    (AudioQuality::HIFI192, "Hi-Res · up to 24 bit / 192 kHz"),
+const PRESETS: [(AudioQuality, &str); 3] = [
+    (AudioQuality::Mp3, "Min · MP3"),
+    (AudioQuality::CD, "Mid · CD Lossless · 16 bit / 44.1 kHz"),
+    (
+        AudioQuality::HIFI192,
+        "Max · Hi-Res · up to 24 bit / 192 kHz",
+    ),
 ];
 
-fn short_quality(quality: AudioQuality) -> &'static str {
+const CUSTOM: (AudioQuality, &str) = (
+    AudioQuality::HIFI96,
+    "Custom limit · Hi-Res · up to 24 bit / 96 kHz",
+);
+const PREFERENCES: [(AudioQuality, &str); 4] = [PRESETS[0], PRESETS[1], CUSTOM, PRESETS[2]];
+
+fn quality_caption(quality: AudioQuality, compact: bool) -> &'static str {
     match quality {
-        AudioQuality::Mp3 => "MP3",
-        AudioQuality::CD => "CD",
-        AudioQuality::HIFI96 => "96 kHz",
-        AudioQuality::HIFI192 => "192 kHz",
+        AudioQuality::Mp3 => "Min",
+        AudioQuality::CD => "Mid",
+        AudioQuality::HIFI192 => "Max",
+        AudioQuality::HIFI96 if compact => "96k",
+        AudioQuality::HIFI96 => "Custom · 96 kHz",
     }
 }
 
 pub fn preferences_row(controls: &Controls, initial: AudioQuality) -> adw::ComboRow {
-    let labels = CHOICES.map(|(_, label)| label);
+    let labels = PREFERENCES.map(|(_, label)| label);
     let row = adw::ComboRow::builder()
         .title("Maximum streaming quality")
         .model(&gtk::StringList::new(&labels))
         .build();
     let index = |quality| {
-        CHOICES
+        PREFERENCES
             .iter()
             .position(|(known, _)| *known == quality)
             .and_then(|index| u32::try_from(index).ok())
@@ -44,7 +53,7 @@ pub fn preferences_row(controls: &Controls, initial: AudioQuality) -> adw::Combo
             if !updating.get()
                 && let Some((quality, _)) = usize::try_from(row.selected())
                     .ok()
-                    .and_then(|index| CHOICES.get(index))
+                    .and_then(|index| PREFERENCES.get(index))
             {
                 controls.set_audio_max_quality(*quality);
             }
@@ -105,7 +114,7 @@ impl QualityMenu {
                 .build(),
         );
         let updating = Rc::new(Cell::new(false));
-        let buttons = CHOICES.map(|(quality, label)| {
+        let buttons = PRESETS.map(|(quality, label)| {
             let choice = gtk::CheckButton::with_label(label);
             choice.connect_toggled({
                 let controls = controls.clone();
@@ -126,6 +135,13 @@ impl QualityMenu {
         for choice in &buttons {
             items.append(choice);
         }
+        let custom = gtk::Label::builder()
+            .label("Custom limit · 96 kHz · Set in Advanced audio")
+            .xalign(0.0)
+            .wrap(true)
+            .visible(false)
+            .build();
+        items.append(&custom);
         items.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         let detail = |text| {
             gtk::Label::builder()
@@ -152,13 +168,17 @@ impl QualityMenu {
         let mut receiver = controls.max_quality();
         let set_active = {
             let updating = updating.clone();
+            let custom = custom.downgrade();
             let buttons = buttons.each_ref().map(glib::object::ObjectExt::downgrade);
             move |selected| {
                 updating.set(true);
-                for ((quality, _), choice) in CHOICES.into_iter().zip(&buttons) {
+                for ((quality, _), choice) in PRESETS.into_iter().zip(&buttons) {
                     if let Some(choice) = choice.upgrade() {
                         choice.set_active(Some(quality) == selected);
                     }
+                }
+                if let Some(custom) = custom.upgrade() {
+                    custom.set_visible(selected == Some(CUSTOM.0));
                 }
                 updating.set(false);
             }
@@ -190,23 +210,14 @@ impl QualityMenu {
                     .filter(|current| Some(current.track_id) == track.get());
                 let stream = stream_summary(format);
                 let mut description = "Maximum streaming quality · waiting for settings".to_owned();
-                let mut caption = "Max · …".to_owned();
+                let mut caption = "…".to_owned();
                 let has_quality = if let Some(quality) = *quality.borrow() {
-                    let name = CHOICES
+                    let name = PREFERENCES
                         .iter()
                         .find(|(value, _)| *value == quality)
-                        .map_or(short_quality(quality), |(_, name)| *name);
+                        .map_or(quality_caption(quality, false), |(_, name)| *name);
                     description = format!("Maximum streaming quality · {name}");
-                    caption = if compact.get() {
-                        match quality {
-                            AudioQuality::HIFI96 => "96k",
-                            AudioQuality::HIFI192 => "192k",
-                            _ => short_quality(quality),
-                        }
-                        .to_owned()
-                    } else {
-                        format!("Max · {}", short_quality(quality))
-                    };
+                    quality_caption(quality, compact.get()).clone_into(&mut caption);
                     true
                 } else {
                     false

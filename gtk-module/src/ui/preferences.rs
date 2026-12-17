@@ -404,7 +404,7 @@ fn cache_ttl_row(
 
 fn audio_group(controls: Controls, configuration: &Configuration) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::new();
-    group.set_title("Audio");
+    group.set_title("Advanced audio");
 
     group.add(&super::audio_quality::preferences_row(
         &controls,

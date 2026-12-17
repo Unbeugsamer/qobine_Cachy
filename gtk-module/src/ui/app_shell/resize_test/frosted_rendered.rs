@@ -2680,7 +2680,7 @@ fn check_rotation(
     assert!(!rotation_fixture(appearance).0);
     pump_for(Duration::from_millis(220));
     stats("off");
-    set_fixture_rotation(appearance, Some(120));
+    set_fixture_rotation(appearance, Some(60));
     let (running, _, texture) = rotation_fixture(appearance);
     assert!(running);
     let paintable = backdrop.paintable().unwrap();
@@ -2691,13 +2691,14 @@ fn check_rotation(
     });
     let geometry = transport_geometry(player);
     stats("on");
-    wait_for("the backdrop crosses zero degrees", || {
-        rotation_fixture(appearance).1 < 5.0
-    });
+    wait_for(
+        "the backdrop crosses zero degrees at one minute per turn",
+        || rotation_fixture(appearance).1 < 20.0,
+    );
     paintable.disconnect(invalidated);
     assert!(redraws.get() >= 2);
     let (_, angle, after) = rotation_fixture(appearance);
-    assert!(angle < 5.0, "rotation did not cross 360 degrees: {angle}");
+    assert!(angle < 20.0, "rotation did not cross 360 degrees: {angle}");
     assert_eq!(texture, after);
     assert_eq!(backdrop.paintable().as_ref(), Some(&paintable));
     assert_eq!(transport_geometry(player), geometry);
@@ -2725,8 +2726,10 @@ fn check_rotation(
     }
 
     let (_, angle, _) = rotation_fixture(appearance);
-    set_fixture_rotation(appearance, Some(600));
-    assert!((rotation_fixture(appearance).1 - angle).abs() < 0.01);
+    set_fixture_rotation(appearance, Some(900));
+    let (_, after_change, same_texture) = rotation_fixture(appearance);
+    assert!((after_change - angle).abs() < 0.01);
+    assert_eq!(texture, same_texture);
     window.set_visible(false);
     assert!(!rotation_fixture(appearance).0);
     let paused = rotation_fixture(appearance).1;

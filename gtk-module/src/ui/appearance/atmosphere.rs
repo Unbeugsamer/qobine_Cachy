@@ -3,8 +3,10 @@ use gtk4::{gdk, glib, prelude::*, subclass::prelude::ObjectSubclassIsExt};
 pub(super) const DEFAULT_ANGLE: u16 = 136;
 const WIDTH: u16 = 640;
 const HEIGHT: u16 = 360;
-pub(super) const ROTATION_PERIODS: [(u16, &str); 3] =
-    [(600, "10 minutes"), (300, "5 minutes"), (120, "2 minutes")];
+pub(super) const MIN_ROTATION_MINUTES: u16 = 1;
+pub(super) const MAX_ROTATION_MINUTES: u16 = 15;
+pub(super) const SECONDS_PER_MINUTE: u16 = 60;
+pub(super) const DEFAULT_ROTATION_PERIOD: u16 = 600;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Palette {
@@ -164,8 +166,8 @@ impl RotatingBackdrop {
             return;
         };
         let elapsed = frame_time.saturating_sub(previous);
-        // A 15 Hz target keeps backdrop filtering bounded. The fastest
-        // preset moves about 0.2° in that interval.
+        // Keep backdrop filtering bounded at about 15 Hz. At the shortest
+        // period the backdrop advances about 0.4° per nominal frame.
         if elapsed < 60_000 {
             return;
         }

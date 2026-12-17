@@ -2,6 +2,88 @@
 
 ## Frosted Fusion
 
+### Vereinfachung der Bedieneinstellungen
+
+Farbgestaltung und Hintergrundrotation des Stands `e3ce607`
+wurden auf KDE Plasma erfolgreich erprobt. **Time per rotation**
+zeigt nun 1–15 Minuten und lässt sich in ganzen Minutenschritten
+einstellen. Die Einstellungsdatei verwendet weiterhin Sekunden.
+Die bisherigen 2, 5 und 10 Minuten, der Standardwert 10 Minuten
+und der ausgeschaltete Standardzustand bleiben erhalten.
+Ein Wechsel der Dauer wirkt beim nächsten Rotationsschritt.
+Der aktuelle Winkel und die wiederverwendete Textur bleiben
+erhalten. Bei 1 Minute je Umdrehung bewegt sich die Fläche mit
+6° pro Sekunde, also rund 0,4° pro Bild bei 15 Hz. Der Test
+prüft diese Schrittgröße, die langsamere 15-Minuten-Stufe,
+den Übergang über 360° und die Pause bei ausgeblendetem Fenster
+oder reduzierter Bewegung. Die praktische Beurteilung der
+schnellsten Stufe erfolgt mit dem neuen Flatpak unter KDE.
+
+Player und Now Playing verwenden dieselbe Auswahl mit Min
+(MP3), Mid (CD Lossless, 16 Bit / 44,1 kHz) und Max (Hi-Res bis
+24 Bit / 192 kHz). Unter **Playback → Advanced audio** bleibt
+die individuelle 96-kHz-Grenze auswählbar. Bei einem vorhandenen
+96-kHz-Wert meldet das Popup die individuelle Grenze. Die
+Auswahl eines der drei Presets ersetzt sie. Der bestätigte
+Grenzwert und die bekannten Streamdaten haben getrennte
+Beschriftungen. Das Popup zeigt außerdem die Katalogqualität.
+
+| Auswahl | `format_id` der Anfrage |
+| --- | --- |
+| Min | 5 |
+| Mid | 6 |
+| Individuelle 96-kHz-Grenze | 7 |
+| Max | 27 |
+
+Der Loopback-Test erfasst die tatsächlichen HTTP-Abfragen an
+`file/url` (Session) und `track/getFileUrl` (Datei) mit allen
+vier Werten. Er prüft die übernommenen Antwortfelder und einen
+Testfall, in dem eine Max-Anfrage eine CD-Antwort erhält.
+Der Dateipfad kann Codec, Bittiefe und Abtastrate aus vorhandenen
+Antwortdaten ausweisen. Der Session-Pfad verifiziert FLAC beim
+Entpacken des segmentierten Streams. Seine API liefert im
+bestehenden Modell keine Bittiefe. Fehlende Werte bleiben leer.
+Insbesondere erwartet der Session-Decoder FLAC-Segmente. Ob
+der Server bei der MP3-Anfrage im Session-Modus einen nutzbaren
+Stream bereitstellt, ist praktisch zu prüfen.
+
+Neue Anfragen übernehmen die bestätigte Qualitätsgrenze. Der
+Cache berücksichtigt angeforderten Wert, Backend und gemeldetes
+Format. Beim Umschalten spielt der laufende Stream weiter. Ein
+wartender Prefetch wird verworfen. Ein bereits vom Sink
+übernommener Übergang behält seine Quelle. Die vorhandenen
+automatisierten Tests prüfen den Cache-Schlüssel und das
+Wiederöffnen der geschützten Qualitätskonfiguration. Der
+Serverentscheid für ein reales Konto bleibt offen.
+
+Lokal bestanden 71 Workspace-Tests, 13 Qobuz-Tests und
+33 GTK-Tests unter headless Wayland mit Software-Vulkan und
+aktivem AT-SPI. Die Vulkan-Fixture beobachtete die Rotation mit
+der kürzesten Dauer beim Übergang über 360° und bestätigte bei
+15 Minuten dieselbe Textur und den erhaltenen Winkel.
+
+#### Qobuz-Praxisprüfung
+
+1. Je einmal mit **Use file based streaming** aus (Session)
+   und an (Datei) prüfen. Einen Hi-Res-Titel und einen CD-Titel
+   bereithalten.
+2. Min, Mid und Max jeweils vor einer neuen Wiedergabe desselben
+   Hi-Res-Titels wählen. Nach dem Start Grenzwert, lokalen Codec,
+   gemeldete Bittiefe und Abtastrate im Popup vergleichen.
+   Dasselbe bei Max mit dem CD-Titel wiederholen. Fehlende
+   Werte, abweichende Serverformate und Wiedergabefehler
+   zusammen mit dem Streamingverfahren festhalten.
+3. Während der Wiedergabe die Stufe wechseln und auf die
+   fortlaufende Position und den bisherigen Stream achten.
+   Den nächsten Titel starten und seine Quelle erneut prüfen.
+   Den Versuch kurz vor Titelende für den Prefetch wiederholen.
+4. Unter **Advanced audio** die 96-kHz-Grenze einstellen,
+   Qobine vollständig beenden und neu starten. Die individuelle
+   Grenze im Player prüfen, anschließend bewusst Max wählen.
+   Für die Rückmeldung reichen Stufe, Formatwerte und
+   beobachtetes Verhalten. Zugangsdaten und signierte URLs
+   bleiben privat.
+
 ### Abschließender Feinschliff
 
 Die korrigierten statischen Farbverläufe wurden unter KDE Plasma
