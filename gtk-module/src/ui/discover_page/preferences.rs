@@ -71,7 +71,10 @@ impl DiscoverPage {
             .iter()
             .filter(|genre| preferences.contains(&genre.id))
         {
-            let button = gtk::Button::with_label(&genre.name);
+            let button = gtk::Button::builder()
+                .label(&genre.name)
+                .halign(gtk::Align::Start)
+                .build();
             let genre = genre.clone();
             let page = Rc::downgrade(self);
             button.connect_clicked(move |_| {

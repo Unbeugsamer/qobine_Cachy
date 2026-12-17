@@ -1084,3 +1084,13 @@
   outline: 2px solid var(--frost-ink);
   outline-offset: -2px;
 }
+
+.frosted-style .discover-playlist-shortcut {
+  min-width: 240px;
+  padding: 6px 8px;
+}
+
+.frosted-style .discover-playlist-shortcut .gallery-playlist-cover {
+  min-width: 56px;
+  min-height: 56px;
+}

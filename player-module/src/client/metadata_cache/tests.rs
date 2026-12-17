@@ -69,12 +69,17 @@ async fn metadata_cache_bounds_large_playlists_and_supports_invalidation() {
 async fn metadata_cache_preserves_the_ceiling_for_small_entries() {
     let cache = MetadataCaches::new().suggestions;
     for id in 0..1100 {
-        cache.insert(id.to_string(), Vec::new()).await;
+        cache.insert((17, id.to_string()), Vec::new()).await;
     }
     cache.run_pending_tasks().await;
     assert!(cache.entry_count() > 900);
     assert!(cache.entry_count() <= MAX_ENTRIES);
     assert!(cache.weighted_size() <= SUGGESTION_BUDGET);
+    let sample_key = (17, "favorite-album".to_owned());
+    assert!(cache.get(&sample_key).await.is_none());
+    cache.insert(sample_key.clone(), suggested(1)).await;
+    assert!(cache.get(&sample_key).await.is_some());
+    assert!(cache.get(&(28, sample_key.1)).await.is_none());
 }
 
 fn album_summary(id: u32) -> AlbumSimple {
@@ -211,20 +216,20 @@ async fn catalog_cache_measurement() {
         assert!(caches.albums.get(&key).await.is_none());
         assert!(caches.artists.get(&id).await.is_none());
         assert!(caches.playlists.get(&id).await.is_none());
-        assert!(caches.suggestions.get(&key).await.is_none());
+        assert!(caches.suggestions.get(&(17, key.clone())).await.is_none());
         caches.albums.insert(key.clone(), album(id)).await;
         caches.artists.insert(id, artist(id)).await;
         caches
             .playlists
             .insert(id, playlist(id, lengths[id as usize % lengths.len()]))
             .await;
-        caches.suggestions.insert(key, suggested(id)).await;
+        caches.suggestions.insert((17, key), suggested(id)).await;
         for hot in 0..id.min(12) {
             let key = hot.to_string();
             std::hint::black_box(caches.albums.get(&key).await);
             std::hint::black_box(caches.artists.get(&hot).await);
             std::hint::black_box(caches.playlists.get(&hot).await);
-            std::hint::black_box(caches.suggestions.get(&key).await);
+            std::hint::black_box(caches.suggestions.get(&(17, key.clone())).await);
         }
         if matches!(id, 199 | 599 | 1199) {
             caches.albums.run_pending_tasks().await;
@@ -247,7 +252,7 @@ async fn catalog_cache_measurement() {
             hits[0] += usize::from(caches.albums.get(&key).await.is_some());
             hits[1] += usize::from(caches.artists.get(&id).await.is_some());
             hits[2] += usize::from(caches.playlists.get(&id).await.is_some());
-            hits[3] += usize::from(caches.suggestions.get(&key).await.is_some());
+            hits[3] += usize::from(caches.suggestions.get(&(17, key.clone())).await.is_some());
         }
         eprintln!(
             "CATALOG,hits,{name},{hits:?},microseconds={}",

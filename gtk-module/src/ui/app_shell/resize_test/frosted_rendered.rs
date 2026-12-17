@@ -296,6 +296,23 @@ pub(super) fn exercise(
     ] {
         shell.discover_page.view_stack().set_visible_child_name(id);
         wait_for_window_paint(window);
+        let pane = shell.discover_page.view_stack().visible_child().unwrap();
+        if id != "discover-selection" {
+            for (index, picture) in descendants(&pane)
+                .into_iter()
+                .filter_map(|widget| widget.downcast::<gtk4::Picture>().ok())
+                .enumerate()
+            {
+                picture.set_paintable(Some(&fixture_art(index)));
+            }
+        }
+        wait_for_window_paint(window);
+        let rollup = std::fs::read_to_string("/proc/self/smaps_rollup").unwrap_or_default();
+        let pss = rollup
+            .lines()
+            .find(|line| line.starts_with("Pss:"))
+            .unwrap_or_default();
+        eprintln!("Discover synthetic fixture {id}: {pss}");
         save(name);
     }
     shell

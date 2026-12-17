@@ -52,6 +52,33 @@ führt Phase 4B eigenständig. Die praktische Abnahme steht aus.
   Erfassung eines Hörverlaufs. Es wurden keine zusätzlichen
   Anbieter-Endpunkte oder Flatpak-Berechtigungen eingeführt.
 
+## Automatisierte Prüfung und visuelle Nachweise
+
+- Formatprüfung, 72 Workspace-Tests außerhalb der getrennten GTK- und
+  Qobuz-Suiten und 13 Qobuz-Unit-Tests bestanden. Clippy mit
+  `-D warnings` bestand für den Workspace mit GPIO und für GTK im
+  GNOME-50-SDK. Die Tests für den Metadaten-Cache verwenden den
+  kontobezogenen Schlüssel und prüfen, dass ein fremdes Konto
+  dieselbe Album-ID nicht aus dem Cache erhält.
+- Unter headless Wayland mit Software-Vulkan und aktivem AT-SPI
+  bestanden alle 33 GTK-Tests. Die Fixture prüft unter anderem
+  doppelte und abgebrochene Anfragen, den Kontowechsel, die
+  Discover-Ansicht am Bedienminimum, die vorhandenen Pfeile
+  und erhaltene Scrollposition nach einem Bereichswechsel.
+- Aus dem synthetischen GTK-Gesamtlauf unter GNOME 50 und Software-Vulkan
+  wurden beim nacheinander erfolgten Öffnen der drei Bereiche rund
+  566 MiB PSS für Home, 580 MiB für Qobuz Selection und 583 MiB für
+  For You erfasst. Der Prozess enthielt den Player, die bereits
+  ausgeführten anderen Fixture-Ansichten, GTK und den Renderer.
+  Das sind Stichproben des Gesamtprozesses. Abrufzählung, Speicher
+  nach wiederholten Wechseln und Ruhephasen mit großer Bibliothek
+  sowie die praktische Bedienung unter KWin bleiben offene Nachweise.
+- Die drei PNGs aus der synthetischen GTK-Fixture zeigen Home,
+  Qobuz Selection und For You. Für den GitHub-Lauf werden dieselben
+  drei Ansichten in der installierten Testlaufzeit erfasst.
+  Ein Live-Qobuz-Konto und die reale Wallet-Interaktion wurden in
+  diesen Prüfungen nicht genutzt.
+
 ## Technische Voruntersuchung
 
 Stand vom 17. Dezember 2026 auf Basis von `5dd764b`. Die folgenden

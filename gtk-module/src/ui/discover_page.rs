@@ -25,8 +25,8 @@ use player_module::{
 
 use crate::ui::{
     album_detail_page::AlbumHeaderInfo, album_shelf, artist_detail_page::ArtistHeaderInfo,
-    artist_scroller, build_editorial_playlist_tile, build_playlist_tile,
-    playlist_detail_page::PlaylistHeaderInfo, playlist_scroller,
+    artist_scroller, build_editorial_playlist_tile, playlist_detail_page::PlaylistHeaderInfo,
+    playlist_scroller,
 };
 
 mod preferences;
@@ -608,10 +608,25 @@ impl DiscoverPage {
         id: &str,
         playlists: &[PlaylistSimple],
     ) {
-        if !playlists.is_empty() {
-            let row = playlist_scroller(playlists, &self.on_open_playlist, build_playlist_tile);
-            add_shelf(parent, title, id, &row);
+        if playlists.is_empty() {
+            return;
         }
+        let cards = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        for playlist in playlists {
+            let open = self.on_open_playlist.clone();
+            let id = playlist.id;
+            let card =
+                super::frosted::playlist_card(playlist, move || open(PlaylistHeaderInfo { id }));
+            card.add_css_class("discover-playlist-shortcut");
+            cards.append(&card);
+        }
+        let row: gtk::Widget = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Automatic)
+            .vscrollbar_policy(gtk::PolicyType::Never)
+            .child(&cards)
+            .build()
+            .upcast();
+        add_shelf(parent, title, id, &row);
     }
 
     fn artist_shelf(&self, parent: &gtk::Box, title: &str, id: &str, artists: &[Artist]) {
@@ -828,17 +843,22 @@ impl DiscoverPage {
     pub(super) fn fixture_dashboard(self: &Rc<Self>, albums: &[AlbumSimple]) {
         self.library.replace(Some(LibraryPreview {
             albums: albums.iter().take(6).cloned().collect(),
-            artists: vec![Artist {
-                id: 21,
-                name: "Northline".into(),
-                ..Default::default()
-            }],
-            own_playlists: vec![PlaylistSimple {
-                id: 24,
-                title: "Slow Mornings".into(),
-                is_owned: true,
-                ..Default::default()
-            }],
+            artists: albums
+                .iter()
+                .take(3)
+                .map(|album| album.artist.clone())
+                .collect(),
+            own_playlists: ["Slow Mornings", "After Hours", "North Sea Tapes"]
+                .into_iter()
+                .zip(24..)
+                .map(|(title, id)| PlaylistSimple {
+                    id,
+                    title: title.into(),
+                    tracks_count: id as usize,
+                    is_owned: true,
+                    ..Default::default()
+                })
+                .collect(),
         }));
         self.genres.replace(Some(vec![
             Genre {

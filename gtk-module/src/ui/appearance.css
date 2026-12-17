@@ -67,3 +67,13 @@
   min-width: 24px;
   padding: 1px 5px;
 }
+
+.discover-playlist-shortcut {
+  min-width: 220px;
+  padding: 6px;
+}
+
+.discover-playlist-shortcut .gallery-playlist-cover {
+  min-width: 52px;
+  min-height: 52px;
+}
