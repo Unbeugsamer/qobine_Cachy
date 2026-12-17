@@ -1,5 +1,34 @@
 # Phase 5A · Frosted / Floating Glass
 
+## Vorläufiger Abschlussstand
+
+Der zuletzt bereitgestellte Entwicklungsstand enthält mit `5dd764b`
+den Regler für eine bis 15 Minuten pro Umdrehung sowie die vereinfachte
+Audioqualitätsauswahl. Der Nutzer hat die jüngsten Anpassungen praktisch
+erprobt und vorerst positiv bewertet. Einzelmesswerte oder ein
+vollständiges Prüfprotokoll wurden dabei nicht gemeldet. Die folgenden
+Abschnitte halten die damaligen Implementierungs- und Teststände fest.
+Classic bleibt Standard.
+
+Für die umfassende Prüfung in [Phase 9](../ROADMAP.md#phase-9--qualitätssicherung-performance-und-sicherheit)
+bleiben getrennte Nachweise offen.
+
+- **Hardware und Bedienung:** KDE/KWin mit realer GPU, OpenGL, Vulkan und
+  Cairo-Fallback sowie unterschiedliche Skalierungen. Die schnellste
+  Rotation, Discover-Bedienung, erweiterbare Top Tracks sowie Fenster-,
+  Größen-, Fokus- und Titelwechsel gezielt nachprüfen.
+- **Langzeit und Performance:** Wiedergabe und Ruhezustand über längere
+  Zeit, Suspend/Resume, große Bibliotheken und wiederholte Profil- und
+  Rendererwechsel. CPU, GPU, VRAM und Speicher für vergleichbare Lasten
+  dokumentieren.
+- **Sicherheit und Paketlebenszyklus:** Abhängigkeitsadvisories, TLS-
+  und Redirect-Regeln, Wallet, Logout, Trennung des geschützten Profils
+  sowie Installation, Update und Deinstallation erneut prüfen.
+- **Streaming:** Die tatsächlich gelieferten Formate für Min, Mid, Max
+  und die 96-kHz-Grenze in Datei- und Session-Wiedergabe prüfen.
+  Die praktische MP3-Prüfung im Session-Modus bleibt offen. Der
+  nachfolgende Abschnitt enthält die Testanleitung.
+
 ## Frosted Fusion
 
 ### Vereinfachung der Bedieneinstellungen

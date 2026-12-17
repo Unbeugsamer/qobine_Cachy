@@ -16,7 +16,8 @@ noch ein offizieller Qobuz-Client.
 | 2 · KDE-Integration, Bilder, Suche | Implementiert | Verbleibende Desktop-Praxistests in Phase 9 |
 | 3 · Sicherheit und Datenschutz | Schutzarchitektur und Korrekturen umgesetzt | Offene Wallet-, Rollback- und Anbieterfragen bleiben getrennt |
 | 4A · GTK-Designarchitektur, Player und Bedienung | Implementiert, wesentliche Bedienabläufe praktisch abgenommen | Einzelprüfungen in den Phasenberichten und in Phase 9 |
-| 5A · Frosted Fusion | Farbgestaltung und Rotation praktisch erprobt, vereinfachte Bedieneinstellungen umgesetzt | Praktische Endabnahme unter KDE Plasma und Wayland |
+| 4B · Discover und Personalisierung | Technische Voruntersuchung abgeschlossen | Implementierungsfreigabe und Nachweis autorisierter Qobuz-Kontoschnittstellen |
+| 5A · Frosted Fusion | Jüngste Bedieneinstellungen praktisch erprobt und vorläufig positiv bewertet | Offene Hardware-, Langzeit-, Sicherheits- und Performance-Prüfungen in Phase 9 |
 | 5B · Visueller Layout-Editor | Geplant | Stabile Designparameter aus 5A, separate Freigabe |
 | 5C · Mini-Player | Geplant | Gemeinsames Player- und Designmodell, separate Freigabe |
 | 5D · Lokalisierung und Einstellungen | Geplant | Sprachwahl und Begriffe klären, separate Freigabe |
@@ -113,6 +114,27 @@ Monitoren und Fernsehern. Der Player weist den gewählten Streaminggrenzwert
 und bekannte lokale Streamdaten aus. Die Katalogqualität steht im Popup.
 Das Format am physischen Ausgang bleibt ein eigener Prüfpunkt.
 
+## Phase 4B · Discover und Personalisierung
+
+**Status:** Technische Voruntersuchung abgeschlossen. Die Implementierung
+erfordert eine ausdrückliche Freigabe. Der [Untersuchungsbericht](docs/PHASE-4B.md)
+enthält die Quellen, Machbarkeitsmatrix und technischen Voraussetzungen.
+
+- **Home:** Schnellzugriffe auf eigene Playlists und Favoriten, ausgewählte
+  Neuerscheinungen sowie ein optionaler, lokal begrenzter Hörverlauf.
+- **Qobuz Selection:** Bestehende Neuerscheinungen, redaktionelle Playlists,
+  Genres, Essential Discography und weitere vorhandene Kategorien erhalten.
+- **For You:** Objektbezogene Qobuz-Vorschläge und freiwillige lokale
+  Bibliothekswiederentdeckung mit erkennbarer Herkunft. DailyQ, WeeklyQ,
+  Release-Radar, persönliche Radios und Qobuz-Präferenzen setzen belegte,
+  autorisierte Datenzugänge voraus. Lokale Vorlieben und serverseitige
+  Kontoeinstellungen bleiben unabhängig.
+- Discover bleibt ein gemeinsamer Navigationseinstieg für Frosted Fusion,
+  Classic und Original. Bestehende Detailaktionen, horizontale Reihen,
+  bedarfsgesteuerte Abrufe, Kontoisolation und zugängliche Bedienung sind
+  Voraussetzungen. Die sichere Präsentationskonfiguration durch den
+  eigenständigen Layout-Editor bleibt ein späterer Arbeitspunkt aus 5B.
+
 ## Phase 5 · Frosted und individuelle Gestaltung
 
 ### 5A · Frosted / Floating Glass
@@ -127,16 +149,18 @@ Die Blur-Effekte bleiben im Fenster und haben eine deckende Ersatzdarstellung.
 Coververarbeitung ist begrenzt und ereignisbasiert. Die langsame Drehung
 der Hintergrundfarben ist optional und standardmäßig ausgeschaltet.
 
-**Phase offen.** Die adaptive Bühne und Queue aus `148458c` wurden im
-KDE-Vollbild praktisch bestätigt. Die geditherten Farbverläufe und die
-optionale Rotation wurden praktisch erprobt. Für die Endabnahme stehen
-der neue Regler mit 1–15 Minuten und die Stufen Min, Mid und Max aus.
-Discover-Bedienung und erweiterbare Top Tracks gehören
-weiterhin zur praktischen Endabnahme.
-Weitere Prüfpunkte sind Fensterwechsel, unterschiedliche Größen und
-Verhalten bei Titelwechseln. Hardwarebeschleunigung auf
-einem zeitgemäßen Mittelklasse-PC ist die Referenz. Software-Rendering dient
-der Regressionsprüfung. Moderater Aufwand beim Scrollen und bei Übergängen
+**Vorläufiger Abschlussstand.** Die adaptive Bühne und Queue aus `148458c`
+wurden im KDE-Vollbild praktisch bestätigt. Die geditherten Farbverläufe und
+die optionale Rotation wurden praktisch erprobt. Der Nutzer hat auch die
+jüngsten Anpassungen der Bedieneinstellungen erprobt und vorerst positiv
+bewertet. Die Rückmeldung ist eine praktische Einschätzung des Stands.
+Sie enthält keine Einzelprotokolle zur Streamingqualität, zur
+schnellsten Rotation oder zu Discover und erweiterbaren Top Tracks.
+Diese Punkte sowie Fenster-, Größen- und Titelwechsel auf realer Hardware
+bleiben als Teil der [offenen Prüfungen in Phase 9](#phase-9--qualitätssicherung-performance-und-sicherheit)
+nachvollziehbar. Hardwarebeschleunigung auf einem zeitgemäßen
+Mittelklasse-PC ist die Referenz. Software-Rendering dient der
+Regressionsprüfung. Moderater Aufwand beim Scrollen und bei Übergängen
 ist vertretbar, dauerhaft hohe Last während der Wiedergabe und im Stillstand
 bleibt ein Prüfpunkt. Classic bleibt Standard. Ein späterer Wechsel erfordert
 eine Freigabe und respektiert gespeicherte Präferenzen.
@@ -301,6 +325,13 @@ gesondert abgestimmt.
   unabhängig prüfen. Offene KDE-/KWin-Praxistests aus den Phasenberichten
   abarbeiten. Hardware- und Langzeittests schließen Speicherdruck,
   Standby, Wiedergabe, verschiedene Renderer und Fokuswechsel ein.
+- Offene Nachweise aus [Phase 5A](docs/PHASE-5A.md#vorläufiger-abschlussstand)
+  getrennt dokumentieren. Dazu gehören reale KWin-/Wayland-Renderer und
+  Skalierung, Langzeitwiedergabe mit Ruhe-, Fokus- und Standby-Phasen,
+  CPU-/GPU-/VRAM- und Speichermessungen sowie ein erneuter Sicherheitscheck
+  für Abhängigkeiten, Wallet, TLS und den geschützten Flatpak-Profilzyklus.
+  Die Live-Prüfung der Qobuz-Qualitätsstufen in beiden Streamingverfahren,
+  einschließlich MP3 im Session-Modus, bleibt offen.
 - Vollständige Flatpak-Paketierung, Installation, Aktualisierung,
   Deinstallation und Trennung vom Original testen. Verpflichtende
   GitHub-Statusprüfungen dürfen nicht wegen Dateipfadfiltern ausbleiben.
@@ -382,6 +413,8 @@ für die Zeit nach dem ersten Release.
 | Phase 8 · Stabiles Release vorbereiten | Phasen 10 und 11 |
 
 Historische Berichte behalten den damaligen Stand und ihre Phasennummern.
+Der frühere Planungspunkt 4B für Discord ist weiterhin Phase 8 zugeordnet.
+Die aktuelle Phase 4B behandelt Discover und Personalisierung.
 
 ## Zielplattform und CI
 
