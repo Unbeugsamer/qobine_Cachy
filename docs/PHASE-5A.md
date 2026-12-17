@@ -31,15 +31,16 @@ bleiben getrennte Nachweise offen.
 
 ## Playlist- und Now-Playing-Korrekturen
 
-Der Playlist-Kopf verwendete ein flaches Icon-only-Steuerelement.
-Das Plus hing vom Theme-Symbol `list-add-symbolic` ab. Im GNOME-50-SDK
-war dieser Name auflösbar. Die konkrete Darstellung auf dem gemeldeten
-Plasma-System steht zur praktischen Nachprüfung aus. Die Schaltfläche
-verwendet jetzt ein eigenes symbolisches Plus aus der App-Ressource und
-eine sichtbare Frosted-Fläche. Die GTK-eigene Klasse für
-Symbolschaltflächen bleibt dabei erhalten. Tooltip und zugänglicher Name lauten
-„New playlist“. GTK und der bestehende Button-Stil steuern Hover,
-Klick und Tastaturfokus.
+Der Playlist-Kopf verwendete ein flaches Steuerelement mit
+`list-add-symbolic`. Eine GTK-Probe im GNOME-50-SDK bestätigte,
+dass das nachträgliche Setzen der CSS-Klassen die von GTK gesetzte
+Klasse `image-button` entfernte. Das System-Icon war im SDK verfügbar.
+Auf dem gemeldeten Plasma-System steht die genaue Darstellung zur
+praktischen Nachprüfung aus. Die Schaltfläche erhält die GTK-Klasse,
+verwendet ein eigenes symbolisches Plus aus der App-Ressource und
+hat eine sichtbare Frosted-Fläche. Tooltip und zugänglicher Name
+lauten „New playlist“. GTK und der bestehende Button-Stil steuern
+Hover, Klick und Tastaturfokus.
 
 Die Queue in Now Playing verglich zuvor auch die Wiedergabemarkierung
 als Bestandteil ihres ListStore-Inhalts. Jeder Wechsel ersetzte damit

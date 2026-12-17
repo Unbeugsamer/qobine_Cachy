@@ -1793,9 +1793,9 @@ fn check_stage_controls(
     assert_eq!(footer.compute_bounds(window).unwrap(), before);
     assert!(!stage_escape(window));
     pin.set_active(false);
-    wait_for("unpinned queue closes", || !panel_open());
-    wait_for_window_paint(window);
-    assert_eq!(anchors(), original_anchors);
+    wait_for("unpinned queue closes and restores the stage", || {
+        !panel_open() && anchors() == original_anchors
+    });
     if was_inactive {
         window.set_state_flags(gtk4::StateFlags::BACKDROP, false);
     }
