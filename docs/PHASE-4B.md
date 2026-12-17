@@ -37,8 +37,8 @@ führt Phase 4B eigenständig. Die praktische Abnahme steht aus.
   Beim erneuten Anmelden mit demselben Konto ist dessen gespeicherte
   Auswahl wieder verfügbar. Zurücksetzen löscht den Eintrag dieses
   Kontos. Anderen Konten zugeordnete Präferenzen bleiben getrennt.
-- Der App-Shell-Start öffnet Discover ohne vorauslaufende
-  Discover-Netzabfragen. Ein Abschnitt startet bei Bedarf höchstens
+- Beim App-Shell-Start wird Discover erst beim Aufrufen der Ansicht
+  geladen. Ein Abschnitt startet bei Bedarf höchstens
   einen laufenden Abruf. Wechselnde Filter brechen überholte Tasks ab.
   Geschützte Account-Wechsel verwerfen sämtliche Ansichtsantworten und
   lokale GTK-Daten. Qobuz-Index und redaktionelle Playlists werden nach
@@ -60,24 +60,46 @@ führt Phase 4B eigenständig. Die praktische Abnahme steht aus.
   GNOME-50-SDK. Die Tests für den Metadaten-Cache verwenden den
   kontobezogenen Schlüssel und prüfen, dass ein fremdes Konto
   dieselbe Album-ID nicht aus dem Cache erhält.
-- Unter headless Wayland mit Software-Vulkan und aktivem AT-SPI
-  bestanden alle 33 GTK-Tests. Die Fixture prüft unter anderem
+- Alle 33 GTK-Tests bestanden in drei Läufen mit aktivem AT-SPI.
+  Geprüft wurden headless Wayland mit Software-Vulkan, X11/Xvfb mit
+  Software-Vulkan und der Cairo-Fallback auf headless Wayland.
+  Die Fixture prüft unter anderem
   doppelte und abgebrochene Anfragen, den Kontowechsel, die
   Discover-Ansicht am Bedienminimum, die vorhandenen Pfeile
   und erhaltene Scrollposition nach einem Bereichswechsel.
+- Zwei zusätzliche lokale GTK-Prüfungen im isolierten SDK prüften
+  eine leere Übersicht und 45.000 synthetische Bibliotheksobjekte.
+  Die Discover-Vorschau hielt 48 Zusammenfassungen. Im geschlossenen
+  Discover startete kein Abschnitt einen Abruf. Beim Logout wurden
+  die Vorschauen freigegeben. Eine synthetische Albumdetailseite
+  prüfte außerdem, dass Zurück den ausgewählten Discover-Bereich,
+  die Scrollposition und den Tastaturfokus auf der Albumkarte
+  wiederherstellt.
 - Aus dem synthetischen GTK-Gesamtlauf unter GNOME 50 und Software-Vulkan
   wurden beim nacheinander erfolgten Öffnen der drei Bereiche rund
   566 MiB PSS für Home, 580 MiB für Qobuz Selection und 583 MiB für
   For You erfasst. Der Prozess enthielt den Player, die bereits
   ausgeführten anderen Fixture-Ansichten, GTK und den Renderer.
-  Das sind Stichproben des Gesamtprozesses. Abrufzählung, Speicher
-  nach wiederholten Wechseln und Ruhephasen mit großer Bibliothek
-  sowie die praktische Bedienung unter KWin bleiben offene Nachweise.
-- Die drei PNGs aus der synthetischen GTK-Fixture zeigen Home,
-  Qobuz Selection und For You. Für den GitHub-Lauf werden dieselben
-  drei Ansichten in der installierten Testlaufzeit erfasst.
-  Ein Live-Qobuz-Konto und die reale Wallet-Interaktion wurden in
-  diesen Prüfungen nicht genutzt.
+  Die Stichproben mit X11/Xvfb lagen zwischen 628 und 630 MiB, mit
+  Cairo bei rund 189 MiB. Diese Gesamtwerte hängen auch vom Renderer
+  und von vorangegangenen Teilen der GTK-Suite ab. Der isolierte
+  Metadaten-Benchmark mit 1.200 Einträgen hielt den bestehenden
+  Vorschlagscache bei 828 Einträgen und unter 8 MiB Gewicht.
+  Reale Abrufzahlen und der Speicherverlauf nach wiederholten
+  Wechseln und Ruhephasen mit großer Bibliothek unter KWin bleiben offen.
+- GitHub Actions prüfte den Code-Commit `1603011` auf Linux x86_64
+  und aarch64. Alle fünf Jobs bestanden. Das x86_64-Test-Flatpak
+  wurde installiert und auf SQLite und den Renderer-Fallback geprüft.
+  Die drei PNGs für Home, Qobuz Selection und For You entstanden
+  mit synthetischen Daten in der installierten Testlaufzeit.
+  [CI-Lauf](https://github.com/Unbeugsamer/qobine_Cachy/actions/runs/50088536988) ·
+  [x86_64-Test-Flatpak](https://github.com/Unbeugsamer/qobine_Cachy/actions/runs/50088536988/artifacts/17132842457) ·
+  [Discover-Aufnahmen](https://github.com/Unbeugsamer/qobine_Cachy/actions/runs/50088536988/artifacts/17133229255)
+- Der erste CI-Lauf scheiterte in den Linux-Tests. Der vorherige
+  Cache-Test verwendete noch Zeichenketten als Schlüssel. Der
+  Folgestand prüft den neuen Schlüssel mit Konto-ID auch im Test
+  sowie die Trennung zweier Konten. Ein Live-Qobuz-Konto und
+  die reale Wallet-Interaktion wurden in diesen Prüfungen nicht genutzt.
 
 ## Technische Voruntersuchung
 

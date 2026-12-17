@@ -30,6 +30,20 @@ behebt den SQLite-Befund RUSTSEC-2026-0459 mit SQLite 3.54.0.
 Das Upgrade verwendet die bestehenden Migrationen und benötigt
 keine Änderung an der geschützten Speicherung.
 
+## Lokale Discover-Präferenzen ab Phase 4B
+
+Freiwillig gewählte Genres werden im eigenen geschützten Datensatz
+`discover-preferences` nach Qobuz-Konto-ID gespeichert. Nativ liegt
+der Datensatz im Secret Service, unter Flatpak im vorhandenen
+authentifiziert verschlüsselten Portal-Speicher. Schreibvorgänge
+verwerfen die Einträge anderer Konten nicht. Ein Konto kann seine
+Auswahl zurücksetzen. Logout verwirft den Laufzeitzustand und
+erhält auf dem Gerät die bewusst gespeicherten Präferenzen. Ein
+Export der Auswahl und eine Synchronisierung mit Qobuz finden
+nicht statt. Ein ausdrücklich geöffnetes Genre verwendet den
+vorhandenen einzelnen Katalogfilter.
+[Phase 4B](PHASE-4B.md#implementierungsstand)
+
 ## Prüfung in Phase 3F.2
 
 Die Zwischenprüfung in Phase 5A aktualisiert den RustSec-Abgleich. Drei
