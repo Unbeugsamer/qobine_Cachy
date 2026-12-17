@@ -1977,4 +1977,104 @@ mod tests {
         );
         assert_eq!(delegated_user_id("not a token"), None);
     }
+
+    #[tokio::test]
+    #[allow(clippy::unwrap_used)]
+    async fn both_streaming_backends_send_the_quality_id_and_read_the_returned_format() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        use tokio::net::TcpListener;
+
+        for file_based in [false, true] {
+            let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+            let base_url = format!("http://{}/", listener.local_addr().unwrap());
+            let backend = if file_based {
+                StreamingBackend::FileBased {
+                    active_secret: "test-secret".into(),
+                }
+            } else {
+                StreamingBackend::Session {
+                    session: Some(StartResponse {
+                        session_id: "test-session".into(),
+                        expires_at: u32::MAX,
+                        infos: None,
+                    }),
+                }
+            };
+            let mut client = QobuzClient {
+                backend,
+                app_id: "test-app".into(),
+                base_url: base_url.clone(),
+                http_client: api_client_builder()
+                    .https_only(false)
+                    .no_proxy()
+                    .timeout(Duration::from_secs(2))
+                    .build()
+                    .unwrap(),
+                user_token: "test-token".into(),
+                user_id: 1,
+            };
+            let formats = [
+                (AudioQuality::Mp3, "5", 5, "audio/mpeg", 44_100, 0),
+                (AudioQuality::CD, "6", 6, "audio/flac", 44_100, 16),
+                (AudioQuality::HIFI96, "7", 7, "audio/flac", 48_000, 24),
+                // A fixture server may return a lower format for a Max request.
+                (AudioQuality::HIFI192, "27", 6, "audio/flac", 44_100, 16),
+            ];
+            let serve = tokio::spawn(async move {
+                for (_, requested, delivered, mime, hz, bits) in formats {
+                    let (mut stream, _) = listener.accept().await.unwrap();
+                    let mut line = String::new();
+                    BufReader::new(&mut stream)
+                        .read_line(&mut line)
+                        .await
+                        .unwrap();
+                    let uri = line.split_ascii_whitespace().nth(1).unwrap();
+                    let url = url::Url::parse(&format!("http://localhost{uri}")).unwrap();
+                    let path = if file_based {
+                        "/track/getFileUrl"
+                    } else {
+                        "/file/url"
+                    };
+                    assert_eq!(url.path(), path);
+                    let ids: Vec<_> = url
+                        .query_pairs()
+                        .filter_map(|(key, value)| (key == "format_id").then_some(value))
+                        .collect();
+                    assert_eq!(ids, [requested]);
+                    let body = if file_based {
+                        serde_json::json!({
+                            "url": "https://fixture.invalid/audio",
+                            "mime_type": mime,
+                            "format_id": delivered,
+                            "sampling_rate": f64::from(hz) / 1000.0,
+                            "bit_depth": bits,
+                        })
+                    } else {
+                        serde_json::json!({
+                            "url_template": "https://fixture.invalid/segments/$SEGMENT$",
+                            "n_segments": 2,
+                            "mime_type": mime,
+                            "format_id": delivered,
+                            "sampling_rate": hz,
+                        })
+                    }
+                    .to_string();
+                    let response = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    stream.write_all(response.as_bytes()).await.unwrap();
+                }
+            });
+            for (quality, _, delivered, mime, hz, bits) in formats {
+                let info = client.get_streaming_info(4321, quality).await.unwrap();
+                assert_eq!(info.file_based(), file_based);
+                assert_eq!(info.format_id(), Some(delivered));
+                assert_eq!(info.mime_type(), mime);
+                assert_eq!(info.sampling_rate(), Some(hz));
+                assert_eq!(info.bit_depth(), (file_based && bits > 0).then_some(bits));
+            }
+            serve.await.unwrap();
+        }
+    }
 }
