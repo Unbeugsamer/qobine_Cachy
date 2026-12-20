@@ -46,6 +46,48 @@ Die Präsentation verwendet dieselben Discover-Bereichs- und Reihen-IDs.
 Die geschützte Speicherung der Genrevorlieben, Abrufgrenzen und
 Kontoisolation liegen weiterhin in ihren bisherigen Komponenten.
 
+### Sichtprüfung und Regressionstests
+
+Die synthetische GTK-Fixture wurde im GNOME-50-SDK gerendert und
+bei 640 × 500, 1280 × 720, 1536 × 864 und 1920 × 1080 logischen
+Pixeln geprüft. Die Sichtprüfung umfasste helle und dunkle Flächen,
+zwei Akzentfarben, lange Playlist-, Album- und Künstlernamen,
+quadratische Cover, runde Porträts und die Abstände der Karten
+zur horizontalen Scrollleiste. Lange Beschriftungen sind auf ihren
+Textbereich begrenzt und bleiben über einen Tooltip vollständig
+lesbar. Bei 640 × 500 erschließt die horizontale Navigation auch
+die an der seitlichen Viewportgrenze teilweise sichtbaren Karten.
+Auf X11 wurde dieselbe Größenfolge zusätzlich bei Skalierung 2
+mit Cairo geprüft.
+
+Formatierung, 72 Workspace-Tests, 13 Qobuz-Unit-Tests und Clippy
+mit `-D warnings` bestanden. Alle 33 GTK-Tests bestanden in
+headless Wayland mit Software-Vulkan, in X11/Xvfb mit Software-Vulkan
+und im Cairo-Fallback mit aktivem AT-SPI. Die X11-Prüfung verwendete
+zusätzlich echte Mausradereignisse für vertikales Scrollen sowie
+Umschalt+Mausrad auf der Discover-Scrollleiste. Die neuen
+Prüfungen decken den fest eingehängten Umschalter, begrenzte
+Kartenbreiten, den gemeinsamen Leerzustand, die Retry-Aktion
+und das sichtbare Playlist-Plus ab.
+
+GitHub Actions hat für `82ecc44` alle fünf Prüfjobs bestanden.
+Der x86_64-Job prüfte im installierten Paket SQLite 3.54.0 und
+die Renderer-Wiederherstellung. Die GTK-Fixture der installierten
+Testlaufzeit erzeugte vier synthetische PNGs für Home, Qobuz
+Selection, For You und die Playlist-Übersicht. Die visuelle
+Eigenkontrolle erfolgte mit lokalen GTK-Aufnahmen desselben
+Code-Stands. Der Cloud-Proxy blockierte den direkten ZIP-Abruf
+über `productionresultssa5.blob.core.windows.net`. GitHub Actions
+bestätigte den separaten Upload aller vier Aufnahmen.
+[Code-Commit](https://github.com/Unbeugsamer/qobine_Cachy/commit/82ecc448a8c9270487a2169072943457cb8303b4) ·
+[CI-Lauf](https://github.com/Unbeugsamer/qobine_Cachy/actions/runs/50665086717) ·
+[x86_64-Test-Flatpak](https://github.com/Unbeugsamer/qobine_Cachy/actions/runs/50665086717/artifacts/17381953937) ·
+[GTK-Aufnahmen](https://github.com/Unbeugsamer/qobine_Cachy/actions/runs/50665086717/artifacts/17381828647)
+
+Die praktische Endabnahme unter KDE Plasma/KWin, fraktionale
+Compositor-Skalierung und die Darstellung mit einer bestehenden
+Live-Qobuz-Bibliothek bleiben offen.
+
 ## Implementierungsstand
 
 - **Home** verwendet die Bibliotheksübersicht aus demselben Abruf wie
