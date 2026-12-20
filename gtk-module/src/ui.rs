@@ -88,6 +88,7 @@ fn album_tile(album: &AlbumSimple, discover: bool) -> adw::Bin {
         .max_width_chars(1)
         .build();
     if discover {
+        artwork.set_halign(gtk::Align::Start);
         title.add_css_class("discover-album-title");
         frosted::observe_window(&title, {
             let title = title.downgrade();
@@ -360,14 +361,14 @@ fn album_scroller(
     albums: &[AlbumSimple],
     on_open_album: &Rc<dyn Fn(AlbumHeaderInfo)>,
 ) -> gtk::Widget {
-    album_shelf(albums, on_open_album, false)
+    album_shelf(albums, on_open_album, false).upcast()
 }
 
 fn album_shelf(
     albums: &[AlbumSimple],
     on_open_album: &Rc<dyn Fn(AlbumHeaderInfo)>,
     discover: bool,
-) -> gtk::Widget {
+) -> gtk::ScrolledWindow {
     let box_ = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
         .spacing(12)
@@ -399,7 +400,7 @@ fn album_shelf(
         scroller.add_css_class("discover-album-shelf");
     }
 
-    scroller.upcast()
+    scroller
 }
 
 fn use_filter_icon(entry: &gtk::SearchEntry) {
@@ -453,7 +454,7 @@ fn playlist_scroller(
     playlists: &[PlaylistSimple],
     on_open_playlist: &Rc<dyn Fn(PlaylistHeaderInfo)>,
     build_tile: fn(&PlaylistSimple) -> adw::Bin,
-) -> gtk::Widget {
+) -> gtk::ScrolledWindow {
     let row = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
         .spacing(12)
@@ -474,11 +475,9 @@ fn playlist_scroller(
         row.append(&button);
     }
 
-    let scroller = gtk::ScrolledWindow::builder()
+    gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Automatic)
         .vscrollbar_policy(gtk::PolicyType::Never)
         .child(&row)
-        .build();
-
-    scroller.upcast()
+        .build()
 }

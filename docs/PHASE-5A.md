@@ -38,9 +38,9 @@ Klasse `image-button` entfernte. Das System-Icon war im SDK verfügbar.
 Auf dem gemeldeten Plasma-System steht die genaue Darstellung zur
 praktischen Nachprüfung aus. Die Schaltfläche erhält die GTK-Klasse,
 verwendet ein eigenes symbolisches Plus aus der App-Ressource und
-hat eine sichtbare Frosted-Fläche. Tooltip und zugänglicher Name
-lauten „New playlist“. GTK und der bestehende Button-Stil steuern
-Hover, Klick und Tastaturfokus.
+hat eine sichtbare Frosted-Fläche. Status von Tooltip, zugänglichem
+Namen und Breite nach der praktischen Sichtprüfung steht im
+[Discover-Feinschliff](PHASE-4B.md#discover-feinschliff-und-playlist-übersicht).
 
 Die Queue in Now Playing verglich zuvor auch die Wiedergabemarkierung
 als Bestandteil ihres ListStore-Inhalts. Jeder Wechsel ersetzte damit

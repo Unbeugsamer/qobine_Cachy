@@ -103,14 +103,6 @@ impl AppShell {
             on_open_album.clone(),
             on_open_artist.clone(),
             on_open_playlist.clone(),
-            {
-                let stack = stack.downgrade();
-                move |view| {
-                    if let Some(stack) = stack.upgrade() {
-                        stack.set_visible_child_name(view);
-                    }
-                }
-            },
         );
         stack.connect_visible_child_notify({
             let discover = Rc::downgrade(&discover_page);
@@ -193,12 +185,11 @@ impl AppShell {
             .build();
         let create_playlist_button = gtk4::Button::builder()
             .icon_name("qobine-add-symbolic")
-            .tooltip_text("New playlist")
+            .tooltip_text("Create playlist")
             .build();
-        create_playlist_button.add_css_class("pill");
         create_playlist_button.add_css_class("create-playlist");
         create_playlist_button
-            .update_property(&[gtk4::accessible::Property::Label("New playlist")]);
+            .update_property(&[gtk4::accessible::Property::Label("Create playlist")]);
         create_playlist_button.connect_clicked({
             let client = client.clone();
             let ui_event_sender = ui_event_sender.clone();

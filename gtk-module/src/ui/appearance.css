@@ -69,11 +69,24 @@
 }
 
 .discover-playlist-shortcut {
-  min-width: 220px;
+  min-width: 200px;
   padding: 6px;
 }
 
 .discover-playlist-shortcut .gallery-playlist-cover {
-  min-width: 52px;
-  min-height: 52px;
+  min-width: 48px;
+  min-height: 48px;
+}
+
+.discover-artist-tile .gallery-portrait {
+  min-width: 100px;
+  min-height: 100px;
+  border-radius: 999px;
+  background-color: alpha(currentColor, 0.08);
+}
+
+.create-playlist.image-button {
+  min-width: 34px;
+  min-height: 32px;
+  padding: 0;
 }

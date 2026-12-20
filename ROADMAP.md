@@ -116,12 +116,14 @@ Das Format am physischen Ausgang bleibt ein eigener Prüfpunkt.
 
 ## Phase 4B · Discover und Personalisierung
 
-**Status:** Der freigegebene Umfang ist umgesetzt. Die praktische Abnahme
-steht gemeinsam mit den [Playlist- und Now-Playing-Korrekturen](docs/PHASE-5A.md#playlist--und-now-playing-korrekturen) aus. Der [Phasenbericht](docs/PHASE-4B.md) enthält den
-Implementierungsstand und die ursprüngliche Machbarkeitsmatrix.
+**Status:** Der freigegebene Umfang einschließlich Discover-Feinschliff
+ist umgesetzt. Die praktische Abnahme steht zusammen mit den bisherigen
+Playlist- und Now-Playing-Korrekturen aus.
+[Phasenbericht und Machbarkeitsmatrix](docs/PHASE-4B.md)
 
-- **Home:** Schnellzugriffe auf eigene Playlists und Favoriten, Links zur
-  Bibliothek und ausgewählte redaktionelle Neuerscheinungen.
+- **Home:** Eigene Playlistkarten, Lieblingsalben und Lieblingskünstler
+  sowie ausgewählte redaktionelle Neuerscheinungen. Die Seitenleiste
+  bleibt der Zugang zu den vollständigen Bibliotheksansichten.
 - **Qobuz Selection:** Bestehende Neuerscheinungen, redaktionelle Playlists,
   Genres, Essential Discography und weitere vorhandene Kategorien erhalten.
 - **For You:** Objektbezogene Qobuz-Vorschläge, lokale Vorauswahl nach
@@ -131,7 +133,9 @@ Implementierungsstand und die ursprüngliche Machbarkeitsmatrix.
   Datenzugänge und eine separate Freigabe. Ein lokaler Hörverlauf
   bleibt separat vorgemerkt.
 - Discover bleibt ein gemeinsamer Navigationseinstieg für Frosted Fusion,
-  Classic und Original. Bestehende Detailaktionen, horizontale Reihen,
+  Classic und Original. Frosted zeigt eine Akzentlinie für den aktiven
+  Tab. For You hält die Genres im Kopf erreichbar und kennzeichnet
+  die Herkunft direkt an den Reihen. Bestehende Detailaktionen, horizontale Reihen,
   bedarfsgesteuerte Abrufe, Kontoisolation und zugängliche Bedienung sind
   Voraussetzungen. Die sichere Präsentationskonfiguration durch den
   eigenständigen Layout-Editor bleibt ein späterer Arbeitspunkt aus 5B.

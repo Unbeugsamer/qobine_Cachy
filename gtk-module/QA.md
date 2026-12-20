@@ -548,20 +548,30 @@ aus. Für visuelle Prüfungen lässt sich beim manuellen Start zusätzlich
 ## Phase 4B · Discover und Personalisierung
 
 - Unter Home, Qobuz Selection und For You per Tastatur wechseln. Bei
-  640 × 500, normaler Größe und Vollbild die Ansichts- und Filterwahl,
+  640 × 500, 1280 × 720, 1536 × 864 und 1920 × 1080 die Ansichts- und Filterwahl,
   horizontale Pfeile und Erreichbarkeit aller Kategorien prüfen.
   In Classic, Original und Frosted Fusion prüfen. Detailseite öffnen
   und zurückkehren. Bereich, Scrollposition und Fokus beobachten.
+- In Frosted bei hellem und dunklem Material die aktive Akzentlinie,
+  Tastaturfokus und fest erreichbare Tabs prüfen. Auf Home prüfen,
+  ob der Hoverzustand der horizontalen Playlistkarten mit
+  eingeblendeter Scrollleiste vollständig sichtbar ist. Runde
+  Künstlerbilder sowohl mit Bild als auch mit Initialen prüfen.
 - Mit leerer und großer Bibliothek eigene Playlists von abonnierten
   unterscheiden. Einen Favoriten und eine eigene Playlist ändern.
   Home und For You sollen dieselbe aktualisierte Übersicht verwenden.
-- Genres erstmals ohne Vorauswahl öffnen. Zwei Genres speichern,
+- „Preferred genres“ im Kopf von For You ohne Vorauswahl öffnen.
+  Zwei Genres speichern,
   Anwendung neu starten, eines öffnen und die redaktionelle Reihe
   prüfen. In einem anderen Konto dürfen die zuvor gewählten Genres
   nicht erscheinen. Auswahl mit **Clear selection** und **Save**
   zurücksetzen. Bei gesperrtem Speicher muss die Änderung sichtbar
   fehlschlagen. Auf Qobuz wird nur der ausdrücklich geöffnete
   Genrefilter angewendet.
+- For You mit leeren Antworten und einzelnen fehlgeschlagenen Quellen
+  testen. Leere Empfehlungsreihen verschwinden. Ohne Empfehlungen ist
+  der gemeinsame Leerhinweis sichtbar, solange kein Lade- oder
+  Fehlerstatus angezeigt wird. Bei einem Fehler bleibt Retry erreichbar.
 - Netzwerkfehler getrennt für Index, Genre-Taxonomie, Playlists und
   objektbezogene Vorschläge prüfen. Mit schnell wechselnden Filtern
   und Logout während eines Abrufs auf veraltete Inhalte achten.
@@ -569,15 +579,17 @@ aus. Für visuelle Prüfungen lässt sich beim manuellen Start zusätzlich
   sowie Speicher nach Ruhephase beobachten.
 - Die GTK-Fixture prüft verspätete und doppelte Aufgaben mit
   synthetischen Ergebnissen. Der CI-Bildexport verwendet
-  `phase4b-home`, `phase4b-qobuz-selection` und `phase4b-for-you`.
+  `phase4b-home`, `phase4b-qobuz-selection`, `phase4b-for-you` und
+  `playlist-create`.
   Live-Qobuz, KDE/KWin und reale Speichermessungen bleiben Gegenstand
   der praktischen Prüfung.
 
 ### Playlist- und Now-Playing-Korrekturen
 
-- Im Playlist-Kopf in Classic, Original und Frosted das Plus mit Maus
-  und Tastatur prüfen. Tooltip und zugänglicher Name lauten „New
-  playlist“. Mit 640 × 500 und normaler Fenstergröße testen.
+- Im Playlist-Kopf in Classic, Original und Frosted das beinahe
+  quadratische Plus mit Maus und Tastatur prüfen. Tooltip und
+  zugänglicher Name lauten „Create playlist“. Mit 640 × 500 und
+  normaler Fenstergröße testen.
 - In Now Playing und in der regulären Queue weit nach unten scrollen,
   einen sichtbaren Titel starten und den automatischen Wechsel abwarten.
   Scrollposition, Fokus und Auswahl bleiben erhalten. Die
@@ -588,6 +600,6 @@ aus. Für visuelle Prüfungen lässt sich beim manuellen Start zusätzlich
   Prüfen, dass der Zeilenumbruch während des Slides stabil bleibt
   und die Metadaten das Panel freihalten. Stern und Randpfeil vor
   hellen und dunklen Covern prüfen.
-- Der Bildexport des installierten Test-Flatpaks enthält drei PNGs
-  und einen gemeinsamen GIF-Clip mit synthetischen Titeln.
-  Die praktische Abnahme umfasst dieselben Schritte und Discover.
+- Der frühere Bildexport dokumentiert die Queue-Korrekturen mit drei
+  PNGs und einem GIF. Der aktuelle Bildexport deckt Discover und das
+  Playlist-Plus ab. Die praktische Abnahme umfasst beide Bereiche.

@@ -231,7 +231,7 @@ pub(super) fn fade(
     }
 }
 
-pub(super) fn artist_portrait(artist: &Artist) -> gtk::Box {
+pub(super) fn artist_portrait(artist: &Artist, discover: bool) -> gtk::Box {
     let portrait = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(8)
@@ -266,11 +266,18 @@ pub(super) fn artist_portrait(artist: &Artist) -> gtk::Box {
     portrait.append(&artwork);
     let title = gallery_label(&artist.name);
     title.set_justify(gtk::Justification::Center);
+    if discover {
+        title.set_max_width_chars(13);
+    }
     portrait.append(&title);
     portrait
 }
 
-pub(super) fn playlist_card(playlist: &PlaylistSimple, open: impl Fn() + 'static) -> gtk::Box {
+pub(super) fn playlist_card(
+    playlist: &PlaylistSimple,
+    discover: bool,
+    open: impl Fn() + 'static,
+) -> gtk::Box {
     let card = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
         .spacing(10)
@@ -299,6 +306,11 @@ pub(super) fn playlist_card(playlist: &PlaylistSimple, open: impl Fn() + 'static
     // Keep words intact. At the end of the last available line Pango
     // elides the remaining text and the tooltip retains the full title.
     title.set_wrap_mode(gtk::pango::WrapMode::Word);
+    if discover {
+        title.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+        title.set_width_chars(15);
+        title.set_max_width_chars(15);
+    }
     copy.append(&title);
     let count = playlist.tracks_count;
     let tracks = if count == 1 {

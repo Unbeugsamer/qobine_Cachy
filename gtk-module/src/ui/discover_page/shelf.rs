@@ -7,10 +7,38 @@ use gtk::{gdk, glib, prelude::*};
 use gtk4 as gtk;
 use libadwaita::{self as adw, prelude::AnimationExt};
 
-pub(super) fn shelf_heading(
+pub(super) fn build_shelf(
     label: &gtk::Label,
-    shelf: &gtk::Widget,
+    shelf: &gtk::ScrolledWindow,
     filter: Option<&gtk::MenuButton>,
+    caption: Option<&gtk::Label>,
+) -> gtk::Box {
+    let section = super::column(super::SHELF_SPACING);
+    section.add_css_class("discover-shelf");
+    // GTK omits Automatic scrollbars from the vertical size request.
+    // Allocate the rail below the viewport with the same adjustment.
+    shelf.set_hscrollbar_policy(gtk::PolicyType::External);
+    shelf.set_propagate_natural_height(true);
+    let rail = gtk::Scrollbar::new(gtk::Orientation::Horizontal, Some(&shelf.hadjustment()));
+    rail.update_property(&[gtk::accessible::Property::Label(
+        "Scroll music row horizontally",
+    )]);
+    rail.set_visible(false);
+    route_scrollbar_wheel(&rail);
+    section.append(&shelf_heading(label, shelf, filter, &rail));
+    if let Some(caption) = caption {
+        section.append(caption);
+    }
+    section.append(shelf);
+    section.append(&rail);
+    section
+}
+
+fn shelf_heading(
+    label: &gtk::Label,
+    shelf: &gtk::ScrolledWindow,
+    filter: Option<&gtk::MenuButton>,
+    rail: &gtk::Scrollbar,
 ) -> gtk::Box {
     let header = gtk::Box::new(
         gtk::Orientation::Horizontal,
@@ -25,7 +53,7 @@ pub(super) fn shelf_heading(
         header.append(&spacer);
         header.append(filter);
     }
-    if let Some(buttons) = shelf_controls(shelf) {
+    if let Some(buttons) = shelf_controls(shelf, rail) {
         header.append(&buttons);
         crate::ui::frosted::observe_window(&header, {
             let header = header.downgrade();
@@ -60,10 +88,10 @@ pub(super) fn shelf_heading(
     header
 }
 
-fn shelf_controls(shelf: &gtk::Widget) -> Option<gtk::Box> {
-    let shelf = shelf.downcast_ref::<gtk::ScrolledWindow>()?;
+fn shelf_controls(shelf: &gtk::ScrolledWindow, rail: &gtk::Scrollbar) -> Option<gtk::Box> {
     let row = shelf.child().and_downcast::<gtk::Viewport>()?.child()?;
-    route_scrollbar_wheel(shelf);
+    row.set_margin_top(3);
+    row.set_margin_bottom(6);
     let adjustment = shelf.hadjustment();
     let animation = Rc::new(RefCell::new(None::<adw::TimedAnimation>));
     let animating = Rc::new(Cell::new(false));
@@ -159,10 +187,14 @@ fn shelf_controls(shelf: &gtk::Widget) -> Option<gtk::Box> {
     }
     let refresh = {
         let buttons = buttons.downgrade();
+        let rail = rail.downgrade();
         let previous = previous.downgrade();
         let next = next.downgrade();
         move |adjustment: &gtk::Adjustment| {
             let max = adjustment.upper() - adjustment.page_size();
+            if let Some(rail) = rail.upgrade() {
+                rail.set_visible(max - adjustment.lower() > 1.0);
+            }
             if let (Some(buttons), Some(previous), Some(next)) =
                 (buttons.upgrade(), previous.upgrade(), next.upgrade())
             {
@@ -203,7 +235,7 @@ fn shelf_controls(shelf: &gtk::Widget) -> Option<gtk::Box> {
     Some(buttons)
 }
 
-fn route_scrollbar_wheel(shelf: &gtk::ScrolledWindow) {
+fn route_scrollbar_wheel(rail: &gtk::Scrollbar) {
     // GtkRange maps a wheel over its slider to the range's axis. Capture
     // vertical input before the horizontal scrollbar can reinterpret it.
     // The shelf and the scrollbar still handle horizontal input natively.
@@ -212,16 +244,15 @@ fn route_scrollbar_wheel(shelf: &gtk::ScrolledWindow) {
     route.set_propagation_phase(gtk::PropagationPhase::Capture);
     route.connect_scroll(glib::clone!(
         #[weak]
-        shelf,
+        rail,
         #[upgrade_or]
         glib::Propagation::Proceed,
         move |controller, dx, dy| {
             if !vertical_scrollbar_input(dx, dy, controller.current_event_state()) {
                 return glib::Propagation::Proceed;
             }
-            let Some(page) = shelf
-                .parent()
-                .and_then(|parent| parent.ancestor(gtk::ScrolledWindow::static_type()))
+            let Some(page) = rail
+                .ancestor(gtk::ScrolledWindow::static_type())
                 .and_downcast::<gtk::ScrolledWindow>()
             else {
                 return glib::Propagation::Proceed;
@@ -237,7 +268,7 @@ fn route_scrollbar_wheel(shelf: &gtk::ScrolledWindow) {
             glib::Propagation::Stop
         }
     ));
-    shelf.hscrollbar().add_controller(route);
+    rail.add_controller(route);
 }
 
 fn vertical_scrollbar_input(dx: f64, dy: f64, state: gdk::ModifierType) -> bool {

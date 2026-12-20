@@ -145,13 +145,17 @@ Discover verwendet einen gemeinsamen Ansichtsumschalter für Home,
 Qobuz Selection und For You. Die drei Scrollflächen bleiben beim
 Wechsel in derselben GTK-Hierarchie eingehängt. Frosted
 integriert die gemeinsame Discover-Werkzeuggruppe in die Materialfläche
-der Bibliothek. Original und Classic zeigen sie im Inhaltsbereich.
+der Bibliothek. Die Klasse `discover-tabs` gestaltet dabei die
+GTK-Tab-Auswahl mit Akzentlinie und der vorhandenen Bewegungsdauer.
+Original und Classic zeigen die gemeinsame Werkzeuggruppe im
+Inhaltsbereich in ihrer jeweiligen Designsprache. For You platziert
+die Genre-Schaltfläche und ihren Popover im zugehörigen Kopfbereich.
 Die CSS-Bereichs-IDs `discover-home`, `discover-selection` und
 `discover-for-you` sowie Reihen wie `discover-favorite-albums`,
 `discover-editorial-playlists` und `discover-similar-artists` können
 für eine spätere Layoutvorschau verwendet werden. Die Auswahl der
 Genres ist eine geschützte Kontoeinstellung außerhalb des Designvertrags.
-[Phase 4B](PHASE-4B.md#implementierungsstand)
+[Phase 4B](PHASE-4B.md#discover-feinschliff-und-playlist-übersicht)
 
 ## CSS und Layout-Erweiterungen
 

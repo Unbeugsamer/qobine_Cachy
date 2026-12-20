@@ -5,7 +5,7 @@ use gtk4 as gtk;
 
 use super::{
     DiscoverPage, Editorial, GenrePlaylistSlug, PlaylistSimple, Request, album_section,
-    build_editorial_playlist_tile, clear, heading, playlist_scroller, shelf_heading, status,
+    build_editorial_playlist_tile, build_shelf, clear, heading, playlist_scroller, status,
 };
 
 impl DiscoverPage {
@@ -60,6 +60,7 @@ impl DiscoverPage {
             "discover-selection-releases",
             &editorial.new_releases,
             &self.on_open_album,
+            None,
         ) {
             status(
                 &self.selection_releases,
@@ -95,6 +96,7 @@ impl DiscoverPage {
                 id,
                 albums,
                 &self.on_open_album,
+                None,
             );
         }
         self.playlist_tags.replace(editorial.playlists_tags.clone());
@@ -161,12 +163,13 @@ impl DiscoverPage {
             &self.on_open_playlist,
             build_editorial_playlist_tile,
         );
-        self.selection_playlists.append(&shelf_heading(
+        self.selection_playlists.append(&build_shelf(
             &heading("Playlists", "title-2"),
             &row,
             Some(&self.tag_filter),
+            None,
         ));
-        self.selection_playlists.append(&row);
+        self.selection_playlists.set_visible(true);
     }
 
     pub(super) fn update_genre_filter(self: &Rc<Self>) {

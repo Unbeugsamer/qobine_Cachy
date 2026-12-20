@@ -13,6 +13,7 @@ use futures_util::{
 use gtk::glib;
 use gtk::prelude::*;
 use gtk4 as gtk;
+use libadwaita as adw;
 
 use controls_module::models::{
     AlbumSimple, Artist, DiscoverPage as Editorial, Genre, PlaylistSimple, PlaylistTag,
@@ -25,17 +26,19 @@ use player_module::{
 
 use crate::ui::{
     album_detail_page::AlbumHeaderInfo, album_shelf, artist_detail_page::ArtistHeaderInfo,
-    artist_scroller, build_editorial_playlist_tile, playlist_detail_page::PlaylistHeaderInfo,
+    build_editorial_playlist_tile, clickable_tile, playlist_detail_page::PlaylistHeaderInfo,
     playlist_scroller,
 };
 
 mod preferences;
 mod selection;
 mod shelf;
-use shelf::shelf_heading;
+use shelf::build_shelf;
 
 const LOAD_TIMEOUT_SECONDS: u32 = 10;
 const PREVIEW_SIZE: usize = 8;
+const SECTION_SPACING: i32 = 18;
+const SHELF_SPACING: i32 = 5;
 
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
 enum Request {
@@ -80,7 +83,9 @@ pub struct DiscoverPage {
     similar_albums: gtk::Box,
     similar_artists: gtk::Box,
     preferred_genres: gtk::Box,
+    preference_status: gtk::Box,
     genre_releases: gtk::Box,
+    for_you_empty: gtk::Label,
     preferences_button: gtk::MenuButton,
 
     client: Arc<StreamClient>,
@@ -114,7 +119,6 @@ impl DiscoverPage {
         on_open_album: Rc<dyn Fn(AlbumHeaderInfo)>,
         on_open_artist: Rc<dyn Fn(ArtistHeaderInfo)>,
         on_open_playlist: Rc<dyn Fn(PlaylistHeaderInfo)>,
-        on_open_library: impl Fn(&str) + Clone + 'static,
     ) -> Rc<Self> {
         let widget = column(0);
         let header = column(8);
@@ -126,7 +130,16 @@ impl DiscoverPage {
         title.set_hexpand(true);
         title_row.append(&title);
         let genre_filter = gtk::MenuButton::builder().can_shrink(true).build();
+        genre_filter.add_css_class("discover-filter");
         title_row.append(&genre_filter);
+        let preferences_button = gtk::MenuButton::builder()
+            .icon_name("qobine-filter-symbolic")
+            .tooltip_text("Preferred genres")
+            .visible(false)
+            .build();
+        preferences_button.add_css_class("discover-filter");
+        preferences_button.update_property(&[gtk::accessible::Property::Label("Preferred genres")]);
+        title_row.append(&preferences_button);
         header.append(&title_row);
 
         let views = gtk::Stack::builder()
@@ -138,44 +151,26 @@ impl DiscoverPage {
             .stack(&views)
             .halign(gtk::Align::Start)
             .build();
+        switcher.add_css_class("discover-tabs");
         switcher.update_property(&[gtk::accessible::Property::Label("Discover views")]);
         header.append(&switcher);
         widget.append(&header);
         widget.append(&views);
 
-        let library_links = gtk::FlowBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .max_children_per_line(4)
-            .column_spacing(6)
-            .row_spacing(6)
-            .build();
-        for (id, label) in [
-            ("tracks", "Favorite Tracks"),
-            ("albums", "Albums"),
-            ("artists", "Artists"),
-            ("playlists", "Playlists"),
-        ] {
-            let button = gtk::Button::with_label(label);
-            let open = on_open_library.clone();
-            button.connect_clicked(move |_| open(id));
-            library_links.append(&button);
-        }
-
-        let home = column(16);
-        let home_library = column(16);
-        let home_releases = column(0);
-        home.append(&heading("Your library", "title-2"));
-        home.append(&library_links);
+        let home = column(SECTION_SPACING);
+        let home_library = region(SECTION_SPACING);
+        let home_releases = region(0);
         home.append(&home_library);
         home.append(&home_releases);
         add_view(&views, &home, "discover-home", "Home");
 
-        let selection = column(16);
-        let genres_status = column(0);
-        let selection_releases = column(0);
-        let selection_playlists = column(0);
-        let selection_editorial = column(16);
+        let selection = column(SECTION_SPACING);
+        let genres_status = region(0);
+        let selection_releases = region(0);
+        let selection_playlists = region(SHELF_SPACING);
+        let selection_editorial = region(SECTION_SPACING);
         let tag_filter = gtk::MenuButton::builder().can_shrink(true).build();
+        tag_filter.add_css_class("discover-filter");
         for section in [
             &genres_status,
             &selection_releases,
@@ -186,30 +181,30 @@ impl DiscoverPage {
         }
         add_view(&views, &selection, "discover-selection", "Qobuz Selection");
 
-        let for_you = column(16);
-        let preferences_button = gtk::MenuButton::builder()
-            .label("Preferred genres")
-            .halign(gtk::Align::Start)
-            .build();
-        let preferred_genres = column(8);
-        let genre_releases = column(0);
-        let for_you_releases = column(0);
-        let similar_albums = column(0);
-        let similar_artists = column(0);
-        let for_you_library = column(16);
-        let genre_tools = column(8);
-        genre_tools.append(&preferences_button);
-        genre_tools.append(&preferred_genres);
+        let for_you = column(SECTION_SPACING);
+        let preferred_genres = region(0);
+        let preference_status = region(0);
+        let genre_releases = region(0);
+        let for_you_releases = region(0);
+        let similar_albums = region(0);
+        let similar_artists = region(0);
+        let for_you_library = region(SECTION_SPACING);
+        let for_you_empty =
+            note("No recommendations yet. Save albums or artists to get suggestions.");
+        for_you_empty.add_css_class("discover-empty");
+        for_you_empty.set_visible(false);
         for section in [
-            &genre_tools,
+            &preferred_genres,
+            &preference_status,
             &genre_releases,
-            &for_you_releases,
             &similar_albums,
             &similar_artists,
             &for_you_library,
+            &for_you_releases,
         ] {
             for_you.append(section);
         }
+        for_you.append(&for_you_empty);
         add_view(&views, &for_you, "discover-for-you", "For You");
 
         let page = Rc::new(Self {
@@ -235,8 +230,10 @@ impl DiscoverPage {
             similar_albums,
             similar_artists,
             preferred_genres,
+            preference_status,
             genre_releases,
             preferences_button,
+            for_you_empty,
             client,
             database,
             account: Cell::new(None),
@@ -270,10 +267,41 @@ impl DiscoverPage {
         page.update_genre_filter();
         page.update_tag_filter();
         page.genre_filter.set_visible(false);
+        for region in page.for_you_sections() {
+            region.connect_visible_notify({
+                let page = Rc::downgrade(&page);
+                move |_| {
+                    if let Some(page) = page.upgrade() {
+                        page.update_for_you_empty();
+                    }
+                }
+            });
+        }
         status(&page.home_library, "Sign in to see your music.");
         status(&page.for_you_library, "Sign in to see your music.");
         page.render_preferences();
         page
+    }
+
+    fn for_you_sections(&self) -> [&gtk::Box; 6] {
+        [
+            &self.preference_status,
+            &self.genre_releases,
+            &self.similar_albums,
+            &self.similar_artists,
+            &self.for_you_library,
+            &self.for_you_releases,
+        ]
+    }
+
+    fn update_for_you_empty(&self) {
+        self.for_you_empty.set_visible(
+            self.account.get().is_some()
+                && !self
+                    .for_you_sections()
+                    .iter()
+                    .any(|region| region.is_visible()),
+        );
     }
 
     pub const fn widget(&self) -> &gtk::Box {
@@ -336,6 +364,7 @@ impl DiscoverPage {
         self.album_seed.take();
         self.artist_seed.take();
         self.preferences_button.popdown();
+        clear(&self.preference_status);
         self.update_genre_filter();
         self.update_tag_filter();
         self.render_preferences();
@@ -363,6 +392,7 @@ impl DiscoverPage {
             );
         }
         self.views.set_visible_child_name("discover-home");
+        self.update_for_you_empty();
         self.load_visible();
     }
 
@@ -370,6 +400,8 @@ impl DiscoverPage {
         let visible = self.views.visible_child_name();
         let selection = visible.as_deref() == Some("discover-selection");
         self.genre_filter.set_visible(selection);
+        self.preferences_button
+            .set_visible(visible.as_deref() == Some("discover-for-you"));
         if !self.active.get() || self.account.get().is_none() {
             return;
         }
@@ -560,12 +592,14 @@ impl DiscoverPage {
                 "discover-favorite-albums",
                 first(&library.albums),
                 &self.on_open_album,
+                None,
             );
             self.artist_shelf(
                 region,
                 "Favorite artists",
                 "discover-favorite-artists",
                 first(&library.artists),
+                None,
             );
             if region.first_child().is_none() {
                 status(
@@ -576,16 +610,18 @@ impl DiscoverPage {
         } else {
             album_section(
                 region,
-                "Rediscover favorite albums",
+                "Rediscover saved albums",
                 "discover-rediscover-albums",
                 last(&library.albums),
                 &self.on_open_album,
+                None,
             );
             self.artist_shelf(
                 region,
                 "Rediscover favorite artists",
                 "discover-rediscover-artists",
                 last(&library.artists),
+                None,
             );
             self.playlist_shelf(
                 region,
@@ -593,11 +629,6 @@ impl DiscoverPage {
                 "discover-rediscover-playlists",
                 last(&library.own_playlists),
             );
-            if region.first_child().is_some() {
-                region.prepend(&note("From your library · Selected on this device"));
-            } else {
-                status(region, "Save music to get suggestions from your library.");
-            }
         }
     }
 
@@ -612,32 +643,66 @@ impl DiscoverPage {
             return;
         }
         let cards = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        cards.set_halign(gtk::Align::Start);
+        cards.set_homogeneous(true);
         for playlist in playlists {
             let open = self.on_open_playlist.clone();
             let id = playlist.id;
-            let card =
-                super::frosted::playlist_card(playlist, move || open(PlaylistHeaderInfo { id }));
+            let card = super::frosted::playlist_card(playlist, true, move || {
+                open(PlaylistHeaderInfo { id });
+            });
             card.add_css_class("discover-playlist-shortcut");
-            cards.append(&card);
-        }
-        let row: gtk::Widget = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Automatic)
-            .vscrollbar_policy(gtk::PolicyType::Never)
-            .child(&cards)
-            .build()
-            .upcast();
-        add_shelf(parent, title, id, &row);
-    }
-
-    fn artist_shelf(&self, parent: &gtk::Box, title: &str, id: &str, artists: &[Artist]) {
-        if !artists.is_empty() {
-            add_shelf(
-                parent,
-                title,
-                id,
-                &artist_scroller(artists, &self.on_open_artist),
+            card.set_hexpand(false);
+            cards.append(
+                &adw::Clamp::builder()
+                    .maximum_size(256)
+                    .tightening_threshold(256)
+                    .child(&card)
+                    .build(),
             );
         }
+        let row = gtk::ScrolledWindow::builder()
+            .vscrollbar_policy(gtk::PolicyType::Never)
+            .child(&cards)
+            .build();
+        add_shelf(parent, title, id, &row, None);
+    }
+
+    fn artist_shelf(
+        &self,
+        parent: &gtk::Box,
+        title: &str,
+        id: &str,
+        artists: &[Artist],
+        source: Option<&str>,
+    ) {
+        if artists.is_empty() {
+            return;
+        }
+        let portraits = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        portraits.set_halign(gtk::Align::Start);
+        portraits.set_homogeneous(true);
+        for artist in artists {
+            let portrait = super::frosted::artist_portrait(artist, true);
+            let open = self.on_open_artist.clone();
+            let id = artist.id;
+            let button =
+                clickable_tile(portrait.upcast_ref(), move || open(ArtistHeaderInfo { id }));
+            button.add_css_class("discover-artist-tile");
+            button.update_property(&[gtk::accessible::Property::Label(&artist.name)]);
+            portraits.append(
+                &adw::Clamp::builder()
+                    .maximum_size(128)
+                    .tightening_threshold(128)
+                    .child(&button)
+                    .build(),
+            );
+        }
+        let row = gtk::ScrolledWindow::builder()
+            .vscrollbar_policy(gtk::PolicyType::Never)
+            .child(&portraits)
+            .build();
+        add_shelf(parent, title, id, &row, source);
     }
 
     fn load_catalog(self: &Rc<Self>) {
@@ -688,15 +753,14 @@ impl DiscoverPage {
         }
         let home = &self.home_releases;
         clear(home);
-        if album_section(
+        if !album_section(
             home,
             "New releases",
             "discover-home-releases",
             first(&catalog.new_releases),
             &self.on_open_album,
+            Some("Qobuz editorial selection"),
         ) {
-            home.prepend(&note("Qobuz editorial selection"));
-        } else {
             status(home, "No new releases are available.");
         }
     }
@@ -711,14 +775,7 @@ impl DiscoverPage {
             return;
         }
         let Some(library) = library.as_ref() else {
-            status(
-                &self.for_you_releases,
-                if self.library_failed.get() {
-                    "Favorite artists could not be loaded."
-                } else {
-                    "Waiting for favorite artists…"
-                },
-            );
+            clear(&self.for_you_releases);
             return;
         };
         let favorite_artists: HashSet<_> = library.artists.iter().map(|artist| artist.id).collect();
@@ -730,21 +787,14 @@ impl DiscoverPage {
             .cloned()
             .collect();
         clear(&self.for_you_releases);
-        if album_section(
+        album_section(
             &self.for_you_releases,
-            "New releases by favorite artists",
+            "New by favorite artists",
             "discover-matching-releases",
             &matched,
             &self.on_open_album,
-        ) {
-            self.for_you_releases
-                .prepend(&note("Local match from Qobuz editorial releases"));
-        } else {
-            status(
-                &self.for_you_releases,
-                "No releases by favorite artists in the current selection.",
-            );
-        }
+            Some("Matched locally from Qobuz new releases"),
+        );
     }
 
     fn load_similarity(self: &Rc<Self>) {
@@ -762,17 +812,14 @@ impl DiscoverPage {
                     match result {
                         Ok(albums) => {
                             clear(region);
-                            if album_section(
+                            album_section(
                                 region,
                                 &title,
                                 "discover-similar-albums",
                                 first(&albums),
                                 &page.on_open_album,
-                            ) {
-                                region.prepend(&note("Qobuz suggestions for a favorite album"));
-                            } else {
-                                status(region, "No similar albums available for this favorite.");
-                            }
+                                Some("Qobuz album suggestions"),
+                            );
                         }
                         Err(_) => page.failure(
                             region,
@@ -802,12 +849,8 @@ impl DiscoverPage {
                                 &title,
                                 "discover-similar-artists",
                                 first(&artists),
+                                Some("Qobuz artist suggestions"),
                             );
-                            if region.first_child().is_some() {
-                                region.prepend(&note("Qobuz suggestions for a favorite artist"));
-                            } else {
-                                status(region, "No similar artists available for this favorite.");
-                            }
                         }
                         Err(_) => page.failure(
                             region,
@@ -851,12 +894,19 @@ impl DiscoverPage {
             own_playlists: ["Slow Mornings", "After Hours", "North Sea Tapes"]
                 .into_iter()
                 .zip(24..)
-                .map(|(title, id)| PlaylistSimple {
-                    id,
-                    title: title.into(),
-                    tracks_count: id as usize,
-                    is_owned: true,
-                    ..Default::default()
+                .map(|(title, id)| {
+                    let title = if id == 26 {
+                        "North Sea Tapes and Long Recordings From the Atlantic Coast"
+                    } else {
+                        title
+                    };
+                    PlaylistSimple {
+                        id,
+                        title: title.into(),
+                        tracks_count: id as usize,
+                        is_owned: true,
+                        ..Default::default()
+                    }
                 })
                 .collect(),
         }));
@@ -881,14 +931,25 @@ impl DiscoverPage {
         self.render_matching_releases();
         clear(&self.similar_albums);
         clear(&self.similar_artists);
-        self.similar_albums
-            .append(&note("Qobuz suggestions for a favorite album"));
         album_section(
             &self.similar_albums,
             "Similar to Harbor Lights",
             "discover-similar-albums",
             albums,
             &self.on_open_album,
+            Some("Qobuz album suggestions"),
+        );
+        self.artist_shelf(
+            &self.similar_artists,
+            "Artists like Northline",
+            "discover-similar-artists",
+            &albums
+                .iter()
+                .rev()
+                .take(3)
+                .map(|album| album.artist.clone())
+                .collect::<Vec<_>>(),
+            Some("Qobuz artist suggestions"),
         );
     }
 
@@ -937,6 +998,12 @@ fn column(spacing: i32) -> gtk::Box {
     gtk::Box::new(gtk::Orientation::Vertical, spacing)
 }
 
+fn region(spacing: i32) -> gtk::Box {
+    let region = column(spacing);
+    region.set_visible(false);
+    region
+}
+
 fn heading(title: &str, style: &str) -> gtk::Label {
     gtk::Label::builder()
         .label(title)
@@ -959,20 +1026,32 @@ fn note(message: &str) -> gtk::Label {
 fn status(region: &gtk::Box, message: &str) {
     clear(region);
     region.append(&note(message));
+    region.set_visible(true);
 }
 
 fn clear(region: &gtk::Box) {
+    region.set_visible(false);
     while let Some(child) = region.first_child() {
         region.remove(&child);
     }
 }
 
-fn add_shelf(region: &gtk::Box, title: &str, id: &str, shelf: &gtk::Widget) {
-    let section = column(6);
+fn add_shelf(
+    region: &gtk::Box,
+    title: &str,
+    id: &str,
+    shelf: &gtk::ScrolledWindow,
+    source: Option<&str>,
+) {
+    let caption = source.map(|source| {
+        let caption = note(source);
+        caption.add_css_class("caption");
+        caption
+    });
+    let section = build_shelf(&heading(title, "title-2"), shelf, None, caption.as_ref());
     section.add_css_class(id);
-    section.append(&shelf_heading(&heading(title, "title-2"), shelf, None));
-    section.append(shelf);
     region.append(&section);
+    region.set_visible(true);
 }
 
 fn album_section(
@@ -981,11 +1060,12 @@ fn album_section(
     id: &str,
     albums: &[AlbumSimple],
     open: &Rc<dyn Fn(AlbumHeaderInfo)>,
+    source: Option<&str>,
 ) -> bool {
     if albums.is_empty() {
         return false;
     }
-    add_shelf(region, title, id, &album_shelf(albums, open, true));
+    add_shelf(region, title, id, &album_shelf(albums, open, true), source);
     true
 }
 
@@ -1011,7 +1091,6 @@ mod tests {
             Rc::new(|_| {}),
             Rc::new(|_| {}),
             Rc::new(|_| {}),
-            |_| {},
         );
         page.set_account(Some(17));
         let applied = Rc::new(Cell::new(0));
@@ -1055,7 +1134,33 @@ mod tests {
         glib::timeout_future(std::time::Duration::from_millis(10)).await;
         assert!(page.pending.borrow().is_empty());
         assert!(page.requested.borrow().is_empty());
+
+        page.library.replace(Some(LibraryPreview::default()));
+        page.catalog.replace(Some(Editorial::default()));
+        page.render_library(false);
+        page.render_matching_releases();
+        assert!(page.for_you_empty.is_visible());
+        assert!(!page.for_you_library.is_visible());
+        assert!(!page.for_you_releases.is_visible());
+
+        page.failure(
+            &page.similar_albums,
+            "Could not load similar albums.",
+            Request::SimilarAlbums,
+            |_| {},
+        );
+        assert!(!page.for_you_empty.is_visible());
+        let retry = page
+            .similar_albums
+            .last_child()
+            .and_downcast::<gtk::Button>()
+            .unwrap();
+        assert_eq!(retry.label().as_deref(), Some("Retry"));
+        clear(&page.similar_albums);
+        assert!(page.for_you_empty.is_visible());
+
         page.set_account(None);
+        assert!(!page.for_you_empty.is_visible());
         assert!(!page.request(Request::Catalog, async { Ok(1) }, |_, _| {}));
     }
 }

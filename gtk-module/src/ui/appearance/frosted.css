@@ -863,10 +863,56 @@
   padding: var(--frost-space-sm) var(--frost-space-md);
 }
 
-.frosted-style .discover-tools menubutton > button {
-  background-color: transparent;
+.frosted-style .discover-filter > button {
+  color: var(--frost-ink);
+  background: var(--frost-hover);
   border-radius: var(--frost-radius-control);
-  box-shadow: inset 0 0 0 1px var(--frost-line);
+  box-shadow: inset 0 0 0 1px var(--frost-line-subtle);
+}
+
+.frosted-style .discover-tabs > button {
+  color: var(--frost-muted);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  box-shadow: none;
+  margin: 0 2px;
+  padding: 3px 10px 4px;
+  min-height: 25px;
+  font-weight: 600;
+  transition: background-color var(--micro-time, 0ms) ease-out,
+              border-color var(--micro-time, 0ms) ease-out;
+}
+
+.frosted-style .design-control-group .discover-tabs > button:hover:not(:disabled),
+.frosted-style .design-control-group .discover-tabs > button:active:not(:disabled) {
+  color: var(--frost-ink);
+  background: var(--frost-hover);
+  box-shadow: none;
+}
+
+.frosted-style .discover-tabs > button:checked {
+  color: var(--frost-ink);
+  border-bottom-color: color-mix(in srgb, var(--accent-bg-color) 70%, var(--frost-ink));
+}
+
+.frosted-style .discover-tabs > button:focus-visible {
+  outline: 1px solid var(--frost-ink);
+  outline-offset: -2px;
+}
+
+.frosted-style .discover-genre-chip {
+  color: var(--frost-ink);
+  background: var(--frost-hover);
+  border-radius: 999px;
+  box-shadow: none;
+  min-height: 22px;
+  padding: 1px 9px;
+}
+
+.frosted-style .discover-genre-chip:hover:not(:disabled) {
+  background: var(--frost-selection);
 }
 
 .frosted-style .stage-player-shell {
@@ -1060,6 +1106,20 @@
   opacity: 0.6;
 }
 
+.frosted-style .discover-shelf > scrollbar.horizontal {
+  background: transparent;
+}
+
+.frosted-style .discover-shelf > scrollbar.horizontal slider {
+  background-color: var(--frost-line);
+  min-height: 4px;
+}
+
+.frosted-style .discover-shelf > scrollbar.horizontal slider:hover,
+.frosted-style .discover-shelf > scrollbar.horizontal slider:active {
+  background-color: var(--frost-muted);
+}
+
 .frosted-style .queue-current-icon {
   color: var(--frost-ink);
   -gtk-icon-size: 13px;
@@ -1087,11 +1147,45 @@
 }
 
 .frosted-style .discover-playlist-shortcut {
-  min-width: 240px;
-  padding: 6px 8px;
+  min-width: 210px;
+  padding: 5px 7px;
+}
+
+.frosted-style .discover-playlist-shortcut:hover,
+.frosted-style .discover-playlist-shortcut:focus-within {
+  background-color: var(--frost-control);
+  border-color: color-mix(in srgb, var(--accent-bg-color) 45%, var(--frost-line));
 }
 
 .frosted-style .discover-playlist-shortcut .gallery-playlist-cover {
-  min-width: 56px;
-  min-height: 56px;
+  min-width: 50px;
+  min-height: 50px;
+}
+
+.frosted-style .discover-artist-tile .gallery-portrait {
+  min-width: 100px;
+  min-height: 100px;
+}
+
+.frosted-style .library-tools button.create-playlist {
+  color: var(--frost-ink);
+  background: var(--frost-hover);
+  border-radius: var(--frost-radius-control);
+  box-shadow: inset 0 0 0 1px var(--frost-line-subtle);
+  transition: background-color var(--micro-time, 0ms) ease-out,
+              box-shadow var(--micro-time, 0ms) ease-out;
+}
+
+.frosted-style .library-tools button.create-playlist:hover:not(:disabled) {
+  background-color: var(--frost-selection);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-bg-color) 45%, var(--frost-line));
+}
+
+.frosted-style .library-tools button.create-playlist:focus-visible {
+  outline: 1px solid var(--accent-bg-color);
+  outline-offset: -2px;
+}
+
+.frosted-style .library-tools button.create-playlist:active:not(:disabled) {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 26%, var(--frost-control));
 }

@@ -266,7 +266,9 @@ pub(super) fn exercise(
             let menu = toolbar
                 .first_child()
                 .unwrap()
-                .last_child()
+                .first_child()
+                .unwrap()
+                .next_sibling()
                 .and_downcast::<gtk4::MenuButton>()
                 .unwrap();
             assert_mapped_in(&menu, window);
@@ -294,38 +296,8 @@ pub(super) fn exercise(
             resize_fixture(window, 1120, 710);
         }
     });
-    shell.stack.set_visible_child_name("discover");
-    shell.discover_page.fixture_dashboard(&fixture_albums[..6]);
-    for (id, name) in [
-        ("discover-home", "phase4b-home"),
-        ("discover-selection", "phase4b-qobuz-selection"),
-        ("discover-for-you", "phase4b-for-you"),
-    ] {
-        shell.discover_page.view_stack().set_visible_child_name(id);
-        wait_for_window_paint(window);
-        let pane = shell.discover_page.view_stack().visible_child().unwrap();
-        if id != "discover-selection" {
-            for (index, picture) in descendants(&pane)
-                .into_iter()
-                .filter_map(|widget| widget.downcast::<gtk4::Picture>().ok())
-                .enumerate()
-            {
-                picture.set_paintable(Some(&fixture_art(index)));
-            }
-        }
-        wait_for_window_paint(window);
-        let rollup = std::fs::read_to_string("/proc/self/smaps_rollup").unwrap_or_default();
-        let pss = rollup
-            .lines()
-            .find(|line| line.starts_with("Pss:"))
-            .unwrap_or_default();
-        eprintln!("Discover synthetic fixture {id}: {pss}");
-        save(name);
-    }
-    shell
-        .discover_page
-        .view_stack()
-        .set_visible_child_name("discover-selection");
+    check_discover_dashboard(window, shell, appearance, &fixture_albums, &save);
+    resize_fixture(window, 1120, 710);
     collection_variants(window, shell, opened_playlist, &save);
 
     set_fixture_layout(
@@ -2225,6 +2197,166 @@ fn paint_track_rows(window: &adw::ApplicationWindow) {
     }
 }
 
+fn check_discover_dashboard(
+    window: &adw::ApplicationWindow,
+    shell: &AppShell,
+    appearance: &Appearance,
+    albums: &[controls_module::models::AlbumSimple],
+    save: &impl Fn(&str),
+) {
+    shell.stack.set_visible_child_name("discover");
+    set_fixture_layout(
+        appearance,
+        FROSTED_ID,
+        NavigationMode::Standard,
+        PlayerSize::Compact,
+        false,
+    );
+    shell.discover_page.fixture_dashboard(&albums[..6]);
+    let views = shell.discover_page.view_stack();
+    let tabs = widgets_with_class(window, "discover-tabs").remove(0);
+    let roots = Rc::new(Cell::new(0));
+    let handler = tabs.connect_root_notify({
+        let roots = roots.clone();
+        move |_| roots.set(roots.get() + 1)
+    });
+    for (width, height, id, label, name) in [
+        (640, 500, "discover-home", "Home", "phase4b-minimum"),
+        (
+            1280,
+            720,
+            "discover-selection",
+            "Qobuz Selection",
+            "phase4b-qobuz-selection",
+        ),
+        (1536, 864, "discover-for-you", "For You", "phase4b-for-you"),
+        (1920, 1080, "discover-home", "Home", "phase4b-home"),
+    ] {
+        resize_fixture(window, width, height);
+        views.set_visible_child_name(id);
+        let pane = views
+            .visible_child()
+            .and_downcast::<gtk4::ScrolledWindow>()
+            .unwrap();
+        pane.vadjustment().set_value(pane.vadjustment().lower());
+        wait_for_window_paint(window);
+        assert_mapped_in(&tabs, window);
+        let selected: Vec<_> = descendants(&tabs)
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk4::ToggleButton>().ok())
+            .filter(|button| button.is_active())
+            .collect();
+        assert_eq!(selected.len(), 1);
+        assert!(
+            descendants(selected[0].upcast_ref())
+                .into_iter()
+                .filter_map(|widget| widget.downcast::<gtk4::Label>().ok())
+                .any(|title| title.label() == label)
+        );
+
+        match id {
+            "discover-home" => {
+                let playlist_row = widgets_with_class(window, "discover-home-playlists").remove(0);
+                let scrollbar = playlist_row.last_child().unwrap();
+                let carousel = scrollbar
+                    .prev_sibling()
+                    .and_downcast::<gtk4::ScrolledWindow>()
+                    .unwrap();
+                let cards = widgets_with_class(window, "discover-playlist-shortcut");
+                let card = &cards[0];
+                assert_mapped_in(card, window);
+                let widths: Vec<_> = cards.iter().map(gtk4::Widget::width).collect();
+                assert!(
+                    widths.iter().all(|width| width.abs_diff(card.width()) <= 1),
+                    "playlist card widths: {widths:?}"
+                );
+                let bounds = card.compute_bounds(&carousel).unwrap();
+                assert!(
+                    bounds.y() >= 0.0
+                        && bounds.y() + bounds.height() + 5.0 <= carousel.height() as f32,
+                    "playlist card must clear the bottom scroll strip: {bounds:?}"
+                );
+                if scrollbar.is_mapped() {
+                    let bar = scrollbar.compute_bounds(&carousel).unwrap();
+                    assert!(
+                        bounds.y() + bounds.height() <= bar.y(),
+                        "playlist card {bounds:?} overlaps horizontal scrollbar {bar:?}"
+                    );
+                }
+                assert!(
+                    descendants(&pane.clone().upcast())
+                        .into_iter()
+                        .filter_map(|widget| widget.downcast::<gtk4::Label>().ok())
+                        .all(|label| label.label() != "Your library")
+                );
+                assert!(!widgets_with_class(window, "discover-artist-tile").is_empty());
+                for portrait in widgets_with_class(window, "gallery-portrait") {
+                    assert_eq!(portrait.width(), portrait.height());
+                }
+                for cover in widgets_with_class(window, "library-cover") {
+                    assert_eq!(cover.width(), cover.height());
+                }
+            }
+            "discover-for-you" => {
+                let preferences = descendants(window.upcast_ref())
+                    .into_iter()
+                    .filter_map(|widget| widget.downcast::<gtk4::MenuButton>().ok())
+                    .find(|button| button.icon_name().as_deref() == Some("qobine-filter-symbolic"))
+                    .unwrap();
+                assert_mapped_in(&preferences, window);
+                assert_eq!(
+                    preferences.tooltip_text().as_deref(),
+                    Some("Preferred genres")
+                );
+                assert!(preferences.is_sensitive());
+                assert!(gtk4::test_accessible_has_property(
+                    &preferences,
+                    gtk4::AccessibleProperty::Label
+                ));
+                assert!(!widgets_with_class(window, "discover-similar-albums").is_empty());
+                assert!(!widgets_with_class(window, "discover-similar-artists").is_empty());
+                assert!(widgets_with_class(window, "discover-empty").is_empty());
+            }
+            _ => {
+                set_fixture_colors(appearance, ColorMode::Light, EffectStrength::Strong);
+                set_fixture_accent(appearance, Some(gdk::RGBA::parse("#405597").unwrap()));
+            }
+        }
+
+        if id != "discover-selection" {
+            for (index, picture) in descendants(&pane.upcast())
+                .into_iter()
+                .filter_map(|widget| widget.downcast::<gtk4::Picture>().ok())
+                .enumerate()
+            {
+                picture.set_paintable(Some(&fixture_art(index)));
+            }
+        }
+        wait_for_window_paint(window);
+        eprintln!(
+            "Discover {label}: {}×{} logical, scale {}",
+            window.width(),
+            window.height(),
+            window.scale_factor()
+        );
+        save(name);
+        if id == "discover-selection" {
+            set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Strong);
+            set_fixture_accent(appearance, Some(gdk::RGBA::parse("#69d6db").unwrap()));
+        }
+    }
+    assert_eq!(roots.get(), 0);
+    tabs.disconnect(handler);
+    views.set_visible_child_name("discover-selection");
+    set_fixture_layout(
+        appearance,
+        FROSTED_ID,
+        NavigationMode::Compact,
+        PlayerSize::Compact,
+        false,
+    );
+}
+
 fn collection_variants(
     window: &adw::ApplicationWindow,
     shell: &AppShell,
@@ -3064,7 +3196,10 @@ fn check_discover_scrollbar(
     carousel: &gtk4::ScrolledWindow,
     page: &gtk4::ScrolledWindow,
 ) {
-    let scrollbar = carousel.hscrollbar();
+    let scrollbar = carousel
+        .next_sibling()
+        .and_downcast::<gtk4::Scrollbar>()
+        .unwrap();
     let route = scrollbar
         .observe_controllers()
         .iter::<glib::Object>()
@@ -3111,7 +3246,10 @@ fn check_discover_scrollbar(
         let over_rail = || {
             window
                 .pick(f64::from(x), f64::from(y), gtk4::PickFlags::DEFAULT)
-                .is_some_and(|target| target == scrollbar || target.is_ancestor(&scrollbar))
+                .is_some_and(|target| {
+                    target == *scrollbar.upcast_ref::<gtk4::Widget>()
+                        || target.is_ancestor(&scrollbar)
+                })
         };
         wait_for_window_paint(window);
         assert!(!over_rail());

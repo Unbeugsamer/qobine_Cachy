@@ -2,11 +2,18 @@
 
 ## Unveröffentlicht · Phase 4B
 
+- Discover erhält schlanke Frosted-Tabs, kompakte Playlistkarten,
+  runde Künstlerporträts und Platz für die Scrollleiste unter den
+  Karten. For You bündelt leere Empfehlungsreihen und öffnet
+  bevorzugte Genres über ein Filtersymbol.
+- Das Playlist-Plus ist annähernd quadratisch und als „Create playlist“
+  beschriftet.
+
 - Sichtbares Playlist-Plus und kontrastreichere Now-Playing-Steuerung.
   Titelwechsel bewahren Queue-Scrollposition und Auswahl. Lange Titel
   behalten während der Frosted-Queue-Animation ihren Zeilenumbruch.
 
-- Discover bietet Home mit Bibliothekszugängen, Qobuz Selection mit den
+- Discover bietet Home mit einer Bibliotheksvorschau, Qobuz Selection mit den
   redaktionellen Reihen und For You mit objektbezogenen Qobuz-Vorschlägen
   sowie lokaler Bibliothekswiederentdeckung.
 - Mehrere bevorzugte Genres lassen sich freiwillig und geschützt je

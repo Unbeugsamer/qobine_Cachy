@@ -38,6 +38,6 @@ pub fn new_playlists_page(on_open: Rc<dyn Fn(PlaylistHeaderInfo)>) -> PlaylistsP
     .with_gallery(move |playlist| {
         let id = playlist.id;
         let open = on_open.clone();
-        playlist_card(playlist, move || open(PlaylistHeaderInfo { id })).upcast()
+        playlist_card(playlist, false, move || open(PlaylistHeaderInfo { id })).upcast()
     })
 }

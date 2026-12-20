@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       capture_visuals:
-        description: Upload the synthetic Frosted screenshots and animation
+        description: Upload the synthetic GTK screenshots
         type: boolean
         default: false
   pull_request:
@@ -285,11 +285,11 @@ jobs:
               git -c safe.directory="$GITHUB_WORKSPACE" log -1 --format=%B HEAD^2 | grep -Fx '[ui-capture]' >/dev/null; then
             CAPTURE_VISUALS=true
           fi
-          views=(playlist-create now-playing-queue-edge now-playing-queue-scrolled)
+          views=(phase4b-home phase4b-qobuz-selection phase4b-for-you playlist-create)
           capture_options=()
           if [[ "$CAPTURE_VISUALS" != false ]]; then
             mkdir -p "$output"
-            capture=$(IFS=,; echo "${views[*]},queue-corrections")
+            capture=$(IFS=,; echo "${views[*]}")
             capture_options=(--env=QOBINE_UI_CAPTURE="$capture" --env=QOBINE_UI_SCREENSHOTS="$output")
           fi
           flatpak run --user --command=sh --socket=wayland --share=ipc \
@@ -306,11 +306,10 @@ jobs:
             for view in "${views[@]}"; do
               test -s "$output/$view.png"
             done
-            test -s "$output/queue-corrections.gif"
             echo "captured=true" >>"$GITHUB_OUTPUT"
           fi
 
-      - name: Upload GTK screenshots and queue clip
+      - name: Upload Discover and playlist GTK screenshots
         if: ${{ !cancelled() && steps.gtk_fixture.outputs.captured == 'true' && steps.gtk_fixture.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:

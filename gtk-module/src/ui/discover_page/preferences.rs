@@ -21,34 +21,30 @@ impl DiscoverPage {
                     page.render_preferences();
                 }
                 Err(_) => page.failure(
-                    &page.preferred_genres,
-                    "Could not read preferred genres from protected storage.",
+                    &page.preference_status,
+                    "Could not load your preferred genres.",
                     Request::Preferences,
                     Self::load_preferences,
                 ),
             },
         ) {
-            status(&self.preferred_genres, "Loading local preferences…");
+            status(&self.preference_status, "Loading preferred genres…");
         }
     }
 
     pub(super) fn render_preferences(self: &Rc<Self>) {
         self.preferences_button.set_sensitive(false);
         self.preferences_button.set_popover(None::<&gtk::Popover>);
+        clear(&self.preferred_genres);
         let preferences = self.preferences.borrow();
         let genres = self.genres.borrow();
         let (Some(preferences), Some(genres)) = (preferences.as_ref(), genres.as_ref()) else {
-            if self.account.get().is_none() {
-                status(
-                    &self.preferred_genres,
-                    "Sign in to choose preferred genres for this account.",
-                );
-            } else if preferences.is_some()
+            if preferences.is_some()
                 && self.requested.borrow().contains(&Request::Genres)
                 && !self.pending.borrow().contains_key(&Request::Genres)
             {
                 self.failure(
-                    &self.preferred_genres,
+                    &self.preference_status,
                     "Could not load genres.",
                     Request::Genres,
                     Self::load_genres,
@@ -57,16 +53,14 @@ impl DiscoverPage {
             return;
         };
 
-        clear(&self.preferred_genres);
-        self.preferred_genres.append(&note(
-            "Local preferences · Choose a saved genre to browse Qobuz releases.",
-        ));
+        clear(&self.preference_status);
         let choices = gtk::FlowBox::builder()
             .selection_mode(gtk::SelectionMode::None)
             .max_children_per_line(4)
             .column_spacing(6)
             .row_spacing(6)
             .build();
+        choices.update_property(&[gtk::accessible::Property::Label("Saved genres")]);
         for genre in genres
             .iter()
             .filter(|genre| preferences.contains(&genre.id))
@@ -75,6 +69,8 @@ impl DiscoverPage {
                 .label(&genre.name)
                 .halign(gtk::Align::Start)
                 .build();
+            button.add_css_class("discover-genre-chip");
+            button.set_tooltip_text(Some(&format!("Browse Qobuz releases in {}", genre.name)));
             let genre = genre.clone();
             let page = Rc::downgrade(self);
             button.connect_clicked(move |_| {
@@ -86,9 +82,7 @@ impl DiscoverPage {
         }
         if choices.first_child().is_some() {
             self.preferred_genres.append(&choices);
-        } else {
-            self.preferred_genres
-                .append(&note("No preferred genres selected."));
+            self.preferred_genres.set_visible(true);
         }
         self.preferences_button.set_sensitive(true);
         self.preferences_button
@@ -101,6 +95,7 @@ impl DiscoverPage {
         preferences: &BTreeSet<u32>,
     ) -> gtk::Popover {
         let editor = column(8);
+        editor.append(&super::heading("Preferred genres", "heading"));
         let description = note("Saved only on this device for your account.");
         editor.append(&description);
         let checks = column(4);
@@ -222,13 +217,11 @@ impl DiscoverPage {
                             "discover-preferred-releases",
                             first(&editorial.new_releases),
                             &page.on_open_album,
+                            Some("Qobuz editorial selection"),
                         ) {
-                            region.prepend(&note(
-                                "Qobuz editorial selection · Genre chosen on this device",
-                            ));
-                        } else {
-                            status(region, "No new releases are available for this genre.");
+                            return;
                         }
+                        status(region, "No releases for the selected genre.");
                     }
                     Err(_) => page.failure(
                         region,

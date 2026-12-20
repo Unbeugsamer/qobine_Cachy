@@ -334,14 +334,25 @@ pub(super) fn check_collection_views(
 }
 
 pub(super) fn check_create_playlist(window: &adw::ApplicationWindow) {
+    wait_for("create playlist button is allocated", || {
+        descendants(window.upcast_ref())
+            .into_iter()
+            .any(|widget| widget.has_css_class("create-playlist") && is_mapped_in(&widget, window))
+    });
     let plus = descendants(window.upcast_ref())
         .into_iter()
         .find(|widget| widget.has_css_class("create-playlist"))
         .and_downcast::<gtk4::Button>()
         .unwrap();
     assert_mapped_in(&plus, window);
-    assert_eq!(plus.tooltip_text().as_deref(), Some("New playlist"));
+    assert_eq!(plus.tooltip_text().as_deref(), Some("Create playlist"));
     assert_eq!(plus.icon_name().as_deref(), Some("qobine-add-symbolic"));
+    assert!(
+        plus.width() >= 30 && (plus.width() - plus.height()).abs() <= 8,
+        "create playlist button measures {}×{}",
+        plus.width(),
+        plus.height()
+    );
     let theme = gtk4::IconTheme::for_display(&WidgetExt::display(window));
     assert!(theme.has_icon("qobine-add-symbolic"));
     assert_mapped_in(&plus.child().and_downcast::<gtk4::Image>().unwrap(), window);

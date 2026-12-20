@@ -2,15 +2,56 @@
 
 Die Implementierung des bestätigten und lokal realisierbaren Umfangs ist
 freigegeben. Die [Roadmap](../ROADMAP.md#phase-4b--discover-und-personalisierung)
-führt Phase 4B eigenständig. Die praktische Abnahme erfolgt gemeinsam
-mit den [Playlist- und Now-Playing-Korrekturen](PHASE-5A.md#playlist--und-now-playing-korrekturen).
+führt Phase 4B eigenständig. Die praktische Abnahme unter KDE Plasma
+umfasst den Discover-Feinschliff sowie die bisherigen
+[Playlist- und Now-Playing-Korrekturen](PHASE-5A.md#playlist--und-now-playing-korrekturen).
+
+## Discover-Feinschliff und Playlist-Übersicht
+
+Die Aufnahme der praktischen Sichtprüfung zeigte eine optisch schwere
+Bereichsauswahl, doppelte Bibliothekszugänge auf Home und zu viele
+Statusmeldungen in For You. Bei horizontal überlaufenden eigenen
+Playlists reichten die Karten bis an den unteren Rand des
+Scrollbereichs. Dadurch fehlte Platz für Kartenkanten und für die
+eingeblendete GTK-Scrollleiste. Die Playlist-Übersicht zeigte ein
+sichtbares Plus in einer auffallend breiten Schaltfläche.
+GTK 4.22 rechnet bei automatischer Scrollleistenanzeige die Höhe
+der Leiste nicht in die Größenanforderung ein. Discover platziert
+eine GTK-Scrollleiste mit demselben Scrollzustand separat unter der
+Reihe und blendet sie bei tatsächlichem Überlauf ein.
+[GTK 4.22.4, `GtkScrolledWindow`](https://github.com/GNOME/gtk/blob/4.22.4/gtk/gtkscrolledwindow.c#L1938)
+
+- Frosted markiert den aktiven Discover-Tab mit einer schmalen
+  Akzentlinie. Die Tab-Leiste bleibt im bestehenden Discover-Kopf
+  erreichbar. Sie verwendet die reguläre GTK-Auswahl und die
+  vorhandene Bewegungssteuerung.
+- Home beginnt mit kompakten eigenen Playlistkarten. Es folgen
+  quadratische Albumcover, runde Künstlerporträts und redaktionelle
+  Neuerscheinungen. Die Hauptnavigation behält die Bibliothekszugänge.
+- Überlaufende Reihen lassen GTK die horizontale Scrollleiste
+  unter den Karten anordnen. Ein kleiner Innenabstand hält die
+  Kartenkanten bei Hover vollständig sichtbar. Qobuz Selection
+  übernimmt dieselben Reihenabstände und behält die Filter sowie
+  die redaktionellen Quellen.
+- For You öffnet bevorzugte Genres über ein Filtersymbol. Kurze
+  Quellenangaben unterscheiden Qobuz-Ähnlichkeit, redaktionelle
+  Auswahl und lokale Bibliotheksvorschläge. Leere Empfehlungsreihen
+  belegen keinen Platz. Bei fehlenden Empfehlungen erscheint ein
+  gemeinsamer Hinweis. Fehler behalten ihre jeweilige Retry-Aktion.
+- Die Playlist-Übersicht zeigt das vorhandene Symbol in einer
+  kompakten Schaltfläche mit Tooltip und zugänglichem Namen
+  „Create playlist“. Die Akzentfarbe hebt die Interaktion hervor.
+
+Die Präsentation verwendet dieselben Discover-Bereichs- und Reihen-IDs.
+Die geschützte Speicherung der Genrevorlieben, Abrufgrenzen und
+Kontoisolation liegen weiterhin in ihren bisherigen Komponenten.
 
 ## Implementierungsstand
 
 - **Home** verwendet die Bibliotheksübersicht aus demselben Abruf wie
   die Bibliotheksansichten. Es zeigt je bis zu acht eigene Playlists,
-  Lieblingsalben und Lieblingskünstler sowie redaktionelle Neuheiten
-  und direkte Bibliothekszugänge. Für das Dashboard werden keine
+  Lieblingsalben und Lieblingskünstler sowie redaktionelle Neuheiten.
+  Für das Dashboard werden keine
   Playlist-Inhalte nachgeladen oder Titel im Hintergrund indexiert.
 - **Qobuz Selection** übernimmt alle bisherigen redaktionellen Reihen
   und Filter. Index, Genre-Taxonomie und Playlist-Reihe haben getrennte
@@ -53,7 +94,7 @@ mit den [Playlist- und Now-Playing-Korrekturen](PHASE-5A.md#playlist--und-now-pl
   Erfassung eines Hörverlaufs. Es wurden keine zusätzlichen
   Anbieter-Endpunkte oder Flatpak-Berechtigungen eingeführt.
 
-## Automatisierte Prüfung und visuelle Nachweise
+## Prüfungen der Erstimplementierung
 
 - Formatprüfung, 72 Workspace-Tests außerhalb der getrennten GTK- und
   Qobuz-Suiten und 13 Qobuz-Unit-Tests bestanden. Clippy mit

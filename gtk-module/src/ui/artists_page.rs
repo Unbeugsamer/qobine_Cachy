@@ -31,5 +31,5 @@ pub fn new_artists_page(on_open: Rc<dyn Fn(ArtistHeaderInfo)>) -> ArtistsPage {
         build_tile,
         on_activate,
     )
-    .with_gallery(|artist| artist_portrait(artist).upcast())
+    .with_gallery(|artist| artist_portrait(artist, false).upcast())
 }

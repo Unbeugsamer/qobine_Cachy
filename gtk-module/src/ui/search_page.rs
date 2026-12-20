@@ -805,7 +805,8 @@ impl SearchPage {
                 .collect::<Vec<_>>();
             self.content.append(&section(
                 "Playlists",
-                &playlist_scroller(&playlists, &self.on_open_playlist, build_playlist_tile),
+                playlist_scroller(&playlists, &self.on_open_playlist, build_playlist_tile)
+                    .upcast_ref(),
             ));
         }
         let empty = self.content.first_child().is_none();
