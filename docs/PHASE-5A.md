@@ -61,6 +61,29 @@ Deckkraft. Das im SDK geprüfte Adwaita-Symbol hat für diese Kontur eine
 Deckkraft von rund 35 Prozent. Der gefüllte Stern zeigt weiterhin
 gespeicherte Favoriten an.
 
+Die GTK-Prüfung deckt alle drei Profile und Fenstergrößen von
+640 × 500 bis 1920 × 1080 ab. Die Queue-Fixture mit 64 synthetischen
+Titeln prüft manuellen und automatischen Titelwechsel, Scrollposition,
+Auswahl, Fokus, Wiedergabemarkierung und das Ersetzen der Queue.
+Die Titelmessung beobachtet Öffnen und Schließen pro Frame. Ein
+Cairo-Zwischenlauf zeigte, dass die Bühnenallokation nach dem
+Ausblenden einen zusätzlichen Layoutschritt brauchen kann. Seitdem
+fordern die Revealer-Zustandswechsel das Layout gezielt erneut an.
+Die X11-Fixture wartet auf die wiederhergestellte Endposition. Die
+Discover-Prüfung wartet ebenfalls auf das errechnete Scrollziel.
+
+Alle 33 GTK-Tests bestanden mit AT-SPI unter X11/Xvfb und headless
+Wayland, zusätzlich mit Cairo-Fallback. Lokal bestanden 72
+Workspace-Tests und 13 Qobuz-Tests. GitHub Actions meldete für
+`dfc22c5` fünf erfolgreiche Jobs einschließlich beider Flatpak-Architekturen.
+Die x86_64-Prüfung installierte das Paket und prüfte SQLite, den
+Renderer-Fallback und die GTK-Fixture. Die installierte Testlaufzeit
+erzeugte drei synthetische Aufnahmen und einen etwa drei Sekunden
+langen GIF-Clip.
+[CI-Lauf](https://github.com/Unbeugsamer/qobine_Cachy/actions/runs/50162739428) ·
+[x86_64-Test-Flatpak](https://github.com/Unbeugsamer/qobine_Cachy/actions/runs/50162739428/artifacts/17168490435) ·
+[Aufnahmen und Clip](https://github.com/Unbeugsamer/qobine_Cachy/actions/runs/50162739428/artifacts/17167266491)
+
 [GTK-Prüfung](../gtk-module/QA.md#playlist--und-now-playing-korrekturen) ·
 [Gemeinsame praktische Abnahme mit Phase 4B](PHASE-4B.md)
 
