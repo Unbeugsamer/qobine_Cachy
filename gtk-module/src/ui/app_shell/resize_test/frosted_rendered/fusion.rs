@@ -201,6 +201,17 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
     if capture_directory("fusion-stage").is_some() {
         WidgetExt::activate_action(window, "win.player-fullscreen", None).unwrap();
         wait_for("Fusion Now Playing opens", || !shell.widget().is_mapped());
+        stage_key(window, gdk::Key::Tab);
+        let queue = widgets_with_class(window, "stage-queue-toggle")
+            .remove(0)
+            .downcast::<gtk4::ToggleButton>()
+            .unwrap();
+        queue.grab_focus();
+        queue.emit_clicked();
+        wait_for("Fusion Now Playing queue is open", || {
+            !widgets_with_class(window, "stage-queue").is_empty()
+        });
+        wait_for_window_paint(window);
         save("fusion-stage");
         WidgetExt::activate_action(window, "win.leave-player-fullscreen", None).unwrap();
         wait_for("Fusion returns from Now Playing", || {
@@ -235,6 +246,18 @@ fn probe_shelf(
     let viewport = shelf.child().and_downcast::<gtk4::Viewport>().unwrap();
     let row = viewport.child().unwrap();
     shelf.hadjustment().set_value(0.0);
+    wait_for("the shelf settles in the selected profile", || {
+        if !fluid {
+            return !row.has_css_class("has-adaptive-cards");
+        }
+        let width = viewport.width();
+        let columns = ((width + 16) / minimum).clamp(1, cap);
+        let expected = (width - (columns - 1) * 16) / columns;
+        row.has_css_class("has-adaptive-cards")
+            && row
+                .first_child()
+                .is_some_and(|card| card.width_request() == expected && card.width() == expected)
+    });
     wait_for_window_paint(window);
     let width: f32 = num_traits::cast(viewport.width()).unwrap();
     let cards: Vec<_> = std::iter::successors(row.first_child(), gtk4::Widget::next_sibling)

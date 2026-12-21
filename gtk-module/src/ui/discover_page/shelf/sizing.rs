@@ -156,11 +156,12 @@ pub(super) fn bind(shelf: &gtk::ScrolledWindow) {
                 (adjustment.clone(), pending.clone(), update.clone());
             // GtkViewport can publish the new width while allocating its child.
             // Change requests after that allocation and coalesce repeated notifications.
-            glib::idle_add_local_once(move || {
+            glib::idle_add_local_full(glib::Priority::HIGH_IDLE, move || {
                 pending.set(false);
                 if let Some(adjustment) = adjustment.upgrade() {
                     update(&adjustment);
                 }
+                glib::ControlFlow::Break
             });
         }
     };
