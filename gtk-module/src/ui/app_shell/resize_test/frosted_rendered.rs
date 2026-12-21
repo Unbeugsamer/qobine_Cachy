@@ -2921,6 +2921,40 @@ fn detail_views(
             });
             assert_eq!(roots.get(), 0);
             resize_fixture(window, 1120, 710);
+
+            use crate::ui::album_detail_page::{mark_matching_track, reveal_matching_track};
+            for _ in 0..28 {
+                let row = gtk4::ListBoxRow::new();
+                row.set_child(Some(&gtk4::Label::new(Some("Interlude"))));
+                row.set_height_request(40);
+                assert!(!mark_matching_track(&row, "Interlude", Some("solstice")));
+                list.append(&row);
+            }
+            let hit = gtk4::ListBoxRow::new();
+            hit.set_child(Some(&gtk4::Label::new(Some("Solstice Signal"))));
+            hit.set_height_request(40);
+            assert!(mark_matching_track(
+                &hit,
+                "Solstice Signal",
+                Some("solstice")
+            ));
+            list.append(&hit);
+            let viewport = list
+                .ancestor(gtk4::Viewport::static_type())
+                .and_downcast::<gtk4::Viewport>()
+                .unwrap();
+            let scroll = viewport.vadjustment().unwrap();
+            assert_eq!(scroll.value(), scroll.lower());
+            reveal_matching_track(&hit);
+            wait_for("the first album track match scrolls into view", || {
+                scroll.value() > scroll.lower()
+                    && hit.compute_bounds(&viewport).is_some_and(|bounds| {
+                        bounds.y() >= -1.0
+                            && bounds.y() + bounds.height()
+                                <= num_traits::cast::<_, f32>(viewport.height()).unwrap() + 1.0
+                    })
+            });
+            assert!(hit.has_css_class("album-search-match"));
         } else {
             save(&format!("frosted-{name}-detail"));
         }

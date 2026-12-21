@@ -326,13 +326,7 @@ impl AlbumDetailPage {
                             &favorite_tracks,
                             &playlists,
                         );
-                        if song_query.as_ref().is_some_and(|query| {
-                            super::albums_page::track_matches(&track.title, query)
-                        }) {
-                            row.add_css_class("album-search-match");
-                            row.update_property(&[gtk::accessible::Property::Description(
-                                "Matches the album track filter",
-                            )]);
+                        if mark_matching_track(&row, &track.title, song_query.as_deref()) {
                             first_match.get_or_insert_with(|| row.clone());
                         }
 
@@ -555,7 +549,18 @@ impl AlbumDetailPage {
     }
 }
 
-fn reveal_matching_track(row: &gtk::ListBoxRow) {
+pub(super) fn mark_matching_track(row: &gtk::ListBoxRow, title: &str, query: Option<&str>) -> bool {
+    let matched = query.is_some_and(|query| super::albums_page::track_matches(title, query));
+    if matched {
+        row.add_css_class("album-search-match");
+        row.update_property(&[gtk::accessible::Property::Description(
+            "Matches the album track filter",
+        )]);
+    }
+    matched
+}
+
+pub(super) fn reveal_matching_track(row: &gtk::ListBoxRow) {
     let Some(viewport) = row
         .ancestor(gtk::Viewport::static_type())
         .and_downcast::<gtk::Viewport>()

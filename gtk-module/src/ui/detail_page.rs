@@ -130,6 +130,11 @@ pub(super) fn build_detail_header(
         .css_classes(["design-detail-cover"])
         .child(&square)
         .build();
+    if matches!(&favorite_button_type, DetailType::Artist(_)) {
+        square.set_overflow(gtk::Overflow::Hidden);
+        square.add_css_class("artist-portrait");
+        cover_frame.add_css_class("artist-portrait-frame");
+    }
     let cover_column = adw::Clamp::builder()
         .maximum_size(200)
         .tightening_threshold(200)

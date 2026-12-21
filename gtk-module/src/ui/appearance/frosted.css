@@ -357,6 +357,11 @@
   border-color: transparent;
 }
 
+.frosted-style .design-detail-cover.artist-portrait-frame,
+.frosted-style .artist-portrait {
+  border-radius: 100%;
+}
+
 .frosted-style .design-detail-hero .title-1 {
   font-weight: 700;
   font-size: 1.38em;
