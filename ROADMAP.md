@@ -17,7 +17,7 @@ noch ein offizieller Qobuz-Client.
 | 3 · Sicherheit und Datenschutz | Schutzarchitektur und Korrekturen umgesetzt | Offene Wallet-, Rollback- und Anbieterfragen bleiben getrennt |
 | 4A · GTK-Designarchitektur, Player und Bedienung | Implementiert, wesentliche Bedienabläufe praktisch abgenommen | Einzelprüfungen in den Phasenberichten und in Phase 9 |
 | 4B · Discover und Personalisierung | Freigegebener Umfang umgesetzt | Gemeinsame praktische Abnahme mit den Playlist- und Now-Playing-Korrekturen |
-| 5A · Frosted Fusion | Jüngste Bedieneinstellungen praktisch erprobt und vorläufig positiv bewertet | Offene Hardware-, Langzeit-, Sicherheits- und Performance-Prüfungen in Phase 9 |
+| 5A · Frosted Fusion | Konsolidierung nach Referenz 1.2 umgesetzt. Praktische Abnahme dieses Stands offen | Hardware-, Langzeit-, Sicherheits- und Performance-Prüfungen in Phase 9 |
 | 5B · Visueller Layout-Editor | Geplant | Stabile Designparameter aus 5A, separate Freigabe |
 | 5C · Mini-Player | Geplant | Gemeinsames Player- und Designmodell, separate Freigabe |
 | 5D · Lokalisierung und Einstellungen | Geplant | Sprachwahl und Begriffe klären, separate Freigabe |

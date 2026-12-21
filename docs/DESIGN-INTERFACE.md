@@ -180,8 +180,9 @@ eigenen typisierten Präsentationsvarianten verwenden.
 ## CSS und Layout-Erweiterungen
 
 Der gemeinsame CSS-Provider lädt `ui/appearance.css` einmal. Der
-Profilprovider lädt beim Profilwechsel eingebettetes CSS, derzeit
-`ui/appearance/plasma.css` unter `.plasma-style`. Ein separater Akzentprovider
+Profilprovider lädt beim Profilwechsel das eingebettete Stylesheet des
+gewählten Profils. Für Classic ist dies `ui/appearance/plasma.css`
+unter `.plasma-style`. Ein separater Akzentprovider
 aktualisiert nur `--accent-bg-color` und `--accent-fg-color`, wenn sich die
 wirksame Akzentfarbe ändert. Der kontrastierende Vordergrund und die
 vorhandene Cover-Farbprobe bleiben erhalten.
