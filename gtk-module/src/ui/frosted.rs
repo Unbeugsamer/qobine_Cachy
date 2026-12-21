@@ -52,7 +52,7 @@ pub(super) fn underlay_toolbar(
             if let Some(toolbar) = toolbar.upgrade() {
                 let underlay = window.has_css_class("glass-on");
                 if top {
-                    let overflow = if window.has_css_class("frosted-style") {
+                    let overflow = if window.has_css_class("glass-family") {
                         gtk::Overflow::Hidden
                     } else {
                         gtk::Overflow::Visible
@@ -148,7 +148,7 @@ pub(super) fn material_css(intensity: u8) -> String {
     let reflection = 0.055 + 0.30 * level;
     let art = 0.22 + 0.43 * level;
     format!(
-        ".frosted-style.glass-on {{
+        ".glass-family.glass-on {{
             --glass-tint: {tint:.2}%;
             --glass-control: {control:.2}%;
             --glass-edge: {edge:.3};

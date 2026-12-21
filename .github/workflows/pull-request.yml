@@ -294,8 +294,8 @@ jobs:
           views=(frosted-selection-1280 frosted-selection-1920
             frosted-fusion-selection-640 frosted-fusion-selection-1280
             frosted-fusion-selection-1536 frosted-fusion-selection-1920
-            frosted-fusion-selection-2560 fusion-home fusion-for-you fusion-albums
-            fusion-favorites fusion-stage fusion-scrolled)
+            frosted-fusion-selection-2560 frosted-albums fusion-albums
+            fusion-compact fusion-glass-off fusion-scrolled)
           capture_options=()
           if [[ "$CAPTURE_VISUALS" != false ]]; then
             mkdir -p "$output"

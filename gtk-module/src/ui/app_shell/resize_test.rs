@@ -114,7 +114,7 @@ pub(in crate::ui) fn exercise(
 
     if std::env::var_os("QOBINE_FUSION_VISUAL_ONLY").is_some() {
         window.present();
-        frosted_rendered::exercise_fusion(&window, &appearance, &shell, &player);
+        frosted_rendered::exercise_fusion(&window, &appearance, &shell, &player, &controls);
         window.close();
         return;
     }
@@ -713,7 +713,7 @@ pub(in crate::ui) fn exercise(
         &opened_playlist,
         &controls,
     );
-    frosted_rendered::exercise_fusion(&window, &appearance, &shell, &player);
+    frosted_rendered::exercise_fusion(&window, &appearance, &shell, &player, &controls);
     assert!(
         commands.try_recv().is_err(),
         "search or layout changed playback"

@@ -33,6 +33,7 @@ pub mod detail_page;
 pub mod discover_page;
 pub mod favorite_tracks_page;
 mod frosted;
+mod fusion;
 pub mod grid_page;
 mod header;
 mod navigation;
@@ -94,7 +95,7 @@ fn album_tile(album: &AlbumSimple, discover: bool) -> adw::Bin {
             let title = title.downgrade();
             move |window| {
                 if let Some(title) = title.upgrade() {
-                    let wrap = window.has_css_class("frosted-style")
+                    let wrap = window.has_css_class("glass-family")
                         && !window.has_css_class("viewport-shelves");
                     title.set_wrap(wrap);
                     title.set_yalign(if wrap { 0.0 } else { 0.5 });

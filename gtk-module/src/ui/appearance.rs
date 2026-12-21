@@ -1072,7 +1072,8 @@ mod tests {
         assert_eq!(stored.motion, Some(Motion::Enhanced));
         profile.set_selected(3);
         assert!(window.has_css_class("fusion-style"));
-        assert!(window.has_css_class("frosted-style"));
+        assert!(window.has_css_class("glass-family"));
+        assert!(!window.has_css_class("frosted-style"));
         let mut fusion = stored.clone();
         design::FUSION_ID.clone_into(&mut fusion.profile_id);
         assert_eq!(Settings::load(&appearance.path), fusion);

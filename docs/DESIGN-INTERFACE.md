@@ -22,7 +22,7 @@ können eingebettet sein oder in einem Deskriptor gehalten werden. Ein integrier
 | `interface_version` | Exakte Kompatibilität mit der aktuellen Version 1. Jede inkompatible Änderung benötigt eine eigene Version. |
 | `color_mode`, `accent_mode`, `density`, `effects` | Jeweils unterstützte Werte und ein unterstützter Standardwert. |
 | `glass_controls`, `motion` | Optionale Glassteuerung und Liste der Animationsstufen mit Profilstandard. |
-| `navigation_default` | Standardwert für die gemeinsame Navigationsliste. Beide bisherigen Profile verwenden Standard. |
+| `navigation_default` | Standardwert für die gemeinsame Navigationsliste. Die integrierten Profile verwenden Standard. |
 | `workspace` | `NavigationLayout` und `CollectionLayout` wählen unabhängig die Anordnung der Navigation und die Darstellung der Bibliothek. |
 | `player` | Typisierte Anordnung der Playerleiste, Sichtbarkeit der Qualitätsanzeige in der Standard-Playerleiste und Hervorhebung der Wiedergabetaste. `player.size` definiert die Playergröße ohne explizite Benutzerwahl. Im Vollbild setzt die gemeinsame Umsetzung die Zeitleiste unter die Steuerelemente. F11 und Esc bleiben gemeinsame Aktionen. |
 | `css_class`, `stylesheet` | GTK-Klasse am Fenster und optionales mit dem Programm gebündeltes CSS. Die Registrierung verwendet direkte Verweise auf die eingebetteten Ressourcen. |
@@ -164,31 +164,49 @@ Genres ist eine geschützte Kontoeinstellung außerhalb des Designvertrags.
 
 Funktionsmodelle, Aktionen, Zugänglichkeit und persistente Einstellungen
 gehören zur GTK-Funktionsschicht. Die Auswahl der Layoutvariante liegt
-bei den typisierten Profilbeschreibungen. Layouts verwenden dieselben
-Widgets und veröffentlichen semantische Klassen für Werkzeugzeilen,
+bei den typisierten Profilbeschreibungen. Layouts können vorhandene
+Widgets einbinden und veröffentlichen semantische Klassen für Werkzeugzeilen,
 aktive Bereiche, Karten, Texte und Materialflächen. Die native
 Höhen-für-Breiten-Messung der Discover-Tabs verwendet dieselben Kinder in
 beiden Zeilenvarianten. Der aktive Scrollbereich liefert den Zustand
 `scrolled-tools` unabhängig von der Farbe oder Unschärfe des Materials.
 
-Frosted bezieht Maße, Typorollen, Akzentmischungen und Glaswerte aus
-`appearance/frosted-tokens.css`. `appearance/frosted.css` wendet sie
-innerhalb des Frosted-Profils an. Das sind interne Gestaltungswerte,
+Die Glasprofile beziehen Maße, Typorollen, Akzentmischungen und
+Glaswerte aus `appearance/glass-tokens.css`. Gemeinsame Komponenten
+verwenden `appearance/glass-components.css`. Das sind interne Gestaltungswerte,
 keine Freigabe beliebiger CSS-Eingaben. Ein separater Editor kann später
 unterstützte Werte und Layoutvarianten auswählen. Manga und validierte
 Community-Designs können dieselben semantischen Rollen und Aktionen mit
 eigenen typisierten Präsentationsvarianten verwenden.
 [Referenzabgleich und native Grenzen](FROSTED-FUSION-CONSOLIDATION.md)
 
-Fusion ergänzt die gemeinsamen Rollen durch `HeaderLayout::WideEditorial`,
-`NavigationLayout::AdaptiveDock` und `ShelfLayout::FillViewport`.
-Die erste Variante bietet ein breiteres Suchfeld und einen direkten
-Kontozugang. Die zweite verwendet eine kompakte Symbolnavigation bei
-900 logischen Pixeln Breite oder 560 Höhe und darunter. Die gespeicherte
-Navigationswahl wird bei mehr Platz wieder wirksam. Die dritte berechnet
-Kartengrößen am tatsächlichen Viewport. Materialfamilie und Stylesheet
-werden getrennt von den Layoutvarianten registriert.
-[Eigenständiges Fusion-Profil](FROSTED-FUSION.md)
+Fusion 1 (Profil-ID `frosted-fusion`, Revision 2) wählt den
+nativen Fensterkopf über `HeaderLayout::Fusion` und den regulären
+Player über `PlayerComposition::Console`. Beide Presenter setzen
+vorhandene Bedienelemente in eigene Layouts ein. Bei der Dockvariante
+`AdaptiveDock` ändern sich nur Allokation und Sichtbarkeit von
+Beschriftungen. `FillViewport` bleibt die typisierte automatische
+Discover-Regel. Eine feste Maximalbreite begrenzt die redaktionelle
+Inhaltsfläche auf sehr breiten Ausgaben. Fenstergröße und Abspielstatus
+ändern keine Profilparameter.
+
+Die CSS-Klasse `glass-family` kennzeichnet gemeinsame Material-
+und Bewegungsfähigkeiten. Frosted und Fusion besitzen getrennte
+Profilklassen. Fusion verwendet einen eigenen Style für die
+Kommandoleiste, die Referenzseite und den Player. Gemeinsame Material-
+und Komponentenregeln bedienen unter anderem Bibliothek, Detailseiten,
+Dialoge und Now Playing. Technische Eigenschaften dürfen über
+gemeinsame Fähigkeiten abgefragt werden. Die Profil-ID bleibt für
+die Auswahl und Persistenz vorgesehen.
+
+Ein expliziter Profil- oder Bühnenwechsel setzt die vorhandenen
+Controls in die passende Hierarchie ein. Adaptive Breiten und
+Playergrößen benötigen innerhalb der Fusion-Komposition keine
+Umhängung. Routen, Datenanforderungen und Scrollanpassungen gehören
+weiterhin den vorhandenen Seiten. Aktivierte Glasflächen verwenden
+den Renderer-Fallback und die für beide Profile gespeicherten
+Bewegungs- und Glaspräferenzen.
+[Entwicklungsbericht Fusion 1](FROSTED-FUSION-1.md)
 
 ## CSS und Layout-Erweiterungen
 

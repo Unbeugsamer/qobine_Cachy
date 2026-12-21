@@ -644,3 +644,22 @@ aus. Für visuelle Prüfungen lässt sich beim manuellen Start zusätzlich
   Software-Rendering und reale Hardwaremessungen werden getrennt
   ausgewertet. Details und visuelle Ergebnisse stehen im
   [Fusion-Bericht](../docs/FROSTED-FUSION.md).
+
+### Fusion 1 · Native Komposition
+
+- Mit denselben Daten zwischen Frosted und Fusion wechseln. Vor dem
+  Wechsel den aktiven Discover-Tab, den Filter, die vertikale
+  Scrollposition und den laufenden Titel prüfen. Die horizontalen
+  Kartenreihen behalten ihre vorhandenen GTK-Anpassungen.
+- Bei 640 × 500 zwischen Standard- und Kompaktplayer wechseln und
+  Suchfeld, Fenstersteuerung, Queue, Lautstärke und Qualitätsmenü
+  bedienen. In 1280 × 720 und größer sollte die durchgehende Zeitleiste
+  unabhängig von der Länge der Metadaten positioniert bleiben.
+- Im Scrollanfang, in der Mitte und am Ende auf Kopf, Karten und
+  Player achten. Mit Glass Off muss der Kopf Platz im Layout
+  reservieren. Testweise Reduced Motion und den deckenden Fallback
+  wählen. Resizes dürfen Routen und Player-Steuerelemente nicht
+  neu einhängen.
+- Für KDE/KWin denselben Vergleich mit Hardwarebeschleunigung,
+  inaktivem Fenster und fraktionaler Skalierung ausführen.
+  [Fusion-1-Bericht](../docs/FROSTED-FUSION-1.md)

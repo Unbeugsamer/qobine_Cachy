@@ -17,7 +17,7 @@ noch ein offizieller Qobuz-Client.
 | 3 · Sicherheit und Datenschutz | Schutzarchitektur und Korrekturen umgesetzt | Offene Wallet-, Rollback- und Anbieterfragen bleiben getrennt |
 | 4A · GTK-Designarchitektur, Player und Bedienung | Implementiert, wesentliche Bedienabläufe praktisch abgenommen | Einzelprüfungen in den Phasenberichten und in Phase 9 |
 | 4B · Discover und Personalisierung | Freigegebener Umfang umgesetzt | Gemeinsame praktische Abnahme mit den Playlist- und Now-Playing-Korrekturen |
-| 5A · Frosted und Frosted Fusion | Frosted als Referenz, Fusion als separates optionales Profil | Praktische Abnahme von Fusion. Hardware-, Langzeit-, Sicherheits- und Performance-Prüfungen in Phase 9 |
+| 5A · Frosted und Frosted Fusion | Frosted als Referenz, Fusion 1 als separates optionales Profil | Praktische Abnahme von Fusion 1 und separate Freigabe für weitere Fusion-Ansichten. Hardware-, Langzeit-, Sicherheits- und Performance-Prüfungen in Phase 9 |
 | 5B · Visueller Layout-Editor | Geplant | Stabile Designparameter aus 5A, separate Freigabe |
 | 5C · Mini-Player | Geplant | Gemeinsames Player- und Designmodell, separate Freigabe |
 | 5D · Lokalisierung und Einstellungen | Geplant | Sprachwahl und Begriffe klären, separate Freigabe |
@@ -166,7 +166,13 @@ mit der verbindlichen HTML-Referenz 1.2, vollständigen sichtbaren Karten
 in Discover und einem adaptiven Kopf und Dock. Die bisherige ID
 `frosted` bleibt der stabilen Referenz zugeordnet. Die gestalterische
 Freigabe für Fusion gilt unabhängig von früheren Frosted-Abnahmen.
-[Eigenständiges Fusion-Profil](docs/FROSTED-FUSION.md)
+Fusion 1 setzt die Empfehlung des Architektur-Audits um. Der native
+Fensterkopf, die Discover-Werkzeugzeile und der Player verwenden eigene
+Kompositionen. Die bestehenden Routen und Datenquellen dienen beiden
+Designgenerationen. Eine weitergehende Gestaltung von Now Playing,
+Bibliothek, Detailseiten und Einstellungen braucht eine separate Freigabe.
+[Meldestand und Abnahme von Fusion 1](docs/FROSTED-FUSION-1.md) ·
+[Historisches Fusion-Profil](docs/FROSTED-FUSION.md)
 
 **Vorläufiger Abschlussstand.** Die adaptive Bühne und Queue aus `148458c`
 wurden im KDE-Vollbild praktisch bestätigt. Die geditherten Farbverläufe und

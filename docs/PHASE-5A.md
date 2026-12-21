@@ -1,5 +1,13 @@
 # Phase 5A · Frosted / Floating Glass
 
+## Fusion 1 · Referenzoberfläche
+
+Die eigenständige GTK-Komposition folgt dem Architektur-Audit aus
+`5981027`. Sie deckt Fensterkopf, Dock, Discover einschließlich
+Qobuz Selection und den regulären Player ab. Classic bleibt Standard.
+Die praktische Abnahme der neuen Komposition steht aus.
+[Entwicklungsbericht und Nachweise](FROSTED-FUSION-1.md)
+
 ## Eigenständiges Profil Frosted Fusion
 
 `frosted` bleibt die bisherige stabile Referenz. `frosted-fusion` ist

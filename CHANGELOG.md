@@ -1,5 +1,16 @@
 # Changelog
 
+## Unveröffentlicht · Frosted Fusion 1
+
+- Eigener nativer Fensterkopf mit schwebender Suche sowie getrennten
+  Konto- und Fensteraktionen. Die Glasfläche tastet beim Scrollen
+  den Inhalt darunter ab.
+- Eigene Discover-Werkzeugzeile, ruhig gruppierte Inhaltsreihen und
+  begrenzte automatische Kartenbreiten auf sehr großen Displays.
+- Eigenständiger Standard- und Kompaktplayer mit eigener,
+  durchgehender Zeitleiste. Die vorhandenen Wiedergabeaktionen
+  und gespeicherten Profilpräferenzen bleiben verfügbar.
+
 ## Unveröffentlicht · Frosted Fusion als eigenes Profil
 
 - Frosted Fusion ist zusätzlich zu Classic, Original und Frosted

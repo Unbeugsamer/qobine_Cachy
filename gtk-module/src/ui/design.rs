@@ -211,12 +211,12 @@ pub(super) enum HeaderLayout {
     #[default]
     Page,
     Editorial,
-    WideEditorial,
+    Fusion,
 }
 
 impl HeaderLayout {
     pub(super) const fn is_editorial(self) -> bool {
-        matches!(self, Self::Editorial | Self::WideEditorial)
+        matches!(self, Self::Editorial | Self::Fusion)
     }
 }
 
@@ -244,9 +244,16 @@ const INTEGRATED_WORKSPACE: WorkspaceLayout = WorkspaceLayout {
     shelves: ShelfLayout::Fixed,
 };
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum PlayerComposition {
+    Integrated,
+    Console,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct PlayerLayout {
     pub(super) timeline: TimelinePlacement,
+    pub(super) composition: PlayerComposition,
     pub(super) show_quality: bool,
     pub(super) emphasize_play: bool,
     pub(super) floating: bool,
@@ -320,6 +327,7 @@ const NO_EFFECTS: Options<EffectStrength> = Options {
 };
 const ORIGINAL_PLAYER: PlayerLayout = PlayerLayout {
     timeline: TimelinePlacement::Inline,
+    composition: PlayerComposition::Integrated,
     show_quality: false,
     emphasize_play: false,
     floating: false,
@@ -434,10 +442,10 @@ const FROSTED: DesignProfile = DesignProfile {
         ..ORIGINAL_PLAYER
     },
     css_class: Cow::Borrowed("frosted-style"),
-    material_class: None,
+    material_class: Some("glass-family"),
     stylesheet: Some(Cow::Borrowed(concat!(
-        include_str!("appearance/frosted-tokens.css"),
-        include_str!("appearance/frosted.css")
+        include_str!("appearance/glass-tokens.css"),
+        include_str!("appearance/glass-components.css")
     ))),
     // The rest of the options use the same preferences as Classic.
     author: Cow::Borrowed("Qobine Plasma contributors"),
@@ -457,19 +465,22 @@ fn fusion_profile() -> DesignProfile {
             "Spacious editorial layout with adaptive shelves and frosted glass",
         ),
         workspace: WorkspaceLayout {
-            header: HeaderLayout::WideEditorial,
+            header: HeaderLayout::Fusion,
             navigation: NavigationLayout::AdaptiveDock,
             shelves: ShelfLayout::FillViewport,
             ..FROSTED.workspace
         },
         css_class: Cow::Borrowed("fusion-style"),
-        material_class: Some("frosted-style"),
+        player: PlayerLayout {
+            composition: PlayerComposition::Console,
+            ..FROSTED.player
+        },
         stylesheet: Some(Cow::Borrowed(concat!(
-            include_str!("appearance/frosted-tokens.css"),
-            include_str!("appearance/frosted.css"),
+            include_str!("appearance/glass-tokens.css"),
+            include_str!("appearance/glass-components.css"),
             include_str!("appearance/fusion.css")
         ))),
-        revision: 1,
+        revision: 2,
         ..FROSTED
     }
 }

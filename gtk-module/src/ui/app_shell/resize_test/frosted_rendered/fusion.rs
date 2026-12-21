@@ -1,11 +1,15 @@
 use super::*;
-use crate::ui::design::FUSION_ID;
+use crate::ui::{
+    design::FUSION_ID,
+    now_playing_bar::{fixture_progress, player_resize_widgets},
+};
 
 pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
     window: &adw::ApplicationWindow,
     appearance: &Appearance,
     shell: &AppShell,
     player: &NowPlayingBar,
+    controls: &Controls,
 ) {
     let save = |name: &str| {
         if let Some(output) = capture_directory(name) {
@@ -36,7 +40,15 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
         tracks.push_track(track);
     }
     tracks.skip_to_track(0);
+    controls.confirm_max_quality(player_module::AudioQuality::HIFI192);
+    controls.publish_stream_format(Some(controls_module::controls::StreamFormat {
+        track_id: 300,
+        mime_type: "audio/flac".into(),
+        bit_depth: Some(24),
+        sample_rate: Some(48_000),
+    }));
     player.update(&tracks);
+    player.update_now_playing_button_icon(Status::Playing);
     shell.tracklist_updated(&tracks);
     player.update_progress(&Duration::from_secs(67));
     shell.albums_page.borrow().load(albums.clone());
@@ -107,22 +119,44 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
         (1536, 864),
         (1920, 1080),
         (2560, 1440),
+        (3840, 2160),
     ] {
-        if width > 1920 && !large_screen {
+        if (width > 1920 && !large_screen)
+            || (width == 3840 && std::env::var_os("QOBINE_FUSION_4K").is_none())
+        {
             continue;
         }
+        let roots_before_resize = roots.get();
         resize_fixture(window, width, height);
+        assert_eq!(
+            roots.get(),
+            roots_before_resize,
+            "resize must not remount the tabs"
+        );
         let pane = views
             .visible_child()
             .and_downcast::<gtk4::ScrolledWindow>()
             .unwrap();
         for profile in [FROSTED_ID, FUSION_ID] {
             select(profile);
-            assert!(window.has_css_class("frosted-style"));
+            assert_eq!(window.has_css_class("frosted-style"), profile == FROSTED_ID);
             assert_eq!(window.has_css_class("fusion-style"), profile == FUSION_ID);
             pane.vadjustment().set_value(pane.vadjustment().lower());
             wait_for_window_paint(window);
             assert_mapped_in(&tabs, window);
+            if profile == FUSION_ID {
+                let command = widgets_with_class(window, "fusion-command-bar").remove(0);
+                assert_mapped_in(&command, window);
+                assert_mapped_in(&shell.header_search, window);
+                let console = widgets_with_class(window, "fusion-console").remove(0);
+                assert_mapped_in(&console, window);
+                let timeline = widgets_with_class(window, "player-timeline").remove(0);
+                assert_eq!(timeline.parent().as_ref(), Some(&console));
+                let pane_bounds = pane.compute_bounds(window).unwrap();
+                assert!(
+                    command.compute_bounds(window).unwrap().bottom_left().y() > pane_bounds.y()
+                );
+            }
             let banner = probe_shelf(
                 window,
                 "discover-banner-shelf",
@@ -144,8 +178,14 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
             save(&format!("{profile}-selection-{width}"));
         }
     }
-    assert_eq!(roots.get(), 0);
     tabs.disconnect(handler);
+    select(FUSION_ID);
+    let widgets = player_resize_widgets(player);
+    let roots = Rc::new(Cell::new(0));
+    let handlers = widgets.map(|widget| {
+        let roots = roots.clone();
+        widget.connect_root_notify(move |_| roots.set(roots.get() + 1))
+    });
 
     resize_fixture(window, 1280, 720);
     let pane = views
@@ -153,6 +193,30 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
         .and_downcast::<gtk4::ScrolledWindow>()
         .unwrap();
     let scroll = pane.vadjustment();
+    for width in [820, 900, 920, 640, 1280] {
+        resize_fixture(window, width, 720);
+        assert!(
+            widgets
+                .iter()
+                .all(|widget| widget.is_mapped() && widget.width() > 0)
+        );
+    }
+    assert_eq!(roots.get(), 0, "resize must not remount player controls");
+    for (widget, handler) in widgets.into_iter().zip(handlers) {
+        widget.disconnect(handler);
+    }
+    let scroll_position = scroll.upper() / 4.0;
+    scroll.set_value(scroll_position);
+    select(FROSTED_ID);
+    let expect_progress = player.revealer.reveals_child();
+    record_motion(window, "fusion-profile-switch", || select(FUSION_ID));
+    assert!(expect_progress && player.revealer.reveals_child());
+    assert_eq!(
+        views.visible_child_name().as_deref(),
+        Some("discover-selection")
+    );
+    assert!((scroll.value() - scroll_position).abs() <= 1.0);
+    assert_eq!(fixture_progress(player).to_bits(), 67_000_f64.to_bits());
     for profile in [FROSTED_ID, FUSION_ID] {
         select(profile);
         pump_for(Duration::from_millis(250));
@@ -163,7 +227,54 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
         scroll.set_value(scroll.lower() + (scroll.upper() - scroll.page_size()) * fraction);
     });
     save("fusion-scrolled");
+    let mut commands = controls.subscribe();
+    let play = player_resize_widgets(player)[2]
+        .downcast_ref::<gtk4::Button>()
+        .unwrap();
+    record_motion(window, "fusion-transport", || {
+        play.emit_clicked();
+        player.update_now_playing_button_icon(Status::Paused);
+    });
+    assert!(matches!(
+        commands.try_recv().unwrap(),
+        controls_module::controls::ControlCommand::PlayPause
+    ));
+    player.update_now_playing_button_icon(Status::Playing);
+    scroll.set_value(scroll.upper() - scroll.page_size());
+    wait_for_window_paint(window);
+    assert!((scroll.upper() - scroll.page_size() - scroll.value()).abs() <= 1.0);
     scroll.set_value(scroll.lower());
+    set_fixture_colors(appearance, ColorMode::Light, EffectStrength::Off);
+    wait_for_window_paint(window);
+    assert!(!window.has_css_class("glass-on"));
+    assert!(!shell.widget().is_extend_content_to_top_edge());
+    assert_mapped_in(
+        &widgets_with_class(window, "fusion-console").remove(0),
+        window,
+    );
+    save("fusion-glass-off");
+    select(FUSION_ID);
+    set_fixture_layout(
+        appearance,
+        FUSION_ID,
+        NavigationMode::Compact,
+        PlayerSize::Compact,
+        false,
+    );
+    set_fixture_automatic_album_size(appearance);
+    set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Strong);
+    set_fixture_material(appearance, 48, Motion::Reduced);
+    set_fixture_accent(appearance, Some(gdk::RGBA::parse("#8ffada").unwrap()));
+    wait_for_window_paint(window);
+    assert_mapped_in(
+        &widgets_with_class(window, "fusion-player-compact").remove(0),
+        window,
+    );
+    assert!(!window.has_css_class("motion-normal"));
+    probe_shelf(window, "discover-album-shelf", true, 160, 6);
+    probe_shelf(window, "discover-banner-shelf", true, 240, 4);
+    save("fusion-compact");
+    select(FUSION_ID);
     let previous_tab_allocation = tabs.compute_bounds(window).unwrap();
     for (view, name) in [
         ("discover-home", "fusion-home"),
@@ -194,6 +305,9 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
     }
     wait_for_window_paint(window);
     save("fusion-albums");
+    select(FROSTED_ID);
+    save("frosted-albums");
+    select(FUSION_ID);
     shell.stack.set_visible_child_name("tracks");
     wait_for_window_paint(window);
     paint_track_rows(window);

@@ -113,6 +113,7 @@ impl ArtistDetailPage {
 
         let toolbar = adw::ToolbarView::new();
         let nav_bar = super::header::detail_bar(&toolbar);
+        toolbar.add_css_class("bare-detail-toolbar");
         toolbar.add_top_bar(&nav_bar);
         toolbar.set_content(Some(&stack));
         super::frosted::underlay_toolbar(&toolbar, &stack, true);

@@ -1,5 +1,5 @@
 /* Reference 1.2 proportions. The root class scopes every override to Fusion. */
-.frosted-style.fusion-style {
+.fusion-style {
   --frost-space-md: 14px;
   --frost-toolbar-height: 60px;
   --frost-radius-control: 9px;
@@ -17,52 +17,38 @@
   --frost-playing: color-mix(in srgb, var(--accent-bg-color) 18%, transparent);
 }
 
-.frosted-style.fusion-style.dark-scheme {
+.fusion-style.dark-scheme {
   --frost-base: #10172b;
   --frost-surface: #172435;
   --frost-muted: #ced5df;
 }
 
-.frosted-style.fusion-style.dark-scheme.amoled {
+.fusion-style.dark-scheme.amoled {
   --frost-base: #000;
   --frost-surface: #17191f;
 }
 
-.frosted-style.fusion-style.wide-dock {
+.fusion-style.wide-dock {
   --frost-type-section: 1.57em;
   --frost-type-page: 2.25em;
 }
 
-.frosted-style.fusion-style.narrow-dock {
+.fusion-style.narrow-dock {
   --frost-type-page: 1.60em;
   --frost-toolbar-height: 50px;
 }
 
-.fusion-style .editorial-header {
-  box-shadow: inset 0 -1px var(--frost-line-subtle);
-}
-
-.frosted-style.fusion-style .design-toolbar.design-global-header {
-  min-height: 48px;
-  padding: 2px 20px;
-}
-
-.frosted-style.fusion-style .editorial-header entry.search {
-  min-height: 34px;
-  border-radius: var(--frost-radius-control);
-}
-
-.frosted-style.fusion-style .design-navigation {
+.fusion-style .design-navigation {
   padding: 7px 5px;
   margin-top: 12px;
 }
 
-.frosted-style.fusion-style.glass-on.native-glass .design-navigation {
+.fusion-style.glass-on.native-glass .design-navigation {
   /* The dock has only the already smooth gradient behind it. */
   backdrop-filter: none;
 }
 
-.frosted-style.fusion-style.narrow-dock .design-navigation {
+.fusion-style.narrow-dock .design-navigation {
   padding: 4px 3px;
   margin-top: 6px;
 }
@@ -72,18 +58,18 @@
   padding-bottom: 4px;
 }
 
-.frosted-style.fusion-style .design-page-title,
-.frosted-style.fusion-style .discover-tools .title-1 {
+.fusion-style .design-page-title,
+.fusion-style .discover-tools .title-1 {
   font-weight: 720;
   letter-spacing: -0.035em;
 }
 
-.frosted-style.fusion-style .discover-tools {
+.fusion-style .discover-tools {
   min-height: 60px;
   padding: 4px 14px;
 }
 
-.frosted-style.fusion-style.narrow-dock .discover-tools {
+.fusion-style.narrow-dock .discover-tools {
   min-height: var(--frost-toolbar-height);
   padding: 3px 7px;
 }
@@ -92,99 +78,293 @@
   margin-bottom: 9px;
 }
 
-.frosted-style.fusion-style .discover-shelf .title-2 {
+.fusion-style .discover-shelf .title-2 {
   font-size: var(--frost-type-section);
   font-weight: 685;
 }
 
-.frosted-style.fusion-style .discover-tabs > button {
+.fusion-style .discover-tabs > button {
   padding-left: 9px;
   padding-right: 9px;
   margin-right: 7px;
 }
 
-.frosted-style.fusion-style .discover-tabs > button:checked {
+.fusion-style .discover-tabs > button:checked {
   box-shadow: inset 0 -3px var(--accent-bg-color);
 }
 
-.frosted-style.fusion-style .discover-shelf .has-adaptive-cards button.flat,
-.frosted-style.fusion-style .discover-shelf .has-adaptive-cards .library-tile,
-.frosted-style.fusion-style .discover-shelf .has-adaptive-cards .gallery-artist {
+.fusion-style .discover-shelf .has-adaptive-cards button.flat,
+.fusion-style .discover-shelf .has-adaptive-cards .library-tile,
+.fusion-style .discover-shelf .has-adaptive-cards .gallery-artist {
   margin: 0;
   padding: 0;
   min-width: 0;
   border: 0;
 }
 
-.frosted-style.fusion-style .has-adaptive-cards .library-cover,
-.frosted-style.fusion-style .has-adaptive-cards .discover-playlist-artwork,
-.frosted-style.fusion-style .has-adaptive-cards .gallery-portrait {
+.fusion-style .has-adaptive-cards .library-cover,
+.fusion-style .has-adaptive-cards .discover-playlist-artwork,
+.fusion-style .has-adaptive-cards .gallery-portrait {
   min-width: 0;
   min-height: 0;
 }
 
-.frosted-style.fusion-style .has-adaptive-cards .gallery-portrait {
+.fusion-style .has-adaptive-cards .gallery-portrait {
   margin: 0;
 }
 
-.frosted-style.fusion-style .discover-album-title {
+.fusion-style .discover-album-title {
   min-height: 1.4em;
   font-weight: 620;
 }
 
-.frosted-style.fusion-style .gallery-playlist {
+.fusion-style .gallery-playlist {
   background-image: none;
   background-color: color-mix(in srgb, var(--frost-ink) 7%, var(--frost-material));
   border-radius: 13px;
 }
 
-.frosted-style.fusion-style .album-facts,
-.frosted-style.fusion-style .search-tools {
+.fusion-style .album-facts,
+.fusion-style .search-tools {
   border-radius: var(--frost-radius-control);
 }
 
-.frosted-style.fusion-style.glass-on.native-glass .library-header-surface.scrolled-tools {
+.fusion-style.glass-on.native-glass .library-header-surface.scrolled-tools {
   background-image: linear-gradient(to bottom,
     var(--frost-material) 0%, var(--frost-material) 84%, transparent);
 }
 
-.frosted-style.fusion-style .design-detail-cover {
+.fusion-style .design-detail-cover {
   border-radius: var(--frost-radius-art);
 }
 
-.frosted-style.fusion-style .design-detail-cover.artist-portrait-frame {
+.fusion-style .design-detail-cover.artist-portrait-frame {
   border-radius: 100%;
 }
 
-.frosted-style.fusion-style .player-bar.frosted-standard {
-  min-height: 71px;
-  margin-bottom: 11px;
-  padding-left: 12px;
-  padding-right: 12px;
-}
-
-.frosted-style.fusion-style.narrow-dock .player-bar.frosted-standard {
-  min-height: 0;
-  margin-bottom: 4px;
-  padding-left: 6px;
-  padding-right: 6px;
-}
-
-.frosted-style.fusion-style.narrow-dock .player-bar button:not(.player-metadata-link) {
-  min-height: 28px;
-}
-
-.frosted-style.fusion-style .player-bar .player-primary,
-.frosted-style.fusion-style .now-playing-footer .player-primary {
+.fusion-style .player-bar .player-primary,
+.fusion-style .now-playing-footer .player-primary {
   border-radius: 999px;
   font-weight: 650;
 }
 
-.frosted-style.fusion-style .plasma-preferences {
+.fusion-style .plasma-preferences {
   --dialog-bg-color: var(--frost-surface);
   --card-bg-color: color-mix(in srgb, var(--frost-ink) 6%, var(--frost-surface));
 }
 
-.frosted-style.fusion-style popover > contents {
+.fusion-style popover > contents {
   border-radius: 13px;
+}
+
+/* The command bar samples the content column and does not introduce a
+   second blur behind its search field or window controls. */
+.fusion-style {
+  --fusion-rule: color-mix(in srgb, var(--frost-ink) 14%, transparent);
+  --fusion-surface: color-mix(in srgb, var(--frost-surface) 96%, var(--frost-ink));
+  --fusion-hover: color-mix(in srgb, var(--frost-ink) 9%, transparent);
+  --fusion-accent: color-mix(in srgb, var(--accent-bg-color) 45%, var(--frost-ink));
+}
+.fusion-style.glass-on.native-glass {
+  --fusion-surface: color-mix(in srgb, var(--frost-surface) var(--glass-tint, 65%), transparent);
+}
+.fusion-style .app-chrome > .top-bar {
+  background: transparent;
+  box-shadow: none;
+}
+.fusion-style .fusion-command-bar {
+  color: var(--frost-ink);
+  background-color: var(--fusion-surface);
+  border-bottom: 1px solid var(--fusion-rule);
+}
+.fusion-style.glass-on.native-glass .fusion-command-bar {
+  backdrop-filter: blur(22px);
+  background-image: linear-gradient(to bottom,
+    color-mix(in srgb, var(--frost-base) 38%, transparent), transparent);
+}
+.fusion-style .fusion-command-row {
+  padding: 6px 18px;
+}
+.fusion-style.narrow-dock .fusion-command-row {
+  padding: 4px 8px;
+}
+.fusion-style .fusion-command-bar .brand-mark {
+  color: var(--fusion-accent);
+  padding: 6px;
+}
+.fusion-style .fusion-command-bar .editorial-brand {
+  font-size: 1.12em;
+  font-weight: 650;
+}
+.fusion-style .fusion-command-bar entry.search {
+  color: var(--frost-ink);
+  background: var(--fusion-hover);
+  box-shadow: inset 0 0 0 1px var(--fusion-rule);
+  border-radius: 999px;
+  min-height: 34px;
+  margin-left: 7px;
+  margin-right: 7px;
+  padding-left: 11px;
+  padding-right: 8px;
+}
+.fusion-style .fusion-command-bar entry.search:focus-within,
+.fusion-style .fusion-command-bar button:focus-visible,
+.fusion-style .fusion-player button:focus-visible {
+  outline: 2px solid var(--fusion-accent);
+  outline-offset: -2px;
+}
+.fusion-style .fusion-command-bar .design-toolbar-actions {
+  border-right: 1px solid var(--fusion-rule);
+  padding-right: 7px;
+  margin-right: 5px;
+}
+.fusion-style .fusion-command-bar button,
+.fusion-style .fusion-command-bar windowcontrols button {
+  color: var(--frost-ink);
+  background-color: transparent;
+  box-shadow: none;
+  border-radius: 999px;
+}
+.fusion-style .fusion-command-bar button:hover {
+  background-color: var(--fusion-hover);
+}
+
+.fusion-style .design-header-surface {
+  margin-top: var(--fusion-command-inset, 0px);
+}
+.fusion-style.glass-on .bare-detail-toolbar .glass-scroll > viewport {
+  padding-top: calc(var(--glass-scroll-top, 0px) + var(--fusion-command-inset, 0px));
+}
+.fusion-style .design-navigation {
+  margin-top: calc(12px + var(--fusion-command-inset, 0px));
+  background-color: var(--fusion-surface);
+  background-image: var(--frost-reflection);
+  box-shadow: 0 5px 16px rgb(3 8 20 / 0.14);
+}
+.fusion-style.narrow-dock .design-navigation {
+  margin-top: calc(6px + var(--fusion-command-inset, 0px));
+}
+.fusion-style .design-navigation .navigation-heading {
+  font-size: 0.79em;
+  letter-spacing: 0.04em;
+  color: var(--frost-muted);
+}
+.fusion-style .design-navigation row.activatable {
+  border-radius: 11px;
+}
+.fusion-style .design-navigation row:selected {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-bg-color) 42%, transparent);
+}
+.fusion-style .design-navigation row:selected image {
+  color: var(--fusion-accent);
+}
+
+.fusion-style .discover-tools {
+  padding: 8px 12px 4px;
+}
+.fusion-style .fusion-discover-tools > .design-page-title {
+  font-size: var(--frost-type-page);
+  font-weight: 760;
+}
+.fusion-style .fusion-discover-rail {
+  padding-top: 3px;
+  border-bottom: 1px solid var(--fusion-rule);
+}
+.fusion-style .fusion-discover-rail .discover-tabs {
+  margin-bottom: -1px;
+}
+.fusion-style .fusion-discover-rail .discover-tabs > button {
+  margin-right: 4px;
+  padding: 4px 11px;
+  min-height: 26px;
+  border-radius: 8px 8px 0 0;
+}
+.fusion-style .fusion-discover-rail .discover-tabs > button:checked {
+  color: var(--fusion-accent);
+  background-color: color-mix(in srgb, var(--accent-bg-color) 9%, transparent);
+  box-shadow: inset 0 -2px var(--accent-bg-color);
+}
+.fusion-style .discover-filter > button {
+  border-radius: 999px;
+  background-color: var(--fusion-hover);
+  border: 1px solid var(--fusion-rule);
+  box-shadow: none;
+}
+.fusion-style .selection-content .discover-shelf {
+  margin-bottom: 0;
+}
+.fusion-style .selection-content .library-tile .dim-label {
+  font-weight: 450;
+}
+.fusion-style .selection-content .discover-shelf-controls {
+  background: var(--fusion-hover);
+  border-radius: 999px;
+}
+.fusion-style .selection-content .discover-shelf-controls button {
+  border-radius: 999px;
+}
+.fusion-style .selection-content .discover-shelf .library-cover,
+.fusion-style .selection-content .discover-playlist-artwork {
+  border-radius: 12px;
+}
+.fusion-style .selection-content .library-tile:focus-within,
+.fusion-style .selection-content button.flat:focus-visible {
+  outline: 2px solid var(--fusion-accent);
+  outline-offset: -2px;
+}
+.fusion-style .selection-content .discover-album-title {
+  font-weight: 680;
+}
+
+.fusion-style .fusion-player {
+  background-color: var(--fusion-surface);
+  color: var(--frost-ink);
+  border: 1px solid var(--fusion-rule);
+  border-radius: 18px;
+  box-shadow: inset 0 1px var(--frost-glint), 0 5px 16px rgb(3 8 20 / 0.16);
+  padding: 4px 12px 0;
+}
+.fusion-style.glass-on.native-glass .fusion-player {
+  backdrop-filter: blur(22px);
+  background-image: linear-gradient(155deg,
+    color-mix(in srgb, var(--frost-glint) 62%, transparent), transparent 58%);
+}
+.fusion-style .fusion-player .fusion-console-row {
+  padding-top: 3px;
+}
+.fusion-style .fusion-player .player-timeline {
+  border-top: 1px solid var(--fusion-rule);
+  padding-left: 2px;
+  padding-right: 2px;
+}
+.fusion-style .fusion-player .player-timeline scale {
+  margin: 0 3px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+  min-height: 12px;
+}
+.fusion-style .fusion-player .player-primary {
+  min-height: 34px;
+  min-width: 46px;
+}
+.fusion-style .fusion-player .player-quality {
+  color: var(--frost-muted);
+}
+.fusion-style .fusion-player-compact {
+  border-radius: 14px;
+  padding-top: 1px;
+}
+.fusion-style .fusion-player-compact .player-primary {
+  min-height: 27px;
+  min-width: 36px;
+}
+.fusion-style.narrow-dock .fusion-player {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+.fusion-style.narrow-dock .fusion-player button:not(.player-metadata-link) {
+  padding-left: 4px;
+  padding-right: 4px;
+  min-width: 22px;
 }

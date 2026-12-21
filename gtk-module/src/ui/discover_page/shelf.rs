@@ -70,10 +70,11 @@ fn shelf_heading(
                 else {
                     return;
                 };
-                let frosted = window.has_css_class("frosted-style");
+                let adjacent =
+                    window.has_css_class("glass-family") && !window.has_css_class("fusion-style");
                 let filter = filter.as_ref().and_then(glib::WeakRef::upgrade);
                 let anchor: &gtk::Widget =
-                    if let Some(filter) = filter.as_ref().filter(|_| !frosted) {
+                    if let Some(filter) = filter.as_ref().filter(|_| !adjacent) {
                         filter.upcast_ref()
                     } else {
                         title.upcast_ref()
@@ -81,9 +82,9 @@ fn shelf_heading(
                 if buttons.prev_sibling().as_ref() != Some(anchor) {
                     header.reorder_child_after(&buttons, Some(anchor));
                 }
-                title.set_hexpand(!frosted);
+                title.set_hexpand(!adjacent);
                 if let Some(spacer) = spacer.upgrade() {
-                    spacer.set_visible(frosted);
+                    spacer.set_visible(adjacent);
                 }
             }
         });

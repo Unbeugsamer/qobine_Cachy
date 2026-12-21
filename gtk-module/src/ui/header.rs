@@ -131,6 +131,7 @@ pub(super) fn section_title(text: &str) -> gtk::Label {
 }
 
 pub(super) fn detail_bar(toolbar: &adw::ToolbarView) -> adw::HeaderBar {
+    toolbar.add_css_class("detail-toolbar");
     let bar = adw::HeaderBar::builder()
         .css_classes(["design-toolbar"])
         .build();
@@ -150,7 +151,8 @@ pub(super) fn detail_bar(toolbar: &adw::ToolbarView) -> adw::HeaderBar {
 /// the three existing entry clamps. Navigation just selects a stack child.
 #[derive(Clone)]
 pub(super) struct GlobalHeader {
-    pub bar: adw::HeaderBar,
+    pub widget: gtk::Box,
+    _fusion: Rc<super::fusion::chrome::Header>,
     entries: gtk::Stack,
     back: gtk::Button,
     account: gtk::Button,
@@ -217,21 +219,61 @@ impl GlobalHeader {
         bar.pack_start(&brand);
         let (actions, account) = account_actions();
         bar.pack_end(&actions);
+        let fusion = Rc::new(super::fusion::chrome::Header::new(&bar));
+        let widget = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        widget.append(&bar);
+        widget.append(&fusion.handle);
         appearance.bind_workspace(glib::clone!(
             #[weak]
+            bar,
+            #[weak]
+            brand,
+            #[weak]
+            name,
+            #[weak]
+            back,
+            #[weak]
+            entries,
+            #[weak]
+            actions,
+            #[weak]
             account,
-            move |layout| account.set_visible(layout.header == HeaderLayout::WideEditorial)
+            #[weak]
+            fusion,
+            move |layout| {
+                let console = layout.header == HeaderLayout::Fusion;
+                let focus = entries.root().and_then(|root| root.focus());
+                if console != fusion.handle.is_visible() {
+                    if console {
+                        bar.remove(&back);
+                        bar.remove(&brand);
+                        bar.remove(&actions);
+                        bar.set_title_widget(gtk::Widget::NONE);
+                        fusion.mount(&back, &brand, &entries, &actions);
+                    } else {
+                        fusion.unmount(&back, &brand, &entries, &actions);
+                        bar.pack_start(&back);
+                        bar.pack_start(&brand);
+                        bar.pack_end(&actions);
+                        bar.set_title_widget(Some(&entries));
+                    }
+                }
+                bar.set_visible(layout.header == HeaderLayout::Editorial);
+                fusion.handle.set_visible(console);
+                account.set_visible(console);
+                name.set_width_chars(if console { 12 } else { -1 });
+                if let Some(focus) = focus.filter(|focus| focus.is_mapped()) {
+                    focus.grab_focus();
+                }
+            }
         ));
         for (page, id) in pages.into_iter().zip(["launcher", "catalog", "library"]) {
             let slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
             entries.add_named(&slot, Some(id));
             let page = page.downgrade();
             let slot = slot.downgrade();
-            let bar = bar.downgrade();
             appearance.bind_workspace(move |layout| {
-                let (Some(page), Some(slot), Some(bar)) =
-                    (page.upgrade(), slot.upgrade(), bar.upgrade())
-                else {
+                let (Some(page), Some(slot)) = (page.upgrade(), slot.upgrade()) else {
                     return;
                 };
                 let editorial = layout.header.is_editorial();
@@ -250,16 +292,16 @@ impl GlobalHeader {
                     page.set_title_widget(Some(&clamp));
                 }
                 if editorial && let Some(clamp) = slot.first_child().and_downcast::<adw::Clamp>() {
-                    let wide = layout.header == HeaderLayout::WideEditorial;
-                    clamp.set_maximum_size(if wide { 640 } else { 410 });
+                    let wide = layout.header == HeaderLayout::Fusion;
+                    clamp.set_maximum_size(if wide { 484 } else { 410 });
                     clamp.set_tightening_threshold(if wide { 340 } else { 300 });
                 }
                 page.set_visible(!editorial);
-                bar.set_visible(editorial);
             });
         }
         Self {
-            bar,
+            widget,
+            _fusion: fusion,
             entries,
             back,
             account,

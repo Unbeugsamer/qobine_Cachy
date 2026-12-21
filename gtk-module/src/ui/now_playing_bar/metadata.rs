@@ -139,7 +139,7 @@ impl MetadataLabel {
                 #[weak]
                 widget,
                 move |window| {
-                    let enabled = window.has_css_class("frosted-style")
+                    let enabled = window.has_css_class("glass-family")
                         && (window.has_css_class("motion-normal")
                             || window.has_css_class("motion-enhanced"))
                         && widget

@@ -160,11 +160,15 @@ impl DiscoverPage {
         contextual_actions.add_named(&column(0), Some("discover-home"));
         contextual_actions.add_named(&selection_actions, Some("discover-selection"));
         contextual_actions.add_named(&personal_actions, Some("discover-for-you"));
-        header.append(&super::header::tabbed_tools(
+        let tools = super::header::tabbed_tools(&title, &switcher, &contextual_actions);
+        header.append(&tools);
+        super::fusion::selection::bind_tools(
+            &header,
+            &tools,
             &title,
             &switcher,
             &contextual_actions,
-        ));
+        );
         widget.append(&header);
         let viewport = adw::BreakpointBin::builder()
             .width_request(280)
@@ -191,6 +195,7 @@ impl DiscoverPage {
         add_view(&views, &home, "discover-home", "Home");
 
         let selection = column(SECTION_SPACING);
+        selection.add_css_class("selection-content");
         let genres_status = region(0);
         let selection_releases = region(0);
         let selection_playlists = region(SHELF_SPACING);
@@ -1029,8 +1034,12 @@ fn add_view(stack: &gtk::Stack, content: &gtk::Box, id: &str, title: &str) {
         .vexpand(true)
         .hexpand(true)
         .hscrollbar_policy(gtk::PolicyType::Never)
-        .child(content)
         .build();
+    if id == "discover-selection" {
+        scroller.set_child(Some(&super::fusion::selection::limit_shelf_width(content)));
+    } else {
+        scroller.set_child(Some(content));
+    }
     stack.add_titled(&scroller, Some(id), title);
 }
 

@@ -261,7 +261,7 @@ impl NowPlayingBar {
                             set_inline_volume_width(
                                 &inline_volume,
                                 width,
-                                window.has_css_class("frosted-style"),
+                                window.has_css_class("glass-family"),
                             );
                             super::audio_quality::size_caption(
                                 &quality_caption,
@@ -600,6 +600,8 @@ impl NowPlayingBar {
 
         bar.append(&separator);
         bar.append(&content);
+        let console = super::fusion::player::Console::new();
+        bar.append(&console.body);
 
         let player_clamp = adw::Clamp::builder().child(&bar).build();
         let revealer = gtk::Revealer::builder()
@@ -708,10 +710,15 @@ impl NowPlayingBar {
             move |fullscreen: bool, layout: &PlayerLayout| {
                 let compact = layout.size == PlayerSize::Compact && !fullscreen;
                 let floating_full = fullscreen && layout.floating;
+                let fusion =
+                    !fullscreen && layout.composition == super::design::PlayerComposition::Console;
                 let (cover_min, cover_max, inset, gap) = if floating_full {
                     (120, 486, 12, 24)
                 } else if fullscreen {
                     (120, 450, 16, 12)
+                } else if fusion {
+                    let cover = if compact { 36 } else { 52 };
+                    (cover, cover, 4, 9)
                 } else if layout.floating && compact {
                     (38, 38, 5, 8)
                 } else if layout.floating {
@@ -724,9 +731,19 @@ impl NowPlayingBar {
 
                 // Sharing these three groups preserves controls, focusability and
                 // artwork. Only explicit view/size/profile changes can move them.
+                let focus = (!fullscreen && fusion != console.body.is_visible())
+                    .then(|| {
+                        window
+                            .upgrade()
+                            .and_then(|window| gtk::prelude::GtkWindowExt::focus(&window))
+                    })
+                    .flatten();
+                // Park the groups in the integrated host before mounting the stage.
+                if !fusion {
+                    console.arrange(false, &content, &left_box, &playback_box, &output_slot);
+                }
                 let into_full = fullscreen && left_box.parent().as_ref() != Some(full.upcast_ref());
-                let into_bar =
-                    !fullscreen && left_box.parent().as_ref() != Some(content.upcast_ref());
+                let into_bar = !fullscreen && left_box.parent().as_ref() == Some(full.upcast_ref());
                 if into_full || into_bar {
                     volume_button.popdown();
                     connect_button.popdown();
@@ -767,7 +784,15 @@ impl NowPlayingBar {
                     left_box.append(&cover_frame);
                     left_box.append(&text_column);
                 }
-                let destination: &gtk::Widget = if fullscreen {
+                if fusion {
+                    console.arrange(true, &content, &left_box, &playback_box, &output_slot);
+                    bar.add_css_class("fusion-player");
+                } else {
+                    bar.remove_css_class("fusion-player");
+                }
+                let destination: &gtk::Widget = if fusion {
+                    console.body.upcast_ref()
+                } else if fullscreen {
                     full_transport.upcast_ref()
                 } else if compact {
                     content.upcast_ref()
@@ -892,9 +917,9 @@ impl NowPlayingBar {
                 } else {
                     92
                 });
-                player_clamp.set_maximum_size(i32::MAX);
-                player_clamp.set_tightening_threshold(i32::MAX);
-                let balanced = layout.floating && !fullscreen && !compact;
+                player_clamp.set_maximum_size(if fusion { 1800 } else { i32::MAX });
+                player_clamp.set_tightening_threshold(if fusion { 1580 } else { i32::MAX });
+                let balanced = layout.floating && !fullscreen && !compact && !fusion;
                 balance.set_mode(if balanced {
                     gtk::SizeGroupMode::Horizontal
                 } else {
@@ -909,7 +934,7 @@ impl NowPlayingBar {
                 let compact_quality = !fullscreen && (compact || !layout.show_quality);
                 let quality_slot = if compact_quality {
                     &output
-                } else if balanced {
+                } else if balanced || fusion {
                     &output_slot
                 } else {
                     &track_info_box
@@ -919,7 +944,7 @@ impl NowPlayingBar {
                     if let Some(parent) = quality.button.parent().and_downcast::<gtk::Box>() {
                         parent.remove(&quality.button);
                     }
-                    if balanced {
+                    if balanced || fusion {
                         quality_slot.prepend(&quality.button);
                     } else {
                         quality_slot.append(&quality.button);
@@ -927,7 +952,7 @@ impl NowPlayingBar {
                 }
                 let width = window.upgrade().map_or(0, |window| window.width());
                 quality.set_presentation(compact_quality, fullscreen, width);
-                quality.button.set_halign(if balanced {
+                quality.button.set_halign(if balanced || fusion {
                     gtk::Align::End
                 } else if fullscreen && !floating_full {
                     gtk::Align::Center
@@ -1057,7 +1082,16 @@ impl NowPlayingBar {
                 }
                 let below = !fullscreen && !compact && layout.timeline == TimelinePlacement::Below;
                 progress_box.set_hexpand(true);
-                playback_box.set_hexpand(!fullscreen && !compact);
+                playback_box.set_hexpand(!fullscreen && !compact && !fusion);
+                left_box.set_hexpand(true);
+                if compact && fusion {
+                    bar.add_css_class("fusion-player-compact");
+                } else {
+                    bar.remove_css_class("fusion-player-compact");
+                }
+                if let Some(focus) = focus.filter(gtk::Widget::is_mapped) {
+                    focus.grab_focus();
+                }
                 progress_box.set_margin_start(if below { 16 } else { 0 });
                 progress_box.set_margin_end(if below { 16 } else { 0 });
                 progress_box.set_margin_bottom(if below { 6 } else { 0 });
@@ -1470,7 +1504,7 @@ impl NowPlayingBar {
             .stack
             .root()
             .and_downcast::<adw::ApplicationWindow>()
-            .is_some_and(|window| window.has_css_class("frosted-style"));
+            .is_some_and(|window| window.has_css_class("glass-family"));
         prioritize_artist(&self.subtitle_box, frosted);
         self.subtitle.replace(subtitle);
     }

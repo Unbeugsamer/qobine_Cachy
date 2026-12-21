@@ -323,7 +323,7 @@ fn build_queue_row(
                 #[weak]
                 indicator,
                 move |window| indicator.set_visible(
-                    window.has_css_class("frosted-style") && row.has_css_class("current-track")
+                    window.has_css_class("glass-family") && row.has_css_class("current-track")
                 )
             ),
         );
@@ -359,7 +359,7 @@ fn apply_track_status_to_row(row: &gtk::ListBoxRow, track: &Track) {
                 && row
                     .root()
                     .and_downcast::<libadwaita::ApplicationWindow>()
-                    .is_some_and(|window| window.has_css_class("frosted-style")),
+                    .is_some_and(|window| window.has_css_class("glass-family")),
         );
     }
     if is_played(track) {

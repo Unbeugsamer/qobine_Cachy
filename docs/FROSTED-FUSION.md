@@ -1,5 +1,9 @@
 # Frosted Fusion · Eigenständiges Profil
 
+Dieser Bericht dokumentiert die erste Profilrevision bis einschließlich
+`f7c2748`. Die eigenständige Referenzoberfläche der zweiten Revision
+ist in [Fusion 1](FROSTED-FUSION-1.md) dokumentiert.
+
 **Preferences → Appearance → Design profile** führt Classic, Original,
 Frosted und Frosted Fusion. Classic ist die Standardauswahl. Der
 bisherige Stand aus `d7e334e` bleibt unter `frosted` auswählbar.

@@ -36,7 +36,7 @@ use crate::{UiEvent, UiEventSender};
 
 #[derive(Clone)]
 pub struct AppShell {
-    workspace: gtk4::Box,
+    workspace: adw::ToolbarView,
     global: super::header::GlobalHeader,
     search_stack: gtk4::Stack,
     root: adw::NavigationSplitView,
@@ -416,9 +416,11 @@ impl AppShell {
             appearance,
             [&content_header, &catalog_bar, &personal_bar],
         );
-        let workspace = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-        workspace.append(&global.bar);
-        workspace.append(&split_view);
+        let workspace = adw::ToolbarView::new();
+        workspace.add_css_class("app-chrome");
+        workspace.add_top_bar(&global.widget);
+        workspace.set_content(Some(&split_view));
+        super::fusion::chrome::overlay(&workspace, &split_view);
 
         header_surface.add_css_class("library-header-surface");
         header_surface.append(&library_header);
@@ -588,7 +590,7 @@ impl AppShell {
         }
     }
 
-    pub const fn widget(&self) -> &gtk4::Box {
+    pub const fn widget(&self) -> &adw::ToolbarView {
         &self.workspace
     }
 

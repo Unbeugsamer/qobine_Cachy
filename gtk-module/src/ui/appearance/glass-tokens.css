@@ -1,4 +1,4 @@
-.frosted-style {
+.glass-family {
   --frost-space-xs: 4px;
   --frost-space-sm: 8px;
   --frost-space-md: 12px;
@@ -41,7 +41,7 @@
   background-color: var(--frost-base);
 }
 
-.frosted-style.dark-scheme {
+.glass-family.dark-scheme {
   --frost-base: #10172b;
   --frost-surface: #1b2b40;
   --frost-ink: #f8fbff;
@@ -49,7 +49,7 @@
   --frost-wash: #7d89bc;
 }
 
-.frosted-style.amoled {
+.glass-family.amoled {
   --frost-base: #000;
   --frost-surface: #141720;
   --frost-ink: #fafaff;
@@ -61,7 +61,7 @@
   --dialog-bg-color: #101117;
 }
 
-.frosted-style.glass-on {
+.glass-family.glass-on {
   --frost-material: color-mix(in srgb, var(--frost-surface) var(--glass-tint, 62%), transparent);
   --frost-control: color-mix(in srgb, var(--frost-surface) var(--glass-control, 75%), transparent);
   --frost-glint: rgb(255 255 255 / var(--glass-light, 0.18));
