@@ -73,10 +73,11 @@ Appearance** lassen sich Theme, Kachelabstände und Akzentquelle ändern. Die
 Wiedergabeleiste öffnet mit **F11** die Vollbildansicht. **Esc** stellt die
 Bibliotheksansicht wieder her. Die Angabe **Available** zeigt veröffentlichte
 Titelinformationen. Die tatsächliche Stream- und Geräteausgabe kann davon
-abweichen. Unter **Design profile** wählt man **Original** für die
-Libadwaita-Standardstile oder **Classic** für die bisherige Plasma-Darstellung.
-Die Architektur und die Übernahme bisheriger Darstellungswerte beschreibt die
-[Designschnittstelle v1](../docs/DESIGN-INTERFACE.md).
+abweichen. Unter **Design profile** stehen **Original**, **Classic**
+als Standard, **Frosted** und **Frosted Fusion** zur Wahl. Frosted Fusion
+verwendet ein adaptives Dock und passt die Kartenbreite in Discover an
+das Fenster an. Die Auswahl wird beim Neustart wiederhergestellt.
+[Frosted Fusion](../docs/FROSTED-FUSION.md) · [Designschnittstelle v1](../docs/DESIGN-INTERFACE.md)
 
 ### Katalog und Bibliothek durchsuchen
 

@@ -1,5 +1,11 @@
 # Frosted Fusion · Konsolidierung nach Referenz 1.2
 
+Dieser historische Bericht beschreibt den Stand, bevor Frosted Fusion
+eine eigene Profil-ID erhielt. Die damalige Konsolidierung gehört heute
+zur stabilen Frosted-Referenz. Für die zusätzliche Designvariante gilt
+die separate Freigabe mit der ursprünglichen HTML-Datei als Ziel.
+[Eigenständiges Fusion-Profil](FROSTED-FUSION.md)
+
 Diese Überarbeitung gehört zu Phase 5A. Grundlage ist
 `Qobine-Frosted-1.2.html`. Untersucht wurden Stylesheets, Breakpoints,
 dynamisch erzeugte Komponenten sowie das Verhalten bei Navigation,
