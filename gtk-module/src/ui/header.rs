@@ -262,7 +262,7 @@ impl GlobalHeader {
                 fusion.handle.set_visible(console);
                 account.set_visible(console);
                 name.set_width_chars(if console { 12 } else { -1 });
-                if let Some(focus) = focus.filter(|focus| focus.is_mapped()) {
+                if let Some(focus) = focus.filter(gtk::Widget::is_mapped) {
                     focus.grab_focus();
                 }
             }

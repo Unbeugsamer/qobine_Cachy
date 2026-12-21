@@ -38,22 +38,22 @@
   --frost-toolbar-height: 50px;
 }
 
-.fusion-style .design-navigation {
+.fusion-style .fusion-dock {
   padding: 7px 5px;
   margin-top: 12px;
 }
 
-.fusion-style.glass-on.native-glass .design-navigation {
+.fusion-style.glass-on.native-glass .fusion-dock {
   /* The dock has only the already smooth gradient behind it. */
   backdrop-filter: none;
 }
 
-.fusion-style.narrow-dock .design-navigation {
+.fusion-style.narrow-dock .fusion-dock {
   padding: 4px 3px;
   margin-top: 6px;
 }
 
-.fusion-style .design-navigation .navigation-heading {
+.fusion-style .fusion-dock .navigation-heading {
   padding-top: 5px;
   padding-bottom: 4px;
 }
@@ -235,28 +235,28 @@
 .fusion-style.glass-on .bare-detail-toolbar .glass-scroll > viewport {
   padding-top: calc(var(--glass-scroll-top, 0px) + var(--fusion-command-inset, 0px));
 }
-.fusion-style .design-navigation {
+.fusion-style .fusion-dock {
   margin-top: calc(12px + var(--fusion-command-inset, 0px));
   background-color: var(--fusion-surface);
   background-image: var(--frost-reflection);
   box-shadow: 0 5px 16px rgb(3 8 20 / 0.14);
 }
-.fusion-style.narrow-dock .design-navigation {
+.fusion-style.narrow-dock .fusion-dock {
   margin-top: calc(6px + var(--fusion-command-inset, 0px));
 }
-.fusion-style .design-navigation .navigation-heading {
+.fusion-style .fusion-dock .navigation-heading {
   font-size: 0.79em;
   letter-spacing: 0.04em;
   color: var(--frost-muted);
 }
-.fusion-style .design-navigation row.activatable {
+.fusion-style .fusion-dock row.activatable {
   border-radius: 11px;
 }
-.fusion-style .design-navigation row:selected {
+.fusion-style .fusion-dock row:selected {
   background-color: color-mix(in srgb, var(--accent-bg-color) 18%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-bg-color) 42%, transparent);
 }
-.fusion-style .design-navigation row:selected image {
+.fusion-style .fusion-dock row:selected image {
   color: var(--fusion-accent);
 }
 

@@ -271,20 +271,10 @@ pub(in crate::ui) fn exercise(
     });
     let sidebar_page = shell.root.sidebar().unwrap();
     let content_page = shell.root.content().unwrap();
-    let sidebar = sidebar_page
-        .child()
-        .and_downcast::<adw::ToolbarView>()
-        .unwrap()
-        .content()
+    let sidebar = shell.sidebar.clone();
+    let sidebar_scroll = sidebar
+        .ancestor(gtk4::ScrolledWindow::static_type())
         .and_downcast::<gtk4::ScrolledWindow>()
-        .unwrap();
-    let sidebar_scroll = sidebar;
-    let sidebar = sidebar_scroll
-        .child()
-        .and_downcast::<gtk4::Viewport>()
-        .unwrap()
-        .child()
-        .and_downcast::<gtk4::ListBox>()
         .unwrap();
     let sort = &shell.sort_button;
     let root_changes = Rc::new(Cell::new(0_u32));

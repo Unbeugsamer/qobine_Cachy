@@ -486,9 +486,11 @@ impl AppShell {
             }
         });
 
+        let sidebar_host =
+            super::fusion::chrome::sidebar(&sidebar_toolbar, &sidebar_scroll, appearance);
         let sidebar_page = adw::NavigationPage::builder()
             .title("Library")
-            .child(&sidebar_toolbar)
+            .child(&sidebar_host)
             .build();
 
         let content_page = adw::NavigationPage::builder().title("Content").build();

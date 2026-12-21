@@ -74,6 +74,56 @@ fn window_controls(bar: &adw::HeaderBar, side: gtk::PackType) -> gtk::WindowCont
     controls
 }
 
+/// Keep the same list and scroll adjustment. Only switching profiles
+/// chooses a different dock host.
+pub(in crate::ui) fn sidebar(
+    legacy: &adw::ToolbarView,
+    scroll: &gtk::ScrolledWindow,
+    appearance: &crate::ui::appearance::Appearance,
+) -> gtk::Stack {
+    use crate::ui::design::HeaderLayout;
+    let dock = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .valign(gtk::Align::Start)
+        .css_classes(["fusion-dock", "design-navigation"])
+        .build();
+    let slot = gtk::Stack::builder()
+        .hhomogeneous(false)
+        .vhomogeneous(false)
+        .build();
+    slot.add_named(legacy, Some("sidebar"));
+    slot.add_named(&dock, Some("dock"));
+    appearance.bind_workspace(glib::clone!(
+        #[weak]
+        slot,
+        #[weak]
+        legacy,
+        #[weak]
+        dock,
+        #[weak]
+        scroll,
+        move |layout| {
+            let floating = layout.header == HeaderLayout::Fusion;
+            if floating == (scroll.parent().as_ref() == Some(dock.upcast_ref())) {
+                return;
+            }
+            let focus = scroll.root().and_then(|root| root.focus());
+            if floating {
+                legacy.set_content(gtk::Widget::NONE);
+                dock.append(&scroll);
+            } else {
+                dock.remove(&scroll);
+                legacy.set_content(Some(&scroll));
+            }
+            slot.set_visible_child_name(if floating { "dock" } else { "sidebar" });
+            if let Some(focus) = focus.filter(gtk::Widget::is_mapped) {
+                focus.grab_focus();
+            }
+        }
+    ));
+    slot
+}
+
 /// The global chrome overlays the live pane only while glass is on. The
 /// second-level toolbar and each scroller reserve its allocated height.
 pub(in crate::ui) fn overlay(toolbar: &adw::ToolbarView, split: &adw::NavigationSplitView) {

@@ -83,7 +83,7 @@ pub(in crate::ui) fn bind_tools(
                 }
                 legacy.set_visible(!fusion);
                 frame.set_visible(fusion);
-                if let Some(focus) = focus.filter(|focus| focus.is_mapped()) {
+                if let Some(focus) = focus.filter(gtk::Widget::is_mapped) {
                     focus.grab_focus();
                 }
             }

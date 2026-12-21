@@ -147,6 +147,7 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
             if profile == FUSION_ID {
                 let command = widgets_with_class(window, "fusion-command-bar").remove(0);
                 assert_mapped_in(&command, window);
+                assert_mapped_in(&widgets_with_class(window, "fusion-dock").remove(0), window);
                 assert_mapped_in(&shell.header_search, window);
                 let console = widgets_with_class(window, "fusion-console").remove(0);
                 assert_mapped_in(&console, window);
@@ -180,7 +181,8 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
     }
     tabs.disconnect(handler);
     select(FUSION_ID);
-    let widgets = player_resize_widgets(player);
+    let [cover, progress, play] = player_resize_widgets(player);
+    let widgets = [cover, progress, play, shell.sidebar.upcast_ref()];
     let roots = Rc::new(Cell::new(0));
     let handlers = widgets.map(|widget| {
         let roots = roots.clone();
@@ -226,6 +228,8 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
         let fraction = f64::from(step) / 12.0;
         scroll.set_value(scroll.lower() + (scroll.upper() - scroll.page_size()) * fraction);
     });
+    scroll.set_value(scroll.lower() + (scroll.upper() - scroll.page_size()) * 0.41);
+    wait_for_window_paint(window);
     save("fusion-scrolled");
     let mut commands = controls.subscribe();
     let play = player_resize_widgets(player)[2]
@@ -271,6 +275,14 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
         window,
     );
     assert!(!window.has_css_class("motion-normal"));
+    assert_eq!(
+        shell.stack.visible_child_name().as_deref(),
+        Some("discover")
+    );
+    assert_eq!(
+        views.visible_child_name().as_deref(),
+        Some("discover-selection")
+    );
     probe_shelf(window, "discover-album-shelf", true, 160, 6);
     probe_shelf(window, "discover-banner-shelf", true, 240, 4);
     save("fusion-compact");
@@ -353,10 +365,9 @@ fn probe_shelf(
     minimum: i32,
     cap: i32,
 ) -> (usize, i32) {
-    let shelf = widgets_with_class(window, class)
-        .remove(0)
-        .downcast::<gtk4::ScrolledWindow>()
-        .unwrap();
+    let shelf = || widgets_with_class(window, class).into_iter().next();
+    wait_for(class, || shelf().is_some());
+    let shelf = shelf().and_downcast::<gtk4::ScrolledWindow>().unwrap();
     let viewport = shelf.child().and_downcast::<gtk4::Viewport>().unwrap();
     let row = viewport.child().unwrap();
     shelf.hadjustment().set_value(0.0);
