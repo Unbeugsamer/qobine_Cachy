@@ -266,6 +266,10 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
     wait_for_window_paint(window);
     assert!(!window.has_css_class("glass-on"));
     assert!(!shell.widget().is_extend_content_to_top_edge());
+    let local_tools = widgets_with_class(window, "library-header-surface").remove(0);
+    #[allow(deprecated)]
+    let overlay_inset = local_tools.style_context().margin().top();
+    assert_eq!(overlay_inset, 0, "Glass Off must release the overlay inset");
     assert_mapped_in(
         &widgets_with_class(window, "fusion-console").remove(0),
         window,

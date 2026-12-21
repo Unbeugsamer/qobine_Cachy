@@ -154,7 +154,7 @@ pub(in crate::ui) fn overlay(toolbar: &adw::ToolbarView, split: &adw::Navigation
         .style_context()
         .add_provider(&provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 2);
     let update = {
-        let previous = std::cell::Cell::new(-1);
+        let previous = std::rc::Rc::new(std::cell::Cell::new(-1));
         move |toolbar: &adw::ToolbarView| {
             let inset = if toolbar.is_extend_content_to_top_edge() {
                 toolbar.top_bar_height()
