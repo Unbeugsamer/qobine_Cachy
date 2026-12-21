@@ -5,9 +5,9 @@ use crate::ui::{
     DetailPage,
     album_detail_page::AlbumDetailPage,
     appearance::{
-        rotation_fixture, set_fixture_accent, set_fixture_background_angle, set_fixture_colors,
-        set_fixture_layout, set_fixture_material, set_fixture_metadata_scroll,
-        set_fixture_rotation,
+        rotation_fixture, set_fixture_accent, set_fixture_automatic_album_size,
+        set_fixture_background_angle, set_fixture_colors, set_fixture_layout, set_fixture_material,
+        set_fixture_metadata_scroll, set_fixture_rotation,
     },
     artist_detail_page::ArtistDetailPage,
     design::{
@@ -2228,6 +2228,9 @@ fn check_discover_dashboard(
         PlayerSize::Compact,
         false,
     );
+    set_fixture_automatic_album_size(appearance);
+    set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Strong);
+    set_fixture_accent(appearance, Some(gdk::RGBA::parse("#86eed3").unwrap()));
     shell.discover_page.fixture_dashboard(&albums[..6]);
     let views = shell.discover_page.view_stack();
     let tabs = widgets_with_class(window, "discover-tabs").remove(0);
@@ -2361,6 +2364,18 @@ fn check_discover_dashboard(
             }
         }
         wait_for_window_paint(window);
+        let expected = match width {
+            1920 => 224,
+            1536 => 184,
+            _ => 150,
+        };
+        let pane = views.visible_child().unwrap();
+        let cover = descendants(&pane)
+            .into_iter()
+            .find(|widget| widget.has_css_class("library-cover") && widget.is_mapped())
+            .unwrap();
+        assert_eq!(cover.width(), expected, "Discover cover at {width} px");
+        assert_eq!(cover.height(), expected, "Discover cover at {width} px");
         eprintln!(
             "Discover {label}: {}×{} logical, scale {}",
             window.width(),
@@ -2424,10 +2439,24 @@ fn check_album_track_filter(
             .contains("Partial track search")
     );
     save("frosted-albums-track-filter");
+    let grid = shell
+        .albums_page
+        .borrow()
+        .widget()
+        .child()
+        .and_downcast::<gtk4::GridView>()
+        .unwrap();
+    let model = grid.model().unwrap();
+    let match_item = model.item(0).unwrap();
     shell.stack.set_visible_child_name("tracks");
+    shell.filter_entry.set_text("north");
     shell.stack.set_visible_child_name("albums");
     assert_eq!(shell.filter_entry.text(), "solstice");
     assert_eq!(scope.selected(), 3);
+    assert_eq!(model.item(0).as_ref(), Some(&match_item));
+    shell.stack.set_visible_child_name("tracks");
+    shell.filter_entry.set_text("");
+    shell.stack.set_visible_child_name("albums");
     shell.filter_entry.set_text("");
     scope.set_selected(0);
     shell.albums_page.borrow().load(albums.to_vec());

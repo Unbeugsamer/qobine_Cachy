@@ -648,6 +648,13 @@ pub(super) fn set_fixture_layout(
 }
 
 #[cfg(test)]
+pub(super) fn set_fixture_automatic_album_size(appearance: &Appearance) {
+    let mut settings = appearance.settings.borrow().clone();
+    settings.library_sizes.album = SizePreset::Automatic;
+    appearance.apply(settings);
+}
+
+#[cfg(test)]
 pub(super) fn set_fixture_colors(
     appearance: &Appearance,
     color: ColorMode,

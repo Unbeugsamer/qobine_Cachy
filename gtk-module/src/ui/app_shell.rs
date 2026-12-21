@@ -296,7 +296,7 @@ impl AppShell {
 
         let queries = Rc::new(RefCell::new(HashMap::<String, String>::new()));
         filter_entry.connect_stop_search(|entry| entry.set_text(""));
-        filter_entry.connect_changed({
+        let filter_changed = filter_entry.connect_changed({
             let stack = stack.downgrade();
             let queries = queries.clone();
             let albums_page = albums_page.clone();
@@ -542,7 +542,10 @@ impl AppShell {
                     let label = format!("Filter {}", title.to_lowercase());
                     filter_entry.set_placeholder_text(Some(&format!("{label}…")));
                     filter_entry.update_property(&[gtk4::accessible::Property::Label(&label)]);
+                    // Restoring an existing query must leave its grid model and scroll position intact.
+                    filter_entry.block_signal(&filter_changed);
                     filter_entry.set_text(&query);
+                    filter_entry.unblock_signal(&filter_changed);
                 }
                 let row = navigation::destination_row(&sidebar, &name);
                 if sidebar.selected_row() != row {
