@@ -254,6 +254,10 @@ impl Appearance {
         }
     }
 
+    pub(super) fn window(&self) -> Option<adw::ApplicationWindow> {
+        self.window.upgrade()
+    }
+
     pub(super) fn bind_workspace(&self, listener: impl Fn(WorkspaceLayout) + 'static) {
         listener(self.workspace_layout.get());
         self.workspace_listeners

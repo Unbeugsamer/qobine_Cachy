@@ -419,10 +419,8 @@ impl AppShell {
         let workspace = adw::ToolbarView::new();
         workspace.add_css_class("app-chrome");
         workspace.add_top_bar(&global.widget);
-        workspace.set_content(Some(&super::fusion::chrome::workspace(
-            &split_view,
-            appearance,
-        )));
+        workspace.set_content(Some(&split_view));
+        super::fusion::chrome::align_workspace(&split_view, appearance);
         super::fusion::chrome::overlay(&workspace, &split_view);
 
         header_surface.add_css_class("library-header-surface");

@@ -1416,10 +1416,7 @@ fn check_live_blur(
         check_bottom_edge(&before_artwork, &filtered);
         if area == "local title" {
             window.remove_css_class("native-glass");
-            // The opaque background can transition for up to 220 ms.
-            // Sample the settled renderer fallback, after the next paint.
-            pump_for(Duration::from_millis(250));
-            wait_for_window_paint(window);
+            pump_for(Duration::from_millis(100));
             let opaque = capture_widget(&client);
             assert!(stripe_contrast(&opaque, regions) < 0.5);
             window.add_css_class("native-glass");

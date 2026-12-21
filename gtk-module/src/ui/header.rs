@@ -131,7 +131,6 @@ pub(super) fn section_title(text: &str) -> gtk::Label {
 }
 
 pub(super) fn detail_bar(toolbar: &adw::ToolbarView) -> adw::HeaderBar {
-    toolbar.add_css_class("detail-toolbar");
     let bar = adw::HeaderBar::builder()
         .css_classes(["design-toolbar"])
         .build();

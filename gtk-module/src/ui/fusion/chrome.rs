@@ -124,25 +124,44 @@ pub(in crate::ui) fn sidebar(
     slot
 }
 
-pub(in crate::ui) fn workspace(
+pub(in crate::ui) fn align_workspace(
     split: &adw::NavigationSplitView,
     appearance: &crate::ui::appearance::Appearance,
-) -> adw::Clamp {
-    let frame = adw::Clamp::builder().child(split).build();
-    appearance.bind_workspace(glib::clone!(
+) {
+    let Some(window) = appearance.window() else {
+        return;
+    };
+    let update = glib::clone!(
         #[weak]
-        frame,
-        move |layout| {
-            let maximum = if layout.header == crate::ui::design::HeaderLayout::Fusion {
-                2720
+        split,
+        #[weak]
+        window,
+        move |width: i32| {
+            let inset = if window.has_css_class("fusion-style") {
+                width.saturating_sub(2720).max(0) / 2
             } else {
-                i32::MAX
+                0
             };
-            frame.set_maximum_size(maximum);
-            frame.set_tightening_threshold(maximum);
+            if inset != split.margin_start() {
+                split.set_margin_start(inset);
+                split.set_margin_end(inset);
+            }
         }
-    ));
-    frame
+    );
+    window.connect_css_classes_notify({
+        let update = update.clone();
+        move |window| update(window.width())
+    });
+    let connect_surface = move |window: &adw::ApplicationWindow| {
+        if let Some(surface) = window.surface() {
+            let update = update.clone();
+            surface.connect_layout(move |_, width, _| update(width));
+        }
+    };
+    if window.is_realized() {
+        connect_surface(&window);
+    }
+    window.connect_realize(connect_surface);
 }
 
 /// The global chrome overlays the live pane only while glass is on. The
