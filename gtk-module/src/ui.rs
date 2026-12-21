@@ -94,7 +94,8 @@ fn album_tile(album: &AlbumSimple, discover: bool) -> adw::Bin {
             let title = title.downgrade();
             move |window| {
                 if let Some(title) = title.upgrade() {
-                    let wrap = window.has_css_class("frosted-style");
+                    let wrap = window.has_css_class("frosted-style")
+                        && !window.has_css_class("viewport-shelves");
                     title.set_wrap(wrap);
                     title.set_yalign(if wrap { 0.0 } else { 0.5 });
                     title.set_wrap_mode(gtk::pango::WrapMode::WordChar);

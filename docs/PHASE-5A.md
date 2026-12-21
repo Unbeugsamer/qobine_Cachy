@@ -1,5 +1,12 @@
 # Phase 5A · Frosted / Floating Glass
 
+## Eigenständiges Profil Frosted Fusion
+
+`frosted` bleibt die bisherige stabile Referenz. `frosted-fusion` ist
+die separate Option für eine native Umsetzung nach HTML-Referenz 1.2.
+Die bisherige Konsolidierung dokumentiert die gemeinsame Ausgangsbasis.
+[Architektur, Sichtvergleich und Abnahme](FROSTED-FUSION.md)
+
 ## Designkonsolidierung nach Referenz 1.2
 
 Die gemeinsame native Gestaltung für Discover, Bibliothek, Details,

@@ -26,6 +26,7 @@ const STRONG_EFFECTS_CLASS: &str = "design-effects-strong";
 struct ActiveStyle {
     id: String,
     css_class: String,
+    material_class: Option<&'static str>,
     provider: Option<gtk::CssProvider>,
 }
 
@@ -171,6 +172,20 @@ impl Appearance {
             appearance,
             move |_| appearance.set_rotation_running(false)
         ));
+        for property in ["default-width", "default-height"] {
+            window.connect_notify_local(
+                Some(property),
+                glib::clone!(
+                    #[weak]
+                    appearance,
+                    move |window, _| {
+                        let settings = appearance.settings.borrow();
+                        let profile = appearance.registry.resolve(&settings.profile_id);
+                        appearance.update_navigation(window, profile, &settings);
+                    }
+                ),
+            );
+        }
         let weak = Rc::downgrade(&appearance);
         let dark = manager.connect_dark_notify(move |manager| {
             if let Some(appearance) = weak.upgrade()
@@ -377,10 +392,14 @@ impl Appearance {
         let style = ActiveStyle {
             id: profile.id.to_string(),
             css_class: profile.css_class.to_string(),
+            material_class: profile.material_class,
             provider,
         };
         if let Some(previous) = self.active_style.replace(Some(style)) {
             window.remove_css_class(&previous.css_class);
+            if let Some(material) = previous.material_class {
+                window.remove_css_class(material);
+            }
             if let Some(provider) = previous.provider {
                 gtk::style_context_remove_provider_for_display(&self.display, &provider);
             }
@@ -398,6 +417,9 @@ impl Appearance {
             );
         }
         window.add_css_class(&profile.css_class);
+        if let Some(material) = profile.material_class {
+            window.add_css_class(material);
+        }
         profile
     }
 
@@ -408,6 +430,32 @@ impl Appearance {
             .push(Box::new(listener));
     }
 
+    fn update_navigation(
+        &self,
+        window: &adw::ApplicationWindow,
+        profile: &DesignProfile,
+        settings: &Settings,
+    ) {
+        let adaptive = profile.workspace.navigation == design::NavigationLayout::AdaptiveDock;
+        let narrow = adaptive && (window.default_width() <= 900 || window.default_height() <= 560);
+        set_class(window, "narrow-dock", narrow);
+        set_class(
+            window,
+            "wide-dock",
+            adaptive && window.default_width() >= 1440 && !narrow,
+        );
+        let navigation = if narrow {
+            NavigationMode::Compact
+        } else {
+            settings.navigation.unwrap_or(profile.navigation_default)
+        };
+        if self.navigation.replace(navigation) != navigation {
+            for listener in self.navigation_listeners.borrow().iter() {
+                listener(navigation);
+            }
+        }
+    }
+
     fn apply(&self, mut settings: Settings) {
         let Some(window) = self.window.upgrade() else {
             return;
@@ -416,7 +464,12 @@ impl Appearance {
         set_class(
             &window,
             "editorial-layout",
-            profile.workspace.header == design::HeaderLayout::Editorial,
+            profile.workspace.header.is_editorial(),
+        );
+        set_class(
+            &window,
+            "viewport-shelves",
+            profile.workspace.shelves == design::ShelfLayout::FillViewport,
         );
         let mode = profile.color_mode.resolve(settings.color_mode);
         let density = profile.density.resolve(settings.density);
@@ -469,12 +522,7 @@ impl Appearance {
         if settings.profile_id != profile.id {
             profile.id.as_ref().clone_into(&mut settings.profile_id);
         }
-        let navigation = settings.navigation.unwrap_or(profile.navigation_default);
-        if self.navigation.replace(navigation) != navigation {
-            for listener in self.navigation_listeners.borrow().iter() {
-                listener(navigation);
-            }
-        }
+        self.update_navigation(&window, profile, &settings);
         let layout = profile.player_layout(settings.player_size);
         for (key, preset) in settings.library_sizes.entries() {
             for (known, id, _) in SizePreset::VALUES.into_iter().skip(1) {
@@ -975,10 +1023,11 @@ mod tests {
         assert_eq!(layout_changes.get(), 1);
         assert_eq!(Settings::load(&appearance.path), settings);
         let profiles = profile.model().and_downcast::<gtk::StringList>().unwrap();
-        assert_eq!(profiles.n_items(), 3);
+        assert_eq!(profiles.n_items(), 4);
         assert_eq!(profiles.string(0).as_deref(), Some("Classic"));
         assert_eq!(profiles.string(1).as_deref(), Some("Original"));
         assert_eq!(profiles.string(2).as_deref(), Some("Frosted"));
+        assert_eq!(profiles.string(3).as_deref(), Some("Frosted Fusion"));
         assert_eq!(profile.selected(), 0);
 
         profile.set_selected(2);
@@ -1018,13 +1067,22 @@ mod tests {
         assert!(!rotation.is_sensitive() && !period_row.is_sensitive());
         motion.set_selected(3);
         let stored = Settings::load(&appearance.path);
+        assert_eq!(stored.profile_id, design::FROSTED_ID);
         assert_eq!(stored.glass(), (false, design::GLASS_HIGH));
         assert_eq!(stored.motion, Some(Motion::Enhanced));
+        profile.set_selected(3);
+        assert!(window.has_css_class("fusion-style"));
+        assert!(window.has_css_class("frosted-style"));
+        let mut fusion = stored.clone();
+        design::FUSION_ID.clone_into(&mut fusion.profile_id);
+        assert_eq!(Settings::load(&appearance.path), fusion);
         profile.set_selected(0);
         assert!(!glass.is_visible());
         assert!(!rotation.is_visible() && !period_row.is_visible());
         assert!(!motion.is_visible());
         profile.set_selected(2);
+        assert!(!window.has_css_class("fusion-style"));
+        assert_eq!(Settings::load(&appearance.path), stored);
         assert!(!glass.is_active());
         assert_eq!(motion.selected(), 3);
         profile.set_selected(0);
@@ -1113,18 +1171,25 @@ mod tests {
             commands.try_recv(),
             Err(tokio::sync::broadcast::error::TryRecvError::Empty)
         ));
-        profile.set_selected(1);
-        let reopened = adw::ApplicationWindow::builder().build();
-        let restored = Appearance::install_at(&reopened, appearance.path.clone());
-        assert!(reopened.has_css_class("original-style"));
-        assert_eq!(
-            combo(restored.preferences()[0].upcast_ref(), "Design profile")
-                .unwrap()
-                .selected(),
-            1,
-        );
-        drop(restored);
-        reopened.close();
+        for (index, css) in [
+            (1, "original-style"),
+            (2, "frosted-style"),
+            (3, "fusion-style"),
+        ] {
+            profile.set_selected(index);
+            let reopened = adw::ApplicationWindow::builder().build();
+            let restored = Appearance::install_at(&reopened, appearance.path.clone());
+            assert!(reopened.has_css_class(css));
+            assert_eq!(reopened.has_css_class("fusion-style"), index == 3);
+            assert_eq!(
+                combo(restored.preferences()[0].upcast_ref(), "Design profile")
+                    .unwrap()
+                    .selected(),
+                index,
+            );
+            drop(restored);
+            reopened.close();
+        }
         profile.set_selected(0);
 
         settings.profile_id = "invalid-profile".to_owned();

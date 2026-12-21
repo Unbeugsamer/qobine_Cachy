@@ -93,29 +93,34 @@ pub(super) fn sidebar(
         labels.push(label.downgrade());
     }
 
-    let sizing = Rc::new(Cell::new((false, false)));
+    let sizing = Rc::new(Cell::new((NavigationLayout::Sidebar, false)));
     let default_fraction = split.sidebar_width_fraction();
     let update_width = {
         let split = split.downgrade();
         let sizing = sizing.clone();
         move || {
             if let Some(split) = split.upgrade() {
-                let (dock, compact) = sizing.get();
+                let (layout, compact) = sizing.get();
                 // Only Standard Frosted uses the extra room. The split view
                 // interpolates within its existing allocation.
-                let responsive = dock && !compact;
+                let responsive = layout.is_dock() && !compact;
+                let adaptive = layout == NavigationLayout::AdaptiveDock;
                 split.set_min_sidebar_width(0.0);
                 split.set_max_sidebar_width(if compact {
                     56.0
+                } else if adaptive {
+                    260.0
                 } else if responsive {
                     frosted::DOCK_WIDE_WIDTH
                 } else {
                     192.0
                 });
                 if responsive {
-                    split.set_min_sidebar_width(frosted::DOCK_WIDTH);
+                    split.set_min_sidebar_width(if adaptive { 154.0 } else { frosted::DOCK_WIDTH });
                 }
-                split.set_sidebar_width_fraction(if responsive {
+                split.set_sidebar_width_fraction(if adaptive && !compact {
+                    0.15
+                } else if responsive {
                     frosted::DOCK_WIDTH_FRACTION
                 } else {
                     default_fraction
@@ -129,8 +134,8 @@ pub(super) fn sidebar(
         let list = list.downgrade();
         let labels = labels.clone();
         move |layout| {
-            let dock = layout.navigation == NavigationLayout::Dock;
-            sizing.set((dock, sizing.get().1));
+            let dock = layout.navigation.is_dock();
+            sizing.set((layout.navigation, sizing.get().1));
             update_width();
             if let Some(list) = list.upgrade() {
                 for (name, _, _) in DESTINATIONS {

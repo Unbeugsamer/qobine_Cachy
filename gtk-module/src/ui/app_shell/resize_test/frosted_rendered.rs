@@ -1,5 +1,8 @@
 use controls_module::models::{PlaylistSimple, Track};
 
+mod fusion;
+pub(super) use fusion::exercise_fusion;
+
 use super::{rendered::*, *};
 use crate::ui::{
     DetailPage,

@@ -1,6 +1,15 @@
 # Changelog
 
-## Unveröffentlicht · Frosted Fusion 1.2
+## Unveröffentlicht · Frosted Fusion als eigenes Profil
+
+- Frosted Fusion ist zusätzlich zu Classic, Original und Frosted
+  auswählbar. Bestehende Profil-IDs behalten ihre Bedeutung.
+- Discover passt automatische Kartenbreiten an den sichtbaren Bereich
+  an. Bis zu sechs Albumcover und vier Playlistbanner erscheinen
+  vollständig. Fusion verwendet einen adaptiven Dockmodus und einen
+  breiteren Suchkopf mit Kontoaktion.
+
+## Unveröffentlicht · Frosted-Konsolidierung nach Referenz 1.2
 
 - Gemeinsame Frosted-Materialwerte und adaptive Werkzeugzeilen für
   Discover und Bibliothek. Der Kopf wird beim Scrollen zur Glasfläche.

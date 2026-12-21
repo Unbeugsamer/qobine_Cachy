@@ -163,6 +163,7 @@ impl DiscoverPage {
             &self.on_open_playlist,
             build_editorial_playlist_tile,
         );
+        row.add_css_class("discover-banner-shelf");
         self.selection_playlists.append(&build_shelf(
             &heading("Playlists", "title-2"),
             &row,

@@ -153,6 +153,7 @@ pub(super) struct GlobalHeader {
     pub bar: adw::HeaderBar,
     entries: gtk::Stack,
     back: gtk::Button,
+    account: gtk::Button,
 }
 
 impl GlobalHeader {
@@ -214,7 +215,13 @@ impl GlobalHeader {
         )]);
         bar.pack_start(&back);
         bar.pack_start(&brand);
-        bar.pack_end(&toolbar_actions());
+        let (actions, account) = account_actions();
+        bar.pack_end(&actions);
+        appearance.bind_workspace(glib::clone!(
+            #[weak]
+            account,
+            move |layout| account.set_visible(layout.header == HeaderLayout::WideEditorial)
+        ));
         for (page, id) in pages.into_iter().zip(["launcher", "catalog", "library"]) {
             let slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
             entries.add_named(&slot, Some(id));
@@ -227,12 +234,10 @@ impl GlobalHeader {
                 else {
                     return;
                 };
-                let editorial = layout.header == HeaderLayout::Editorial;
+                let editorial = layout.header.is_editorial();
                 if editorial && let Some(clamp) = page.title_widget().and_downcast::<adw::Clamp>() {
                     page.set_title_widget(gtk::Widget::NONE);
                     clamp.set_hexpand(true);
-                    clamp.set_maximum_size(410);
-                    clamp.set_tightening_threshold(300);
                     slot.append(&clamp);
                 } else if !editorial
                     && let Some(clamp) = slot.first_child().and_downcast::<adw::Clamp>()
@@ -244,11 +249,27 @@ impl GlobalHeader {
                     clamp.set_tightening_threshold(if launcher { 360 } else { i32::MAX });
                     page.set_title_widget(Some(&clamp));
                 }
+                if editorial && let Some(clamp) = slot.first_child().and_downcast::<adw::Clamp>() {
+                    let wide = layout.header == HeaderLayout::WideEditorial;
+                    clamp.set_maximum_size(if wide { 640 } else { 410 });
+                    clamp.set_tightening_threshold(if wide { 340 } else { 300 });
+                }
                 page.set_visible(!editorial);
                 bar.set_visible(editorial);
             });
         }
-        Self { bar, entries, back }
+        Self {
+            bar,
+            entries,
+            back,
+            account,
+        }
+    }
+
+    pub fn set_account_status(&self, label: &str) {
+        self.account.set_tooltip_text(Some(label));
+        self.account
+            .update_property(&[gtk::accessible::Property::Label(label)]);
     }
 
     pub fn follow(

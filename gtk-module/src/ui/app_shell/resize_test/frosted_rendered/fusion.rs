@@ -1,0 +1,297 @@
+use super::*;
+use crate::ui::design::FUSION_ID;
+
+pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
+    window: &adw::ApplicationWindow,
+    appearance: &Appearance,
+    shell: &AppShell,
+    player: &NowPlayingBar,
+) {
+    let save = |name: &str| {
+        if let Some(output) = capture_directory(name) {
+            save_window_capture(window, &output.join(format!("{name}.png")));
+        }
+    };
+    let initial = (window.width().max(640), window.height().max(500));
+    let albums = fixture_albums();
+    let playlists: Vec<_> = (1..=8)
+        .map(|id| PlaylistSimple {
+            id,
+            title: [
+                "Indie Focus",
+                "Electronic Pulse",
+                "Jazz Classics",
+                "Modern Piano",
+                "Heatwave",
+                "City After Dark",
+                "Low Tide",
+                "Quiet Current",
+            ][usize::try_from(id - 1).unwrap()]
+            .into(),
+            ..Default::default()
+        })
+        .collect();
+    let mut tracks = Tracklist::default();
+    for track in fixture_tracks() {
+        tracks.push_track(track);
+    }
+    tracks.skip_to_track(0);
+    player.update(&tracks);
+    shell.tracklist_updated(&tracks);
+    player.update_progress(&Duration::from_secs(67));
+    shell.albums_page.borrow().load(albums.clone());
+    shell.waiting_label.set_visible(false);
+    shell.favorite_tracks_page.load(
+        tracks
+            .queue()
+            .into_iter()
+            .map(|item| item.track.clone())
+            .collect(),
+        &[],
+    );
+    shell.stack.set_visible_child_name("discover");
+    shell
+        .discover_page
+        .fixture_sections(&albums[..16], &playlists);
+    shell.discover_page.fixture_dashboard(&albums[..16]);
+    let views = shell.discover_page.view_stack();
+    views.set_visible_child_name("discover-selection");
+    let artwork: Vec<_> = (0..8).map(fixture_art).collect();
+    let paint = || {
+        let view = views.visible_child().unwrap();
+        for (index, picture) in descendants(&view)
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk4::Picture>().ok())
+            .enumerate()
+        {
+            picture.set_paintable(Some(&artwork[index % artwork.len()]));
+        }
+        for (index, banner) in descendants(&view)
+            .into_iter()
+            .filter(|widget| widget.has_css_class("discover-playlist-artwork"))
+            .enumerate()
+        {
+            if let Some(picture) = banner.last_child().and_downcast::<gtk4::Picture>() {
+                picture.set_paintable(Some(&fixture_art_sized(index, 255, 100)));
+            }
+        }
+    };
+    paint();
+
+    let select = |profile| {
+        set_fixture_layout(
+            appearance,
+            profile,
+            NavigationMode::Standard,
+            PlayerSize::Standard,
+            false,
+        );
+        set_fixture_automatic_album_size(appearance);
+        set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Strong);
+        set_fixture_material(appearance, 48, Motion::Normal);
+        set_fixture_accent(appearance, Some(gdk::RGBA::parse("#8ffada").unwrap()));
+        set_fixture_cover(player, &artwork[0]);
+        wait_for_window_paint(window);
+    };
+    select(FROSTED_ID);
+    let tabs = widgets_with_class(window, "discover-tabs").remove(0);
+    let roots = Rc::new(Cell::new(0));
+    let handler = tabs.connect_root_notify({
+        let roots = roots.clone();
+        move |_| roots.set(roots.get() + 1)
+    });
+    let large_screen = std::env::var_os("QOBINE_FUSION_WIDE").is_some();
+    for (width, height) in [
+        (640, 500),
+        (1280, 720),
+        (1536, 864),
+        (1920, 1080),
+        (2560, 1440),
+    ] {
+        if width > 1920 && !large_screen {
+            continue;
+        }
+        resize_fixture(window, width, height);
+        let pane = views
+            .visible_child()
+            .and_downcast::<gtk4::ScrolledWindow>()
+            .unwrap();
+        for profile in [FROSTED_ID, FUSION_ID] {
+            select(profile);
+            assert!(window.has_css_class("frosted-style"));
+            assert_eq!(window.has_css_class("fusion-style"), profile == FUSION_ID);
+            pane.vadjustment().set_value(pane.vadjustment().lower());
+            wait_for_window_paint(window);
+            assert_mapped_in(&tabs, window);
+            let banner = probe_shelf(
+                window,
+                "discover-banner-shelf",
+                profile == FUSION_ID,
+                240,
+                4,
+            );
+            let album = probe_shelf(window, "discover-album-shelf", profile == FUSION_ID, 160, 6);
+            let compact = !widgets_with_class(window, "navigation-heading")
+                .iter()
+                .any(|widget| widget.is_mapped());
+            assert_eq!(compact, profile == FUSION_ID && width <= 900);
+            eprintln!(
+                "Fusion comparison: {profile} requested {width}x{height}, allocated {}x{}, scale {}, albums {album:?}, banners {banner:?}",
+                window.width(),
+                window.height(),
+                window.scale_factor(),
+            );
+            save(&format!("{profile}-selection-{width}"));
+        }
+    }
+    assert_eq!(roots.get(), 0);
+    tabs.disconnect(handler);
+
+    resize_fixture(window, 1280, 720);
+    let pane = views
+        .visible_child()
+        .and_downcast::<gtk4::ScrolledWindow>()
+        .unwrap();
+    let scroll = pane.vadjustment();
+    for profile in [FROSTED_ID, FUSION_ID] {
+        select(profile);
+        pump_for(Duration::from_millis(250));
+        measure_scroll(window, &scroll, profile);
+    }
+    record_motion_steps(window, "fusion-scroll", |step| {
+        let fraction = f64::from(step) / 12.0;
+        scroll.set_value(scroll.lower() + (scroll.upper() - scroll.page_size()) * fraction);
+    });
+    save("fusion-scrolled");
+    scroll.set_value(scroll.lower());
+    let previous_tab_allocation = tabs.compute_bounds(window).unwrap();
+    for (view, name) in [
+        ("discover-home", "fusion-home"),
+        ("discover-for-you", "fusion-for-you"),
+    ] {
+        if view == "discover-home" {
+            record_motion(window, "fusion-tabs", || views.set_visible_child_name(view));
+        } else {
+            views.set_visible_child_name(view);
+        }
+        paint();
+        wait_for_window_paint(window);
+        assert_eq!(
+            tabs.compute_bounds(window).unwrap(),
+            previous_tab_allocation
+        );
+        save(name);
+    }
+
+    shell.stack.set_visible_child_name("albums");
+    wait_for_window_paint(window);
+    for (index, picture) in descendants(shell.albums_page.borrow().widget().upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk4::Picture>().ok())
+        .enumerate()
+    {
+        picture.set_paintable(Some(&artwork[index % artwork.len()]));
+    }
+    wait_for_window_paint(window);
+    save("fusion-albums");
+    shell.stack.set_visible_child_name("tracks");
+    wait_for_window_paint(window);
+    paint_track_rows(window);
+    save("fusion-favorites");
+    if capture_directory("fusion-stage").is_some() {
+        WidgetExt::activate_action(window, "win.player-fullscreen", None).unwrap();
+        wait_for("Fusion Now Playing opens", || !shell.widget().is_mapped());
+        save("fusion-stage");
+        WidgetExt::activate_action(window, "win.leave-player-fullscreen", None).unwrap();
+        wait_for("Fusion returns from Now Playing", || {
+            shell.widget().is_mapped()
+        });
+    }
+    for (id, css) in [
+        (CLASSIC_ID, "plasma-style"),
+        (ORIGINAL_ID, "original-style"),
+    ] {
+        select(id);
+        assert!(window.has_css_class(css));
+        assert!(!window.has_css_class("fusion-style"));
+        assert!(!window.has_css_class("frosted-style"));
+    }
+    select(FROSTED_ID);
+    assert!(!window.has_css_class("fusion-style"));
+    resize_fixture(window, initial.0, initial.1);
+}
+
+fn probe_shelf(
+    window: &adw::ApplicationWindow,
+    class: &str,
+    fluid: bool,
+    minimum: i32,
+    cap: i32,
+) -> (usize, i32) {
+    let shelf = widgets_with_class(window, class)
+        .remove(0)
+        .downcast::<gtk4::ScrolledWindow>()
+        .unwrap();
+    let viewport = shelf.child().and_downcast::<gtk4::Viewport>().unwrap();
+    let row = viewport.child().unwrap();
+    shelf.hadjustment().set_value(0.0);
+    wait_for_window_paint(window);
+    let width: f32 = num_traits::cast(viewport.width()).unwrap();
+    let cards: Vec<_> = std::iter::successors(row.first_child(), gtk4::Widget::next_sibling)
+        .filter_map(|card| card.compute_bounds(&viewport))
+        .collect();
+    let visible: Vec<_> = cards.iter().filter(|bounds| bounds.x() < width).collect();
+    let first = *visible.first().unwrap();
+    if fluid {
+        let expected = ((viewport.width() + 16) / minimum).clamp(1, cap);
+        assert_eq!(
+            i32::try_from(visible.len()).unwrap(),
+            expected,
+            "{class}: {visible:?}"
+        );
+        assert!(first.x().abs() <= 1.0, "{class}: {first:?}");
+        for card in &visible {
+            assert!(
+                card.x() + card.width() <= width + 1.0,
+                "{class}: {card:?}, viewport {width}"
+            );
+            assert!(card.width() == first.width());
+        }
+    }
+    (visible.len(), num_traits::cast(first.width()).unwrap())
+}
+
+fn measure_scroll(window: &adw::ApplicationWindow, adjustment: &gtk4::Adjustment, profile: &str) {
+    let clock = window.frame_clock().unwrap();
+    let frames = Rc::new(RefCell::new(Vec::new()));
+    let handler = clock.connect_after_paint({
+        let frames = frames.clone();
+        move |clock| frames.borrow_mut().push(clock.frame_time())
+    });
+    let before = cpu_ticks("/proc/self/stat");
+    let range = adjustment.upper() - adjustment.page_size();
+    for fraction in (0..=18).chain((0..18).rev()) {
+        adjustment.set_value(range * f64::from(fraction) / 18.0);
+        pump_for(Duration::from_millis(17));
+    }
+    clock.disconnect(handler);
+    let mut intervals: Vec<_> = frames
+        .borrow()
+        .windows(2)
+        .map(|pair| pair[1] - pair[0])
+        .collect();
+    intervals.sort_unstable();
+    let median = intervals.get(intervals.len() / 2);
+    let cpu = cpu_ticks("/proc/self/stat")
+        .zip(before)
+        .map(|(after, before)| after - before);
+    let memory = std::fs::read_to_string("/proc/self/smaps_rollup").unwrap_or_default();
+    let pss = memory
+        .lines()
+        .find(|line| line.starts_with("Pss:"))
+        .unwrap_or_default();
+    eprintln!(
+        "Fusion scroll: {profile}, {} frames, median {median:?} µs, CPU {cpu:?} ticks, {pss}",
+        frames.borrow().len(),
+    );
+}

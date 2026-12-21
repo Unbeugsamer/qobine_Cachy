@@ -356,7 +356,7 @@ impl DiscoverPage {
             else {
                 return;
             };
-            let (from, to) = if layout.header == super::design::HeaderLayout::Editorial {
+            let (from, to) = if layout.header.is_editorial() {
                 (&host, &tools)
             } else {
                 (&tools, &host)
@@ -700,6 +700,7 @@ impl DiscoverPage {
         }
         let row = gtk::ScrolledWindow::builder()
             .vscrollbar_policy(gtk::PolicyType::Never)
+            .css_classes(["discover-shortcut-shelf"])
             .child(&cards)
             .build();
         add_shelf(parent, title, id, &row, None);
@@ -737,6 +738,7 @@ impl DiscoverPage {
         }
         let row = gtk::ScrolledWindow::builder()
             .vscrollbar_policy(gtk::PolicyType::Never)
+            .css_classes(["discover-portrait-shelf"])
             .child(&portraits)
             .build();
         add_shelf(parent, title, id, &row, source);
@@ -911,6 +913,7 @@ impl DiscoverPage {
     ) {
         let editorial = Editorial {
             new_releases: albums.to_vec(),
+            ideal_discography: albums.iter().rev().take(6).cloned().collect(),
             ..Default::default()
         };
         self.catalog.replace(Some(editorial.clone()));

@@ -626,3 +626,21 @@ aus. Für visuelle Prüfungen lässt sich beim manuellen Start zusätzlich
   x86_64-Testlaufzeit. Visuelle Abweichungen und Plattformgrenzen
   sind im [Konsolidierungsbericht](../docs/FROSTED-FUSION-CONSOLIDATION.md)
   dokumentiert.
+
+## Eigenständiges Profil Frosted Fusion
+
+- Profile Classic, Original, Frosted und Frosted Fusion wechseln und
+  erneut öffnen. Die gespeicherten IDs `frosted` und `frosted-fusion`
+  müssen getrennt gelesen werden. Gespeicherte Einzeloptionen bleiben
+  bei der Wiederauswahl wirksam.
+- In Discover bei 640 × 500 und bis 2560 × 1440 logischen Pixeln die
+  sichtbaren Album- und Bannerkarten zählen. Die erste Karte liegt am
+  Anfang der Reihe, alle sichtbaren Karten der Ausgangsposition sind
+  vollständig und horizontale Aktionen navigieren zu weiteren Titeln.
+  Temporäres Kompaktdock, Kontextfilter und fokussierbare
+  Kontoaktion sind auch beim Resize erreichbar.
+- Die Vergleichsfixture verwendet für beide Profile dieselben
+  synthetischen Inhalte und misst Scrollintervalle, CPU-Ticks und PSS.
+  Software-Rendering und reale Hardwaremessungen werden getrennt
+  ausgewertet. Details und visuelle Ergebnisse stehen im
+  [Fusion-Bericht](../docs/FROSTED-FUSION.md).

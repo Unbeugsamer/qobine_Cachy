@@ -7,6 +7,8 @@ use gtk::{gdk, glib, prelude::*};
 use gtk4 as gtk;
 use libadwaita::{self as adw, prelude::AnimationExt};
 
+mod sizing;
+
 pub(super) fn build_shelf(
     label: &gtk::Label,
     shelf: &gtk::ScrolledWindow,
@@ -19,6 +21,7 @@ pub(super) fn build_shelf(
     // Allocate the rail below the viewport with the same adjustment.
     shelf.set_hscrollbar_policy(gtk::PolicyType::External);
     shelf.set_propagate_natural_height(true);
+    sizing::bind(shelf);
     let rail = gtk::Scrollbar::new(gtk::Orientation::Horizontal, Some(&shelf.hadjustment()));
     rail.update_property(&[gtk::accessible::Property::Label(
         "Scroll music row horizontally",

@@ -4,6 +4,7 @@ pub(super) const INTERFACE_VERSION: u16 = 1;
 pub(super) const CLASSIC_ID: &str = "classic";
 pub(super) const ORIGINAL_ID: &str = "original";
 pub(super) const FROSTED_ID: &str = "frosted";
+pub(super) const FUSION_ID: &str = "frosted-fusion";
 pub(super) const COMPACT_CLASS: &str = "compact";
 pub(super) const AMOLED_CLASS: &str = "amoled";
 
@@ -189,6 +190,13 @@ pub(super) enum NavigationLayout {
     #[default]
     Sidebar,
     Dock,
+    AdaptiveDock,
+}
+
+impl NavigationLayout {
+    pub(super) const fn is_dock(self) -> bool {
+        matches!(self, Self::Dock | Self::AdaptiveDock)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -203,6 +211,13 @@ pub(super) enum HeaderLayout {
     #[default]
     Page,
     Editorial,
+    WideEditorial,
+}
+
+impl HeaderLayout {
+    pub(super) const fn is_editorial(self) -> bool {
+        matches!(self, Self::Editorial | Self::WideEditorial)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -211,6 +226,14 @@ pub(super) struct WorkspaceLayout {
     pub(super) navigation: NavigationLayout,
     pub(super) collection: CollectionLayout,
     pub(super) icons: IconSet,
+    pub(super) shelves: ShelfLayout,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum ShelfLayout {
+    #[default]
+    Fixed,
+    FillViewport,
 }
 
 const INTEGRATED_WORKSPACE: WorkspaceLayout = WorkspaceLayout {
@@ -218,6 +241,7 @@ const INTEGRATED_WORKSPACE: WorkspaceLayout = WorkspaceLayout {
     navigation: NavigationLayout::Sidebar,
     collection: CollectionLayout::Tiles,
     icons: IconSet::System,
+    shelves: ShelfLayout::Fixed,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -249,6 +273,7 @@ pub(super) struct DesignProfile {
     pub(super) workspace: WorkspaceLayout,
     pub(super) player: PlayerLayout,
     pub(super) css_class: Cow<'static, str>,
+    pub(super) material_class: Option<&'static str>,
     pub(super) stylesheet: Option<Cow<'static, str>>,
 }
 
@@ -258,6 +283,7 @@ impl DesignProfile {
             && self.revision > 0
             && valid_id(&self.id)
             && valid_id(&self.css_class)
+            && self.material_class.is_none_or(valid_id)
             && [&self.name, &self.description, &self.author]
                 .into_iter()
                 .all(|text| !text.trim().is_empty())
@@ -340,6 +366,7 @@ pub(super) static ORIGINAL: DesignProfile = DesignProfile {
     workspace: INTEGRATED_WORKSPACE,
     player: ORIGINAL_PLAYER,
     css_class: Cow::Borrowed("original-style"),
+    material_class: None,
     stylesheet: None,
 };
 
@@ -365,10 +392,11 @@ pub(super) static DEFAULT_PROFILE: DesignProfile = DesignProfile {
         ..ORIGINAL_PLAYER
     },
     css_class: Cow::Borrowed("plasma-style"),
+    material_class: None,
     stylesheet: Some(Cow::Borrowed(include_str!("appearance/plasma.css"))),
 };
 
-static FROSTED: DesignProfile = DesignProfile {
+const FROSTED: DesignProfile = DesignProfile {
     id: Cow::Borrowed(FROSTED_ID),
     name: Cow::Borrowed("Frosted"),
     description: Cow::Borrowed("Floating panels, open library and cover colours"),
@@ -395,6 +423,7 @@ static FROSTED: DesignProfile = DesignProfile {
         navigation: NavigationLayout::Dock,
         collection: CollectionLayout::Gallery,
         icons: IconSet::Frosted,
+        shelves: ShelfLayout::Fixed,
     },
     player: PlayerLayout {
         timeline: TimelinePlacement::WithTransport,
@@ -405,6 +434,7 @@ static FROSTED: DesignProfile = DesignProfile {
         ..ORIGINAL_PLAYER
     },
     css_class: Cow::Borrowed("frosted-style"),
+    material_class: None,
     stylesheet: Some(Cow::Borrowed(concat!(
         include_str!("appearance/frosted-tokens.css"),
         include_str!("appearance/frosted.css")
@@ -419,6 +449,31 @@ static FROSTED: DesignProfile = DesignProfile {
     navigation_default: NavigationMode::Standard,
 };
 
+fn fusion_profile() -> DesignProfile {
+    DesignProfile {
+        id: Cow::Borrowed(FUSION_ID),
+        name: Cow::Borrowed("Frosted Fusion"),
+        description: Cow::Borrowed(
+            "Spacious editorial layout with adaptive shelves and frosted glass",
+        ),
+        workspace: WorkspaceLayout {
+            header: HeaderLayout::WideEditorial,
+            navigation: NavigationLayout::AdaptiveDock,
+            shelves: ShelfLayout::FillViewport,
+            ..FROSTED.workspace
+        },
+        css_class: Cow::Borrowed("fusion-style"),
+        material_class: Some("frosted-style"),
+        stylesheet: Some(Cow::Borrowed(concat!(
+            include_str!("appearance/frosted-tokens.css"),
+            include_str!("appearance/frosted.css"),
+            include_str!("appearance/fusion.css")
+        ))),
+        revision: 1,
+        ..FROSTED
+    }
+}
+
 pub(super) struct DesignRegistry {
     profiles: Vec<DesignProfile>,
 }
@@ -426,7 +481,12 @@ pub(super) struct DesignRegistry {
 impl Default for DesignRegistry {
     fn default() -> Self {
         Self {
-            profiles: vec![DEFAULT_PROFILE.clone(), ORIGINAL.clone(), FROSTED.clone()],
+            profiles: vec![
+                DEFAULT_PROFILE.clone(),
+                ORIGINAL.clone(),
+                FROSTED,
+                fusion_profile(),
+            ],
         }
     }
 }

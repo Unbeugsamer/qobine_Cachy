@@ -263,11 +263,23 @@ jobs:
           fi
           install -m755 "$fixture" out/gtk-fixture
           output="$PWD/out/ui-visuals"
+          # A standalone [ui-capture] line on the PR head opts in to visual evidence
+          # from this very build. Never evaluate commit text as shell code.
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
+              git -c safe.directory="$GITHUB_WORKSPACE" log -1 --format=%B HEAD^2 | grep -Fx '[ui-capture]' >/dev/null; then
+            CAPTURE_VISUALS=true
+          fi
+          screen_width=2048
+          screen_height=1200
+          if [[ "$CAPTURE_VISUALS" != false ]]; then
+            screen_width=2800
+            screen_height=1660
+          fi
           phase='starting headless Weston'
           export XDG_RUNTIME_DIR="$(mktemp -d)"
           export WAYLAND_DISPLAY=wayland-qobine-fixture
           weston --backend=headless --socket="$WAYLAND_DISPLAY" --idle-time=0 \
-            --width=2048 --height=1200 >out/ui-weston.log 2>&1 &
+            --width="$screen_width" --height="$screen_height" >out/ui-weston.log 2>&1 &
           compositor=$!
           trap 'kill "$compositor" 2>/dev/null || true' EXIT
           for attempt in {1..10}; do
@@ -279,22 +291,17 @@ jobs:
           done
           test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
           phase='rendering the GTK fixture in the installed app runtime'
-          # A standalone [ui-capture] line on the PR head opts in to visual evidence
-          # from this very build. Never evaluate commit text as shell code.
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
-              git -c safe.directory="$GITHUB_WORKSPACE" log -1 --format=%B HEAD^2 | grep -Fx '[ui-capture]' >/dev/null; then
-            CAPTURE_VISUALS=true
-          fi
-          views=(phase4b-home phase4b-qobuz-selection phase4b-for-you
-            frosted-favorites-normal frosted-albums-track-filter frosted-artists-gallery
-            frosted-playlists-gallery frosted-queue-light-off frosted-album-detail
-            frosted-artist-detail frosted-playlist-detail frosted-stage-queue
-            frosted-preferences frosted-scroll-overlapping-glass)
+          views=(frosted-selection-1280 frosted-selection-1920
+            frosted-fusion-selection-640 frosted-fusion-selection-1280
+            frosted-fusion-selection-1536 frosted-fusion-selection-1920
+            frosted-fusion-selection-2560 fusion-home fusion-for-you fusion-albums
+            fusion-favorites fusion-stage fusion-scrolled)
           capture_options=()
           if [[ "$CAPTURE_VISUALS" != false ]]; then
             mkdir -p "$output"
             capture=$(IFS=,; echo "${views[*]}")
-            capture_options=(--env=QOBINE_UI_CAPTURE="$capture" --env=QOBINE_UI_SCREENSHOTS="$output")
+            capture_options=(--env=QOBINE_UI_CAPTURE="$capture" --env=QOBINE_UI_SCREENSHOTS="$output"
+              --env=QOBINE_FUSION_WIDE=1)
           fi
           flatpak run --user --command=sh --socket=wayland --share=ipc \
             --unshare=network --filesystem="$PWD/out" --env=GDK_BACKEND=wayland \

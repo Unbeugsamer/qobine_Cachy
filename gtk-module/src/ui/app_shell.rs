@@ -271,7 +271,7 @@ impl AppShell {
             #[weak]
             filter_entry,
             move |layout| {
-                let editorial = layout.header == super::design::HeaderLayout::Editorial;
+                let editorial = layout.header.is_editorial();
                 content_title.set_hexpand(editorial);
                 content_title.set_xalign(if editorial { 0.0 } else { 0.5 });
                 filter_entry.set_hexpand(!editorial);
@@ -370,7 +370,7 @@ impl AppShell {
             let artists = Rc::downgrade(&artists_page);
             let playlists = Rc::downgrade(&playlists_page);
             move |layout| {
-                let dock = layout.navigation == super::design::NavigationLayout::Dock;
+                let dock = layout.navigation.is_dock();
                 if let Some(header) = sidebar_header.upgrade() {
                     header.set_visible(!dock);
                 }
@@ -477,7 +477,7 @@ impl AppShell {
         appearance.bind_workspace({
             let stack = stack.downgrade();
             move |layout| {
-                editorial.set(layout.header == super::design::HeaderLayout::Editorial);
+                editorial.set(layout.header.is_editorial());
                 if let Some(stack) = stack.upgrade() {
                     limit_tracks(&stack);
                 }
@@ -848,6 +848,7 @@ impl AppShell {
         self.header_account.set_tooltip_text(Some(label));
         self.header_account
             .update_property(&[gtk4::accessible::Property::Label(label)]);
+        self.global.set_account_status(label);
     }
 
     pub fn reload(&self, on_track_favorites: impl FnOnce(&HashSet<u32>) + 'static) {

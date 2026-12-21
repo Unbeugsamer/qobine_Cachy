@@ -303,7 +303,7 @@ impl Appearance {
                     settings.motion,
                     &Motion::CHOICES.map(|(mode, _, label)| (mode, label)),
                 );
-                metadata_scroll.set_visible(active.id == super::design::FROSTED_ID);
+                metadata_scroll.set_visible(active.player.floating);
                 metadata_scroll.set_selected(index_of(
                     &MetadataScroll::CHOICES.map(|(mode, _, _)| mode),
                     &settings.metadata_scroll.unwrap_or_default(),

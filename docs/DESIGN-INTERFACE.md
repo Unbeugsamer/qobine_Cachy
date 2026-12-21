@@ -39,8 +39,11 @@ bezieht ihre Einträge aus der Registrierung. Sie zeigt den Namen und
 eine Kurzbeschreibung der aktiven Darstellung. **Original** verwendet
 GTK- und Libadwaita-Standardstile. **Classic** verwendet die bisherige
 Qobine-Plasma-Gestaltung und bleibt Standard. **Frosted** (`frosted`)
-verwendet Floating Glass und die Galerieansichten. Alle drei greifen
-auf gemeinsame Aktionen und Datenmodelle zu.
+verwendet Floating Glass und die Galerieansichten. **Frosted Fusion**
+(`frosted-fusion`) verwendet dasselbe Materialfundament mit eigener
+Präsentation nach der HTML-Referenz 1.2. Alle vier greifen auf
+gemeinsame Aktionen und Datenmodelle zu. Eine zusätzliche Profil-ID
+kann der v1-Vertrag ohne Änderung der Einstellungsdatei aufnehmen.
 
 ## Einstellungen und Auflösung
 
@@ -176,6 +179,16 @@ unterstützte Werte und Layoutvarianten auswählen. Manga und validierte
 Community-Designs können dieselben semantischen Rollen und Aktionen mit
 eigenen typisierten Präsentationsvarianten verwenden.
 [Referenzabgleich und native Grenzen](FROSTED-FUSION-CONSOLIDATION.md)
+
+Fusion ergänzt die gemeinsamen Rollen durch `HeaderLayout::WideEditorial`,
+`NavigationLayout::AdaptiveDock` und `ShelfLayout::FillViewport`.
+Die erste Variante bietet ein breiteres Suchfeld und einen direkten
+Kontozugang. Die zweite verwendet eine kompakte Symbolnavigation bei
+900 logischen Pixeln Breite oder 560 Höhe und darunter. Die gespeicherte
+Navigationswahl wird bei mehr Platz wieder wirksam. Die dritte berechnet
+Kartengrößen am tatsächlichen Viewport. Materialfamilie und Stylesheet
+werden getrennt von den Layoutvarianten registriert.
+[Eigenständiges Fusion-Profil](FROSTED-FUSION.md)
 
 ## CSS und Layout-Erweiterungen
 

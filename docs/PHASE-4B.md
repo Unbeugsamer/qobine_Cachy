@@ -1,5 +1,10 @@
 # Phase 4B · Discover und Personalisierung
 
+Die hier dokumentierten Discover-Funktionen werden von allen vier
+Profilen gemeinsam verwendet. Das zusätzliche Profil Frosted Fusion
+hat eine eigene Layoutvariante für Reihen und Navigation.
+[Eigenständiges Fusion-Profil](FROSTED-FUSION.md)
+
 Die Implementierung des bestätigten und lokal realisierbaren Umfangs ist
 freigegeben. Die [Roadmap](../ROADMAP.md#phase-4b--discover-und-personalisierung)
 führt Phase 4B eigenständig. Die praktische Abnahme unter KDE Plasma

@@ -1,0 +1,190 @@
+/* Reference 1.2 proportions. The root class scopes every override to Fusion. */
+.frosted-style.fusion-style {
+  --frost-space-md: 14px;
+  --frost-toolbar-height: 60px;
+  --frost-radius-control: 9px;
+  --frost-radius-art: 10px;
+  --frost-radius-surface: 17px;
+  --frost-blur-chrome: 22px;
+  --frost-blur-overlay: 22px;
+  --frost-type-caption: 0.88em;
+  --frost-type-section: 1.43em;
+  --frost-type-page: 1.92em;
+  --frost-type-detail: 2.45em;
+  --frost-type-stage: 2.95em;
+  --frost-elevation: 0 6px 20px rgb(3 8 20 / 0.15);
+  --frost-selection: color-mix(in srgb, var(--accent-bg-color) 12%, transparent);
+  --frost-playing: color-mix(in srgb, var(--accent-bg-color) 18%, transparent);
+}
+
+.frosted-style.fusion-style.dark-scheme {
+  --frost-base: #10172b;
+  --frost-surface: #172435;
+  --frost-muted: #ced5df;
+}
+
+.frosted-style.fusion-style.dark-scheme.amoled {
+  --frost-base: #000;
+  --frost-surface: #17191f;
+}
+
+.frosted-style.fusion-style.wide-dock {
+  --frost-type-section: 1.57em;
+  --frost-type-page: 2.25em;
+}
+
+.frosted-style.fusion-style.narrow-dock {
+  --frost-type-page: 1.60em;
+  --frost-toolbar-height: 50px;
+}
+
+.fusion-style .editorial-header {
+  box-shadow: inset 0 -1px var(--frost-line-subtle);
+}
+
+.frosted-style.fusion-style .design-toolbar.design-global-header {
+  min-height: 48px;
+  padding: 2px 20px;
+}
+
+.frosted-style.fusion-style .editorial-header entry.search {
+  min-height: 34px;
+  border-radius: var(--frost-radius-control);
+}
+
+.frosted-style.fusion-style .design-navigation {
+  padding: 7px 5px;
+  margin-top: 12px;
+}
+
+.frosted-style.fusion-style.glass-on.native-glass .design-navigation {
+  /* The dock has only the already smooth gradient behind it. */
+  backdrop-filter: none;
+}
+
+.frosted-style.fusion-style.narrow-dock .design-navigation {
+  padding: 4px 3px;
+  margin-top: 6px;
+}
+
+.fusion-style .design-navigation .navigation-heading {
+  padding-top: 5px;
+  padding-bottom: 4px;
+}
+
+.frosted-style.fusion-style .design-page-title,
+.frosted-style.fusion-style .discover-tools .title-1 {
+  font-weight: 720;
+  letter-spacing: -0.035em;
+}
+
+.frosted-style.fusion-style .discover-tools {
+  min-height: 60px;
+  padding: 4px 14px;
+}
+
+.frosted-style.fusion-style.narrow-dock .discover-tools {
+  min-height: var(--frost-toolbar-height);
+  padding: 3px 7px;
+}
+
+.fusion-style .discover-shelf {
+  margin-bottom: 9px;
+}
+
+.frosted-style.fusion-style .discover-shelf .title-2 {
+  font-size: var(--frost-type-section);
+  font-weight: 685;
+}
+
+.frosted-style.fusion-style .discover-tabs > button {
+  padding-left: 9px;
+  padding-right: 9px;
+  margin-right: 7px;
+}
+
+.frosted-style.fusion-style .discover-tabs > button:checked {
+  box-shadow: inset 0 -3px var(--accent-bg-color);
+}
+
+.frosted-style.fusion-style .discover-shelf .has-adaptive-cards button.flat,
+.frosted-style.fusion-style .discover-shelf .has-adaptive-cards .library-tile,
+.frosted-style.fusion-style .discover-shelf .has-adaptive-cards .gallery-artist {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+
+.frosted-style.fusion-style .has-adaptive-cards .library-cover,
+.frosted-style.fusion-style .has-adaptive-cards .discover-playlist-artwork,
+.frosted-style.fusion-style .has-adaptive-cards .gallery-portrait {
+  min-width: 0;
+  min-height: 0;
+}
+
+.frosted-style.fusion-style .has-adaptive-cards .gallery-portrait {
+  margin: 0;
+}
+
+.frosted-style.fusion-style .discover-album-title {
+  min-height: 1.4em;
+  font-weight: 620;
+}
+
+.frosted-style.fusion-style .gallery-playlist {
+  background-image: none;
+  background-color: color-mix(in srgb, var(--frost-ink) 7%, var(--frost-material));
+  border-radius: 13px;
+}
+
+.frosted-style.fusion-style .album-facts,
+.frosted-style.fusion-style .search-tools {
+  border-radius: var(--frost-radius-control);
+}
+
+.frosted-style.fusion-style.glass-on.native-glass .library-header-surface.scrolled-tools {
+  background-image: linear-gradient(to bottom,
+    var(--frost-material) 0%, var(--frost-material) 84%, transparent);
+}
+
+.frosted-style.fusion-style .design-detail-cover {
+  border-radius: var(--frost-radius-art);
+}
+
+.frosted-style.fusion-style .design-detail-cover.artist-portrait-frame {
+  border-radius: 100%;
+}
+
+.frosted-style.fusion-style .player-bar.frosted-standard {
+  min-height: 71px;
+  margin-bottom: 11px;
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+.frosted-style.fusion-style.narrow-dock .player-bar.frosted-standard {
+  min-height: 0;
+  margin-bottom: 4px;
+  padding-left: 6px;
+  padding-right: 6px;
+}
+
+.frosted-style.fusion-style.narrow-dock .player-bar button:not(.player-metadata-link) {
+  min-height: 28px;
+}
+
+.frosted-style.fusion-style .player-bar .player-primary,
+.frosted-style.fusion-style .now-playing-footer .player-primary {
+  border-radius: 999px;
+  font-weight: 650;
+}
+
+.frosted-style.fusion-style .plasma-preferences {
+  --dialog-bg-color: var(--frost-surface);
+  --card-bg-color: color-mix(in srgb, var(--frost-ink) 6%, var(--frost-surface));
+}
+
+.frosted-style.fusion-style popover > contents {
+  border-radius: 13px;
+}

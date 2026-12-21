@@ -17,7 +17,7 @@ noch ein offizieller Qobuz-Client.
 | 3 · Sicherheit und Datenschutz | Schutzarchitektur und Korrekturen umgesetzt | Offene Wallet-, Rollback- und Anbieterfragen bleiben getrennt |
 | 4A · GTK-Designarchitektur, Player und Bedienung | Implementiert, wesentliche Bedienabläufe praktisch abgenommen | Einzelprüfungen in den Phasenberichten und in Phase 9 |
 | 4B · Discover und Personalisierung | Freigegebener Umfang umgesetzt | Gemeinsame praktische Abnahme mit den Playlist- und Now-Playing-Korrekturen |
-| 5A · Frosted Fusion | Konsolidierung nach Referenz 1.2 umgesetzt. Praktische Abnahme dieses Stands offen | Hardware-, Langzeit-, Sicherheits- und Performance-Prüfungen in Phase 9 |
+| 5A · Frosted und Frosted Fusion | Frosted als Referenz, Fusion als separates optionales Profil | Praktische Abnahme von Fusion. Hardware-, Langzeit-, Sicherheits- und Performance-Prüfungen in Phase 9 |
 | 5B · Visueller Layout-Editor | Geplant | Stabile Designparameter aus 5A, separate Freigabe |
 | 5C · Mini-Player | Geplant | Gemeinsames Player- und Designmodell, separate Freigabe |
 | 5D · Lokalisierung und Einstellungen | Geplant | Sprachwahl und Begriffe klären, separate Freigabe |
@@ -160,6 +160,13 @@ GTK-Köpfe und Materialwerte. Die lokale Albumsuche erhält kontoabhängige
 Track-Treffer und zeigt ihre Suchabdeckung an. Die praktische Abnahme bleibt
 Teil von 5A. Manga, Community-Designs und die Entwicklung des separaten
 Layout-Editors gehören zu ihren jeweils freizugebenden Phasen.
+
+Frosted Fusion ergänzt die Konsolidierung um ein eigenes wählbares Profil
+mit der verbindlichen HTML-Referenz 1.2, vollständigen sichtbaren Karten
+in Discover und einem adaptiven Kopf und Dock. Die bisherige ID
+`frosted` bleibt der stabilen Referenz zugeordnet. Die gestalterische
+Freigabe für Fusion gilt unabhängig von früheren Frosted-Abnahmen.
+[Eigenständiges Fusion-Profil](docs/FROSTED-FUSION.md)
 
 **Vorläufiger Abschlussstand.** Die adaptive Bühne und Queue aus `148458c`
 wurden im KDE-Vollbild praktisch bestätigt. Die geditherten Farbverläufe und

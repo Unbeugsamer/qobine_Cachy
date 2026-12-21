@@ -112,6 +112,13 @@ pub(in crate::ui) fn exercise(
     overlay.set_child(Some(content));
     window.set_content(Some(&overlay));
 
+    if std::env::var_os("QOBINE_FUSION_VISUAL_ONLY").is_some() {
+        window.present();
+        frosted_rendered::exercise_fusion(&window, &appearance, &shell, &player);
+        window.close();
+        return;
+    }
+
     if let Ok(profile) = std::env::var("QOBINE_MEMORY_NAVIGATION") {
         memory::measure_navigation(&window, &navigation, &appearance, &shell, &player, &profile);
         return;
@@ -706,6 +713,7 @@ pub(in crate::ui) fn exercise(
         &opened_playlist,
         &controls,
     );
+    frosted_rendered::exercise_fusion(&window, &appearance, &shell, &player);
     assert!(
         commands.try_recv().is_err(),
         "search or layout changed playback"
