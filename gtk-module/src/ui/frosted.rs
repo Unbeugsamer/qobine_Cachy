@@ -124,8 +124,8 @@ pub(super) fn supports_backdrop(major: u32, minor: u32, renderer: &str) -> bool 
 
 // Logical measurements that participate in GTK widget allocation.
 pub(super) const DOCK_WIDTH: f64 = 152.0;
-pub(super) const DOCK_WIDE_WIDTH: f64 = 192.0;
-pub(super) const DOCK_WIDTH_FRACTION: f64 = 0.113;
+pub(super) const DOCK_WIDE_WIDTH: f64 = 252.0;
+pub(super) const DOCK_WIDTH_FRACTION: f64 = 0.145;
 pub(super) const DOCK_ROW_HEIGHT: i32 = 34;
 pub(super) const TRACK_PANE_MAX: i32 = 1360;
 pub(super) const TRACK_PANE_TIGHTENING: i32 = 1200;

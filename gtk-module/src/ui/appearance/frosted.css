@@ -1,67 +1,5 @@
-.frosted-style {
-  --frost-space-xs: 4px;
-  --frost-space-sm: 8px;
-  --frost-space-md: 12px;
-  --frost-space-lg: 16px;
-  --frost-radius-control: 6px;
-  --frost-radius-art: 8px;
-  --frost-radius-surface: 18px;
-  --frost-type-caption: 0.88em;
-  --frost-type-section: 1.24em;
-  --frost-type-page: 1.84em;
-  --frost-type-detail: 2.35em;
-  --frost-type-stage: 2.65em;
-  --frost-line-subtle: color-mix(in srgb, var(--frost-ink) 9%, transparent);
-  --frost-selection: color-mix(in srgb, var(--accent-bg-color) 7%, transparent);
-  --frost-playing: color-mix(in srgb, var(--accent-bg-color) 13%, transparent);
-  --frost-base: #edf2f8;
-  --frost-surface: #f9fbfe;
-  --frost-ink: #1d2737;
-  --frost-muted: #536174;
-  --frost-line: color-mix(in srgb, var(--frost-ink) 15%, transparent);
-  --frost-material: var(--frost-surface);
-  --frost-control: var(--frost-surface);
-  --frost-glint: transparent;
-  --frost-reflection: none;
-  --frost-wash: #839bc4;
-  --frost-hover: color-mix(in srgb, var(--frost-ink) 9%, transparent);
-  --qobine-tile-margin: 2px;
-  --qobine-tile-padding: 3px;
-  --qobine-cover-size: 144px;
-  color: var(--frost-ink);
-  background-color: var(--frost-base);
-}
-
-.frosted-style.dark-scheme {
-  --frost-base: #141b27;
-  --frost-surface: #222c3d;
-  --frost-ink: #f2f5fc;
-  --frost-muted: #b7c1d2;
-  --frost-wash: #7d89bc;
-}
-
-.frosted-style.amoled {
-  --frost-base: #000;
-  --frost-surface: #141720;
-  --frost-ink: #fafaff;
-  --frost-muted: #bec5d3;
-  --window-bg-color: #000;
-  --view-bg-color: #000;
-  --card-bg-color: #141720;
-  --popover-bg-color: #141720;
-  --dialog-bg-color: #101117;
-}
-
-.frosted-style.glass-on {
-  --frost-material: color-mix(in srgb, var(--frost-surface) var(--glass-tint, 62%), transparent);
-  --frost-control: color-mix(in srgb, var(--frost-surface) var(--glass-control, 75%), transparent);
-  --frost-glint: rgb(255 255 255 / var(--glass-light, 0.18));
-  --frost-line: rgb(161 203 255 / var(--glass-edge, 0.28));
-  --frost-reflection: linear-gradient(153deg, var(--frost-glint), transparent 42%, transparent 76%, rgb(167 208 255 / 0.07));
-}
-
-/* Only the local tools and player overlap scrolling artwork. The global
-   window handle sits outside the scroll layers and needs no blur pass. */
+/* Keep chrome stationary. The header only samples the scroll layer after
+   content passes under it. */
 .frosted-style .glass-top-toolbar {
   border-radius: 18px 18px 0 0;
 }
@@ -75,20 +13,35 @@
 .frosted-style .design-header-surface {
   background-color: var(--frost-base);
   color: var(--frost-ink);
-  border-radius: 18px 18px 12px 12px;
+  border-radius: var(--frost-radius-surface);
   box-shadow: none;
 }
 
+.frosted-style.glass-on .library-header-surface {
+  background-color: var(--frost-base);
+  box-shadow: var(--frost-material-edge);
+  border-radius: var(--frost-radius-surface);
+  transition: background-color var(--micro-time, 0ms) ease-out,
+              box-shadow var(--micro-time, 0ms) ease-out;
+}
+
 .frosted-style.glass-on.native-glass .design-header-surface {
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(var(--frost-blur-overlay));
   background-color: transparent;
   background-image: linear-gradient(to bottom,
     color-mix(in srgb, var(--frost-base) 58%, transparent),
     var(--frost-material) calc(100% - 10px), transparent);
 }
 
-.frosted-style.glass-on.native-glass .player-bar {
-  backdrop-filter: blur(8px);
+.frosted-style.glass-on .library-header-surface:not(.scrolled-tools) {
+  backdrop-filter: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.frosted-style.glass-on.native-glass .player-bar,
+.frosted-style.glass-on.native-glass .design-navigation {
+  backdrop-filter: blur(var(--frost-blur-chrome));
 }
 
 .frosted-style.glass-on .player-toolbar-view > .bottom-bar {
@@ -237,7 +190,16 @@
 }
 
 .frosted-style .library-tools {
-  padding: 2px 0 5px;
+  padding: 3px 0;
+}
+
+.frosted-style .library-heading-bar {
+  min-height: var(--frost-toolbar-height);
+}
+
+.frosted-style .library-heading-bar > .library-tools {
+  margin-top: 5px;
+  margin-bottom: 5px;
 }
 
 .frosted-style .library-tools entry.search,
@@ -427,7 +389,7 @@
 .frosted-style .player-bar {
   border-radius: var(--frost-radius-surface);
   background-color: var(--frost-control);
-  box-shadow: 0 4px 10px rgb(3 8 20 / 0.22);
+  box-shadow: var(--frost-elevation);
 }
 
 .frosted-style.glass-on .player-bar {
@@ -456,7 +418,7 @@
   box-shadow: inset 0 -2px color-mix(in srgb, var(--frost-ink) 45%, var(--accent-bg-color));
 }
 
-.frosted-style .appearance-preferences preferencesgroup list.boxed-list {
+.frosted-style .plasma-preferences preferencesgroup list.boxed-list {
   border: 1px solid var(--frost-line);
   border-top-color: color-mix(in srgb, var(--frost-line), var(--frost-glint) 35%);
   border-radius: 18px;
@@ -464,7 +426,7 @@
   box-shadow: 0 3px 9px rgb(3 8 20 / 0.10);
 }
 
-.frosted-style .appearance-preferences preferencesgroup > box > box > label.title {
+.frosted-style .plasma-preferences preferencesgroup > box > box > label.title {
   font-weight: 750;
 }
 
@@ -472,14 +434,18 @@
   background-color: var(--accent-bg-color);
 }
 
-.frosted-style popover.menu > contents,
-.frosted-style .plasma-app-menu > contents {
+.frosted-style popover > contents {
   background-color: var(--frost-surface);
   background-image: var(--frost-reflection);
   color: var(--frost-ink);
   border: 1px solid var(--frost-line);
-  border-radius: 16px;
-  box-shadow: 0 7px 20px rgb(3 8 20 / 0.24);
+  border-radius: var(--frost-radius-surface);
+  box-shadow: var(--frost-elevation);
+}
+
+.frosted-style.glass-on.native-glass popover > contents {
+  backdrop-filter: blur(var(--frost-blur-overlay));
+  background-color: color-mix(in srgb, var(--frost-surface) 94%, transparent);
 }
 
 .frosted-style .player-bar > separator {
@@ -531,9 +497,9 @@
 }
 
 .frosted-style .player-controls button.player-primary {
-  --player-tint: 26%;
-  --control-hover-fill: color-mix(in srgb, var(--accent-bg-color) 30%, var(--player-control-surface));
-  --control-press-fill: color-mix(in srgb, var(--accent-bg-color) 22%, var(--player-control-surface));
+  --player-tint: 32%;
+  --control-hover-fill: color-mix(in srgb, var(--accent-bg-color) 37%, var(--player-control-surface));
+  --control-press-fill: color-mix(in srgb, var(--accent-bg-color) 27%, var(--player-control-surface));
   border-radius: 999px;
 }
 
@@ -613,9 +579,9 @@
 .frosted-style.compact { --qobine-cover-size: 128px; }
 
 .frosted-style.glass-on .design-detail-hero.has-detail-tint {
-  background-image: radial-gradient(ellipse at 21% 50%,
-    color-mix(in srgb, var(--detail-cover-tone, transparent) 17%, transparent),
-    transparent 70%);
+  background-image: linear-gradient(112deg,
+    color-mix(in srgb, var(--detail-cover-tone, transparent) 10%, transparent),
+    transparent 75%);
 }
 
 .frosted-style.glass-on .gallery-playlist.has-detail-tint {
@@ -772,6 +738,7 @@
 }
 
 .frosted-style .library-tools menubutton > button,
+.frosted-style .library-tools dropdown > button,
 .frosted-style .playlist-tools menubutton > button {
   background-color: transparent;
   border-radius: var(--frost-radius-control);
@@ -784,6 +751,37 @@
 }
 
 .frosted-style .discover-playlist-artwork {
+  min-width: 236px;
+  min-height: 100px;
+  border-radius: var(--frost-radius-art);
+}
+
+.frosted-style .discover-editorial-tile {
+  margin: 0;
+}
+
+.frosted-style .discover-album-shelf {
+  --qobine-cover-size: var(--frost-discover-cover);
+}
+
+.frosted-style .shelf-roomy .discover-album-shelf {
+  --qobine-cover-size: var(--frost-discover-cover-roomy);
+}
+
+.frosted-style .shelf-wide .discover-album-shelf {
+  --qobine-cover-size: var(--frost-discover-cover-wide);
+}
+
+.frosted-style .discover-album-shelf button.flat,
+.frosted-style .discover-editorial-playlists button.flat {
+  padding: 2px;
+}
+
+.frosted-style .discover-shelf .library-tile {
+  margin: 0;
+}
+
+.frosted-style .discover-shelf .flat {
   border-radius: var(--frost-radius-art);
 }
 
@@ -860,7 +858,8 @@
 }
 
 .frosted-style .discover-tools {
-  padding: var(--frost-space-sm) var(--frost-space-md);
+  min-height: calc(var(--frost-toolbar-height) - 12px);
+  padding: 6px var(--frost-space-md);
 }
 
 .frosted-style .discover-filter > button {
@@ -893,8 +892,8 @@
 }
 
 .frosted-style .discover-tabs > button:checked {
-  color: var(--frost-ink);
-  border-bottom-color: color-mix(in srgb, var(--accent-bg-color) 70%, var(--frost-ink));
+  color: var(--frost-accent-ink);
+  border-bottom-color: var(--frost-accent-ink);
 }
 
 .frosted-style .discover-tabs > button:focus-visible {
@@ -911,8 +910,10 @@
   padding: 1px 9px;
 }
 
-.frosted-style .discover-genre-chip:hover:not(:disabled) {
-  background: var(--frost-selection);
+.frosted-style .discover-genre-chip:hover:not(:disabled),
+.frosted-style .discover-genre-chip:checked {
+  background: var(--frost-playing);
+  color: var(--frost-accent-ink);
 }
 
 .frosted-style .stage-player-shell {
@@ -974,7 +975,7 @@
 .frosted-style.glass-on.native-glass .now-playing-view .stage-queue {
   background-color: color-mix(in srgb, var(--frost-surface) 68%, transparent);
   background-image: linear-gradient(155deg, color-mix(in srgb, var(--frost-glint) 35%, transparent), transparent 34%);
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(var(--frost-blur-overlay));
 }
 
 .frosted-style .stage-queue-hint {
@@ -1026,7 +1027,7 @@
 
 .frosted-style .library-tools button.suggested-action,
 .frosted-style .detail-actions button.suggested-action {
-  background-color: color-mix(in srgb, var(--accent-bg-color) 25%, var(--frost-surface));
+  background-color: color-mix(in srgb, var(--accent-bg-color) 34%, var(--frost-surface));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-bg-color) 55%, var(--frost-line));
 }
 
@@ -1081,10 +1082,9 @@
 .frosted-style .portrait-green { --portrait-tone: #3b8660; }
 
 .frosted-style .discover-shelf-controls {
-  background: var(--frost-hover);
-  border: 1px solid var(--frost-line-subtle);
-  border-radius: var(--frost-radius-control);
-  padding: 2px;
+  background: transparent;
+  border: none;
+  padding: 0;
 }
 
 .frosted-style .discover-shelf-controls button {
@@ -1108,6 +1108,13 @@
 
 .frosted-style .discover-shelf > scrollbar.horizontal {
   background: transparent;
+  opacity: 0;
+  transition: opacity var(--micro-time, 0ms) ease-out;
+}
+
+.frosted-style .discover-shelf:hover > scrollbar.horizontal,
+.frosted-style .discover-shelf:focus-within > scrollbar.horizontal {
+  opacity: 1;
 }
 
 .frosted-style .discover-shelf > scrollbar.horizontal slider {
@@ -1188,4 +1195,13 @@
 
 .frosted-style .library-tools button.create-playlist:active:not(:disabled) {
   background-color: color-mix(in srgb, var(--accent-bg-color) 26%, var(--frost-control));
+}
+
+.frosted-style .album-search-hint {
+  color: var(--frost-accent-ink);
+}
+
+.frosted-style row.album-search-match {
+  outline-color: var(--frost-accent-ink);
+  background-color: var(--frost-selection);
 }

@@ -213,11 +213,11 @@ async fn catalog_cache_measurement() {
     for id in 0..1200 {
         let key = id.to_string();
         // The client looks up the key before it inserts a fetched response.
-        assert!(caches.albums.get(&key).await.is_none());
+        assert!(caches.albums.get(&(17, key.clone())).await.is_none());
         assert!(caches.artists.get(&id).await.is_none());
         assert!(caches.playlists.get(&id).await.is_none());
         assert!(caches.suggestions.get(&(17, key.clone())).await.is_none());
-        caches.albums.insert(key.clone(), album(id)).await;
+        caches.albums.insert((17, key.clone()), album(id)).await;
         caches.artists.insert(id, artist(id)).await;
         caches
             .playlists
@@ -226,7 +226,7 @@ async fn catalog_cache_measurement() {
         caches.suggestions.insert((17, key), suggested(id)).await;
         for hot in 0..id.min(12) {
             let key = hot.to_string();
-            std::hint::black_box(caches.albums.get(&key).await);
+            std::hint::black_box(caches.albums.get(&(17, key.clone())).await);
             std::hint::black_box(caches.artists.get(&hot).await);
             std::hint::black_box(caches.playlists.get(&hot).await);
             std::hint::black_box(caches.suggestions.get(&(17, key.clone())).await);
@@ -249,7 +249,7 @@ async fn catalog_cache_measurement() {
         let mut hits = [0; 4];
         for id in ids {
             let key = id.to_string();
-            hits[0] += usize::from(caches.albums.get(&key).await.is_some());
+            hits[0] += usize::from(caches.albums.get(&(17, key.clone())).await.is_some());
             hits[1] += usize::from(caches.artists.get(&id).await.is_some());
             hits[2] += usize::from(caches.playlists.get(&id).await.is_some());
             hits[3] += usize::from(caches.suggestions.get(&(17, key.clone())).await.is_some());
@@ -261,4 +261,20 @@ async fn catalog_cache_measurement() {
     }
     tokio::time::sleep(Duration::from_secs(5)).await;
     sample(&caches, "idle-5s");
+}
+
+#[tokio::test]
+async fn album_cache_keeps_same_catalog_id_separate_by_account() {
+    let cache = MetadataCaches::new().albums;
+    cache.insert((17, "shared".into()), album(17)).await;
+    cache.insert((28, "shared".into()), album(28)).await;
+    assert_eq!(
+        cache.get(&(17, "shared".into())).await.unwrap().id,
+        album(17).id
+    );
+    assert_eq!(
+        cache.get(&(28, "shared".into())).await.unwrap().id,
+        album(28).id
+    );
+    assert!(cache.get(&(29, "shared".into())).await.is_none());
 }

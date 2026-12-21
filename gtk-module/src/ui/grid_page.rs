@@ -191,7 +191,7 @@ impl<T: 'static> GridPage<T> {
         }
     }
 
-    pub fn load(&mut self, items: Vec<T>) {
+    pub fn load(&self, items: Vec<T>) {
         let items: Vec<_> = items.into_iter().map(BoxedAnyObject::new).collect();
         self.store.splice(0, self.store.n_items(), &items);
     }

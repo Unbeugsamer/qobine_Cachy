@@ -263,13 +263,10 @@ pub(super) fn exercise(
             check_discover_scrollbar(window, &carousel, &scroller);
             resize_fixture(window, 1120, 545);
             let toolbar = widgets_with_class(window, "discover-tools").remove(0);
-            let menu = toolbar
-                .first_child()
-                .unwrap()
-                .first_child()
-                .unwrap()
-                .next_sibling()
-                .and_downcast::<gtk4::MenuButton>()
+            let menu = descendants(&toolbar)
+                .into_iter()
+                .filter_map(|widget| widget.downcast::<gtk4::MenuButton>().ok())
+                .find(|menu| menu.label().as_deref() == Some("All genres"))
                 .unwrap();
             assert_mapped_in(&menu, window);
             let before = toolbar.compute_bounds(window).unwrap();
@@ -282,13 +279,15 @@ pub(super) fn exercise(
             assert_eq!(toolbar.compute_bounds(window).unwrap(), before);
             assert_mapped_in(&menu, window);
             save("frosted-discover-fixed");
-            let tabs = toolbar.last_child().unwrap();
+            let tabs = widgets_with_class(window, "discover-tabs").remove(0);
             assert_mapped_in(&tabs, window);
+            let tab_bounds = tabs.compute_bounds(window).unwrap();
             let views = shell.discover_page.view_stack();
             for id in ["discover-home", "discover-for-you", "discover-selection"] {
                 views.set_visible_child_name(id);
                 wait_for_window_paint(window);
                 assert_mapped_in(&tabs, window);
+                assert_eq!(tabs.compute_bounds(window).unwrap(), tab_bounds);
                 assert!(views.visible_child().unwrap().is_mapped());
             }
             assert!((scroll.value() - max * 0.68).abs() <= 1.0);
@@ -298,6 +297,7 @@ pub(super) fn exercise(
     });
     check_discover_dashboard(window, shell, appearance, &fixture_albums, &save);
     resize_fixture(window, 1120, 710);
+    check_album_track_filter(window, shell, &fixture_albums, &save);
     collection_variants(window, shell, opened_playlist, &save);
 
     set_fixture_layout(
@@ -580,9 +580,19 @@ fn check_wide_library(
     let list = widgets_with_class(window, "favorite-track-list").remove(0);
     let list_bounds = list.compute_bounds(window).unwrap();
     let filter = shell.filter_entry.compute_bounds(window).unwrap();
+    let title = widgets_with_class(window, "design-page-title")
+        .into_iter()
+        .find(|widget| {
+            widget
+                .downcast_ref::<gtk4::Label>()
+                .is_some_and(|label| label.label() == "Favorite Tracks")
+        })
+        .unwrap()
+        .compute_bounds(window)
+        .unwrap();
     assert!(
-        (list_bounds.x() - filter.x()).abs() < 12.0,
-        "{list_bounds:?} {filter:?}"
+        (list_bounds.x() - title.x()).abs() < 12.0 && filter.x() >= title.x() + title.width(),
+        "{list_bounds:?} {title:?} {filter:?}"
     );
     eprintln!(
         "Frosted track pane {normal_toolbar} → {wide_toolbar}; dock {normal_dock} → {}",
@@ -1196,6 +1206,7 @@ fn check_scroll_under_glass(
     let scroll = grid.vadjustment().unwrap();
     scroll.set_value(scroll.lower());
     pump_for(Duration::from_millis(60));
+    assert!(!header_glass.has_css_class("scrolled-tools"));
     let last = scroll.upper() - scroll.page_size();
     assert!(
         last > 400.0,
@@ -1242,6 +1253,7 @@ fn check_scroll_under_glass(
         })
     };
     assert!(find_probe(gap).is_some());
+    assert!(header_glass.has_css_class("scrolled-tools"));
     visible_album_columns(window);
     save("frosted-scroll-overlapping-glass");
     if window.state_flags().contains(gtk4::StateFlags::BACKDROP) {
@@ -2132,7 +2144,11 @@ fn check_dock(shell: &AppShell, window: &adw::ApplicationWindow, compact: bool) 
     eprintln!("Frosted dock compact={compact}: {bounds:?} in {workspace:?}");
     assert_eq!(bounds.width() < 88.0, compact);
     if !compact {
-        assert!(bounds.width() <= 152.0, "{bounds:?}");
+        let available: f32 = num_traits::cast(window.width()).unwrap();
+        assert!(
+            bounds.width() <= (available * 0.145).clamp(152.0, 252.0),
+            "{bounds:?}"
+        );
         let tracks = navigation::destination_row(&shell.sidebar, "tracks").unwrap();
         assert_eq!(tracks.tooltip_text().as_deref(), Some("Favorite Tracks"));
         let caption = descendants(tracks.upcast_ref())
@@ -2222,6 +2238,14 @@ fn check_discover_dashboard(
     });
     for (width, height, id, label, name) in [
         (640, 500, "discover-home", "Home", "phase4b-minimum"),
+        (800, 600, "discover-home", "Home", "fusion-800"),
+        (
+            1024,
+            768,
+            "discover-selection",
+            "Qobuz Selection",
+            "fusion-1024",
+        ),
         (
             1280,
             720,
@@ -2317,9 +2341,13 @@ fn check_discover_dashboard(
                 assert!(!widgets_with_class(window, "discover-similar-artists").is_empty());
                 assert!(widgets_with_class(window, "discover-empty").is_empty());
             }
-            _ => {
+            _ if width == 1024 => {
                 set_fixture_colors(appearance, ColorMode::Light, EffectStrength::Strong);
                 set_fixture_accent(appearance, Some(gdk::RGBA::parse("#405597").unwrap()));
+            }
+            _ => {
+                set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Strong);
+                set_fixture_accent(appearance, Some(gdk::RGBA::parse("#86eed3").unwrap()));
             }
         }
 
@@ -2355,6 +2383,54 @@ fn check_discover_dashboard(
         PlayerSize::Compact,
         false,
     );
+}
+
+fn check_album_track_filter(
+    window: &adw::ApplicationWindow,
+    shell: &AppShell,
+    albums: &[AlbumSimple],
+    save: &impl Fn(&str),
+) {
+    shell.stack.set_visible_child_name("albums");
+    shell.albums_page.borrow().load_library(
+        albums.to_vec(),
+        &[Track {
+            album_id: Some(albums[0].id.clone()),
+            title: "Solstice Signal".into(),
+            ..Track::default()
+        }],
+    );
+    wait_for_window_paint(window);
+    let scope = widgets_with_class(window, "album-search-scope")
+        .remove(0)
+        .downcast::<gtk4::DropDown>()
+        .unwrap();
+    scope.set_selected(3);
+    shell.filter_entry.set_text("solstice");
+    wait_for("the album shows the matching track", || {
+        widgets_with_class(window, "album-search-hint")
+            .into_iter()
+            .any(|hint| {
+                hint.downcast::<gtk4::Label>()
+                    .is_ok_and(|label| label.label() == "Track · Solstice Signal")
+            })
+    });
+    assert!(
+        shell
+            .albums_page
+            .borrow()
+            .status()
+            .label()
+            .contains("Partial track search")
+    );
+    save("frosted-albums-track-filter");
+    shell.stack.set_visible_child_name("tracks");
+    shell.stack.set_visible_child_name("albums");
+    assert_eq!(shell.filter_entry.text(), "solstice");
+    assert_eq!(scope.selected(), 3);
+    shell.filter_entry.set_text("");
+    scope.set_selected(0);
+    shell.albums_page.borrow().load(albums.to_vec());
 }
 
 fn collection_variants(

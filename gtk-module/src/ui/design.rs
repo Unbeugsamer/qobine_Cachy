@@ -405,7 +405,10 @@ static FROSTED: DesignProfile = DesignProfile {
         ..ORIGINAL_PLAYER
     },
     css_class: Cow::Borrowed("frosted-style"),
-    stylesheet: Some(Cow::Borrowed(include_str!("appearance/frosted.css"))),
+    stylesheet: Some(Cow::Borrowed(concat!(
+        include_str!("appearance/frosted-tokens.css"),
+        include_str!("appearance/frosted.css")
+    ))),
     // The rest of the options use the same preferences as Classic.
     author: Cow::Borrowed("Qobine Plasma contributors"),
     revision: 3,

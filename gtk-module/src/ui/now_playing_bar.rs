@@ -1443,7 +1443,7 @@ impl NowPlayingBar {
                     let on_open = self.on_open_album.clone();
                     let id = id.clone();
                     self.subtitle_box.append(&metadata_link(&label, move || {
-                        on_open(AlbumHeaderInfo { id: id.clone() });
+                        on_open(AlbumHeaderInfo::new(id.clone()));
                     }));
                 }
                 Some(MetadataDestination::Artist(id)) => {

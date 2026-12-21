@@ -1,8 +1,14 @@
+use std::rc::Rc;
+
 use gtk4::{self as gtk, glib, prelude::*};
 use libadwaita as adw;
 
 use super::{appearance::Appearance, design::HeaderLayout};
 use adw::prelude::*;
+
+mod tabs;
+
+pub(super) use tabs::layout as tabbed_tools;
 
 /// Local tools remain with their scroll surface. Non-editorial profiles
 /// also use the page's native window handle here.
@@ -15,6 +21,74 @@ pub(super) fn surface(bar: &adw::HeaderBar) -> gtk::Box {
         .build();
     surface.append(bar);
     surface
+}
+
+pub(super) fn page_tools() -> adw::WrapBox {
+    adw::WrapBox::builder()
+        .child_spacing(10)
+        .line_spacing(4)
+        .wrap_policy(adw::WrapPolicy::Minimum)
+        .valign(gtk::Align::Center)
+        .build()
+}
+
+/// One shared scroll state for a page header and its currently mapped pane.
+#[derive(Clone)]
+pub(super) struct ScrollHeader {
+    surface: glib::WeakRef<gtk::Box>,
+    active: Rc<glib::WeakRef<gtk::ScrolledWindow>>,
+}
+
+impl ScrollHeader {
+    pub(super) fn new(surface: &gtk::Box) -> Self {
+        Self {
+            surface: surface.downgrade(),
+            active: Rc::default(),
+        }
+    }
+
+    pub(super) fn follow(&self, scroller: &gtk::ScrolledWindow) {
+        scroller.connect_map({
+            let header = self.clone();
+            move |scroller| {
+                header.active.set(Some(scroller));
+                header.update(scroller);
+            }
+        });
+        scroller.connect_unmap({
+            let header = self.clone();
+            move |scroller| {
+                if header.active.upgrade().as_ref() == Some(scroller) {
+                    header.active.set(None);
+                    if let Some(surface) = header.surface.upgrade() {
+                        surface.remove_css_class("scrolled-tools");
+                    }
+                }
+            }
+        });
+        scroller.vadjustment().connect_value_changed({
+            let header = self.clone();
+            let scroller = scroller.downgrade();
+            move |_| {
+                if let Some(scroller) = scroller.upgrade() {
+                    header.update(&scroller);
+                }
+            }
+        });
+    }
+
+    fn update(&self, scroller: &gtk::ScrolledWindow) {
+        if self.active.upgrade().as_ref() == Some(scroller)
+            && let Some(surface) = self.surface.upgrade()
+        {
+            let scroll = scroller.vadjustment();
+            if scroll.value() > scroll.lower() + 1.0 {
+                surface.add_css_class("scrolled-tools");
+            } else {
+                surface.remove_css_class("scrolled-tools");
+            }
+        }
+    }
 }
 
 pub(super) fn account_actions() -> (gtk::Box, gtk::Button) {

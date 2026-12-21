@@ -56,24 +56,33 @@ impl DiscoverPage {
         clear(&self.preference_status);
         let choices = gtk::FlowBox::builder()
             .selection_mode(gtk::SelectionMode::None)
+            .halign(gtk::Align::Start)
             .max_children_per_line(4)
             .column_spacing(6)
             .row_spacing(6)
             .build();
         choices.update_property(&[gtk::accessible::Property::Label("Saved genres")]);
+        let mut group = None;
         for genre in genres
             .iter()
             .filter(|genre| preferences.contains(&genre.id))
         {
-            let button = gtk::Button::builder()
+            let button = gtk::ToggleButton::builder()
                 .label(&genre.name)
                 .halign(gtk::Align::Start)
                 .build();
+            if let Some(first) = group.as_ref() {
+                button.set_group(Some(first));
+            } else {
+                group = Some(button.clone());
+            }
+            button.set_active(self.preferred_genre.get() == Some(genre.id));
             button.add_css_class("discover-genre-chip");
             button.set_tooltip_text(Some(&format!("Browse Qobuz releases in {}", genre.name)));
             let genre = genre.clone();
             let page = Rc::downgrade(self);
-            button.connect_clicked(move |_| {
+            button.connect_clicked(move |button| {
+                button.set_active(true);
                 if let Some(page) = page.upgrade() {
                     page.browse_preferred_genre(&genre);
                 }

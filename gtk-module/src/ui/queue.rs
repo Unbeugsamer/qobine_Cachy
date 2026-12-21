@@ -18,6 +18,7 @@ use crate::ui::build_track_row;
 
 pub struct QueuePage {
     root: gtk::Box,
+    scroller: gtk::ScrolledWindow,
     controls: Controls,
     client: Arc<StreamClient>,
     ui_event_sender: UiEventSender,
@@ -88,6 +89,7 @@ impl QueuePage {
 
         let page = Rc::new(Self {
             root,
+            scroller: scrolled,
             controls,
             client,
             listbox,
@@ -112,6 +114,10 @@ impl QueuePage {
 
     pub const fn widget(&self) -> &gtk::Box {
         &self.root
+    }
+
+    pub(super) const fn scroller(&self) -> &gtk::ScrolledWindow {
+        &self.scroller
     }
 
     #[cfg(test)]

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unveröffentlicht · Frosted Fusion 1.2
+
+- Gemeinsame Frosted-Materialwerte und adaptive Werkzeugzeilen für
+  Discover und Bibliothek. Der Kopf wird beim Scrollen zur Glasfläche.
+- Konsistente Cover- und Kartenflächen, zurückhaltende Discover-Pfeile,
+  hervorgehobene Genreauswahl und abgestimmte Player- und Dialogmaterialien.
+- Lokaler Albumfilter mit All, Albums, Artists und Tracks. Treffer aus
+  bekannten Albumtiteln sind auf Karten und in Albumdetails erkennbar.
+
 ## Unveröffentlicht · Phase 4B
 
 - Discover erhält schlanke Frosted-Tabs, kompakte Playlistkarten,

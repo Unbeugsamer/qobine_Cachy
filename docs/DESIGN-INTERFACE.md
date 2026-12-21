@@ -157,6 +157,26 @@ für eine spätere Layoutvorschau verwendet werden. Die Auswahl der
 Genres ist eine geschützte Kontoeinstellung außerhalb des Designvertrags.
 [Phase 4B](PHASE-4B.md#discover-feinschliff-und-playlist-übersicht)
 
+### Gemeinsame Rollen nach Frosted Fusion 1.2
+
+Funktionsmodelle, Aktionen, Zugänglichkeit und persistente Einstellungen
+gehören zur GTK-Funktionsschicht. Die Auswahl der Layoutvariante liegt
+bei den typisierten Profilbeschreibungen. Layouts verwenden dieselben
+Widgets und veröffentlichen semantische Klassen für Werkzeugzeilen,
+aktive Bereiche, Karten, Texte und Materialflächen. Die native
+Höhen-für-Breiten-Messung der Discover-Tabs verwendet dieselben Kinder in
+beiden Zeilenvarianten. Der aktive Scrollbereich liefert den Zustand
+`scrolled-tools` unabhängig von der Farbe oder Unschärfe des Materials.
+
+Frosted bezieht Maße, Typorollen, Akzentmischungen und Glaswerte aus
+`appearance/frosted-tokens.css`. `appearance/frosted.css` wendet sie
+innerhalb des Frosted-Profils an. Das sind interne Gestaltungswerte,
+keine Freigabe beliebiger CSS-Eingaben. Ein separater Editor kann später
+unterstützte Werte und Layoutvarianten auswählen. Manga und validierte
+Community-Designs können dieselben semantischen Rollen und Aktionen mit
+eigenen typisierten Präsentationsvarianten verwenden.
+[Referenzabgleich und native Grenzen](FROSTED-FUSION-CONSOLIDATION.md)
+
 ## CSS und Layout-Erweiterungen
 
 Der gemeinsame CSS-Provider lädt `ui/appearance.css` einmal. Der

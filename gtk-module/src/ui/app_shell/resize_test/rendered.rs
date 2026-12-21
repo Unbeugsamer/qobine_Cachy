@@ -384,7 +384,12 @@ fn check_editorial_artwork(window: &adw::ApplicationWindow) {
         }
         assert_eq!(picture.is_visible(), expected);
         assert_eq!(artwork.first_child().unwrap().is_visible(), !expected);
-        assert_eq!((artwork.width(), artwork.height()), (232, 132));
+        let expected = if window.has_css_class("frosted-style") {
+            (236, 100)
+        } else {
+            (232, 132)
+        };
+        assert_eq!((artwork.width(), artwork.height()), expected);
     }
 }
 

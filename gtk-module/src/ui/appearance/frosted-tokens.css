@@ -1,0 +1,70 @@
+.frosted-style {
+  --frost-space-xs: 4px;
+  --frost-space-sm: 8px;
+  --frost-space-md: 12px;
+  --frost-space-lg: 16px;
+  --frost-toolbar-height: 56px;
+  --frost-blur-chrome: 18px;
+  --frost-blur-overlay: 22px;
+  --frost-material-edge: inset 0 0 0 1px var(--frost-line), inset 0 1px var(--frost-glint);
+  --frost-elevation: 0 4px 14px rgb(3 8 20 / 0.19);
+  --frost-accent-ink: color-mix(in srgb, var(--accent-bg-color) 66%, var(--frost-ink));
+  --frost-discover-cover: 150px;
+  --frost-discover-cover-roomy: 184px;
+  --frost-discover-cover-wide: 224px;
+  --frost-radius-control: 9px;
+  --frost-radius-art: 10px;
+  --frost-radius-surface: 14px;
+  --frost-type-caption: 0.88em;
+  --frost-type-section: 1.32em;
+  --frost-type-page: 1.72em;
+  --frost-type-detail: 2.35em;
+  --frost-type-stage: 2.65em;
+  --frost-line-subtle: color-mix(in srgb, var(--frost-ink) 9%, transparent);
+  --frost-selection: color-mix(in srgb, var(--accent-bg-color) 7%, transparent);
+  --frost-playing: color-mix(in srgb, var(--accent-bg-color) 13%, transparent);
+  --frost-base: #edf2f8;
+  --frost-surface: #f9fbfe;
+  --frost-ink: #1d2737;
+  --frost-muted: #536174;
+  --frost-line: color-mix(in srgb, var(--frost-ink) 15%, transparent);
+  --frost-material: var(--frost-surface);
+  --frost-control: var(--frost-surface);
+  --frost-glint: transparent;
+  --frost-reflection: none;
+  --frost-wash: #839bc4;
+  --frost-hover: color-mix(in srgb, var(--frost-ink) 9%, transparent);
+  --qobine-tile-margin: 2px;
+  --qobine-tile-padding: 3px;
+  --qobine-cover-size: 144px;
+  color: var(--frost-ink);
+  background-color: var(--frost-base);
+}
+
+.frosted-style.dark-scheme {
+  --frost-base: #10172b;
+  --frost-surface: #1b2b40;
+  --frost-ink: #f8fbff;
+  --frost-muted: #c1ccda;
+  --frost-wash: #7d89bc;
+}
+
+.frosted-style.amoled {
+  --frost-base: #000;
+  --frost-surface: #141720;
+  --frost-ink: #fafaff;
+  --frost-muted: #bec5d3;
+  --window-bg-color: #000;
+  --view-bg-color: #000;
+  --card-bg-color: #141720;
+  --popover-bg-color: #141720;
+  --dialog-bg-color: #101117;
+}
+
+.frosted-style.glass-on {
+  --frost-material: color-mix(in srgb, var(--frost-surface) var(--glass-tint, 62%), transparent);
+  --frost-control: color-mix(in srgb, var(--frost-surface) var(--glass-control, 75%), transparent);
+  --frost-glint: rgb(255 255 255 / var(--glass-light, 0.18));
+  --frost-line: rgb(161 203 255 / var(--glass-edge, 0.28));
+  --frost-reflection: linear-gradient(153deg, var(--frost-glint), transparent 42%, transparent 76%, rgb(167 208 255 / 0.07));
+}

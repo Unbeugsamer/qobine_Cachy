@@ -11,7 +11,7 @@ const SUGGESTION_BUDGET: u64 = 8 * MIB;
 const MAX_ENTRIES: u64 = 1000;
 
 pub(super) struct MetadataCaches {
-    pub albums: Cache<String, Album>,
+    pub albums: Cache<(i64, String), Album>,
     pub artists: Cache<u32, ArtistPage>,
     pub playlists: Cache<u32, Playlist>,
     pub suggestions: Cache<(i64, String), Vec<AlbumSimple>>,
@@ -22,7 +22,7 @@ impl MetadataCaches {
         let day = Duration::from_hours(24);
         let week = Duration::from_hours(24 * 7);
         Self {
-            albums: weighted(ALBUM_BUDGET, week, |id: &String, album| {
+            albums: weighted(ALBUM_BUDGET, week, |(_, id): &(i64, String), album| {
                 id.capacity().saturating_add(album_heap(album))
             }),
             artists: weighted(ARTIST_BUDGET, day, |_, artist| artist_page_heap(artist)),

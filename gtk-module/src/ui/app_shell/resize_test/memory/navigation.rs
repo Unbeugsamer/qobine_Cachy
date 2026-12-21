@@ -305,11 +305,7 @@ pub(in super::super) fn check_lifetimes(client: &Arc<StreamClient>, events: &UiE
         let handles = build_callbacks(&nav, &controls, client.clone(), &pages, &playback, events);
         let button = gtk4::Button::new();
         let open = handles.album.clone();
-        button.connect_clicked(move |_| {
-            open(AlbumHeaderInfo {
-                id: "fixture".into(),
-            })
-        });
+        button.connect_clicked(move |_| open(AlbumHeaderInfo::new("fixture".into())));
         nav.add(&adw::NavigationPage::new(&button, "Library"));
         nav.downgrade()
     };

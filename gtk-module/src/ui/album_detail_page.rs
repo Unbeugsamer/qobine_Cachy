@@ -24,6 +24,16 @@ use crate::{
 #[derive(Clone, Debug)]
 pub struct AlbumHeaderInfo {
     pub id: String,
+    pub(crate) song_query: Option<Arc<str>>,
+}
+
+impl AlbumHeaderInfo {
+    pub fn new(id: String) -> Self {
+        Self {
+            id,
+            song_query: None,
+        }
+    }
 }
 
 pub struct AlbumDetailPage {
@@ -34,6 +44,7 @@ pub struct AlbumDetailPage {
     tracklist_receiver: TracklistReceiver,
 
     album_id: String,
+    song_query: Option<Arc<str>>,
 
     stack: gtk::Stack,
 
@@ -155,6 +166,7 @@ impl AlbumDetailPage {
             tracklist_receiver,
             content: scaffold.content,
             album_id,
+            song_query: None,
             stack,
             cover,
             title,
@@ -190,6 +202,11 @@ impl AlbumDetailPage {
         self.stack.set_visible_child_name("content");
     }
 
+    pub(crate) fn with_song_matches(mut self, query: Option<Arc<str>>) -> Self {
+        self.song_query = query;
+        self
+    }
+
     pub(crate) fn load_album(&self) {
         if self.load.started() {
             return;
@@ -200,6 +217,7 @@ impl AlbumDetailPage {
         let controls = self.controls.clone();
         let tracklist_receiver = self.tracklist_receiver.clone();
         let album_id = self.album_id.clone();
+        let song_query = self.song_query.clone();
 
         let stack = self.stack.clone();
         let content = self.content.clone();
@@ -295,6 +313,7 @@ impl AlbumDetailPage {
                         .collect();
                     let playlists = super::playlist_submenu(&owned_playlists);
 
+                    let mut first_match = None;
                     for track in &album.tracks {
                         let row = build_track_row(
                             track,
@@ -307,6 +326,15 @@ impl AlbumDetailPage {
                             &favorite_tracks,
                             &playlists,
                         );
+                        if song_query.as_ref().is_some_and(|query| {
+                            super::albums_page::track_matches(&track.title, query)
+                        }) {
+                            row.add_css_class("album-search-match");
+                            row.update_property(&[gtk::accessible::Property::Description(
+                                "Matches the album track filter",
+                            )]);
+                            first_match.get_or_insert_with(|| row.clone());
+                        }
 
                         let weak = glib::WeakRef::new();
                         weak.set(Some(&row));
@@ -511,6 +539,9 @@ impl AlbumDetailPage {
                     }
 
                     stack.set_visible_child_name("content");
+                    if let Some(row) = first_match {
+                        reveal_matching_track(&row);
+                    }
                 }
                 Err(err) => {
                     tracing::error!("Failed to load album: {err}");
@@ -522,6 +553,32 @@ impl AlbumDetailPage {
             }
         });
     }
+}
+
+fn reveal_matching_track(row: &gtk::ListBoxRow) {
+    let Some(viewport) = row
+        .ancestor(gtk::Viewport::static_type())
+        .and_downcast::<gtk::Viewport>()
+    else {
+        return;
+    };
+    let row = row.downgrade();
+    let attempts = std::cell::Cell::new(0_u8);
+    viewport.add_tick_callback(move |viewport, _| {
+        let Some(row) = row.upgrade() else {
+            return glib::ControlFlow::Break;
+        };
+        if row.height() > 0 && viewport.height() > 0 {
+            viewport.scroll_to(&row, None);
+            return glib::ControlFlow::Break;
+        }
+        attempts.set(attempts.get().saturating_add(1));
+        if attempts.get() < 8 {
+            glib::ControlFlow::Continue
+        } else {
+            glib::ControlFlow::Break
+        }
+    });
 }
 
 impl DetailPage for AlbumDetailPage {

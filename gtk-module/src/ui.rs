@@ -153,8 +153,6 @@ fn build_editorial_playlist_tile(playlist: &PlaylistSimple) -> adw::Bin {
         .visible(false)
         .build();
     let artwork = gtk::Overlay::builder()
-        .width_request(232)
-        .height_request(132)
         .halign(gtk::Align::Start)
         .overflow(gtk::Overflow::Hidden)
         .css_classes(["discover-playlist-artwork"])
@@ -169,7 +167,9 @@ fn build_editorial_playlist_tile(playlist: &PlaylistSimple) -> adw::Bin {
         cover.set_visible(show_cover);
     });
     set_picture_from_url(playlist.image.as_deref(), &cover, ArtworkSize::Tile);
-    playlist_tile(playlist, &artwork)
+    let tile = playlist_tile(playlist, &artwork);
+    tile.add_css_class("discover-editorial-tile");
+    tile
 }
 
 fn playlist_tile(playlist: &PlaylistSimple, artwork: &impl IsA<gtk::Widget>) -> adw::Bin {
@@ -383,9 +383,7 @@ fn album_shelf(
         let on_open = on_open_album.clone();
 
         let button = clickable_tile(&tile, move || {
-            on_open(AlbumHeaderInfo {
-                id: album_id.clone(),
-            });
+            on_open(AlbumHeaderInfo::new(album_id.clone()));
         });
 
         box_.append(&button);

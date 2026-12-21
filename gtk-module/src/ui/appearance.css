@@ -90,3 +90,16 @@
   min-height: 32px;
   padding: 0;
 }
+.discover-playlist-artwork {
+  min-width: 232px;
+  min-height: 132px;
+}
+
+.album-search-hint {
+  color: var(--accent-color);
+}
+
+row.album-search-match {
+  outline: 1px solid var(--accent-color);
+  outline-offset: -1px;
+}

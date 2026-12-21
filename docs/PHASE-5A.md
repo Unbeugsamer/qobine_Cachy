@@ -1,5 +1,12 @@
 # Phase 5A · Frosted / Floating Glass
 
+## Designkonsolidierung nach Referenz 1.2
+
+Die gemeinsame native Gestaltung für Discover, Bibliothek, Details,
+Player, Bühne und Einstellungen sowie die erweiterte lokale Albumsuche
+stehen im [Konsolidierungsbericht](FROSTED-FUSION-CONSOLIDATION.md).
+Die praktische Prüfung unter KDE Plasma/KWin bleibt Teil von 5A.
+
 ## Vorläufiger Abschlussstand
 
 Der zuletzt bereitgestellte Entwicklungsstand enthält mit `5dd764b`

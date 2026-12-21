@@ -902,7 +902,7 @@ impl SearchPage {
             let action = gio::SimpleAction::new("album", None);
             let open = self.on_open_album.clone();
             let id = id.clone();
-            action.connect_activate(move |_, _| open(AlbumHeaderInfo { id: id.clone() }));
+            action.connect_activate(move |_, _| open(AlbumHeaderInfo::new(id.clone())));
             group.add_action(&action);
         }
         if let (Some(id), Some(name)) = (track.artist_id, &track.artist_name) {

@@ -603,3 +603,26 @@ aus. Für visuelle Prüfungen lässt sich beim manuellen Start zusätzlich
 - Der frühere Bildexport dokumentiert die Queue-Korrekturen mit drei
   PNGs und einem GIF. Der aktuelle Bildexport deckt Discover und das
   Playlist-Plus ab. Die praktische Abnahme umfasst beide Bereiche.
+
+## Frosted Fusion · Designkonsolidierung
+
+- Discover und Bibliothek bei 640 × 500, 800 × 600, 1024 × 768,
+  1280 × 720, 1536 × 864 und 1920 × 1080 logischen Pixeln prüfen.
+  Tabs behalten ihre Lage beim Wechsel zwischen Home, Selection und
+  For You. Bei schmaler Inhaltsfläche stehen Titel und Aktionen über
+  den Tabs. Native Fenstersteuerung und explizite Navigationsgröße
+  bleiben bedienbar.
+- Beim Scrollen unter dem Bibliothekskopf farbige Motive und dessen
+  Materialkante beobachten. Bei aktivem Backdrop-Renderer bleiben
+  die Tasten scharf. Bei Cairo und Glass Off auf Kontrast und freie
+  Endpunkte achten. Vertikales Mausrad, Umschalt+Mausrad,
+  horizontale Touchpad-Geste und Pfeile an den Reihen prüfen.
+- Im Albumfilter alle vier Modi, Unicode-Schreibweisen, einen
+  Track-Treffer und teilweise verfügbare Albumdaten prüfen. Nach dem
+  Öffnen des Albums den Treffer und die Rücknavigation kontrollieren.
+  Mit schneller Eingabe und Kontowechsel prüfen, dass späte
+  Ergebnisse verworfen werden und der Filter im Cache bleibt.
+- Die UI-Fixture erzeugt GTK-Aufnahmen aus der installierten
+  x86_64-Testlaufzeit. Visuelle Abweichungen und Plattformgrenzen
+  sind im [Konsolidierungsbericht](../docs/FROSTED-FUSION-CONSOLIDATION.md)
+  dokumentiert.

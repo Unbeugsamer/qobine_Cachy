@@ -51,6 +51,7 @@ pub struct AppShell {
     library_search: Rc<SearchPage>,
     header_search: gtk4::SearchEntry,
     filter_entry: gtk4::SearchEntry,
+    library_queries: Rc<RefCell<HashMap<String, String>>>,
     #[cfg(test)]
     sort_button: gtk4::MenuButton,
     client: Arc<StreamClient>,
@@ -78,7 +79,10 @@ impl AppShell {
         on_open_playlist: &Rc<dyn Fn(PlaylistHeaderInfo)>,
         ui_event_sender: &UiEventSender,
     ) -> Self {
-        let albums_page = Rc::new(RefCell::new(new_albums_page(on_open_album.clone())));
+        let albums_page = Rc::new(RefCell::new(new_albums_page(
+            client.clone(),
+            on_open_album.clone(),
+        )));
         let artists_page = Rc::new(RefCell::new(new_artists_page(on_open_artist.clone())));
         let playlists_page = Rc::new(RefCell::new(new_playlists_page(on_open_playlist.clone())));
         let favorite_tracks_page = FavoriteTracksPage::new(
@@ -275,19 +279,17 @@ impl AppShell {
             }
         ));
         let favorite_actions = favorite_tracks_page.actions();
-        let library_tools = adw::WrapBox::builder()
-            .css_classes(["library-tools"])
-            .child_spacing(8)
-            .line_spacing(4)
-            .wrap_policy(adw::WrapPolicy::Minimum)
-            .margin_start(12)
-            .margin_end(12)
-            .margin_top(4)
-            .margin_bottom(4)
-            .build();
+        let library_tools = super::header::page_tools();
+        library_tools.add_css_class("library-tools");
+        library_tools.set_margin_start(12);
+        library_tools.set_margin_end(12);
+        library_tools.set_margin_top(4);
+        library_tools.set_margin_bottom(4);
         library_tools.insert_action_group("library", Some(&library_actions));
         library_tools.append(&content_title);
         library_tools.append(&filter_entry);
+        let album_scope = albums_page.borrow().scope_button();
+        library_tools.append(&album_scope);
         library_tools.append(&sort_button);
         library_tools.append(&favorite_actions);
         library_tools.append(&create_playlist_button);
@@ -398,27 +400,9 @@ impl AppShell {
             "design-control-group",
         ]);
         library_header.append(&library_tools);
-        appearance.bind_workspace(glib::clone!(
-            #[weak]
-            library_header,
-            #[weak]
-            library_tools,
-            #[weak]
-            content_title,
-            move |layout| {
-                let editorial = layout.header == super::design::HeaderLayout::Editorial;
-                if editorial && content_title.parent().as_ref() == Some(library_tools.upcast_ref())
-                {
-                    library_tools.remove(&content_title);
-                    library_header.prepend(&content_title);
-                } else if !editorial
-                    && content_title.parent().as_ref() == Some(library_header.upcast_ref())
-                {
-                    library_header.remove(&content_title);
-                    library_tools.prepend(&content_title);
-                }
-            }
-        ));
+        let album_status = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        album_status.append(albums_page.borrow().status());
+        library_header.append(&album_status);
         let header_surface = super::header::surface(&content_header);
         let search_stack = gtk4::Stack::builder()
             .hhomogeneous(false)
@@ -442,6 +426,17 @@ impl AppShell {
         discover_tools.set_visible(false);
         header_surface.append(discover_tools);
         content_toolbar.add_top_bar(&header_surface);
+        let material = super::header::ScrollHeader::new(&header_surface);
+        for scroller in [
+            albums_page.borrow().widget(),
+            artists_page.borrow().widget(),
+            playlists_page.borrow().widget(),
+            favorite_tracks_page.scroller(),
+            queue_page.scroller(),
+        ] {
+            material.follow(scroller);
+        }
+        discover_page.follow_scroll(&material);
 
         let content_overlay = gtk4::Overlay::builder().vexpand(true).hexpand(true).build();
         content_overlay.add_css_class("design-library");
@@ -506,6 +501,7 @@ impl AppShell {
             let discover_tools = discover_tools.downgrade();
             let sort_button = sort_button.downgrade();
             let filter_entry = filter_entry.clone();
+            let queries = queries.clone();
 
             let content_title = content_title.clone();
 
@@ -530,6 +526,8 @@ impl AppShell {
                     discover_tools.set_visible(name == "discover");
                 }
                 filter_entry.set_visible(library);
+                album_scope.set_visible(name == "albums");
+                album_status.set_visible(name == "albums");
                 sort.set_visible(library);
                 favorite_actions.set_visible(name == "tracks");
                 create_playlist_button.set_visible(name == "playlists");
@@ -571,6 +569,7 @@ impl AppShell {
             library_search,
             header_search,
             filter_entry,
+            library_queries: queries,
             #[cfg(test)]
             sort_button,
             client,
@@ -822,6 +821,12 @@ impl AppShell {
         self.favorite_tracks_page.set_current_track(None);
         self.library_search.reset_library(false);
         self.discover_page.set_account(None);
+        self.library_queries.borrow_mut().clear();
+        self.filter_entry.set_text("");
+        self.albums_page.borrow().clear();
+        self.artists_page.borrow().filter("");
+        self.playlists_page.borrow().filter("");
+        self.favorite_tracks_page.filter("");
     }
 
     pub fn library_changed(&self, playlist: Option<u32>) {
@@ -957,7 +962,9 @@ fn reload_favorites(
         if let Some(discover) = discover.upgrade() {
             discover.update_library(&favorites.albums, &favorites.artists, &owned_playlists);
         }
-        albums_page.borrow_mut().load(favorites.albums);
+        albums_page
+            .borrow()
+            .load_library(favorites.albums, &favorites.tracks);
         artists_page.borrow_mut().load(favorites.artists);
         favorite_tracks_page.load(favorites.tracks, &owned_playlists);
 

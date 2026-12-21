@@ -65,6 +65,7 @@ pub struct DiscoverPage {
     header: gtk::Box,
     pinned: gtk::Box,
     views: gtk::Stack,
+    contextual_actions: gtk::Stack,
     home_library: gtk::Box,
     home_releases: gtk::Box,
     selection_releases: gtk::Box,
@@ -121,26 +122,19 @@ impl DiscoverPage {
         on_open_playlist: Rc<dyn Fn(PlaylistHeaderInfo)>,
     ) -> Rc<Self> {
         let widget = column(0);
-        let header = column(8);
+        let header = column(0);
         header.add_css_class("discover-tools");
         header.add_css_class("design-control-group");
-        let title_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let title = heading("Discover", "title-1");
         title.add_css_class("design-page-title");
-        title.set_hexpand(true);
-        title_row.append(&title);
         let genre_filter = gtk::MenuButton::builder().can_shrink(true).build();
         genre_filter.add_css_class("discover-filter");
-        title_row.append(&genre_filter);
         let preferences_button = gtk::MenuButton::builder()
             .icon_name("qobine-filter-symbolic")
             .tooltip_text("Preferred genres")
-            .visible(false)
             .build();
         preferences_button.add_css_class("discover-filter");
         preferences_button.update_property(&[gtk::accessible::Property::Label("Preferred genres")]);
-        title_row.append(&preferences_button);
-        header.append(&title_row);
 
         let views = gtk::Stack::builder()
             .hhomogeneous(false)
@@ -153,9 +147,40 @@ impl DiscoverPage {
             .build();
         switcher.add_css_class("discover-tabs");
         switcher.update_property(&[gtk::accessible::Property::Label("Discover views")]);
-        header.append(&switcher);
+        let contextual_actions = gtk::Stack::builder()
+            .hhomogeneous(true)
+            .vhomogeneous(true)
+            .hexpand(true)
+            .build();
+        let selection_actions = gtk::Box::builder().halign(gtk::Align::End).build();
+        selection_actions.append(&genre_filter);
+        let personal_actions = gtk::Box::builder().halign(gtk::Align::End).build();
+        personal_actions.append(&preferences_button);
+        contextual_actions.add_named(&column(0), Some("discover-home"));
+        contextual_actions.add_named(&selection_actions, Some("discover-selection"));
+        contextual_actions.add_named(&personal_actions, Some("discover-for-you"));
+        header.append(&super::header::tabbed_tools(
+            &title,
+            &switcher,
+            &contextual_actions,
+        ));
         widget.append(&header);
-        widget.append(&views);
+        let viewport = adw::BreakpointBin::builder()
+            .width_request(280)
+            .height_request(96)
+            .vexpand(true)
+            .child(&views)
+            .build();
+        for (width, class) in [(1_140.0, "shelf-roomy"), (1_500.0, "shelf-wide")] {
+            let breakpoint = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+                adw::BreakpointConditionLengthType::MinWidth,
+                width,
+                adw::LengthUnit::Sp,
+            ));
+            breakpoint.add_setter(&views, "css-classes", Some(&[class].as_slice().to_value()));
+            viewport.add_breakpoint(breakpoint);
+        }
+        widget.append(&viewport);
 
         let home = column(SECTION_SPACING);
         let home_library = region(SECTION_SPACING);
@@ -212,6 +237,7 @@ impl DiscoverPage {
             header,
             pinned: column(0),
             views,
+            contextual_actions,
             home_library,
             home_releases,
             selection_releases,
@@ -266,7 +292,6 @@ impl DiscoverPage {
         });
         page.update_genre_filter();
         page.update_tag_filter();
-        page.genre_filter.set_visible(false);
         for region in page.for_you_sections() {
             region.connect_visible_notify({
                 let page = Rc::downgrade(&page);
@@ -306,6 +331,18 @@ impl DiscoverPage {
 
     pub const fn widget(&self) -> &gtk::Box {
         &self.widget
+    }
+
+    pub(super) fn follow_scroll(&self, header: &super::header::ScrollHeader) {
+        for id in ["discover-home", "discover-selection", "discover-for-you"] {
+            if let Some(scroller) = self
+                .views
+                .child_by_name(id)
+                .and_downcast::<gtk::ScrolledWindow>()
+            {
+                header.follow(&scroller);
+            }
+        }
     }
 
     pub(super) fn pinned_tools(&self, appearance: &super::appearance::Appearance) -> &gtk::Box {
@@ -398,10 +435,9 @@ impl DiscoverPage {
 
     fn load_visible(self: &Rc<Self>) {
         let visible = self.views.visible_child_name();
-        let selection = visible.as_deref() == Some("discover-selection");
-        self.genre_filter.set_visible(selection);
-        self.preferences_button
-            .set_visible(visible.as_deref() == Some("discover-for-you"));
+        if let Some(name) = visible.as_deref() {
+            self.contextual_actions.set_visible_child_name(name);
+        }
         if !self.active.get() || self.account.get().is_none() {
             return;
         }

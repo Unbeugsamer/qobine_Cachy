@@ -154,6 +154,13 @@ Die Blur-Effekte bleiben im Fenster und haben eine deckende Ersatzdarstellung.
 Coververarbeitung ist begrenzt und ereignisbasiert. Die langsame Drehung
 der Hintergrundfarben ist optional und standardmäßig ausgeschaltet.
 
+Die [Designkonsolidierung nach Referenz 1.2](docs/FROSTED-FUSION-CONSOLIDATION.md)
+vereinheitlicht Discover, Bibliothek und Detailansichten über gemeinsame
+GTK-Köpfe und Materialwerte. Die lokale Albumsuche erhält kontoabhängige
+Track-Treffer und zeigt ihre Suchabdeckung an. Die praktische Abnahme bleibt
+Teil von 5A. Manga, Community-Designs und die Entwicklung des separaten
+Layout-Editors gehören zu ihren jeweils freizugebenden Phasen.
+
 **Vorläufiger Abschlussstand.** Die adaptive Bühne und Queue aus `148458c`
 wurden im KDE-Vollbild praktisch bestätigt. Die geditherten Farbverläufe und
 die optionale Rotation wurden praktisch erprobt. Der Nutzer hat auch die

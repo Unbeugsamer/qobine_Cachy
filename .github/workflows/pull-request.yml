@@ -285,7 +285,11 @@ jobs:
               git -c safe.directory="$GITHUB_WORKSPACE" log -1 --format=%B HEAD^2 | grep -Fx '[ui-capture]' >/dev/null; then
             CAPTURE_VISUALS=true
           fi
-          views=(phase4b-home phase4b-qobuz-selection phase4b-for-you playlist-create)
+          views=(phase4b-home phase4b-qobuz-selection phase4b-for-you
+            frosted-favorites-normal frosted-albums-track-filter frosted-artists-gallery
+            frosted-playlists-gallery frosted-queue-light-off frosted-album-detail
+            frosted-artist-detail frosted-playlist-detail frosted-stage-queue
+            frosted-preferences frosted-scroll-overlapping-glass)
           capture_options=()
           if [[ "$CAPTURE_VISUALS" != false ]]; then
             mkdir -p "$output"
@@ -309,7 +313,7 @@ jobs:
             echo "captured=true" >>"$GITHUB_OUTPUT"
           fi
 
-      - name: Upload Discover and playlist GTK screenshots
+      - name: Upload Frosted Fusion GTK screenshots
         if: ${{ !cancelled() && steps.gtk_fixture.outputs.captured == 'true' && steps.gtk_fixture.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:

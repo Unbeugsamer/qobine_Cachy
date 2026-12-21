@@ -362,7 +362,7 @@ fn track_actions(
                     .as_ref()
                     .and_then(|b| b.track.album_id.clone());
                 if let Some(id) = id {
-                    (links.album)(AlbumHeaderInfo { id });
+                    (links.album)(AlbumHeaderInfo::new(id));
                 }
             }
         });

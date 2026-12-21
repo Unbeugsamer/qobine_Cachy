@@ -49,6 +49,7 @@ type LiveRows = Rc<RefCell<HashMap<*mut gtk::ffi::GtkListItem, Rc<TrackRow>>>>;
 #[derive(Clone)]
 pub struct FavoriteTracksPage {
     root: gtk::Box,
+    scroller: gtk::ScrolledWindow,
     empty_label: gtk::Label,
     source: gio::ListStore,
     ordered: gtk::SortListModel,
@@ -207,6 +208,7 @@ impl FavoriteTracksPage {
 
         Self {
             root,
+            scroller: scrolled,
             empty_label,
             source,
             ordered,
@@ -226,6 +228,10 @@ impl FavoriteTracksPage {
 
     pub const fn widget(&self) -> &gtk::Box {
         &self.root
+    }
+
+    pub(super) const fn scroller(&self) -> &gtk::ScrolledWindow {
+        &self.scroller
     }
 
     pub fn load(&self, tracks: Vec<Track>, owned_playlists: &[PlaylistSimple]) {

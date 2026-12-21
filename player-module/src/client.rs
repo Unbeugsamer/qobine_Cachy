@@ -331,20 +331,27 @@ impl StreamClient {
     }
 
     pub async fn album(&self, id: &str) -> AppResult<Album> {
-        if let Some(cache) = self.metadata.albums.get(id).await {
+        let client = self.get_client().await?;
+        let key = (client.user_id(), id.to_owned());
+        if let Some(cache) = self.metadata.albums.get(&key).await {
             return Ok(cache);
         }
 
-        let client = self.get_client().await?;
         let album = client.album(id).await?;
         let album = parse_album(album, &*self.max_audio_quality.read().await);
 
-        self.metadata
-            .albums
-            .insert(id.to_string(), album.clone())
-            .await;
+        self.metadata.albums.insert(key, album.clone()).await;
 
         Ok(album)
+    }
+
+    /// Read the bounded album cache without fetching metadata or renewing entries.
+    pub fn cached_library_albums(&self, account: i64) -> impl Iterator<Item = Album> + '_ {
+        let signed_in = self.account_id().ok().flatten() == Some(account);
+        self.metadata
+            .albums
+            .iter()
+            .filter_map(move |(key, album)| (signed_in && key.0 == account).then_some(album))
     }
 
     pub async fn search(&self, query: String) -> AppResult<SearchResults> {
@@ -697,7 +704,7 @@ impl StreamClient {
         let album = parse_album(album, &*self.max_audio_quality.read().await);
         self.metadata
             .albums
-            .insert(id.to_owned(), album.clone())
+            .insert((client.user_id(), id.to_owned()), album.clone())
             .await;
         Ok(album.tracks)
     }

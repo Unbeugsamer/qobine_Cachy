@@ -98,7 +98,8 @@ pub fn build_callbacks(
                         sender,
                         open_artist,
                         open_album,
-                    );
+                    )
+                    .with_song_matches(info.song_query);
 
                     detail.load_album();
                     app_nav.push(detail.page());
