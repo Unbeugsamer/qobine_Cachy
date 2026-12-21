@@ -14,6 +14,7 @@ use gtk::glib;
 use gtk::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
+use libadwaita::prelude::BreakpointBinExt;
 
 use controls_module::models::{
     AlbumSimple, Artist, DiscoverPage as Editorial, Genre, PlaylistSimple, PlaylistTag,
