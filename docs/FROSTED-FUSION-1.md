@@ -41,7 +41,8 @@ Sie verwenden dieselbe horizontale Scrollposition wie Mausrad und Rail.
 Die durchgehende Player-Zeitleiste gibt bei wechselnden Metadaten
 einen festen, großzügigen Bereich zum Suchen im Titel. Auf sehr
 breiten Ausgaben begrenzt Fusion die maximale Breite von Player
-und redaktionellem Inhalt. GTK bewahrt native Fenstersteuerung,
+und redaktionellem Inhalt. Ein gemeinsamer maximal 2720 Pixel breiter
+Arbeitsbereich hält Dock und erste Kartenspalte auch bei 4K beieinander. GTK bewahrt native Fenstersteuerung,
 Fokusführung und die bestehenden Zugänge zu Wiedergabeaktionen.
 Der Browser-Prototyp verwendet eigene Gestaltungsmöglichkeiten,
 etwa Sättigung des Backdrops. Die GTK-Glasfläche verwendet GSK-Blur

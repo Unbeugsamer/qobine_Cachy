@@ -10,6 +10,7 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
     shell: &AppShell,
     player: &NowPlayingBar,
     controls: &Controls,
+    commands: &mut tokio::sync::broadcast::Receiver<controls_module::controls::ControlCommand>,
 ) {
     let save = |name: &str| {
         if let Some(output) = capture_directory(name) {
@@ -147,7 +148,14 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
             if profile == FUSION_ID {
                 let command = widgets_with_class(window, "fusion-command-bar").remove(0);
                 assert_mapped_in(&command, window);
-                assert_mapped_in(&widgets_with_class(window, "fusion-dock").remove(0), window);
+                let dock = widgets_with_class(window, "fusion-dock").remove(0);
+                assert_mapped_in(&dock, window);
+                if width == 3840 {
+                    let dock = dock.compute_bounds(window).unwrap();
+                    let tools = widgets_with_class(window, "fusion-discover-tools").remove(0);
+                    let tools = tools.compute_bounds(window).unwrap();
+                    assert!(tools.x() - dock.top_right().x() < 150.0);
+                }
                 assert_mapped_in(&shell.header_search, window);
                 let console = widgets_with_class(window, "fusion-console").remove(0);
                 assert_mapped_in(&console, window);
@@ -231,7 +239,13 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
     scroll.set_value(scroll.lower() + (scroll.upper() - scroll.page_size()) * 0.41);
     wait_for_window_paint(window);
     save("fusion-scrolled");
-    let mut commands = controls.subscribe();
+    assert!(
+        matches!(
+            commands.try_recv(),
+            Err(tokio::sync::broadcast::error::TryRecvError::Empty)
+        ),
+        "window and profile changes must preserve playback"
+    );
     let play = player_resize_widgets(player)[2]
         .downcast_ref::<gtk4::Button>()
         .unwrap();

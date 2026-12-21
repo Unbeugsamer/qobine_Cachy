@@ -124,6 +124,27 @@ pub(in crate::ui) fn sidebar(
     slot
 }
 
+pub(in crate::ui) fn workspace(
+    split: &adw::NavigationSplitView,
+    appearance: &crate::ui::appearance::Appearance,
+) -> adw::Clamp {
+    let frame = adw::Clamp::builder().child(split).build();
+    appearance.bind_workspace(glib::clone!(
+        #[weak]
+        frame,
+        move |layout| {
+            let maximum = if layout.header == crate::ui::design::HeaderLayout::Fusion {
+                2720
+            } else {
+                i32::MAX
+            };
+            frame.set_maximum_size(maximum);
+            frame.set_tightening_threshold(maximum);
+        }
+    ));
+    frame
+}
+
 /// The global chrome overlays the live pane only while glass is on. The
 /// second-level toolbar and each scroller reserve its allocated height.
 pub(in crate::ui) fn overlay(toolbar: &adw::ToolbarView, split: &adw::NavigationSplitView) {
