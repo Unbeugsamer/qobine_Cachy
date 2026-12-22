@@ -57,3 +57,124 @@ geschützten Einstellungen gezielt prüfen. Ein späterer Layout-Editor
 braucht dokumentierte Slots, Wertebereiche und zulässige Kombinationen.
 Community-Designs brauchen die freigegebene deklarative Schnittstelle
 aus Phase 7. Der aktuelle Designvertrag bleibt kompatibel.
+
+## Gerenderter Vergleich
+
+Die Vergleichsaufnahmen zeigen den ursprünglichen Stand `f7c2748`,
+Frosted, Fusion 1 und das im Browser gerenderte HTML 1.2. Für den
+HTML-Vergleich wurden die Beispielcover, Titel, Akzent und Grundfarben
+der GTK-Fixture angenähert. Der Prototyp und dessen Layoutregeln
+wurden dabei beibehalten. Die GTK-Ansichten verwenden synthetische
+Daten in derselben laufenden Anwendung. In **Albums** sind die
+Fensterkompositionen auch mit demselben Bibliotheksraster
+unterscheidbar. In **Qobuz Selection** kommen die zweistufige
+Werkzeugzeile, die durchgehende Tabschiene und die Reihenaktionen
+am rechten Rand hinzu. In beiden Ansichten sind der Dockzustand,
+die Suchform, die eigene Playerstruktur und deren Zeitleiste ohne
+sichtbaren Profilnamen erkennbar. Glass Off zeigt dieselbe Geometrie.
+
+| Logische Größe | Sichtbare Albumcover / Banner | Coverbreite | Bannerbreite |
+| --- | ---: | ---: | ---: |
+| 640 × 500 | 3 / 2 | 165 px | 256 px |
+| 1280 × 720 | 6 / 4 | 160 px | 248 px |
+| 1536 × 864 | 6 / 4 | 196 px | 302 px |
+| 1920 × 1080 | 6 / 4 | 254 px | 390 px |
+| 2560 × 1440 | 6 / 4 | 361 px | 550 px |
+| 3840 × 2160 | 6 / 4 | 372 px | 567 px |
+
+Die Prüfung erkannte eine zu früh gekürzte Wortmarke im kleinen
+Fenster und einen zu großen Abstand zwischen Dock und Inhalt bei
+3840 × 2160. Der erneute gerenderte Vergleich prüfte die korrigierten
+Abstände, die Ausrichtung der ersten Karte, vollständige sichtbare
+Spalten und die Playeraktionen. Am Bedienminimum bleibt der gewählte
+Audiomodus sichtbar. Technische Streamdetails können im kompakten
+Raum gekürzt erscheinen und sind im Qualitätsmenü zugänglich.
+
+Der kurze Clip verwendet Frames aus der nativen GTK-Fixture für
+Profilwechsel, Scrollen und die Wiedergabetaste. Die Abtastrate des
+Clips ist unabhängig von der tatsächlich erreichten Bildrate.
+
+## Ressourcen
+
+Die Messung verwendet dieselben synthetischen Inhalte bei 1280 × 720
+und 37 proportionale Scrollpositionen. Die Werte stammen aus
+Software-Rendering unter Wayland mit GNOME 50 und GTK 4.22.4.
+Die Stichprobe misst Prozess-Ticks, Intervalle zwischen gezeichneten
+Frames und PSS nach dem Scrollen im selben Prozess.
+
+| Renderer | Frosted · Frames / Median / CPU-Ticks / PSS | Fusion 1 · Frames / Median / CPU-Ticks / PSS |
+| --- | --- | --- |
+| Vulkan | 36 / 133 ms / 1.132 / 673.793 KiB | 34 / 163 ms / 1.777 / 692.381 KiB |
+| OpenGL | 37 / 100 ms / 934 / 420.441 KiB | 34 / 136 ms / 1.471 / 420.481 KiB |
+
+Die zusätzlichen Glasflächen erhöhen in diesen Stichproben die
+CPU-Arbeit beim Scrollen. Der Abstand in PSS schwankt zwischen den
+Durchläufen und enthält Renderer- und Allocator-Reserven. Die
+verglichenen Profile verwenden dieselben Bildcaches und je eine
+Sammlung von Karten, Player-Controls und Texturen. Die Umschaltung
+bindet die benötigten GTK-Controls einmal um. Die Fixture prüft
+Resizes ohne erneutes Einhängen der Navigation, Such-Tabs und
+Player-Controls.
+
+Hardwarebeschleunigte Framezeiten, GPU-Last, Langzeit-PSS und
+fraktionale KWin-Skalierung bleiben offen. Die virtuelle 4K-Ausgabe
+und X11 mit Skalierung 2 prüfen davon getrennt die Layoutgeometrie.
+GTK kann beim Umschalten einer Ansicht im Headless-Test vereinzelt
+einen Snapshot vor der nächsten Allokation melden.
+
+Die Vulkan-Regression prüft auch den Frosted-Kopf. Ein zunächst
+gemeinsam eingebauter Größencontainer veränderte dessen Deckungs-
+und Unschärfeprobe. Der Arbeitsbereich verwendet jetzt
+profilabhängige Randabstände. Die bisherige Frosted-Renderhierarchie
+liefert damit wieder die erwartete Pixelprobe. Die Fusion-Fixture
+prüft zusätzlich den freigegebenen Kopfrand nach Glass Off.
+
+## Teststand
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Headless Wayland mit AT-SPI | Je 35 Tests mit Vulkan, OpenGL und Cairo bestanden. |
+| X11/Xvfb mit AT-SPI | Je 35 Tests mit Vulkan bei Skalierung 1 und OpenGL bei Skalierung 2 bestanden. Bei Vulkan zusätzlich natives Mausrad und Umschalt+Mausrad über Discover geprüft. |
+| Visuelle GTK-Fixture | Logische Auflösungen bis 3840 × 2160, heller Modus mit Glass Off sowie Standard- und Kompaktplayer mit aktiven Steuerungen geprüft. |
+| GTK-Clippy und Format | Clippy mit `-D warnings` sowie `cargo fmt --all --check` bestanden. |
+| Linux-CI | Workspace- und Qobuz-Unit-Tests, Clippy und Build mit optionalen Features für x86_64 und aarch64 erfolgreich. |
+
+Die GTK-Fixture prüft die bestehende Auswahl, Wiedergabezustand,
+Zeitleiste und Scrollposition beim Wechsel der Komposition. Sie
+prüft vollständige Startkarten, Resize ohne Root-Wechsel, den
+Play/Pause-Befehl der regulären Leiste und die bestehenden
+Such-, Favoriten- und Now-Playing-Pfade. Die Probe im GTK-Renderer
+trennt native Unschärfe, eine deaktivierte Filterregel und den
+deckenden Ersatzpfad.
+
+## Test-Flatpak und Aufnahmen
+
+Alle fünf GitHub-Actions-Jobs für `a7e9c8b` waren erfolgreich.
+CI installierte das x86_64-Test-Flatpak, prüfte die gebündelte
+SQLite-Version und die Renderer-Wiederherstellung mit einem
+geschützten synthetischen Profil. Die GTK-Fixture erzeugte aus
+der installierten Laufzeit zwölf PNG-Aufnahmen und lud sie als
+eigenes Artefakt hoch. Der Rückdownload vom GitHub-Artefaktspeicher
+`productionresultssa11.blob.core.windows.net` wurde aus der
+Entwicklungsumgebung mit HTTP 403 abgewiesen. Die visuelle
+Eigenkontrolle und der Vergleichsclip verwenden die lokalen
+GTK-Aufnahmen aus dem GNOME-50-SDK.
+
+- [Geprüfter Commit](https://github.com/Unbeugsamer/qobine_Cachy/commit/a7e9c8b5d9edf3cc2ecd5cae95c46ad089fddf56)
+- [CI-Lauf](https://github.com/Unbeugsamer/qobine_Cachy/actions/runs/50873573618)
+- [Installierbares x86_64-Test-Flatpak](https://github.com/Unbeugsamer/qobine_Cachy/actions/runs/50873573618/artifacts/17469258474)
+- [GTK-Aufnahmen aus der installierten Testlaufzeit](https://github.com/Unbeugsamer/qobine_Cachy/actions/runs/50873573618/artifacts/17469772626)
+
+## Praktische Abnahme unter KDE Plasma
+
+1. Im Test-Flatpak während der Wiedergabe zwischen Frosted und
+   Frosted Fusion wechseln. Qobuz Selection und Albums mit den
+   gleichen Filtern und gleichbleibendem Track vergleichen.
+2. In einem kleinen und in einem breiten Fenster durch Discover
+   scrollen. Suche mit Ctrl+K und Ctrl+Shift+F, Genres, Playlistfilter,
+   horizontale Navigation und den Standard- und Kompaktplayer
+   bedienen. Den Zugang zu Queue und Now Playing prüfen.
+3. Dasselbe mit Glass Off und Reduced Motion wiederholen.
+   Bei aktiven Effekten auf den Kopf und den Player über bewegten
+   Coverreihen achten. KWin-Skalierung und Hardware-Framezeiten
+   gehören zur Nutzerabnahme.
