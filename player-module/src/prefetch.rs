@@ -79,8 +79,8 @@ fn decode<S: Source>(
 
         if let Some((seek_epoch, position)) = seeks.try_iter().last().or(waiting) {
             epoch = seek_epoch;
-            if let Err(err) = source.try_seek(position) {
-                tracing::warn!("Seek error: {err:?}");
+            if source.try_seek(position).is_err() {
+                tracing::warn!("Could not seek while prefetching audio");
             }
         }
     }

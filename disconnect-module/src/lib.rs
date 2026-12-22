@@ -12,6 +12,7 @@ use tokio::sync::{broadcast, mpsc, watch};
 use crate::client::DisconnectClient;
 
 mod client;
+pub use client::{valid_access_key, valid_server_url};
 
 struct DisconnectState {
     position_receiver: PositionReceiver,
@@ -50,7 +51,7 @@ impl DisconnectState {
             self.status_sender.clone(),
             self.active_sender.clone(),
             self.devices.clone(),
-        );
+        )?;
 
         loop {
             tracing::info!("Attempting to connect to Disconnect server");
@@ -68,7 +69,7 @@ impl DisconnectState {
 
                 Err(err) => {
                     tracing::error!(
-                        "Disconnect client error: {err:?}, \
+                        "Disconnect client error: {err}, \
                          retrying in 5 seconds"
                     );
                 }
@@ -109,7 +110,7 @@ impl DisconnectState {
                         .clone();
 
                     let _ = disconnect_client
-                        .set_tracklist(&tracklist)
+                        .set_tracklist(tracklist)
                         .await;
                 }
 

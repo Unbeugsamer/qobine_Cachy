@@ -1,0 +1,73 @@
+# Frosted Fusion · Designstudie für Qobine Plasma
+
+**Empfehlung:** Editorial als Grundlayout. Das Konzept verbindet die klare Inhalts- und Aktionshierarchie der Qobuz-Referenzen mit schwebender Navigation, einem getönten Player und einer coverbasierten Atmosphäre. Es lässt sich über Album, Künstler, Playlist und Suche fortführen und passt am direktesten zur vorhandenen GTK-Struktur.
+
+Die drei PNGs zeigen je ein vollständiges Fenster mit derselben fiktiven Musik und eigens erzeugten Covermotiven. Die Ansichten zeigen pro Richtung den stärksten Anwendungsfall. Die Bilder sind visuelle Konzepte in 1.440 × 920 Pixeln. GTK-Verhalten und Renderkosten ergeben sich erst aus einer später freigegebenen Umsetzung.
+
+## 1 · Beobachtungen aus den Referenzen
+
+| Quelle und beobachteter Stand | Übertragbare Erkenntnis |
+| --- | --- |
+| **Offizielle Qobuz-Abbildungen für Desktop und Web.** Die öffentliche App-Seite zeigt eine flache dunkle obere Leiste, kleine Navigations- und Suchelemente, große redaktionelle Motive über dem Katalog, dichte Coverreihen und einen permanenten unteren Transport. Titel und Künstler stehen kompakt unter den Covers. Qualitätsabzeichen sind in den Produktbildern sichtbar. Die Bilder haben keine überprüfte Versionsangabe. | Die Hauptfläche kann sichtbare Hierarchie über Covergröße, Lesereihenfolge, Typografie und Abstände aufbauen. Ein ruhiger Kopf lässt der Musik die größte visuelle Gewichtung. Kleine Qualitätskennzeichen gehören zur jeweiligen Aufnahme. [Qobuz Apps](https://www.qobuz.com/be-fr/discover/apps-partners) · [Desktop-Abbildung](https://www.qobuz.com/assets-static/img/apps-partners/desktop_app.jpg) · [Web-Abbildung](https://www.qobuz.com/assets-static/img/apps-partners/qobuz-webplayer.jpg) |
+| **Qobuz Discover.** Die öffentliche Produktseite gliedert ihre Musikpräsentation nach Playlists, Interviews, Chroniken und weiteren redaktionellen Blöcken. Sortiment und Redaktion werden als eigene Einstiege betont. | Discover erhält klare Abschnitte mit überprüfbarem Zweck. Album-, Künstler- und Playlistseiten übernehmen die Inhaltspriorität. Shop und Abonnement haben in diesem Konzept keinen eigenen Platz im Anwendungsfenster. [Qobuz Discover](https://www.qobuz.com/be-fr/discover) |
+| **Qobuz-Hilfe.** Die Anleitung unterscheidet beim Sortieren Albumname, Interpret, Titel und Hinzufügedatum je nach Sammlung. Die Desktop- und Web-Playlist-Anleitung nutzt einen eigenen Playlist-Einstieg, „Create a Playlist“ und ein Titeldreipunktmenü für das Hinzufügen. | Suche, Filter und Sortierung bekommen unterschiedliche Geltungsbereiche. Primäre Wiedergabe sitzt am Objekt. Seltenere Aktionen bleiben im Kontextmenü. Die dokumentierten Aktionen belegen Bedienpfade und geben keine genaue Widget-Geometrie vor. [Favoriten sortieren](https://help.qobuz.com/en/articles/10155-how-can-i-sort-my-favourites) · [Playlist erstellen](https://help.qobuz.com/en/articles/10134-how-to-create-a-playlist-on-qobuz) |
+| **Apple Music und Spotify.** Apples öffentliches „New“ gliedert nach aktuellen Songs, neuen Veröffentlichungen und aktualisierten Playlists. Spotifys Hilfe zum Now Playing führt Warteschlange, Shuffle, Repeat und Gerätewahl als eigene Aktionen auf. | Abschnitte nach Nutzungsziel benennen. Im Player die laufende Aufnahme, den Transport und die Ausgabe getrennt lesbar gruppieren. [Apple Music New](https://music.apple.com/us/new) · [Spotify Now Playing](https://support.spotify.com/us/article/now-playing/) |
+
+**Grenzen der Recherche.** Der direkte Qobuz-Webplayer lieferte im HTTP-Abruf das Startdokument der Web-App. Die isolierte Browsersitzung lieferte wegen eines TLS-Verbindungsfehlers keine prüfbare Ansicht. Der Desktopvergleich stützt sich auf die offiziellen Produktabbildungen und Hilfeseiten. Aktuelle Detailseiten, der angemeldete Player, exakte Schriften, Animationen und responsive Zustände der offiziellen App bleiben offen. Aus den Produktabbildungen lässt sich die technische Verwendung von Transparenz und Unschärfe nicht ableiten. Die Cloud-Verbindung zu **community.qobuz.com** und **hicks.design** wurde mit HTTP 403 abgewiesen. Das betrifft beide angefragten Hicks-Artikel. Die Recherche blieb bei öffentlich erreichbaren Quellen. Die Konzepte verwenden eigenes Bildmaterial. [Qobuz-Webplayer](https://play.qobuz.com/) · [Community](https://community.qobuz.com/) · [Hicks Theme](https://hicks.design/journal/qobuz-theme) · [Hicks Theme 1.1](https://hicks.design/journal/qobuz-theme-1-1)
+
+## 2 · Befund zu Frosted
+
+Geprüfter Quellstand **d0dc352**. Für den visuellen Vergleich dienten die vorhandenen GTK-Aufnahmen der früheren Feinschliff-Runde zu Albumdetails und Now Playing. Der spätere gemeinsame Header ist zusätzlich im Phasenbericht und in der Designschnittstelle nachvollzogen. [Phase 5A](https://github.com/Unbeugsamer/qobine_Cachy/blob/d0dc352/docs/PHASE-5A.md) · [Designschnittstelle](https://github.com/Unbeugsamer/qobine_Cachy/blob/d0dc352/docs/DESIGN-INTERFACE.md)
+
+- **Now Playing hat eine zusammenhängende Bildidee.** Das Cover ist der Blickfang. Vergrößerte, weich maskierte Coverfarben führen Bild und Hintergrund zusammen. Transport und Ausgabe lassen sich voneinander unterscheiden. Diese Beziehung zwischen Inhalt, Farbe und Material ist die stärkste Grundlage für Fusion.
+- **Dock und Player funktionieren bereits als Bedienebenen.** Sie sind als dauerhafte Orientierungspunkte zu erkennen, und die Playeraktionen greifen die Akzentfarbe auf. Kurze Hover-, Druck- und Zustandsübergänge ergänzen dieses Verhalten. In Bibliotheks- und Detailansichten haben Karten, Listenzeilen und mehrere Bedienflächen teilweise ähnlich hohe visuelle Präsenz. Das schwächt den Unterschied zwischen Inhalt und persistenten Aktionen.
+- **Der gemeinsame Header löst die technische Bündelung.** Der aktuelle Frosted-Kopf bündelt Seitentitel, globale Suche und Fenstersteuerung in einer Materialfläche. Bei Bedarf trägt er lokale Werkzeuge in einer zweiten Zeile. Einheitliches Clipping und gemessene Scrollabstände halten den Inhalt bedienbar. Gleichzeitig wechseln Höhe, Inhalt und Gewicht der oberen Zone von Ansicht zu Ansicht. Ein großer Haupttitel direkt darunter oder ein zweiter Filter kann sich mit dieser Zone funktional und visuell überlagern.
+- **Konsequenz für Fusion.** Der globale Kopf erhält ein stabiles, flaches Gerüst aus Suche, Fensterelementen und Platz zum Ziehen. Der Haupttitel steht dort, wo der Inhalt beginnt. Detailinformationen und lokale Aktionen folgen demselben Inhaltsraster. Die vorhandene Glasfläche kann als Material für eine wirklich überlagernde Ebene weiterverwendet werden. Die Typografie übernimmt die Hierarchie mit einem stark gewichteten Haupttitel, gut lesbaren Metadaten und tabellarischen Ziffern für Laufzeiten.
+
+## 3 · Drei Richtungen
+
+### Editorial · Album und Redaktion zuerst
+
+![Editorial mit schwebender Seitennavigation, Albumcover, Titelliste und Albuminformationen](01-editorial.png)
+
+Eine ruhige, durchgehende Inhaltsfläche. Albumcover, großer Titel und wenige Albumaktionen bilden eine Einheit. Titelliste und Metadaten setzen auf demselben Raster darunter auf. Das schwebende Dock und der Player rahmen die Fläche. Coverfarbe bleibt in ruhigen Zwischenräumen sichtbar und färbt die persistenten Bedienelemente. Der Kopf hält globale Suche und Fensteraktionen bereit. **Filter tracks** sitzt an der Liste.
+
+Für Künstler kann ein Porträt mit Diskografie und Albenreihen denselben Rasteranfang nutzen. Playlists verwenden den gemeinsamen Detailkopf mit Anzahl, Dauer und kontextbezogenen Aktionen. Discover erhält Inhaltsabschnitte. Suchergebnisse zeigen Geltungsbereich und Trefferliste direkt im Inhalt. Now Playing bleibt als eigene atmosphärische Ansicht sinnvoll. Auf schmalen Fenstern wechseln Metadaten aus der Nebenspalte unter den Titel, und das Cover schrumpft.
+
+**Umsetzbarkeit: hoch.** Bestehende Navigation, Detailkopf, Listengeometrie und Player reichen als Ausgangspunkt. Die Hauptarbeit liegt in der statischen Zuordnung der Werkzeuge und einem gemeinsamen Inhaltsraster. In der Abnahme ist vor allem zu prüfen, dass globale Suche und lokaler Filter auch mit langen Titeln eindeutig bleiben. [Fensteransicht Editorial](01-editorial.png)
+
+### Sammlung · Auswahl und Detail nebeneinander
+
+![Sammlung mit kompaktem Dock, Albumraster links und Vorschau des ausgewählten Albums rechts](02-sammlung.png)
+
+Im Mittelpunkt steht die persönliche Bibliothek. Ein kompaktes schwebendes Dock lässt Raum für die gefilterte Sammlung. Das Albumraster bleibt sichtbar, während rechts ein Inspektor das gewählte Album zeigt. Der Filter links verändert nur die Sammlung. Play und Trackaktionen beziehen sich auf das ausgewählte Album. Ein Wechsel des Albums ersetzt den Inhalt des Inspektors. Der Floating Player bleibt über beide Hälften hinweg erreichbar.
+
+Für Künstler oder Playlists zeigt die rechte Spalte dieselbe Art von Vorschau und einen eindeutigen Einstieg zu vollständigen Details. Discover und globale Suche können beim einspaltigen Raster bleiben, bis eine Auswahl wirklich Kontext benötigt. Auf kleinen Fenstern wird aus der Auswahl eine navigierbare Detailseite mit Zurück-Aktion. Sortierung, Auswahl und Scrollposition der Sammlung bleiben bei der Rückkehr verfügbar.
+
+**Umsetzbarkeit: mittel.** Neben dem Layout braucht es eine explizite Beziehung zwischen Hauptauswahl und Detail. Bibliothek und die aktuell ausgewählte Vorschau können sichtbare Daten und Cover gleichzeitig halten. Ladeabbruch, Freigabe und Tastaturfokus zwischen beiden Bereichen gehören früh in die Prüfung. [Fensteransicht Sammlung](02-sammlung.png)
+
+### Bühne · Hören und Warteschlange zuerst
+
+![Bühne mit horizontaler Navigation, großem Cover, laufendem Titel und Warteschlange](03-buehne.png)
+
+Ein horizontales schwebendes Dock setzt die Hauptmodi in die obere Leiste. In Now Playing geben das große Cover und die stark vergrößerten Titelmetadaten die Richtung vor. Hinter ihnen erscheint eine weich maskierte, farblich gezähmte Ableitung desselben Covers. Die Warteschlange bleibt als ruhige Spalte lesbar. Player und Suche bleiben an festen Plätzen, wenn Titel oder Cover wechseln.
+
+Die Orientierung „Discover / My Music / Now Playing“ bleibt beim Wechsel zu Albumsuche, Künstler oder Playlist erhalten. Die Bibliothek führt ihre Unterbereiche innerhalb von My Music. Auf kleinen Fenstern bleibt das Cover kompakt und die Warteschlange wechselt hinter den Player-Zugang. Navigation und globale Suche müssen auch im Hörmodus erreichbar bleiben.
+
+**Umsetzbarkeit: mittel.** Ein begrenzter Cover-Hintergrund und eine eigene Now-Playing-Ansicht existieren bereits. Zusätzlicher Aufwand entsteht durch das horizontale Dock, den sichtbaren Queue-Zustand und die Übergänge zu den Bibliotheksansichten. Große Wechsel in Kontrast und Hintergrundhelligkeit benötigen besondere Prüfung. [Fensteransicht Bühne](03-buehne.png)
+
+## 4 · Technische Leitplanken für die spätere Auswahl
+
+| Bereich | Gestaltungsentscheidung und Prüfkriterium |
+| --- | --- |
+| **Material und Bewegung** | Eine aus dem Cover abgeleitete Grundstimmung verbindet die Flächen. Echte GTK-Hintergrundunschärfe dort einsetzen, wo Leisten tatsächlich Inhalt überlagern. Lese- und Scrollflächen erhalten ein ruhiges Material ohne zeilenweisen Blur. Getönte Steuerelemente behalten einen festen Kontrastuntergrund. Glass Off und der deckende Renderer-Fallback folgen demselben Raster. Kurze Zustandswechsel animieren. Im Stillstand ruht der Hintergrund. Reduced Motion und die bestehenden Systemeinstellungen haben Vorrang. |
+| **GTK und Fenster** | Native Fensteraktionen, Ziehfläche, Fokus und Scrollabstände erhalten. Bestehende Layoutplätze und AdwHeaderBar sowie AdwToolbarView prüfen. Standard und Kompakt haben identische Kernaktionen in derselben logischen Reihenfolge. Bei **640 × 500 logischen Pixeln** zuerst Nebeninformationen umbrechen und Details bei Bedarf in die bestehende Navigation führen. Größe und Profil über Layout und Sichtbarkeit ändern. Eingehängte Widgets brauchen für normales Resize keinen neuen Root. KWin/Wayland und fraktionale Skalierung separat abnehmen. |
+| **OpenGL, Vulkan und Speicher** | Auf derselben Hardware Glass On und Off je Renderer bei Resize und Scrollen vergleichen. Automatische Rendererwahl als Referenz behandeln. Einen Coverwechsel als Auslöser für Farb- und Maskenarbeit nehmen. Die vorhandene begrenzte Coverableitung, den nach Größe gewichteten Bildcache und Metadaten-Caches sowie die Virtualisierung von Favorite Tracks beibehalten. In Sammlung höchstens die aktive Vorschau laden und veraltete Anfragen abbrechen. Die statischen Mockups liefern keine Hardware-Framezeit oder VRAM-Messwerte. Die separate Speicheroptimierung bleibt eigenständig. [Renderer-, Listen- und Cache-Bericht](https://github.com/Unbeugsamer/qobine_Cachy/blob/d0dc352/docs/PHASE-5A-RENDERER-LISTS-CACHE.md) |
+| **Barrierefreiheit** | Globalen Suchbereich, lokalen Filter, Sortierung und aktiven Wiedergabetitel explizit benennen. Auswahl durch Kontur, Symbol und/oder Text auszeichnen. Sichtbaren Tastaturfokus, zugängliche Namen für Kompakt-Symbole, stabile Fokusreihenfolge und Anzeige langer Metadaten prüfen. Ziel für normalen Text ist mindestens 4,5:1 Kontrast, für relevante Steuerelementgrenzen und Fokus 3:1. Auf hellen und dunklen Covers, Glass Off und vergrößertem Text nachweisen. [WCAG 2.2](https://www.w3.org/TR/WCAG22/) |
+| **Layout-Editor und Community-Designs** | Bestehende semantische Bereiche wie design-workspace, design-navigation, design-toolbar, design-library, design-detail-hero, player-bar und now-playing-view nutzen. Strukturvarianten als geprüfte Layoutwerte modellieren. Abstände, Dichte, Tönung und Intensität bleiben getrennte Einstellungen. Standardwerte, Pflichtaktionen, Grenzen und Fallbacks durch die Anwendung validieren. GTK-Rooting, Eingabe- und Fokusregeln bleiben Teil des Anwendungscodes. [Designschnittstelle](https://github.com/Unbeugsamer/qobine_Cachy/blob/d0dc352/docs/DESIGN-INTERFACE.md) |
+
+## 5 · Auswahlentscheidung
+
+**Editorial ist die beste Grundlage für das Gesamtfenster.** Es verbessert den Weg vom Stöbern über Details zum Abspielen, gibt dem Kopf eine klar abgegrenzte Rolle und verlangt am wenigsten neue Zustandslogik. **Bühne** ist die stärkste eigenständige Idee für konzentriertes Hören. Ihre Coverwirkung bietet sich als Weiterentwicklung der vorhandenen Now-Playing-Ansicht an. **Sammlung** priorisiert schnelle Vergleiche bei breiten Fenstern. Ihre zusätzliche Auswahl- und Fokuslogik lohnt sich vor allem, wenn die Bibliothek zum Hauptarbeitsbereich werden soll.
+
+Der vorliegende Stand umfasst Recherche, Analyse und die drei Fensterkonzepte. Die Auswahl und Implementierung sind separat freizugeben.

@@ -1,0 +1,1212 @@
+/* Keep chrome stationary. The header only samples the scroll layer after
+   content passes under it. */
+.glass-family .glass-top-toolbar {
+  border-radius: 18px 18px 0 0;
+}
+
+.glass-family .glass-top-toolbar > .top-bar,
+.glass-family.glass-on .player-toolbar-view > .bottom-bar {
+  background: transparent;
+  box-shadow: none;
+}
+
+.glass-family .design-header-surface {
+  background-color: var(--frost-base);
+  color: var(--frost-ink);
+  border-radius: var(--frost-radius-surface);
+  box-shadow: none;
+}
+
+.glass-family.glass-on .library-header-surface {
+  background-color: var(--frost-base);
+  box-shadow: var(--frost-material-edge);
+  border-radius: var(--frost-radius-surface);
+  transition: background-color var(--micro-time, 0ms) ease-out,
+              box-shadow var(--micro-time, 0ms) ease-out;
+}
+
+.glass-family.glass-on.native-glass .design-header-surface {
+  backdrop-filter: blur(var(--frost-blur-overlay));
+  background-color: transparent;
+  background-image: linear-gradient(to bottom,
+    color-mix(in srgb, var(--frost-base) 58%, transparent),
+    var(--frost-material) calc(100% - 10px), transparent);
+}
+
+.glass-family.glass-on .library-header-surface:not(.scrolled-tools) {
+  backdrop-filter: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.glass-family.glass-on.native-glass .player-bar:not(.fusion-player),
+.glass-family.glass-on.native-glass .design-navigation {
+  backdrop-filter: blur(var(--frost-blur-chrome));
+}
+
+.glass-family.glass-on .player-toolbar-view > .bottom-bar {
+  /* Match the transparent content at the first pixel. Spread the fade
+     through the player's height before reaching the opaque window edge. */
+  background-image: linear-gradient(to bottom,
+    transparent,
+    color-mix(in srgb, var(--frost-base) 5%, transparent) 14%,
+    color-mix(in srgb, var(--frost-base) 20%, transparent) 29%,
+    color-mix(in srgb, var(--frost-base) 47%, transparent) 48%,
+    color-mix(in srgb, var(--frost-base) 78%, transparent) 66%,
+    color-mix(in srgb, var(--frost-base) 96%, transparent) 79%, var(--frost-base) 87%);
+}
+
+.glass-family.glass-on .glass-scroll > gridview,
+.glass-family.glass-on .glass-scroll > listview,
+.glass-family.glass-on .glass-scroll > viewport {
+  padding-top: var(--glass-scroll-top, 0px);
+  padding-bottom: var(--glass-scroll-bottom, 0px);
+}
+
+.glass-family .glass-scroll > overshoot,
+.glass-family.glass-on .glass-scroll > undershoot {
+  background: none;
+  box-shadow: none;
+}
+
+.glass-family .design-workspace,
+.glass-family .design-workspace > .sidebar-pane,
+.glass-family .design-workspace > .content-pane,
+.glass-family .design-library .view,
+.glass-family .design-navigation .navigation-sidebar {
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+}
+
+.glass-family .design-workspace {
+  margin: 0 14px;
+}
+
+.glass-family .design-navigation,
+.glass-family .design-toolbar entry.search,
+.glass-family .design-toolbar:not(.design-global-header):not(.now-playing-header),
+.glass-family .now-playing-back,
+.glass-family .player-bar:not(.fusion-player),
+.glass-family .gallery-playlist,
+.glass-family .design-now-playing-transport,
+.glass-family .design-now-playing-actions {
+  background-color: var(--frost-material);
+  background-image: var(--frost-reflection);
+  color: var(--frost-ink);
+  border: 1px solid var(--frost-line);
+  border-top-color: color-mix(in srgb, var(--frost-line), var(--frost-glint) 48%);
+  border-radius: var(--frost-radius-surface);
+  box-shadow: 0 3px 8px rgb(3 8 20 / 0.14);
+}
+
+.glass-family .design-navigation {
+  margin: var(--frost-space-md) var(--frost-space-sm) var(--frost-space-sm) 0;
+  padding: 2px;
+}
+
+.glass-family .navigation-heading {
+  font-size: var(--frost-type-caption);
+  font-weight: 600;
+  color: var(--frost-muted);
+}
+
+.glass-family .design-navigation .navigation-menu {
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+  border-radius: 18px;
+}
+
+.glass-family .design-navigation row.activatable {
+  padding-left: var(--frost-space-xs);
+  padding-right: var(--frost-space-xs);
+  border-radius: var(--frost-radius-control);
+}
+
+.glass-family .design-navigation row.activatable:hover {
+  background: var(--frost-hover);
+}
+
+.glass-family .design-navigation row:selected {
+  background-color: var(--frost-playing);
+  box-shadow: inset 2px 0 var(--accent-bg-color);
+  color: var(--frost-ink);
+}
+
+.glass-family .design-toolbar {
+  margin: 12px 12px 8px;
+  box-shadow: none;
+}
+
+.glass-family .design-toolbar.now-playing-header {
+  margin: 10px 16px 0;
+  background: transparent;
+  box-shadow: none;
+  border: none;
+}
+
+.glass-family .design-page-tools {
+  border-radius: 18px;
+  background-color: var(--frost-material);
+  background-image: var(--frost-reflection);
+  color: var(--frost-ink);
+  box-shadow: inset 0 0 0 1px var(--frost-line), inset 0 1px var(--frost-glint);
+}
+
+.glass-family .design-toolbar.design-global-header {
+  margin: 0;
+  padding: 2px 18px;
+  background: transparent;
+  border: none;
+}
+
+.glass-family .editorial-header .brand-mark {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 17%, transparent);
+  color: var(--frost-ink);
+  box-shadow: inset 0 0 0 1px var(--frost-line);
+  padding: 5px;
+  border-radius: var(--frost-radius-control);
+}
+
+.glass-family .editorial-header entry.search {
+  background: color-mix(in srgb, var(--frost-control) 56%, transparent);
+  box-shadow: inset 0 0 0 1px var(--frost-line), inset 0 1px var(--frost-glint);
+  border: none;
+  min-height: 31px;
+  border-radius: 7px;
+}
+
+.glass-family .search-tools {
+  background: transparent;
+  box-shadow: none;
+}
+
+.glass-family .design-page-title,
+.glass-family .discover-tools .title-1 {
+  font-weight: 650;
+  font-size: var(--frost-type-page);
+  letter-spacing: -0.5px;
+}
+
+.glass-family .library-tools {
+  padding: 3px 0;
+}
+
+.glass-family .library-heading-bar {
+  min-height: var(--frost-toolbar-height);
+}
+
+.glass-family .library-heading-bar > .library-tools {
+  margin-top: 5px;
+  margin-bottom: 5px;
+}
+
+.glass-family .library-tools entry.search,
+.glass-family .playlist-tools entry.search {
+  border-radius: 9px;
+  background: var(--frost-hover);
+  box-shadow: inset 0 0 0 1px var(--frost-line);
+}
+
+.glass-family .main-toolbar windowcontrols {
+  margin-left: 5px;
+}
+
+.glass-family .main-toolbar button:not(.suggested-action) {
+  border-radius: 999px;
+}
+
+.glass-family .design-toolbar entry.search:focus-within {
+  outline: 2px solid var(--accent-bg-color);
+  outline-offset: -2px;
+}
+
+.glass-family .dim-label,
+.glass-family entry.search text placeholder {
+  color: var(--frost-muted);
+  opacity: 1;
+}
+
+.glass-family .library-tile {
+  padding: 4px;
+  border-radius: 13px;
+}
+
+.glass-family .library-grid > child {
+  padding: 2px;
+}
+
+.glass-family .library-grid-cell {
+  margin: 2px;
+}
+
+.glass-family .gallery-artist {
+  padding: 6px;
+  border-radius: 16px;
+}
+
+.glass-family .gallery-portrait {
+  min-width: 116px;
+  min-height: 116px;
+  border-radius: 999px;
+  background: var(--frost-control);
+  box-shadow: 0 2px 5px rgb(3 8 20 / 0.20);
+}
+
+.glass-family.compact .gallery-portrait {
+  min-width: 100px;
+  min-height: 100px;
+}
+
+.glass-family .gallery-playlist {
+  min-width: 220px;
+  padding: 8px;
+  border-radius: 15px;
+}
+
+.glass-family .gallery-playlist-cover {
+  min-width: 62px;
+  min-height: 62px;
+  border-radius: 10px;
+  background: var(--frost-control);
+}
+
+.glass-family gridview > child:hover .gallery-artist,
+.glass-family gridview > child:focus-within .gallery-artist {
+  background: var(--frost-hover);
+}
+
+.glass-family gridview > child:hover .gallery-playlist,
+.glass-family gridview > child:focus-within .gallery-playlist {
+  border-color: color-mix(in srgb, var(--accent-bg-color) 55%, var(--frost-line));
+}
+
+.glass-family .library-cover,
+.glass-family .player-cover,
+.glass-family .design-detail-cover {
+  background-color: var(--frost-surface);
+  border-radius: 11px;
+}
+
+.glass-family .library-tile:hover,
+.glass-family .library-tile:focus-within,
+.glass-family .boxed-list > row:hover {
+  background-color: color-mix(in srgb, var(--frost-ink) 8%, transparent);
+}
+
+.glass-family .boxed-list {
+  background: transparent;
+  box-shadow: none;
+  border: none;
+}
+
+.glass-family .boxed-list > row:selected {
+  color: var(--frost-ink);
+  background-color: color-mix(in srgb, var(--accent-bg-color) 22%, var(--frost-surface));
+  border-radius: 10px;
+}
+
+.glass-family list > row.media-track-row,
+.glass-family .favorite-track-list > row {
+  margin: 0;
+  border: none;
+  border-radius: 8px;
+  box-shadow: inset 0 -1px var(--frost-line-subtle);
+  background-color: transparent;
+}
+
+.glass-family list > row.media-track-row:hover,
+.glass-family .favorite-track-list > row:hover {
+  background-color: var(--frost-hover);
+}
+
+.glass-family list > row.media-track-row.played-track {
+  opacity: 0.84;
+}
+
+.glass-family list > row.media-track-row:selected,
+.glass-family .favorite-track-list > row:selected {
+  color: var(--frost-ink);
+  background-color: var(--frost-selection);
+  box-shadow: inset 0 -1px var(--frost-line-subtle);
+}
+
+.glass-family list > row.media-track-row.current-track,
+.glass-family .favorite-track-list .media-track-row.current-track {
+  color: var(--frost-ink);
+  background-color: var(--frost-playing);
+  box-shadow: inset 2px 0 var(--accent-bg-color);
+}
+
+.glass-family .track-list-cover {
+  border-radius: var(--frost-radius-art);
+}
+
+.glass-family .design-detail-hero {
+  padding: 6px 0;
+}
+
+.glass-family .design-detail-cover {
+  min-width: 108px;
+  min-height: 108px;
+  box-shadow: 0 4px 10px rgb(3 8 20 / 0.17);
+}
+
+.glass-family .design-detail-cover > border {
+  border-color: transparent;
+}
+
+.glass-family .design-detail-cover.artist-portrait-frame,
+.glass-family .artist-portrait {
+  border-radius: 100%;
+}
+
+.glass-family .design-detail-hero .title-1 {
+  font-weight: 700;
+  font-size: 1.38em;
+}
+
+.glass-family .detail-wide .design-detail-cover {
+  min-width: 200px;
+  min-height: 200px;
+}
+
+.glass-family .detail-wide .design-detail-hero .title-1 {
+  font-size: var(--frost-type-detail);
+  letter-spacing: -0.045em;
+}
+
+.glass-family .detail-kind {
+  font-weight: 750;
+  font-size: 0.82em;
+  letter-spacing: 1.4px;
+  color: var(--frost-muted);
+}
+
+.glass-family .design-detail-hero button.pill {
+  min-width: 0;
+  padding: 3px 14px;
+  min-height: 32px;
+  border-radius: 7px;
+}
+
+.glass-family .player-bar:not(.fusion-player) {
+  border-radius: var(--frost-radius-surface);
+  background-color: var(--frost-control);
+  box-shadow: var(--frost-elevation);
+}
+
+.glass-family.glass-on .player-bar:not(.fusion-player) {
+  background-color: var(--frost-material);
+}
+
+.glass-family .plasma-preferences {
+  --dialog-bg-color: var(--frost-base);
+  --dialog-fg-color: var(--frost-ink);
+  --card-bg-color: color-mix(in srgb, var(--frost-surface) 93%, var(--frost-wash));
+  --card-fg-color: var(--frost-ink);
+}
+
+.glass-family .plasma-preferences viewswitcherbar {
+  border-top: 1px solid var(--frost-line-subtle);
+}
+
+.glass-family .plasma-preferences viewswitcher button {
+  color: var(--frost-ink);
+  border-radius: var(--frost-radius-control);
+}
+
+.glass-family .plasma-preferences viewswitcher button:checked {
+  color: var(--frost-ink);
+  background-color: color-mix(in srgb, var(--frost-surface) 85%, var(--accent-bg-color));
+  box-shadow: inset 0 -2px color-mix(in srgb, var(--frost-ink) 45%, var(--accent-bg-color));
+}
+
+.glass-family .plasma-preferences preferencesgroup list.boxed-list {
+  border: 1px solid var(--frost-line);
+  border-top-color: color-mix(in srgb, var(--frost-line), var(--frost-glint) 35%);
+  border-radius: 18px;
+  background-image: var(--frost-reflection);
+  box-shadow: 0 3px 9px rgb(3 8 20 / 0.10);
+}
+
+.glass-family .plasma-preferences preferencesgroup > box > box > label.title {
+  font-weight: 750;
+}
+
+.glass-family .appearance-preferences scale trough highlight {
+  background-color: var(--accent-bg-color);
+}
+
+.glass-family popover > contents {
+  background-color: var(--frost-surface);
+  background-image: var(--frost-reflection);
+  color: var(--frost-ink);
+  border: 1px solid var(--frost-line);
+  border-radius: var(--frost-radius-surface);
+  box-shadow: var(--frost-elevation);
+}
+
+.glass-family.glass-on.native-glass popover > contents {
+  backdrop-filter: blur(var(--frost-blur-overlay));
+  background-color: color-mix(in srgb, var(--frost-surface) 94%, transparent);
+}
+
+.glass-family .player-bar:not(.fusion-player) > separator {
+  opacity: 0;
+  min-height: 0;
+}
+
+.glass-family .player-primary {
+  border-radius: 999px;
+  min-width: 36px;
+  min-height: 36px;
+}
+
+.glass-family .player-controls {
+  --player-control-surface: var(--frost-surface);
+  --player-tint: 0%;
+  --player-light: 0;
+  --player-edge: color-mix(in srgb, var(--accent-bg-color) 46%, var(--frost-line));
+  --player-stroke: color-mix(in srgb, var(--accent-bg-color) 38%, var(--frost-ink));
+}
+
+.glass-family.glass-on .player-controls {
+  --player-control-surface: color-mix(in srgb, var(--frost-surface) 92%, transparent);
+}
+
+.glass-family .player-controls button:not(.player-metadata-link) {
+  --control-hover-fill: color-mix(in srgb, var(--accent-bg-color) 20%, var(--player-control-surface));
+  --control-press-fill: color-mix(in srgb, var(--accent-bg-color) 14%, var(--player-control-surface));
+  --control-hover-edge: inset 0 0 0 1px var(--player-edge), inset 0 1px rgb(255 255 255 / 0.14);
+  background-color: color-mix(in srgb, var(--accent-bg-color) var(--player-tint, 3%), var(--player-fill, transparent));
+  border-radius: 12px;
+  color: var(--frost-ink);
+  box-shadow: none;
+}
+
+.glass-family.glass-on .player-controls button:not(.player-metadata-link) {
+  background-image: linear-gradient(158deg, rgb(255 255 255 / var(--player-light, 0.022)), transparent 68%);
+}
+
+.glass-family .player-controls button.player-primary,
+.glass-family .player-controls button.player-selected,
+.glass-family .player-controls menubutton.accent > button,
+.glass-family .player-controls button:checked:not(.player-metadata-link) {
+  --player-tint: 19%;
+  --player-fill: var(--player-control-surface);
+  --player-light: 0.08;
+  --control-hover-fill: color-mix(in srgb, var(--accent-bg-color) 25%, var(--player-control-surface));
+  box-shadow: inset 0 0 0 1px var(--player-edge), inset 0 1px rgb(255 255 255 / 0.13);
+}
+
+.glass-family .player-controls button.player-primary {
+  --player-tint: 32%;
+  --control-hover-fill: color-mix(in srgb, var(--accent-bg-color) 37%, var(--player-control-surface));
+  --control-press-fill: color-mix(in srgb, var(--accent-bg-color) 27%, var(--player-control-surface));
+  border-radius: 999px;
+}
+
+.glass-family .player-controls button:focus-visible,
+.glass-family .player-controls scale:focus-visible {
+  outline-color: var(--player-stroke);
+}
+
+.glass-family button.player-metadata-link {
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  border-radius: 4px;
+  padding: 0 3px;
+  min-width: 0;
+  min-height: 24px;
+}
+
+.glass-family button.player-metadata-link:hover label,
+.glass-family button.player-metadata-link:focus-visible label {
+  color: var(--frost-ink);
+}
+
+.glass-family .player-controls scale trough highlight {
+  background-color: var(--player-stroke);
+}
+
+.glass-family .player-controls scale slider {
+  background-color: var(--frost-surface);
+  box-shadow: inset 0 0 0 2px var(--player-stroke);
+  transition: background-color var(--micro-time, 0ms) ease-out,
+              box-shadow var(--micro-time, 0ms) ease-out;
+}
+
+.glass-family .player-controls scale slider:hover,
+.glass-family .player-controls scale slider:active {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 24%, var(--frost-surface));
+  box-shadow: inset 0 0 0 2px var(--player-stroke), 0 0 5px var(--player-edge);
+}
+
+.glass-family .player-quality {
+  font-size: 0.85em;
+}
+
+.glass-family .player-output-group {
+  padding: 1px 3px;
+  border-radius: 999px;
+  background: transparent;
+}
+
+.glass-family .design-now-playing-transport,
+.glass-family .design-now-playing-actions {
+  background-color: var(--frost-control);
+  padding: 10px 16px;
+}
+
+.glass-family .now-playing-view .player-cover {
+  border-radius: 20px;
+}
+
+.glass-family .now-playing-view .player-cover-frame > border {
+  border: none;
+}
+
+.glass-family .now-playing-view .title-1 {
+  font-size: var(--frost-type-stage);
+  font-weight: 720;
+  letter-spacing: -0.04em;
+}
+
+.glass-family.dark-scheme.glass-on .now-playing-view .title-1,
+.glass-family.dark-scheme.glass-on .now-playing-view .title-4,
+.glass-family.dark-scheme.glass-on .now-playing-view .player-quality {
+  text-shadow: 0 1px 5px rgb(3 8 20 / 0.67);
+}
+
+.glass-family.compact { --qobine-cover-size: 128px; }
+
+.glass-family.glass-on .design-detail-hero.has-detail-tint {
+  background-image: linear-gradient(112deg,
+    color-mix(in srgb, var(--detail-cover-tone, transparent) 10%, transparent),
+    transparent 75%);
+}
+
+.glass-family.glass-on .gallery-playlist.has-detail-tint {
+  background-image: var(--frost-reflection),
+    linear-gradient(116deg, color-mix(in srgb, var(--detail-cover-tone, transparent) 27%, transparent), transparent 79%);
+}
+
+.glass-family.amoled.glass-on .gallery-playlist.has-detail-tint {
+  background-image: var(--frost-reflection),
+    linear-gradient(116deg, color-mix(in srgb, var(--detail-cover-tone, transparent) 12%, transparent), transparent 79%);
+}
+
+.glass-family.glass-on .now-playing-artwork-blur {
+  opacity: var(--glass-art, 0.42);
+}
+
+.glass-family.amoled.glass-on .now-playing-artwork-blur { opacity: 0.19; }
+
+.glass-family.glass-on .design-navigation,
+.glass-family.glass-on .player-bar:not(.fusion-player) {
+  border-top-color: rgb(226 242 255 / var(--glass-edge, 0.28));
+  box-shadow: inset 0 1px rgb(240 247 255 / 0.17), 0 5px 13px rgb(3 8 20 / 0.25);
+}
+
+.glass-family .gallery-artist > label { min-height: 34px; }
+.glass-family .player-cover-frame { background: transparent; border: 0; box-shadow: none; }
+.glass-family .now-playing-view .player-cover { box-shadow: 0 4px 12px rgb(3 8 20 / 0.18); }
+.glass-family .dim-label,
+.glass-family entry.search text placeholder { color: var(--frost-muted); }
+
+/* Preserve the material's text palette when GTK propagates BACKDROP to
+   descendants. The blur itself remains tied to renderer capability. */
+.glass-family .design-toolbar-actions button:backdrop:not(:disabled),
+.glass-family .design-navigation button:backdrop:not(:disabled),
+.glass-family .stage-player-shell button:backdrop:not(:disabled),
+.glass-family .stage-queue button:backdrop:not(:disabled),
+.glass-family .stage-queue listview:backdrop {
+  color: var(--frost-ink);
+}
+
+.glass-family.motion-reduced { --micro-time: 110ms; }
+.glass-family.motion-normal {
+  --micro-time: 155ms;
+  --micro-lift: -2px;
+  --micro-scale: 1.03;
+  --micro-press: 0.96;
+  --control-lift: -1px;
+  --control-hover: 1.12;
+  --control-press: 0.88;
+  --gear-turn: 28deg;
+}
+.glass-family.motion-enhanced {
+  --micro-time: 220ms;
+  --micro-lift: -3px;
+  --micro-scale: 1.04;
+  --micro-press: 0.93;
+  --control-lift: -2px;
+  --control-hover: 1.17;
+  --control-press: 0.84;
+  --gear-turn: 42deg;
+}
+
+.glass-family .gallery-playlist,
+.glass-family .media-track-row,
+.glass-family .navigation-sidebar row,
+.glass-family .design-control-group button {
+  transition: background-color var(--micro-time, 0ms) ease-out,
+              border-color var(--micro-time, 0ms) ease-out,
+              box-shadow var(--micro-time, 0ms) ease-out;
+}
+
+.glass-family .design-control-group button:hover:not(:disabled):not(.player-metadata-link) {
+  box-shadow: var(--control-hover-edge, inset 0 0 0 1px color-mix(in srgb, var(--accent-bg-color) 45%, var(--frost-line)), 0 2px 6px rgb(3 8 20 / 0.18));
+  background-color: var(--control-hover-fill, color-mix(in srgb, var(--accent-bg-color) 25%, var(--frost-control)));
+}
+
+.glass-family .design-control-group button:active:not(:disabled):not(.player-metadata-link) {
+  box-shadow: inset 0 1px 5px rgb(3 8 20 / 0.28);
+}
+
+.glass-family .player-controls button:active:not(:disabled):not(.player-metadata-link) {
+  background-color: var(--control-press-fill);
+  box-shadow: inset 0 0 0 1px var(--player-edge), inset 0 2px 5px rgb(3 8 20 / 0.22);
+}
+
+.glass-family .gallery-playlist-cover,
+.glass-family .gallery-portrait,
+.glass-family .library-cover,
+.glass-family .navigation-sidebar row image,
+.glass-family .design-control-group button image {
+  transition: transform var(--micro-time, 0ms) ease-out;
+}
+
+.glass-family gridview > child:hover .library-cover,
+.glass-family gridview > child:hover .gallery-portrait,
+.glass-family gridview > child:hover .gallery-playlist-cover,
+.glass-family .navigation-sidebar row:hover image {
+  transform: translateY(var(--micro-lift, 0px)) scale(var(--micro-scale, 1));
+}
+
+.glass-family .design-control-group button:hover:not(:disabled) image {
+  transform: translateY(var(--control-lift, 0px)) scale(var(--control-hover, 1));
+}
+
+.glass-family .main-toolbar .preferences-trigger:hover:not(:disabled) image {
+  transform: rotate(var(--gear-turn, 0deg)) scale(var(--control-hover, 1));
+}
+
+.glass-family .player-controls .now-playing-back:hover:not(:disabled) image {
+  transform: translateX(var(--control-lift, 0px));
+}
+
+.glass-family .design-control-group button:active:not(:disabled) image,
+.glass-family .main-toolbar .preferences-trigger:active:not(:disabled) image,
+.glass-family .player-controls .now-playing-back:active:not(:disabled) image {
+  transform: scale(var(--control-press, 1));
+}
+
+.glass-family .navigation-sidebar row:active image {
+  transform: scale(var(--micro-press, 1));
+}
+
+/* A shared inset connects the navigation, editorial content and player. */
+
+.glass-family .editorial-brand {
+  font-size: 1.07em;
+}
+
+.glass-family .editorial-header windowcontrols button,
+.glass-family .editorial-header .design-toolbar-actions button {
+  background: transparent;
+  box-shadow: none;
+}
+
+.glass-family .editorial-header windowcontrols button:hover,
+.glass-family .editorial-header .design-toolbar-actions button:hover {
+  background: var(--frost-hover);
+}
+
+.glass-family:not(.track-row-size-small):not(.track-row-size-medium):not(.track-row-size-large) {
+  --qobine-track-row-height: 46px;
+  --qobine-track-inset: var(--frost-space-xs);
+}
+
+.glass-family:not(.track-row-size-small):not(.track-row-size-medium):not(.track-row-size-large) .track-row-plain {
+  --qobine-track-row-height: 35px;
+  --qobine-track-inset: 2px;
+}
+
+.glass-family .library-heading-bar > .design-page-title {
+  margin: 11px 12px 0;
+  font-size: var(--frost-type-page);
+  letter-spacing: -0.035em;
+}
+
+.glass-family .library-tools menubutton > button,
+.glass-family .library-tools dropdown > button,
+.glass-family .playlist-tools menubutton > button {
+  background-color: transparent;
+  border-radius: var(--frost-radius-control);
+  box-shadow: inset 0 0 0 1px var(--frost-line);
+}
+
+.glass-family .gallery-playlist {
+  border-radius: 9px;
+  box-shadow: none;
+}
+
+.glass-family .discover-playlist-artwork {
+  min-width: 236px;
+  min-height: 100px;
+  border-radius: var(--frost-radius-art);
+}
+
+.glass-family .discover-editorial-tile {
+  margin: 0;
+}
+
+.glass-family .discover-album-shelf {
+  --qobine-cover-size: var(--frost-discover-cover);
+}
+
+.glass-family .shelf-roomy .discover-album-shelf {
+  --qobine-cover-size: var(--frost-discover-cover-roomy);
+}
+
+.glass-family .shelf-wide .discover-album-shelf {
+  --qobine-cover-size: var(--frost-discover-cover-wide);
+}
+
+.glass-family .discover-album-shelf button.flat,
+.glass-family .discover-editorial-playlists button.flat {
+  padding: 2px;
+}
+
+.glass-family .discover-shelf .library-tile {
+  margin: 0;
+}
+
+.glass-family .discover-shelf .flat {
+  border-radius: var(--frost-radius-art);
+}
+
+.glass-family .discover-album-title {
+  min-height: 2.7em;
+}
+
+.glass-family list > row.media-track-row,
+.glass-family .favorite-track-list > row {
+  border-radius: 4px;
+}
+
+.glass-family .album-facts {
+  border-left: 1px solid var(--frost-line);
+  padding: var(--frost-space-sm) var(--frost-space-sm) var(--frost-space-sm) var(--frost-space-lg);
+  margin: 4px 12px 0 2px;
+}
+
+.glass-family .now-playing-footer .design-now-playing-transport,
+.glass-family .now-playing-footer .design-now-playing-actions {
+  background: transparent;
+  box-shadow: none;
+  border: none;
+  padding: 0;
+}
+
+.glass-family:backdrop .design-header-surface,
+.glass-family:backdrop .now-playing-footer {
+  color: var(--frost-ink);
+}
+
+
+.glass-family .discover-home .title-2,
+.glass-family .discover-selection .title-2,
+.glass-family .discover-for-you .title-2,
+.glass-family .detail-columns .title-2,
+.glass-family .search-tools .title-2 {
+  font-size: var(--frost-type-section);
+  font-weight: 650;
+}
+
+.glass-family .track-row-content menubutton > button {
+  min-height: 28px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.glass-family .player-bar:not(.fusion-player) button:not(.player-metadata-link),
+.glass-family .now-playing-footer button:not(.player-metadata-link) {
+  min-height: 30px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.glass-family .player-bar:not(.fusion-player) .player-timeline scale,
+.glass-family .now-playing-footer .player-timeline scale {
+  min-height: 16px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.glass-family .now-playing-footer .player-primary {
+  min-width: 38px;
+  min-height: 34px;
+}
+
+
+.glass-family .player-bar:not(.fusion-player).frosted-standard .player-primary {
+  min-height: 34px;
+}
+
+.glass-family .player-bar:not(.fusion-player).frosted-standard .player-timeline scale {
+  min-height: 20px;
+}
+
+.glass-family .discover-tools {
+  min-height: calc(var(--frost-toolbar-height) - 12px);
+  padding: 6px var(--frost-space-md);
+}
+
+.glass-family .discover-filter > button {
+  color: var(--frost-ink);
+  background: var(--frost-hover);
+  border-radius: var(--frost-radius-control);
+  box-shadow: inset 0 0 0 1px var(--frost-line-subtle);
+}
+
+.glass-family .discover-tabs > button {
+  color: var(--frost-muted);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  box-shadow: none;
+  margin: 0 2px;
+  padding: 3px 10px 4px;
+  min-height: 25px;
+  font-weight: 600;
+  transition: background-color var(--micro-time, 0ms) ease-out,
+              border-color var(--micro-time, 0ms) ease-out;
+}
+
+.glass-family .design-control-group .discover-tabs > button:hover:not(:disabled),
+.glass-family .design-control-group .discover-tabs > button:active:not(:disabled) {
+  color: var(--frost-ink);
+  background: var(--frost-hover);
+  box-shadow: none;
+}
+
+.glass-family .discover-tabs > button:checked {
+  color: var(--frost-accent-ink);
+  border-bottom-color: var(--frost-accent-ink);
+}
+
+.glass-family .discover-tabs > button:focus-visible {
+  outline: 1px solid var(--frost-ink);
+  outline-offset: -2px;
+}
+
+.glass-family .discover-genre-chip {
+  color: var(--frost-ink);
+  background: var(--frost-hover);
+  border-radius: 999px;
+  box-shadow: none;
+  min-height: 22px;
+  padding: 1px 9px;
+}
+
+.glass-family .discover-genre-chip:hover:not(:disabled),
+.glass-family .discover-genre-chip:checked {
+  background: var(--frost-playing);
+  color: var(--frost-accent-ink);
+}
+
+.glass-family .stage-player-shell {
+  --stage-transition: 0ms;
+}
+
+.glass-family.motion-normal .stage-player-shell,
+.glass-family.motion-enhanced .stage-player-shell {
+  --stage-transition: 240ms;
+}
+
+.glass-family .stage-player-shell .now-playing-footer {
+  color: var(--frost-ink);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: var(--frost-space-sm) var(--frost-space-md);
+  opacity: 0.63;
+  transition: opacity var(--stage-transition) ease-out;
+}
+
+.glass-family .stage-player-shell .stage-player-material {
+  border-radius: var(--frost-radius-surface);
+  border: 1px solid var(--frost-line);
+  background-color: var(--frost-control);
+  background-image: var(--frost-reflection);
+  box-shadow: inset 0 1px var(--frost-glint), 0 4px 12px rgb(3 8 20 / 0.23);
+  opacity: 0;
+  transition: opacity var(--stage-transition) ease-out;
+}
+
+.glass-family .stage-player-shell.stage-player-active .now-playing-footer,
+.glass-family .stage-player-shell.stage-player-active .stage-player-material {
+  opacity: 1;
+}
+
+.glass-family .stage-keyboard-focus button:focus,
+.glass-family .stage-keyboard-focus scale:focus,
+.glass-family .stage-keyboard-focus listview > row:focus {
+  outline: 2px solid color-mix(in srgb, var(--frost-ink) 60%, var(--accent-bg-color));
+  outline-offset: -2px;
+}
+
+.glass-family .stage-columns .stage-favorite:not(.player-selected):not(:hover):not(:focus-visible),
+.glass-family .stage-queue-hint:not(:hover):not(:focus-visible) {
+  color: var(--frost-ink);
+  background-color: color-mix(in srgb, var(--frost-base) 85%, var(--frost-surface));
+  box-shadow: inset 0 0 0 1px var(--frost-line);
+}
+
+.glass-family .now-playing-view .stage-queue {
+  color: var(--frost-ink);
+  border: 1px solid var(--frost-line-subtle);
+  border-radius: var(--frost-radius-surface);
+  background-color: color-mix(in srgb, var(--frost-surface) 70%, var(--frost-base));
+  padding: var(--frost-space-sm);
+}
+
+.glass-family.glass-on.native-glass .now-playing-view .stage-queue {
+  background-color: color-mix(in srgb, var(--frost-surface) 68%, transparent);
+  background-image: linear-gradient(155deg, color-mix(in srgb, var(--frost-glint) 35%, transparent), transparent 34%);
+  backdrop-filter: blur(var(--frost-blur-overlay));
+}
+
+.glass-family .stage-queue-hint {
+  color: var(--frost-ink);
+  min-width: 32px;
+  min-height: 36px;
+  padding: 0;
+  margin: 0 4px;
+  border-radius: var(--frost-radius-control);
+}
+
+.glass-family .stage-queue-list listview {
+  background: transparent;
+  color: inherit;
+}
+
+.glass-family .stage-queue-list listview > row {
+  background: transparent;
+  border-radius: var(--frost-radius-control);
+  padding: 0;
+}
+
+.glass-family .stage-queue-list .stage-queue-row {
+  padding: 2px var(--frost-space-xs);
+  border-radius: var(--frost-radius-control);
+}
+
+.glass-family .stage-queue-list row:hover .stage-queue-row {
+  background-color: var(--frost-hover);
+}
+
+.glass-family .stage-queue-list .current-track {
+  box-shadow: inset 2px 0 color-mix(in srgb, var(--frost-ink) 30%, var(--accent-bg-color));
+}
+
+.glass-family .stage-queue-list .stage-queue-caption {
+  color: var(--frost-muted);
+  font-size: var(--frost-type-caption);
+}
+
+.glass-family .library-tools button.pill,
+.glass-family .detail-actions button,
+.glass-family .editorial-back {
+  color: var(--frost-ink);
+  background-color: var(--frost-hover);
+  border-radius: var(--frost-radius-control);
+  box-shadow: inset 0 0 0 1px var(--frost-line-subtle);
+}
+
+.glass-family .library-tools button.suggested-action,
+.glass-family .detail-actions button.suggested-action {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 34%, var(--frost-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-bg-color) 55%, var(--frost-line));
+}
+
+.glass-family.glass-on .library-tools button.pill,
+.glass-family.glass-on .detail-actions button,
+.glass-family.glass-on .editorial-back {
+  background-image: var(--frost-reflection);
+}
+
+.glass-family .library-tools button.pill:hover,
+.glass-family .detail-actions button:hover,
+.glass-family .editorial-back:hover {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 34%, var(--frost-surface));
+}
+
+.glass-family .library-tools button.pill:active,
+.glass-family .detail-actions button:active,
+.glass-family .editorial-back:active {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 15%, var(--frost-surface));
+}
+
+.glass-family .library-tools button.pill:disabled,
+.glass-family .detail-actions button:disabled {
+  color: var(--frost-muted);
+  background-color: transparent;
+}
+
+.glass-family .design-detail-metadata .dim-label {
+  color: var(--frost-muted);
+  opacity: 1;
+}
+
+.glass-family .detail-actions {
+  margin-top: 3px;
+}
+
+.glass-family .portrait-initials {
+  --portrait-tone: #286d9c;
+  background-color: var(--frost-surface);
+  background-image: linear-gradient(145deg,
+    color-mix(in srgb, var(--portrait-tone) 32%, var(--frost-surface)),
+    var(--frost-surface));
+  box-shadow: inset 0 0 0 1px var(--frost-line);
+  border-radius: 999px;
+  color: var(--frost-ink);
+  font-size: 1.65em;
+  font-weight: 700;
+}
+
+.glass-family .portrait-violet { --portrait-tone: #7658ad; }
+.glass-family .portrait-rose { --portrait-tone: #a3456a; }
+.glass-family .portrait-green { --portrait-tone: #3b8660; }
+
+.glass-family .discover-shelf-controls {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.glass-family .discover-shelf-controls button {
+  color: var(--frost-ink);
+  background: transparent;
+  border-radius: var(--frost-radius-control);
+  min-width: 24px;
+  min-height: 24px;
+  padding: 2px 6px;
+}
+
+.glass-family .discover-shelf-controls button:hover:not(:disabled) {
+  background-color: var(--frost-selection);
+  box-shadow: inset 0 0 0 1px var(--frost-line);
+}
+
+.glass-family .discover-shelf-controls button:disabled {
+  color: var(--frost-muted);
+  opacity: 0.6;
+}
+
+.glass-family .discover-shelf > scrollbar.horizontal {
+  background: transparent;
+  opacity: 0;
+  transition: opacity var(--micro-time, 0ms) ease-out;
+}
+
+.glass-family .discover-shelf:hover > scrollbar.horizontal,
+.glass-family .discover-shelf:focus-within > scrollbar.horizontal {
+  opacity: 1;
+}
+
+.glass-family .discover-shelf > scrollbar.horizontal slider {
+  background-color: var(--frost-line);
+  min-height: 4px;
+}
+
+.glass-family .discover-shelf > scrollbar.horizontal slider:hover,
+.glass-family .discover-shelf > scrollbar.horizontal slider:active {
+  background-color: var(--frost-muted);
+}
+
+.glass-family .queue-current-icon {
+  color: var(--frost-ink);
+  -gtk-icon-size: 13px;
+}
+
+.glass-family list > row.playback-queue-row:selected {
+  outline: 1px solid var(--frost-line);
+  outline-offset: -1px;
+}
+
+.glass-family list > row.playback-queue-row:focus-visible {
+  outline: 2px solid var(--frost-ink);
+  outline-offset: -2px;
+}
+
+.glass-family .stage-queue-list row:selected .stage-queue-row {
+  background-color: color-mix(in srgb, var(--frost-ink) 13%, transparent);
+  outline: 1px solid var(--frost-line);
+  outline-offset: -1px;
+}
+
+.glass-family .stage-queue-list row:focus-visible {
+  outline: 2px solid var(--frost-ink);
+  outline-offset: -2px;
+}
+
+.glass-family .discover-playlist-shortcut {
+  min-width: 210px;
+  padding: 5px 7px;
+}
+
+.glass-family .discover-playlist-shortcut:hover,
+.glass-family .discover-playlist-shortcut:focus-within {
+  background-color: var(--frost-control);
+  border-color: color-mix(in srgb, var(--accent-bg-color) 45%, var(--frost-line));
+}
+
+.glass-family .discover-playlist-shortcut .gallery-playlist-cover {
+  min-width: 50px;
+  min-height: 50px;
+}
+
+.glass-family .discover-artist-tile .gallery-portrait {
+  min-width: 100px;
+  min-height: 100px;
+}
+
+.glass-family .library-tools button.create-playlist {
+  color: var(--frost-ink);
+  background: var(--frost-hover);
+  border-radius: var(--frost-radius-control);
+  box-shadow: inset 0 0 0 1px var(--frost-line-subtle);
+  transition: background-color var(--micro-time, 0ms) ease-out,
+              box-shadow var(--micro-time, 0ms) ease-out;
+}
+
+.glass-family .library-tools button.create-playlist:hover:not(:disabled) {
+  background-color: var(--frost-selection);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-bg-color) 45%, var(--frost-line));
+}
+
+.glass-family .library-tools button.create-playlist:focus-visible {
+  outline: 1px solid var(--accent-bg-color);
+  outline-offset: -2px;
+}
+
+.glass-family .library-tools button.create-playlist:active:not(:disabled) {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 26%, var(--frost-control));
+}
+
+.glass-family .album-search-hint {
+  color: var(--frost-accent-ink);
+}
+
+.glass-family row.album-search-match {
+  outline-color: var(--frost-accent-ink);
+  background-color: var(--frost-selection);
+}

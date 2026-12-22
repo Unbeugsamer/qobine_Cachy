@@ -46,7 +46,15 @@ pub enum PlayerError {
     DatabaseMigrationError,
     #[snafu(display("Unable to find database location"))]
     DatabaseLocationError,
-    #[snafu(display("Database error: {source}"))]
+    #[snafu(display(
+        "This profile already contains unprotected account or connection data. Qobine Plasma kept the data and refused to use the profile."
+    ))]
+    UnprotectedProfile,
+    #[snafu(display("{source}"))]
+    ProtectedStorage {
+        source: crate::protected_store::StorageError,
+    },
+    #[snafu(display("A database operation failed"))]
     DatabaseError {
         #[snafu(source)]
         source: sqlx::Error,
@@ -97,7 +105,7 @@ pub enum PlayerError {
 impl From<std::io::Error> for PlayerError {
     fn from(error: std::io::Error) -> Self {
         Self::IoError {
-            message: error.to_string(),
+            message: error.kind().to_string(),
         }
     }
 }
@@ -141,25 +149,25 @@ impl From<rodio::source::SeekError> for PlayerError {
 }
 
 impl From<rodio::DeviceSinkError> for PlayerError {
-    fn from(value: rodio::DeviceSinkError) -> Self {
+    fn from(_: rodio::DeviceSinkError) -> Self {
         Self::StreamError {
-            message: value.to_string(),
+            message: "The audio output device could not be opened".into(),
         }
     }
 }
 
 impl From<rodio::DevicesError> for PlayerError {
-    fn from(value: rodio::DevicesError) -> Self {
+    fn from(_: rodio::DevicesError) -> Self {
         Self::StreamError {
-            message: value.to_string(),
+            message: "Could not enumerate audio output devices".into(),
         }
     }
 }
 
 impl From<rodio::decoder::DecoderError> for PlayerError {
-    fn from(value: rodio::decoder::DecoderError) -> Self {
+    fn from(_: rodio::decoder::DecoderError) -> Self {
         Self::StreamError {
-            message: value.to_string(),
+            message: "Could not decode audio".into(),
         }
     }
 }
@@ -167,7 +175,10 @@ impl From<rodio::decoder::DecoderError> for PlayerError {
 impl From<reqwest::Error> for PlayerError {
     fn from(value: reqwest::Error) -> Self {
         Self::StreamError {
-            message: value.to_string(),
+            message: value.status().map_or_else(
+                || "The HTTP media request failed".into(),
+                |status| format!("HTTP status {status}"),
+            ),
         }
     }
 }
@@ -183,5 +194,11 @@ impl From<qobuz_client::Error> for PlayerError {
 impl From<tokio::sync::broadcast::error::SendError<Notification>> for PlayerError {
     fn from(_value: tokio::sync::broadcast::error::SendError<Notification>) -> Self {
         Self::Notification
+    }
+}
+
+impl From<crate::protected_store::StorageError> for PlayerError {
+    fn from(source: crate::protected_store::StorageError) -> Self {
+        Self::ProtectedStorage { source }
     }
 }

@@ -4,7 +4,7 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use player_module::client::StreamClient;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -16,16 +16,18 @@ use controls_module::tracklist::{QueueItem, Tracklist};
 use crate::UiEventSender;
 use crate::ui::build_track_row;
 
-#[derive(Clone)]
 pub struct QueuePage {
     root: gtk::Box,
+    scroller: gtk::ScrolledWindow,
     controls: Controls,
     client: Arc<StreamClient>,
     ui_event_sender: UiEventSender,
     favorite_tracks: Rc<RefCell<HashSet<u32>>>,
-    owned_playlists: Rc<RefCell<Vec<PlaylistSimple>>>,
+    owned_playlists: Rc<RefCell<gtk::gio::Menu>>,
 
     listbox: gtk::ListBox,
+    pending: RefCell<Option<Vec<QueueItem>>>,
+    refresh_actions: Cell<bool>,
     queue_items: Rc<RefCell<Vec<QueueItem>>>,
     rows_by_queue_id: Rc<RefCell<HashMap<u64, gtk::ListBoxRow>>>,
 }
@@ -35,7 +37,7 @@ impl QueuePage {
         controls: Controls,
         client: Arc<StreamClient>,
         ui_event_sender: UiEventSender,
-    ) -> Self {
+    ) -> Rc<Self> {
         let listbox = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::Single)
             .css_classes(vec!["boxed-list"])
@@ -46,6 +48,7 @@ impl QueuePage {
             .build();
 
         let scrolled = gtk::ScrolledWindow::builder()
+            .css_classes(["glass-scroll"])
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vscrollbar_policy(gtk::PolicyType::Automatic)
             .propagate_natural_height(true)
@@ -84,8 +87,9 @@ impl QueuePage {
             }
         });
 
-        Self {
+        let page = Rc::new(Self {
             root,
+            scroller: scrolled,
             controls,
             client,
             listbox,
@@ -93,26 +97,54 @@ impl QueuePage {
             rows_by_queue_id,
             ui_event_sender,
             favorite_tracks: Rc::default(),
-            owned_playlists: Rc::default(),
-        }
+            owned_playlists: Rc::new(RefCell::new(super::playlist_submenu(&[]))),
+            pending: RefCell::default(),
+            refresh_actions: Cell::new(false),
+        });
+        page.root.connect_map({
+            let page = Rc::downgrade(&page);
+            move |_| {
+                if let Some(page) = page.upgrade() {
+                    page.flush();
+                }
+            }
+        });
+        page
     }
 
     pub const fn widget(&self) -> &gtk::Box {
         &self.root
     }
 
-    pub fn load(&self, tracklist: &Tracklist) {
-        let new_queue_items: Vec<QueueItem> = tracklist
-            .queue()
-            .iter()
-            .map(|x| QueueItem {
-                track: x.track.clone(),
-                queue_id: x.queue_id,
-                index: x.index,
-                connect_id: x.connect_id,
-            })
-            .collect();
+    pub(super) const fn scroller(&self) -> &gtk::ScrolledWindow {
+        &self.scroller
+    }
 
+    #[cfg(test)]
+    pub(super) fn rendered_rows(&self) -> usize {
+        self.rows_by_queue_id.borrow().len()
+    }
+
+    pub fn load(&self, tracklist: &Tracklist) {
+        let items: Vec<_> = tracklist.queue().into_iter().cloned().collect();
+        let empty = items.is_empty();
+        self.pending.replace(Some(items));
+        if empty || self.root.is_mapped() {
+            self.flush();
+        }
+    }
+
+    fn flush(&self) {
+        let mut pending = self.pending.take();
+        if self.refresh_actions.replace(false) {
+            for (_, row) in self.rows_by_queue_id.borrow_mut().drain() {
+                self.listbox.remove(&row);
+            }
+            if pending.is_none() {
+                pending = Some(self.queue_items.borrow().clone());
+            }
+        }
+        let Some(items) = pending else { return };
         sync_queue_list(
             &self.listbox,
             &self.queue_items,
@@ -120,7 +152,7 @@ impl QueuePage {
             &self.controls,
             &self.client,
             &self.ui_event_sender,
-            new_queue_items,
+            items,
             &self.favorite_tracks,
             &self.owned_playlists,
         );
@@ -131,22 +163,16 @@ impl QueuePage {
         *favorite_tracks = tracks;
     }
 
-    pub fn owned_playlists_changed(&self, playlists: Vec<PlaylistSimple>) {
+    pub fn owned_playlists_changed(&self, playlists: &[PlaylistSimple]) {
         {
             let mut owned_playlists = self.owned_playlists.borrow_mut();
-            *owned_playlists = playlists;
+            *owned_playlists = super::playlist_submenu(playlists);
         }
 
-        sync_existing_queue_list(
-            &self.listbox,
-            &self.queue_items,
-            &self.rows_by_queue_id,
-            &self.controls,
-            &self.client,
-            &self.ui_event_sender,
-            &self.favorite_tracks,
-            &self.owned_playlists,
-        );
+        self.refresh_actions.set(true);
+        if self.root.is_mapped() {
+            self.flush();
+        }
     }
 }
 
@@ -159,7 +185,7 @@ fn sync_queue_list(
     ui_event_sender: &UiEventSender,
     new_queue_items: Vec<QueueItem>,
     favorite_tracks: &Rc<RefCell<HashSet<u32>>>,
-    owned_playlists: &Rc<RefCell<Vec<PlaylistSimple>>>,
+    owned_playlists: &Rc<RefCell<gtk::gio::Menu>>,
 ) {
     let old_track_by_queue_id: HashMap<u64, u32> = queue_items
         .borrow()
@@ -206,7 +232,7 @@ fn sync_queue_list(
                 listbox,
                 &row,
                 queue_items.clone(),
-                rows_by_queue_id.clone(),
+                rows_by_queue_id,
                 controls.clone(),
                 client.clone(),
                 ui_event_sender.clone(),
@@ -223,71 +249,17 @@ fn sync_queue_list(
     *queue_items.borrow_mut() = new_queue_items;
 }
 
-fn sync_existing_queue_list(
-    listbox: &gtk::ListBox,
-    queue_items: &Rc<RefCell<Vec<QueueItem>>>,
-    rows_by_queue_id: &Rc<RefCell<HashMap<u64, gtk::ListBoxRow>>>,
-    controls: &Controls,
-    client: &Arc<StreamClient>,
-    ui_event_sender: &UiEventSender,
-    favorite_tracks: &Rc<RefCell<HashSet<u32>>>,
-    owned_playlists: &Rc<RefCell<Vec<PlaylistSimple>>>,
-) {
-    for (_, row) in rows_by_queue_id.borrow_mut().drain() {
-        listbox.remove(&row);
-    }
-
-    let items = queue_items.borrow().clone();
-
-    for item in &items {
-        let row = build_queue_row(
-            item,
-            controls.clone(),
-            client.clone(),
-            ui_event_sender.clone(),
-            favorite_tracks,
-            owned_playlists,
-        );
-
-        row.set_activatable(true);
-        row.set_selectable(true);
-        row.set_widget_name(&format!("queue-row-{}", item.queue_id));
-
-        install_row_behaviors(
-            listbox,
-            &row,
-            queue_items.clone(),
-            rows_by_queue_id.clone(),
-            controls.clone(),
-            client.clone(),
-            ui_event_sender.clone(),
-            favorite_tracks.clone(),
-            owned_playlists.clone(),
-        );
-
-        rows_by_queue_id.borrow_mut().insert(item.queue_id, row);
-    }
-
-    refresh_rows(listbox, &items, rows_by_queue_id);
-}
-
 fn refresh_rows(
     listbox: &gtk::ListBox,
     items: &[QueueItem],
     rows_by_queue_id: &RefCell<HashMap<u64, gtk::ListBoxRow>>,
 ) {
-    let mut playing_row = None;
-
     for item in items {
         let Some(row) = rows_by_queue_id.borrow().get(&item.queue_id).cloned() else {
             continue;
         };
 
         apply_track_status_to_row(&row, &item.track);
-
-        if is_playing(&item.track) {
-            playing_row = Some(row);
-        }
     }
 
     for (wanted_index, item) in items.iter().enumerate() {
@@ -306,12 +278,6 @@ fn refresh_rows(
             listbox.insert(&row, wanted_index);
         }
     }
-
-    if let Some(row) = playing_row {
-        listbox.select_row(Some(&row));
-    } else {
-        listbox.unselect_all();
-    }
 }
 
 fn build_queue_row(
@@ -320,7 +286,7 @@ fn build_queue_row(
     client: Arc<StreamClient>,
     ui_event_sender: UiEventSender,
     favorite_tracks: &RefCell<HashSet<u32>>,
-    owned_playlists: &RefCell<Vec<PlaylistSimple>>,
+    owned_playlists: &RefCell<gtk::gio::Menu>,
 ) -> gtk::ListBoxRow {
     let row = build_track_row(
         &item.track,
@@ -334,6 +300,7 @@ fn build_queue_row(
         &owned_playlists.borrow(),
     );
 
+    row.add_css_class("playback-queue-row");
     if let Some(child) = row.child()
         && let Ok(hbox) = child.downcast::<gtk::Box>()
     {
@@ -342,9 +309,24 @@ fn build_queue_row(
             .tooltip_text("Remove from queue")
             .valign(gtk::Align::Center)
             .css_classes(vec!["flat"])
-            .focusable(false)
             .build();
+        remove_btn.update_property(&[gtk::accessible::Property::Label("Remove from queue")]);
 
+        let indicator = current_track_icon();
+        indicator.set_visible(false);
+        hbox.insert_child_after(&indicator, hbox.first_child().as_ref());
+        super::frosted::observe_window(
+            &row,
+            glib::clone!(
+                #[weak]
+                row,
+                #[weak]
+                indicator,
+                move |window| indicator.set_visible(
+                    window.has_css_class("glass-family") && row.has_css_class("current-track")
+                )
+            ),
+        );
         hbox.append(&remove_btn);
         remove_btn.set_widget_name("queue-remove-button");
     }
@@ -353,13 +335,45 @@ fn build_queue_row(
 }
 
 fn apply_track_status_to_row(row: &gtk::ListBoxRow, track: &Track) {
-    if is_playing(track) {
-        row.set_opacity(1.0);
-    } else if is_played(track) {
-        row.set_opacity(0.45);
-    } else {
-        row.set_opacity(1.0);
+    let current = is_playing(track);
+    if current == row.has_css_class("current-track")
+        && is_played(track) == row.has_css_class("played-track")
+    {
+        return;
     }
+    if current {
+        row.add_css_class("current-track");
+        row.update_property(&[gtk::accessible::Property::Description("Current track")]);
+    } else {
+        row.remove_css_class("current-track");
+        row.reset_property(gtk::AccessibleProperty::Description);
+    }
+    if let Some(indicator) = row
+        .child()
+        .and_then(|child| child.first_child())
+        .and_then(|cover| cover.next_sibling())
+        .filter(|child| child.has_css_class("queue-current-icon"))
+    {
+        indicator.set_visible(
+            current
+                && row
+                    .root()
+                    .and_downcast::<libadwaita::ApplicationWindow>()
+                    .is_some_and(|window| window.has_css_class("glass-family")),
+        );
+    }
+    if is_played(track) {
+        row.add_css_class("played-track");
+    } else {
+        row.remove_css_class("played-track");
+    }
+}
+
+pub(super) fn current_track_icon() -> gtk::Image {
+    let icon = gtk::Image::from_icon_name("media-playback-start-symbolic");
+    icon.set_accessible_role(gtk::AccessibleRole::Presentation);
+    icon.add_css_class("queue-current-icon");
+    icon
 }
 
 const fn is_playing(track: &Track) -> bool {
@@ -374,12 +388,12 @@ fn install_row_behaviors(
     listbox: &gtk::ListBox,
     row: &gtk::ListBoxRow,
     queue_items: Rc<RefCell<Vec<QueueItem>>>,
-    rows_by_queue_id: Rc<RefCell<HashMap<u64, gtk::ListBoxRow>>>,
+    rows_by_queue_id: &Rc<RefCell<HashMap<u64, gtk::ListBoxRow>>>,
     controls: Controls,
     client: Arc<StreamClient>,
     ui_event_sender: UiEventSender,
     favorite_tracks: Rc<RefCell<HashSet<u32>>>,
-    owned_playlists: Rc<RefCell<Vec<PlaylistSimple>>>,
+    owned_playlists: Rc<RefCell<gtk::gio::Menu>>,
 ) {
     if let Some(child) = row.child()
         && let Ok(hbox) = child.downcast::<gtk::Box>()
@@ -389,7 +403,7 @@ fn install_row_behaviors(
         let listbox_weak = listbox.downgrade();
         let row_weak = row.downgrade();
         let queue_items_clone = queue_items.clone();
-        let rows_by_queue_id_clone = rows_by_queue_id.clone();
+        let rows_by_queue_id = Rc::downgrade(rows_by_queue_id);
         let favorite_tracks = favorite_tracks.clone();
         let owned_playlists = owned_playlists.clone();
 
@@ -403,7 +417,9 @@ fn install_row_behaviors(
                     return;
                 };
 
-                let Some(row) = row_weak.upgrade() else {
+                let (Some(row), Some(rows_by_queue_id)) =
+                    (row_weak.upgrade(), rows_by_queue_id.upgrade())
+                else {
                     return;
                 };
 
@@ -432,7 +448,7 @@ fn install_row_behaviors(
                 sync_queue_list(
                     &listbox,
                     &queue_items_clone,
-                    &rows_by_queue_id_clone,
+                    &rows_by_queue_id,
                     &controls,
                     &client,
                     &ui_event_sender,
@@ -469,14 +485,16 @@ fn install_row_behaviors(
         let listbox_weak = listbox.downgrade();
         let row_weak = row.downgrade();
         let queue_items_clone = queue_items;
-        let rows_by_queue_id_clone = rows_by_queue_id;
+        let rows_by_queue_id = Rc::downgrade(rows_by_queue_id);
 
         move |_target, value, _x, _y| {
             let Some(listbox) = listbox_weak.upgrade() else {
                 return false;
             };
 
-            let Some(row) = row_weak.upgrade() else {
+            let (Some(row), Some(rows_by_queue_id)) =
+                (row_weak.upgrade(), rows_by_queue_id.upgrade())
+            else {
                 return false;
             };
 
@@ -523,7 +541,7 @@ fn install_row_behaviors(
             sync_queue_list(
                 &listbox,
                 &queue_items_clone,
-                &rows_by_queue_id_clone,
+                &rows_by_queue_id,
                 &controls,
                 &client,
                 &ui_event_sender,
@@ -547,4 +565,24 @@ fn move_index(vec: &mut Vec<usize>, from: usize, mut to: usize) {
     let value = vec.remove(from);
     to = to.min(vec.len());
     vec.insert(to, value);
+}
+
+#[cfg(test)]
+pub(super) fn check_row_release(
+    controls: Controls,
+    client: Arc<StreamClient>,
+    events: UiEventSender,
+) {
+    let row = {
+        let page = QueuePage::new(controls, client, events);
+        let mut tracklist = Tracklist::default();
+        tracklist.push_track(Track::default());
+        page.load(&tracklist);
+        page.flush();
+        page.listbox.row_at_index(0).unwrap().downgrade()
+    };
+    assert!(
+        row.upgrade().is_none(),
+        "a queue controller retained the row registry"
+    );
 }

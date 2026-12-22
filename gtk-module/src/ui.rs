@@ -1,15 +1,14 @@
-use std::{collections::HashSet, rc::Rc, sync::Arc};
+use std::rc::Rc;
 
 use gtk4 as gtk;
 use libadwaita as adw;
 
 use adw::NavigationPage;
 use controls_module::{
-    controls::Controls,
-    models::{AlbumSimple, Artist, PlaylistSimple, Track},
+    models::{AlbumSimple, Artist, PlaylistSimple},
     tracklist::PlayingEntity,
 };
-use gtk::{gdk, gio, prelude::*};
+use gtk::{gio, prelude::*};
 use player_module::client::StreamClient;
 
 use crate::{
@@ -23,105 +22,176 @@ use crate::{
 pub mod album_detail_page;
 pub mod albums_page;
 pub mod app_shell;
+pub mod appearance;
+mod artwork;
+mod audio_quality;
+use artwork::{ArtworkSize, load_picture};
 pub mod artist_detail_page;
 pub mod artists_page;
+mod design;
 pub mod detail_page;
 pub mod discover_page;
 pub mod favorite_tracks_page;
+mod frosted;
+mod fusion;
 pub mod grid_page;
+mod header;
+mod navigation;
 pub mod now_playing_bar;
 pub mod playlist_detail_page;
 pub mod playlists_page;
 pub mod preferences;
 pub mod queue;
 pub mod search_page;
+mod track_row;
 
-pub fn set_picture_from_url(url: Option<&str>, picture: &gtk::Picture) {
-    let Some(url) = url else {
-        return;
-    };
-
-    let file = gio::File::for_uri(url);
-    let picture = picture.clone();
-
-    file.load_bytes_async(gio::Cancellable::NONE, move |result| match result {
-        Ok((bytes, _)) => {
-            if let Ok(texture) = gdk::Texture::from_bytes(&bytes) {
-                picture.set_paintable(Some(&texture));
-            }
-        }
-        Err(err) => {
-            tracing::error!("Failed to load image: {err}");
-        }
-    });
+fn set_picture_from_url(url: Option<&str>, picture: &gtk::Picture, size: ArtworkSize) {
+    if let Some(url) = url.filter(|url| !url.is_empty()) {
+        load_picture(url, picture, &gio::Cancellable::new(), size);
+    }
 }
 
 pub fn build_album_tile(album: &AlbumSimple) -> adw::Bin {
+    album_tile(album, false)
+}
+
+fn album_tile(album: &AlbumSimple, discover: bool) -> adw::Bin {
     let vbox = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(6)
+        .spacing(4)
         .build();
 
     let cover = gtk::Picture::builder()
-        .width_request(200)
-        .height_request(200)
+        .can_shrink(true)
+        .content_fit(gtk::ContentFit::Cover)
         .build();
 
-    set_picture_from_url(Some(&album.image), &cover);
-    let cover_frame = gtk::Frame::builder().child(&cover).build();
+    set_picture_from_url(Some(&album.image), &cover, ArtworkSize::Tile);
+    let placeholder = gtk::Image::from_icon_name("media-optical-symbolic");
+    placeholder.set_pixel_size(32);
+    placeholder.add_css_class("dim-label");
+    let artwork_content = gtk::Overlay::builder().child(&placeholder).build();
+    artwork_content.add_overlay(&cover);
+    let artwork = gtk::AspectFrame::builder()
+        .ratio(1.0)
+        .obey_child(false)
+        .child(&artwork_content)
+        .overflow(gtk::Overflow::Hidden)
+        .css_classes(["library-cover"])
+        .build();
 
+    // Let the cover determine the tile width and keep metadata at the same baselines.
     let title = gtk::Label::builder()
         .label(&album.title)
+        .tooltip_text(&album.title)
         .xalign(0.0)
-        .wrap(true)
-        .max_width_chars(20)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .max_width_chars(1)
         .build();
+    if discover {
+        artwork.set_halign(gtk::Align::Start);
+        title.add_css_class("discover-album-title");
+        frosted::observe_window(&title, {
+            let title = title.downgrade();
+            move |window| {
+                if let Some(title) = title.upgrade() {
+                    let wrap = window.has_css_class("glass-family")
+                        && !window.has_css_class("viewport-shelves");
+                    title.set_wrap(wrap);
+                    title.set_yalign(if wrap { 0.0 } else { 0.5 });
+                    title.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+                    title.set_lines(if wrap { 2 } else { 1 });
+                }
+            }
+        });
+    }
 
     let artist = gtk::Label::builder()
         .label(&album.artist.name)
+        .tooltip_text(&album.artist.name)
         .xalign(0.0)
         .css_classes(vec!["dim-label"])
-        .wrap(true)
-        .max_width_chars(20)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .max_width_chars(1)
         .build();
 
-    vbox.append(&cover_frame);
+    vbox.append(&artwork);
     vbox.append(&title);
     vbox.append(&artist);
 
     adw::Bin::builder()
         .child(&vbox)
-        .margin_end(12)
-        .margin_bottom(12)
-        .margin_top(12)
-        .margin_start(12)
+        .css_classes(["library-tile"])
         .build()
 }
 
 pub fn build_playlist_tile(playlist: &PlaylistSimple) -> adw::Bin {
-    let vbox = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(6)
-        .build();
-
     let cover = gtk::Picture::builder()
-        .width_request(200)
         .content_fit(gtk::ContentFit::Contain)
         .build();
 
-    let aspect = gtk::AspectFrame::builder().child(&cover).build();
+    let aspect = gtk::AspectFrame::builder()
+        .ratio(1.0)
+        .obey_child(false)
+        .width_request(200)
+        .height_request(200)
+        .child(&cover)
+        .build();
 
-    set_picture_from_url(playlist.image.as_deref(), &cover);
+    set_picture_from_url(playlist.image.as_deref(), &cover, ArtworkSize::Tile);
     let cover_frame = gtk::Frame::builder().child(&aspect).build();
+    playlist_tile(playlist, &cover_frame)
+}
 
+fn build_editorial_playlist_tile(playlist: &PlaylistSimple) -> adw::Bin {
+    let placeholder = gtk::Image::builder()
+        .icon_name("view-list-symbolic")
+        .pixel_size(32)
+        .css_classes(["card", "dim-label"])
+        .build();
+    let cover = gtk::Picture::builder()
+        .content_fit(gtk::ContentFit::Contain)
+        .can_shrink(true)
+        .visible(false)
+        .build();
+    let artwork = gtk::Overlay::builder()
+        .halign(gtk::Align::Start)
+        .overflow(gtk::Overflow::Hidden)
+        .css_classes(["discover-playlist-artwork"])
+        .child(&placeholder)
+        .build();
+    artwork.add_overlay(&cover);
+    cover.connect_paintable_notify(move |cover| {
+        let show_cover = cover
+            .paintable()
+            .is_some_and(|image| (0.5..=4.0).contains(&image.intrinsic_aspect_ratio()));
+        placeholder.set_visible(!show_cover);
+        cover.set_visible(show_cover);
+    });
+    set_picture_from_url(playlist.image.as_deref(), &cover, ArtworkSize::Tile);
+    let tile = playlist_tile(playlist, &artwork);
+    tile.add_css_class("discover-editorial-tile");
+    tile
+}
+
+fn playlist_tile(playlist: &PlaylistSimple, artwork: &impl IsA<gtk::Widget>) -> adw::Bin {
+    let vbox = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .valign(gtk::Align::Start)
+        .build();
     let title = gtk::Label::builder()
         .label(&playlist.title)
+        .tooltip_text(&playlist.title)
         .xalign(0.0)
         .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .lines(2)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
         .max_width_chars(20)
         .build();
 
-    vbox.append(&cover_frame);
+    vbox.append(artwork);
     vbox.append(&title);
 
     adw::Bin::builder()
@@ -141,19 +211,27 @@ pub fn build_artist_tile(artist: &Artist) -> adw::Bin {
         .build();
 
     let cover = gtk::Picture::builder()
-        .width_request(200)
         .content_fit(gtk::ContentFit::Contain)
         .build();
 
-    let aspect = gtk::AspectFrame::builder().child(&cover).build();
+    let aspect = gtk::AspectFrame::builder()
+        .ratio(1.0)
+        .obey_child(false)
+        .width_request(200)
+        .height_request(200)
+        .child(&cover)
+        .build();
 
-    set_picture_from_url(artist.image.as_deref(), &cover);
+    set_picture_from_url(artist.image.as_deref(), &cover, ArtworkSize::Tile);
     let cover_frame = gtk::Frame::builder().child(&aspect).build();
 
     let title = gtk::Label::builder()
         .label(&artist.name)
         .xalign(0.0)
         .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .lines(2)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
         .max_width_chars(20)
         .build();
 
@@ -183,6 +261,25 @@ where
     button.connect_clicked(move |_| on_click());
 
     button
+}
+
+pub(crate) async fn set_track_favorite(
+    client: &StreamClient,
+    events: &UiEventSender,
+    track_id: u32,
+    favorite: bool,
+) -> bool {
+    let result = if favorite {
+        client.add_favorite_track(track_id).await
+    } else {
+        client.remove_favorite_track(track_id).await
+    };
+    if result.is_err() {
+        let _ = events.send(crate::UiEvent::Toast("Could not update favorites.".into()));
+        return false;
+    }
+    let _ = events.send(crate::UiEvent::FavoritesChanged);
+    true
 }
 
 pub fn format_time(seconds: u32) -> String {
@@ -224,238 +321,24 @@ pub trait DetailPage {
     fn detail_type(&self) -> DetailPageType;
 }
 
-pub fn build_track_row(
-    track: &Track,
-    show_cover: bool,
-    show_artist: bool,
-    show_album: bool,
-    controls: Controls,
-    client: Arc<StreamClient>,
-    ui_event_sender: UiEventSender,
-    favorite_tracks: &HashSet<u32>,
-    owned_playlists: &Vec<PlaylistSimple>,
-) -> gtk::ListBoxRow {
-    let track_row_box = gtk::Box::builder()
-        .orientation(gtk::Orientation::Horizontal)
-        .spacing(12)
-        .margin_top(10)
-        .margin_bottom(10)
-        .margin_start(12)
-        .margin_end(12)
-        .build();
-
-    if show_cover {
-        let cover = gtk::Picture::builder().build();
-        let clamp = adw::Clamp::builder().child(&cover).maximum_size(75).build();
-        set_picture_from_url(track.image.as_deref(), &cover);
-
-        let cover_frame = gtk::Frame::builder().child(&clamp).build();
-        track_row_box.append(&cover_frame);
-    } else {
-        let number_label = gtk::Label::builder()
-            .label(format!("{:>2}", track.number))
-            .xalign(0.0)
-            .css_classes(vec!["dim-label"])
-            .width_chars(3)
-            .build();
-
-        track_row_box.append(&number_label);
-    }
-
-    let title_label = gtk::Label::builder()
-        .label(track.title.clone())
-        .xalign(0.0)
-        .hexpand(true)
-        .ellipsize(gtk::pango::EllipsizeMode::End)
-        .build();
-
-    if show_artist || show_album {
-        let title_box = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(6)
-            .hexpand(true)
-            .build();
-
-        title_box.append(&title_label);
-
-        if show_artist && let Some(artist_name) = &track.artist_name {
-            let artist_label = gtk::Label::builder()
-                .label(artist_name.clone())
-                .css_classes(vec!["dim-label"])
-                .xalign(0.0)
-                .hexpand(true)
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .build();
-
-            title_box.append(&artist_label);
-        }
-
-        if show_album && let Some(album_title) = &track.album_title {
-            let album_label = gtk::Label::builder()
-                .label(album_title.clone())
-                .css_classes(vec!["dim-label"])
-                .xalign(0.0)
-                .hexpand(true)
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .build();
-
-            title_box.append(&album_label);
-        }
-
-        track_row_box.append(&title_box);
-    } else {
-        track_row_box.append(&title_label);
-    }
-
-    let duration_label = gtk::Label::builder()
-        .label(format_time(track.duration_seconds))
-        .xalign(1.0)
-        .css_classes(vec!["dim-label"])
-        .build();
-
-    track_row_box.append(&duration_label);
-
-    let is_favorite = favorite_tracks.contains(&track.id);
-    let favorite_label = if is_favorite {
-        "Remove from favorites"
-    } else {
-        "Add to favorites"
-    };
-
+pub(super) fn playlist_submenu(playlists: &[PlaylistSimple]) -> gio::Menu {
     let menu = gio::Menu::new();
-    menu.append(Some("Add to queue"), Some("track.add-to-queue"));
-    menu.append(Some("Play next"), Some("track.play-next"));
-    menu.append(Some(favorite_label), Some("track.toggle-favorite"));
-
-    let playlist_section = gio::Menu::new();
-
-    if owned_playlists.is_empty() {
-        playlist_section.append(Some("No playlists"), None);
-    } else {
-        for playlist in owned_playlists {
-            let item = gio::MenuItem::new(Some(&playlist.title), None);
-
-            item.set_action_and_target_value(
-                Some("track.add-to-playlist"),
-                Some(&playlist.id.to_variant()),
-            );
-
-            playlist_section.append_item(&item);
-        }
+    if playlists.is_empty() {
+        menu.append(Some("No playlists"), None);
     }
-
-    menu.append_submenu(Some("Add to playlist"), &playlist_section);
-
-    let action_group = gio::SimpleActionGroup::new();
-
-    let add_to_playlist_action =
-        gio::SimpleAction::new("add-to-playlist", Some(&u32::static_variant_type()));
-
-    add_to_playlist_action.connect_activate({
-        let client = client.clone();
-        let track_id = track.id;
-
-        move |_, parameter| {
-            let Some(playlist_id) = parameter.and_then(glib::Variant::get::<u32>) else {
-                tracing::warn!("Missing playlist id");
-                return;
-            };
-
-            glib::MainContext::default().spawn_local({
-                let client = client.clone();
-
-                async move {
-                    if let Err(err) = client.playlist_add_track(playlist_id, &[track_id]).await {
-                        tracing::error!("Failed to add track to playlist: {err}");
-                    }
-                }
-            });
-        }
-    });
-
-    action_group.add_action(&add_to_playlist_action);
-
-    let add_to_queue_action = gio::SimpleAction::new("add-to-queue", None);
-
-    add_to_queue_action.connect_activate({
-        let controls = controls.clone();
-        let track = track.clone();
-
-        move |_, _| {
-            let track = track.clone();
-            controls.add_tracks_to_queue(vec![track]);
-        }
-    });
-
-    action_group.add_action(&add_to_queue_action);
-
-    let toggle_favorite_action = gio::SimpleAction::new("toggle-favorite", None);
-
-    toggle_favorite_action.connect_activate({
-        let track_id = track.id;
-        let client = client;
-        let ui_event_sender = ui_event_sender;
-
-        move |_, _| {
-            glib::MainContext::default().spawn_local({
-                let client = client.clone();
-                let ui_event_sender = ui_event_sender.clone();
-
-                async move {
-                    let result = if is_favorite {
-                        client.remove_favorite_track(track_id).await
-                    } else {
-                        client.add_favorite_track(track_id).await
-                    };
-
-                    if let Err(error) = result {
-                        tracing::error!("{error}");
-                    }
-
-                    if let Err(error) = ui_event_sender.send(crate::UiEvent::FavoritesChanged) {
-                        tracing::error!("{error}");
-                    }
-                }
-            });
-        }
-    });
-
-    action_group.add_action(&toggle_favorite_action);
-
-    let play_next_action = gio::SimpleAction::new("play-next", None);
-
-    play_next_action.connect_activate({
-        let controls = controls;
-        let track = track.clone();
-
-        move |_, _| {
-            let track = track.clone();
-            controls.play_tracks_next(vec![track]);
-        }
-    });
-
-    action_group.add_action(&play_next_action);
-
-    let popover_menu = gtk::PopoverMenu::from_model(Some(&menu));
-
-    let menu_button = gtk::MenuButton::builder()
-        .icon_name("view-more-symbolic")
-        .tooltip_text("Track options")
-        .popover(&popover_menu)
-        .valign(gtk::Align::Center)
-        .css_classes(vec!["flat"])
-        .build();
-
-    menu_button.insert_action_group("track", Some(&action_group));
-
-    track_row_box.append(&menu_button);
-
-    gtk::ListBoxRow::builder()
-        .child(&track_row_box)
-        .activatable(true)
-        .selectable(true)
-        .build()
+    for playlist in playlists {
+        let item = gio::MenuItem::new(Some(&playlist.title), None);
+        item.set_action_and_target_value(
+            Some("track.add-to-playlist"),
+            Some(&playlist.id.to_variant()),
+        );
+        menu.append_item(&item);
+    }
+    menu.freeze();
+    menu
 }
+
+pub use track_row::build_track_row;
 
 fn section(title: &str, content: &gtk::Widget) -> gtk::Box {
     let title = gtk::Label::builder()
@@ -466,8 +349,8 @@ fn section(title: &str, content: &gtk::Widget) -> gtk::Box {
 
     let box_ = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(12)
-        .margin_top(24)
+        .spacing(8)
+        .margin_top(12)
         .build();
 
     box_.append(&title);
@@ -480,6 +363,14 @@ fn album_scroller(
     albums: &[AlbumSimple],
     on_open_album: &Rc<dyn Fn(AlbumHeaderInfo)>,
 ) -> gtk::Widget {
+    album_shelf(albums, on_open_album, false).upcast()
+}
+
+fn album_shelf(
+    albums: &[AlbumSimple],
+    on_open_album: &Rc<dyn Fn(AlbumHeaderInfo)>,
+    discover: bool,
+) -> gtk::ScrolledWindow {
     let box_ = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
         .spacing(12)
@@ -488,15 +379,13 @@ fn album_scroller(
         .build();
 
     for album in albums {
-        let tile = build_album_tile(album).upcast();
+        let tile = album_tile(album, discover).upcast();
 
         let album_id = album.id.clone();
         let on_open = on_open_album.clone();
 
         let button = clickable_tile(&tile, move || {
-            on_open(AlbumHeaderInfo {
-                id: album_id.clone(),
-            });
+            on_open(AlbumHeaderInfo::new(album_id.clone()));
         });
 
         box_.append(&button);
@@ -507,8 +396,25 @@ fn album_scroller(
         .vscrollbar_policy(gtk::PolicyType::Never)
         .child(&box_)
         .build();
+    if discover {
+        scroller.add_css_class("discover-album-shelf");
+    }
 
-    scroller.upcast()
+    scroller
+}
+
+fn use_filter_icon(entry: &gtk::SearchEntry) {
+    // GtkSearchEntry has no public icon-name property. Change only the
+    // decorative search image when present. Leave the separate clear
+    // affordance and editable widget untouched.
+    for child in std::iter::successors(entry.first_child(), WidgetExt::next_sibling) {
+        if let Ok(image) = child.downcast::<gtk::Image>()
+            && image.icon_name().as_deref() == Some("system-search-symbolic")
+        {
+            image.set_icon_name(Some("qobine-filter-symbolic"));
+            break;
+        }
+    }
 }
 
 fn artist_scroller(
@@ -547,7 +453,8 @@ fn artist_scroller(
 fn playlist_scroller(
     playlists: &[PlaylistSimple],
     on_open_playlist: &Rc<dyn Fn(PlaylistHeaderInfo)>,
-) -> gtk::Widget {
+    build_tile: fn(&PlaylistSimple) -> adw::Bin,
+) -> gtk::ScrolledWindow {
     let row = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
         .spacing(12)
@@ -556,7 +463,7 @@ fn playlist_scroller(
         .build();
 
     for playlist in playlists {
-        let tile = build_playlist_tile(playlist).upcast();
+        let tile = build_tile(playlist).upcast();
         let id = playlist.id;
 
         let on_open = on_open_playlist.clone();
@@ -568,11 +475,9 @@ fn playlist_scroller(
         row.append(&button);
     }
 
-    let scroller = gtk::ScrolledWindow::builder()
+    gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Automatic)
         .vscrollbar_policy(gtk::PolicyType::Never)
         .child(&row)
-        .build();
-
-    scroller.upcast()
+        .build()
 }

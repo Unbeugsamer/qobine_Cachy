@@ -18,7 +18,7 @@ use crate::{
     ui::{
         DetailPage, DetailPageType, build_track_row,
         detail_page::{
-            DetailType, build_detail_header, build_detail_scaffold, populate_playlist_menu,
+            DetailActions, DetailLoad, DetailType, build_detail_header, build_detail_scaffold,
         },
         format_time,
     },
@@ -43,16 +43,16 @@ pub struct PlaylistDetailPage {
     title: gtk::Label,
     meta: gtk::Label,
     owner: gtk::Label,
-    playlist_menu: gio::Menu,
+    actions: DetailActions,
     delete_button: gtk::Button,
-    favorite_button: gtk::Button,
 
     tracks_list: gtk::ListBox,
+    filter_entry: gtk::SearchEntry,
 
     current_selected_index: Rc<RefCell<Option<usize>>>,
     tracks: Rc<RefCell<Vec<Track>>>,
 
-    loaded: RefCell<bool>,
+    load: DetailLoad,
     ui_event_sender: UiEventSender,
 }
 
@@ -64,24 +64,25 @@ impl PlaylistDetailPage {
         tracklist_receiver: TracklistReceiver,
         ui_event_sender: UiEventSender,
     ) -> Self {
-        let empty_title = gtk::Box::builder().hexpand(true).build();
-        let nav_bar = adw::HeaderBar::builder().title_widget(&empty_title).build();
-
         let title = gtk::Label::builder()
             .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
             .css_classes(vec!["title-1"])
             .build();
 
         let meta = gtk::Label::builder()
             .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
             .css_classes(vec!["dim-label"])
             .build();
 
-        let owner = gtk::Label::builder().wrap(true).build();
+        let owner = gtk::Label::builder()
+            .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
+            .build();
 
         let play_button = gtk::Button::builder()
             .label("Play")
-            .icon_name("media-playback-start-symbolic")
             .css_classes(vec!["suggested-action", "pill"])
             .build();
 
@@ -93,8 +94,8 @@ impl PlaylistDetailPage {
         });
 
         let shuffle_button = gtk::Button::builder()
-            .label("Shuffle")
-            .icon_name("media-playlist-shuffle-symbolic")
+            .label("Shuffle Play")
+            .tooltip_text("Play the complete playlist in random order")
             .css_classes(vec!["pill"])
             .build();
 
@@ -117,45 +118,50 @@ impl PlaylistDetailPage {
             let ui_event_sender = ui_event_sender.clone();
 
             move |button| {
+                let dialog = adw::AlertDialog::builder()
+                    .heading("Delete playlist?")
+                    .body("This playlist will be permanently deleted.")
+                    .build();
+                dialog.add_responses(&[("cancel", "Cancel"), ("delete", "Delete")]);
+                dialog.set_default_response(Some("cancel"));
+                dialog.set_close_response("cancel");
+                dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+                let response = dialog.choose_future(Some(button));
+
                 let client = client.clone();
-                let button = button.clone();
+                let button = button.downgrade();
                 let ui_event_sender = ui_event_sender.clone();
-
                 glib::MainContext::default().spawn_local(async move {
-                    let dialog = adw::AlertDialog::builder()
-                        .heading("Delete playlist?")
-                        .body("This playlist will be permanently deleted.")
-                        .build();
-
-                    dialog.add_responses(&[("cancel", "Cancel"), ("delete", "Delete")]);
-
-                    dialog.set_default_response(Some("cancel"));
-                    dialog.set_close_response("cancel");
-                    dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
-
-                    let response = dialog.choose_future(Some(&button)).await;
-
-                    if response.as_str() != "delete" {
+                    if response.await.as_str() != "delete" {
                         return;
                     }
 
-                    button.set_sensitive(false);
+                    if let Some(button) = button.upgrade() {
+                        button.set_sensitive(false);
+                    }
 
                     match client.delete_playlist(playlist_id).await {
                         Ok(()) => {
-                            if let Some(nav_view) = button
-                                .ancestor(adw::NavigationView::static_type())
-                                .and_then(|w| w.downcast::<adw::NavigationView>().ok())
+                            if let Some(button) = button.upgrade()
+                                && let Some(page) = button
+                                    .ancestor(adw::NavigationPage::static_type())
+                                    .and_downcast::<adw::NavigationPage>()
+                                && let Some(nav) = page
+                                    .ancestor(adw::NavigationView::static_type())
+                                    .and_downcast::<adw::NavigationView>()
+                                && nav.visible_page().as_ref() == Some(&page)
                             {
-                                nav_view.pop();
+                                nav.pop();
                             }
                             if let Err(error) = ui_event_sender.send(UiEvent::FavoritesChanged) {
                                 tracing::error!("{error}");
                             }
                         }
                         Err(err) => {
-                            tracing::error!("Failed to delete playlist {playlist_id}: {err}");
-                            button.set_sensitive(true);
+                            tracing::error!("Failed to delete playlist: {err}");
+                            if let Some(button) = button.upgrade() {
+                                button.set_sensitive(true);
+                            }
                         }
                     }
                 });
@@ -179,7 +185,7 @@ impl PlaylistDetailPage {
             DetailType::Playlist(playlist_id),
         );
 
-        let scaffold = build_detail_scaffold(&header.header_section, {
+        let scaffold = build_detail_scaffold(&header.header_section, None, None, {
             let controls = controls.clone();
             move |index| {
                 controls.play_playlist(playlist_id, index, false);
@@ -189,19 +195,25 @@ impl PlaylistDetailPage {
         let cover = header.cover;
         let stack = scaffold.stack;
         let tracks_list = scaffold.tracks_list;
-        let menu = header.playlist_menu;
-        let favorite_button = header.favorite_button;
 
         let toolbar = adw::ToolbarView::new();
-        toolbar.add_top_bar(&nav_bar);
+        let nav_bar = super::header::detail_bar(&toolbar);
+        let header_surface = super::header::surface(&nav_bar);
+        toolbar.add_top_bar(&header_surface);
         toolbar.set_content(Some(&stack));
+        super::frosted::underlay_toolbar(&toolbar, &stack, true);
+        let tracks = Rc::default();
+        let (filter_entry, filter_actions) =
+            playlist_filter(&header_surface, &tracks_list, &tracks);
 
         let page = adw::NavigationPage::builder()
             .title("Playlist")
+            .css_classes(["playlist-detail"])
             .child(&toolbar)
             .build();
+        page.insert_action_group("view", Some(&filter_actions));
 
-        let s = Self {
+        Self {
             page,
             client,
             controls,
@@ -211,27 +223,31 @@ impl PlaylistDetailPage {
             cover,
             title,
             meta,
-            playlist_menu: menu,
+            actions: header.actions,
             tracks_list,
-            loaded: RefCell::new(false),
+            filter_entry,
+            load: DetailLoad::default(),
             current_selected_index: Rc::new(RefCell::new(None)),
             ui_event_sender,
             delete_button,
-            tracks: Rc::default(),
-            favorite_button,
+            tracks,
             owner,
-        };
-
-        s.load_playlist();
-
-        s
+        }
     }
 
-    fn load_playlist(&self) {
-        if *self.loaded.borrow() {
+    #[cfg(test)]
+    pub(crate) fn fixture_render(&self, artwork: &gtk::gdk::Texture) {
+        self.title.set_label("Sea Glass Sessions");
+        self.owner.set_label("Editorial collection");
+        self.meta.set_label("12 tracks · 48 min");
+        self.cover.set_paintable(Some(artwork));
+        self.stack.set_visible_child_name("content");
+    }
+
+    pub(crate) fn load_playlist(&self) {
+        if self.load.started() {
             return;
         }
-        *self.loaded.borrow_mut() = true;
 
         let client = self.client.clone();
         let ui_event_sender = self.ui_event_sender.clone();
@@ -244,41 +260,56 @@ impl PlaylistDetailPage {
         let meta = self.meta.clone();
         let owner = self.owner.clone();
         let tracks_list = self.tracks_list.clone();
+        let filter_entry = self.filter_entry.clone();
         let tracklist_receiver = self.tracklist_receiver.clone();
         let current_playing_index = self.current_selected_index.clone();
 
         let stored_tracks = self.tracks.clone();
 
         let delete_button = self.delete_button.clone();
-        let favorite_button = self.favorite_button.clone();
 
         stack.set_visible_child_name("loading");
-        populate_playlist_menu(self.playlist_menu.clone(), client.clone());
+        let actions = self.actions.clone();
 
-        glib::MainContext::default().spawn_local(async move {
-            match client.playlist(playlist_id).await {
-                Ok(playlist) => {
+        self.load.start(async move {
+            match tokio::try_join!(client.playlist(playlist_id), async {
+                Ok(actions.favorites(&client).await)
+            },)
+            {
+                Ok((playlist, favorites)) => {
                     title.set_label(&playlist.title);
 
                     let dur_str = format_time(playlist.duration_seconds);
-                    meta.set_label(&dur_str.clone());
+                    if playlist.tracks.len() < playlist.tracks_count {
+                        meta.set_label(&format!(
+                            "{dur_str} · Showing {} of {} entries",
+                            playlist.tracks.len(),
+                            playlist.tracks_count,
+                        ));
+                    } else {
+                        meta.set_label(&dur_str);
+                    }
                     owner.set_label(&format!("By {}", playlist.owner.name));
 
-                    set_picture_from_url(playlist.image.as_deref(), &cover);
+                    set_picture_from_url(
+                        playlist.image.as_deref(),
+                        &cover,
+                        super::ArtworkSize::Full,
+                    );
 
                     delete_button.set_visible(playlist.is_owned);
-                    favorite_button.set_visible(!playlist.is_owned);
+                    actions.set_favorite_visible(!playlist.is_owned);
 
                     clear_listbox(&tracks_list);
 
-                    let favorites = client.favorites().await.unwrap_or_default();
                     let favorite_tracks = favorites.tracks.into_iter().map(|x| x.id).collect();
-                    let owned_playlists = favorites
+                    let owned_playlists: Vec<_> = favorites
                         .playlists
                         .into_iter()
                         .filter(|x| x.is_owned)
                         .map(std::convert::Into::into)
                         .collect();
+                    let playlists = super::playlist_submenu(&owned_playlists);
 
                     for track in &playlist.tracks {
                         let row = build_track_row(
@@ -290,7 +321,7 @@ impl PlaylistDetailPage {
                             client.clone(),
                             ui_event_sender.clone(),
                             &favorite_tracks,
-                            &owned_playlists,
+                            &playlists,
                         );
 
                         if playlist.is_owned {
@@ -301,6 +332,7 @@ impl PlaylistDetailPage {
                                 client.clone(),
                                 stored_tracks.clone(),
                                 current_playing_index.clone(),
+                                &ui_event_sender,
                             );
                         }
 
@@ -317,11 +349,15 @@ impl PlaylistDetailPage {
                         );
                     }
                     stack.set_visible_child_name("content");
-                    let mut tracks = stored_tracks.borrow_mut();
-                    *tracks = playlist.tracks;
+                    stored_tracks.replace(playlist.tracks);
+                    apply_playlist_filter(
+                        &tracks_list,
+                        &stored_tracks.borrow(),
+                        &filter_entry.text(),
+                    );
                 }
                 Err(err) => {
-                    tracing::error!("Failed to load playlist {playlist_id}: {err}");
+                    tracing::error!("Failed to load playlist: {err}");
 
                     clear_listbox(&tracks_list);
 
@@ -343,6 +379,99 @@ impl PlaylistDetailPage {
             }
         });
     }
+}
+
+fn playlist_filter(
+    header: &gtk::Box,
+    list: &gtk::ListBox,
+    tracks: &Rc<RefCell<Vec<Track>>>,
+) -> (gtk::SearchEntry, gio::SimpleActionGroup) {
+    let entry = gtk::SearchEntry::builder()
+        .placeholder_text("Filter playlist tracks…")
+        .css_classes(["view-filter"])
+        .tooltip_text("Filter playlist tracks (Ctrl+F)")
+        .width_chars(10)
+        .max_width_chars(40)
+        .hexpand(true)
+        .build();
+    super::use_filter_icon(&entry);
+    entry.update_property(&[gtk::accessible::Property::Label("Filter playlist tracks")]);
+    let row = adw::Clamp::builder()
+        .maximum_size(560)
+        .tightening_threshold(440)
+        .margin_start(12)
+        .margin_end(12)
+        .margin_top(4)
+        .margin_bottom(4)
+        .css_classes(["design-header-tools", "playlist-tools"])
+        .child(&entry)
+        .build();
+    header.append(&row);
+
+    let filter = gio::SimpleAction::new("filter", None);
+    filter.connect_activate({
+        let entry = entry.downgrade();
+        move |_, _| {
+            if let Some(entry) = entry.upgrade() {
+                entry.grab_focus();
+            }
+        }
+    });
+    let actions = gio::SimpleActionGroup::new();
+    actions.add_action(&filter);
+    entry.connect_changed({
+        let tracks = tracks.clone();
+        let list = list.downgrade();
+        move |entry| {
+            if let Some(list) = list.upgrade() {
+                apply_playlist_filter(&list, &tracks.borrow(), &entry.text());
+            }
+        }
+    });
+    entry.connect_stop_search(|entry| entry.set_text(""));
+    (entry, actions)
+}
+
+fn apply_playlist_filter(list: &gtk::ListBox, tracks: &[Track], query: &str) {
+    super::favorite_tracks_page::filter_track_rows(list, tracks, &query.trim().to_lowercase());
+}
+
+#[cfg(test)]
+pub(super) fn check_playlist_filter() {
+    let header = adw::HeaderBar::new();
+    let toolbar = adw::ToolbarView::new();
+    let surface = super::header::surface(&header);
+    toolbar.add_top_bar(&surface);
+    let list = gtk::ListBox::new();
+    toolbar.set_content(Some(&list));
+    let tracks = Rc::new(RefCell::new(vec![
+        Track {
+            title: "First result".into(),
+            ..Track::default()
+        },
+        Track {
+            title: "Second result".into(),
+            artist_name: Some("Test artist".into()),
+            ..Track::default()
+        },
+    ]));
+    for track in tracks.borrow().iter() {
+        list.append(&gtk::Label::new(Some(&track.title)));
+    }
+    let (entry, actions) = playlist_filter(&surface, &list, &tracks);
+    toolbar.insert_action_group("view", Some(&actions));
+    toolbar.activate_action("view.filter", None).unwrap();
+    assert!(entry.parent().unwrap().is_visible());
+    entry.set_text("TEST ARTIST");
+    let first = list.row_at_index(0).unwrap();
+    let second = list.row_at_index(1).unwrap();
+    assert!(!first.is_visible());
+    assert!(second.is_visible());
+    assert_eq!(second.index(), 1);
+    entry.emit_by_name::<()>("stop-search", &[]);
+    assert!(first.is_visible());
+    assert!(entry.parent().unwrap().is_visible());
+    assert!(entry.text().is_empty());
 }
 
 impl DetailPage for PlaylistDetailPage {
@@ -396,16 +525,21 @@ fn clear_listbox(list: &gtk::ListBox) {
     }
 }
 
-fn add_owned_playlist_track_controls(
+fn attached_index(row: &gtk::ListBoxRow, list: &gtk::ListBox) -> Option<usize> {
+    (row.parent().as_ref() == Some(list.upcast_ref()))
+        .then(|| usize::try_from(row.index()).ok())
+        .flatten()
+}
+
+pub(super) fn add_owned_playlist_track_controls(
     playlist_id: u32,
-    row: &impl IsA<gtk::ListBoxRow>,
+    row: &gtk::ListBoxRow,
     tracks_list: &gtk::ListBox,
     client: Arc<StreamClient>,
     stored_tracks: Rc<RefCell<Vec<Track>>>,
     current_selected_index: Rc<RefCell<Option<usize>>>,
+    events: &UiEventSender,
 ) {
-    let listbox_row = row.upcast_ref::<gtk::ListBoxRow>();
-
     let remove_button = gtk::Button::builder()
         .icon_name("user-trash-symbolic")
         .tooltip_text("Remove from playlist")
@@ -414,29 +548,30 @@ fn add_owned_playlist_track_controls(
         .build();
 
     remove_button.connect_clicked({
-        let row = listbox_row.clone();
-        let tracks_list = tracks_list.clone();
+        let row = row.downgrade();
+        let list = tracks_list.downgrade();
         let client = client.clone();
-        let stored_tracks = stored_tracks.clone();
+        let stored_tracks = Rc::downgrade(&stored_tracks);
+        let events = events.clone();
 
         move |_| {
-            let Ok(row_index) = usize::try_from(row.index()) else {
+            let (Some(row_widget), Some(list_widget), Some(tracks)) =
+                (row.upgrade(), list.upgrade(), stored_tracks.upgrade())
+            else {
                 return;
             };
-
-            let Some(track_playlist_id) = stored_tracks
-                .borrow()
-                .get(row_index)
-                .and_then(|track| track.playlist_track_id)
+            let Some(track_playlist_id) = attached_index(&row_widget, &list_widget)
+                .and_then(|index| tracks.borrow().get(index)?.playlist_track_id)
             else {
                 return;
             };
 
             let row = row.clone();
-            let tracks_list = tracks_list.clone();
+            let list = list.clone();
             let client = client.clone();
             let stored_tracks = stored_tracks.clone();
-            let current_selected_index = current_selected_index.clone();
+            let current_selected_index = Rc::downgrade(&current_selected_index);
+            let events = events.clone();
 
             glib::MainContext::default().spawn_local(async move {
                 if let Err(error) = client
@@ -447,164 +582,145 @@ fn add_owned_playlist_track_controls(
                     return;
                 }
 
-                let Ok(removed_index) = usize::try_from(row.index()) else {
+                let _ = events.send(UiEvent::PlaylistContentsChanged(playlist_id));
+                let (Some(row), Some(list), Some(stored_tracks), Some(current_selected_index)) = (
+                    row.upgrade(),
+                    list.upgrade(),
+                    stored_tracks.upgrade(),
+                    current_selected_index.upgrade(),
+                ) else {
                     return;
                 };
-
-                let mut tracks = stored_tracks.borrow_mut();
-
-                if removed_index < tracks.len() {
-                    tracks.remove(removed_index);
+                let Some(index) = attached_index(&row, &list) else {
+                    return;
+                };
+                {
+                    let mut tracks = stored_tracks.borrow_mut();
+                    if tracks.get(index).and_then(|track| track.playlist_track_id)
+                        != Some(track_playlist_id)
+                    {
+                        return;
+                    }
+                    tracks.remove(index);
                 }
+                list.remove(&row);
 
-                tracks_list.remove(&row);
-
-                let mut current_selected = current_selected_index.borrow_mut();
-
-                match *current_selected {
-                    Some(current_index) if current_index == removed_index => {
-                        // Deleted the playing track, so nothing in this
-                        // playlist should look like it is playing.
-                        *current_selected = None;
-
-                        glib::idle_add_local_once(move || {
-                            tracks_list.unselect_all();
-                        });
+                let selected = match *current_selected_index.borrow() {
+                    Some(current) if current == index => None,
+                    Some(current) if current > index => Some(current.saturating_sub(1)),
+                    other => other,
+                };
+                current_selected_index.replace(selected);
+                let list = list.downgrade();
+                let selection = Rc::downgrade(&current_selected_index);
+                glib::idle_add_local_once(move || {
+                    if let (Some(list), Some(selection)) = (list.upgrade(), selection.upgrade()) {
+                        let selected = selection
+                            .borrow()
+                            .and_then(|index| list.row_at_index(i32::try_from(index).ok()?));
+                        list.select_row(selected.as_ref());
                     }
-
-                    Some(current_index) if current_index > removed_index => {
-                        // A row before the playing track was removed,
-                        // so its index shifts down.
-                        let new_index = current_index.saturating_sub(1);
-                        *current_selected = Some(new_index);
-
-                        let row = i32::try_from(new_index)
-                            .ok()
-                            .and_then(|index| tracks_list.row_at_index(index));
-
-                        glib::idle_add_local_once(move || {
-                            tracks_list.select_row(row.as_ref());
-                        });
-                    }
-
-                    Some(current_index) => {
-                        // Playing track still exists at the same index.
-                        let row = i32::try_from(current_index)
-                            .ok()
-                            .and_then(|index| tracks_list.row_at_index(index));
-
-                        glib::idle_add_local_once(move || {
-                            tracks_list.select_row(row.as_ref());
-                        });
-                    }
-
-                    None => {
-                        // Nothing is playing, so make sure nothing
-                        // appears selected.
-                        glib::idle_add_local_once(move || {
-                            tracks_list.unselect_all();
-                        });
-                    }
-                }
+                });
             });
         }
     });
 
-    if let Some(child) = listbox_row.child()
-        && let Ok(hbox) = child.downcast::<gtk::Box>()
-    {
+    if let Some(hbox) = row.child().and_downcast::<gtk::Box>() {
         hbox.append(&remove_button);
     }
 
     let drag_source = gtk::DragSource::builder()
         .actions(gdk::DragAction::MOVE)
         .build();
-
-    drag_source.connect_prepare({
-        let row = listbox_row.clone();
-
-        move |_, _, _| {
-            let from_index = u32::try_from(row.index()).ok()?;
-
-            Some(gdk::ContentProvider::for_value(&from_index.to_value()))
-        }
+    let source_row = row.downgrade();
+    drag_source.connect_prepare(move |_, _, _| {
+        let from_index = u32::try_from(source_row.upgrade()?.index()).ok()?;
+        Some(gdk::ContentProvider::for_value(&from_index.to_value()))
     });
-
-    listbox_row.add_controller(drag_source);
+    row.add_controller(drag_source);
 
     let drop_target = gtk::DropTarget::new(u32::static_type(), gdk::DragAction::MOVE);
+    let list = tracks_list.downgrade();
+    let target_row = row.downgrade();
+    // Row controllers hold the model, with no references back to their widgets.
+    // The pending request only needs the ID and weak references to apply the result.
+    drop_target.connect_drop(move |_, value, _, _| {
+        let (Ok(raw_index), Some(list_widget), Some(target)) =
+            (value.get::<u32>(), list.upgrade(), target_row.upgrade())
+        else {
+            return false;
+        };
+        let (Ok(from_index), Some(to_index), Ok(from_list_index)) = (
+            usize::try_from(raw_index),
+            attached_index(&target, &list_widget),
+            i32::try_from(raw_index),
+        ) else {
+            return false;
+        };
+        if from_index == to_index {
+            return true;
+        }
 
-    drop_target.connect_drop({
-        let target_row = listbox_row.clone();
-        let tracks_list = tracks_list.clone();
-        let client = client;
+        let Some(track_playlist_id) = stored_tracks
+            .borrow()
+            .get(from_index)
+            .and_then(|track| track.playlist_track_id)
+        else {
+            return false;
+        };
+        let (Some(dragged), Ok(to_list_index)) = (
+            list_widget.row_at_index(from_list_index),
+            i32::try_from(to_index),
+        ) else {
+            return false;
+        };
 
-        move |_, value, _, _| {
-            let Ok(from_index) = value.get::<u32>() else {
-                return false;
-            };
+        let client = client.clone();
+        let list = list.clone();
+        let dragged = dragged.downgrade();
+        let target = target_row.clone();
+        let stored_tracks = Rc::downgrade(&stored_tracks);
 
-            let Ok(from_index) = usize::try_from(from_index) else {
-                return false;
-            };
-
-            let Ok(to_index) = usize::try_from(target_row.index()) else {
-                return false;
-            };
-
-            if from_index == to_index {
-                return true;
+        glib::MainContext::default().spawn_local(async move {
+            if let Err(error) = client
+                .update_playlist_track_position(to_index, playlist_id, track_playlist_id)
+                .await
+            {
+                tracing::error!("{error}");
+                return;
             }
 
-            let Some(track_playlist_id) = stored_tracks
-                .borrow()
-                .get(from_index)
-                .and_then(|track| track.playlist_track_id)
-            else {
-                return false;
+            let (Some(list), Some(dragged), Some(target), Some(stored_tracks)) = (
+                list.upgrade(),
+                dragged.upgrade(),
+                target.upgrade(),
+                stored_tracks.upgrade(),
+            ) else {
+                return;
             };
-
-            let Ok(from_list_index) = i32::try_from(from_index) else {
-                return false;
-            };
-
-            let Some(dragged_row) = tracks_list.row_at_index(from_list_index) else {
-                return false;
-            };
-
-            let Ok(to_list_index) = i32::try_from(to_index) else {
-                return false;
-            };
-
-            let client = client.clone();
-            let tracks_list = tracks_list.clone();
-            let stored_tracks = stored_tracks.clone();
-
-            glib::MainContext::default().spawn_local(async move {
-                if let Err(error) = client
-                    .update_playlist_track_position(to_index, playlist_id, track_playlist_id)
-                    .await
-                {
-                    tracing::error!("{error}");
-                    return;
-                }
-
+            if attached_index(&dragged, &list) != Some(from_index)
+                || attached_index(&target, &list) != Some(to_index)
+            {
+                return;
+            }
+            {
                 let mut tracks = stored_tracks.borrow_mut();
-
-                if from_index >= tracks.len() || to_index >= tracks.len() {
+                if to_index >= tracks.len()
+                    || tracks
+                        .get(from_index)
+                        .and_then(|track| track.playlist_track_id)
+                        != Some(track_playlist_id)
+                {
                     return;
                 }
-
                 let track = tracks.remove(from_index);
                 tracks.insert(to_index, track);
+            }
+            list.remove(&dragged);
+            list.insert(&dragged, to_list_index);
+        });
 
-                tracks_list.remove(&dragged_row);
-                tracks_list.insert(&dragged_row, to_list_index);
-            });
-
-            true
-        }
+        true
     });
-
-    listbox_row.add_controller(drop_target);
+    row.add_controller(drop_target);
 }

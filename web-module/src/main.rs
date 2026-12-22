@@ -67,7 +67,17 @@ async fn main() {
 }
 
 pub async fn run() -> AppResult<()> {
-    tracing_subscriber::fmt().compact().init();
+    use tracing_subscriber::{Layer, filter, layer::SubscriberExt, util::SubscriberInitExt};
+    tracing_subscriber::registry()
+        .with(filter::LevelFilter::INFO)
+        .with(
+            tracing_subscriber::fmt::layer()
+                .compact()
+                .with_filter(filter::filter_fn(|metadata| {
+                    cli_module::application_log_target(metadata.target())
+                })),
+        )
+        .init();
     let headless = true;
 
     let args = Arguments::parse();

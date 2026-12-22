@@ -11,6 +11,7 @@ pub mod error;
 pub mod notification;
 pub mod player;
 mod prefetch;
+pub mod protected_store;
 mod report;
 mod simple_cache;
 mod sink;

@@ -26,7 +26,7 @@ impl NotificationBroadcast {
     }
 
     pub fn send_error(&self, message: String) {
-        tracing::error!(message);
+        tracing::error!("Playback operation failed");
         _ = self.tx.send(Notification::Error(message));
     }
 

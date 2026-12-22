@@ -1,273 +1,415 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use adw::prelude::*;
+use gtk::{gio, glib};
 use gtk4 as gtk;
 use libadwaita as adw;
 
-use controls_module::controls::Controls;
+use controls_module::controls::{ControlCommand, Controls};
 use controls_module::models::{PlaylistSimple, Track};
 use player_module::client::StreamClient;
 
+use super::{
+    grid_page::FavoriteSort,
+    track_row::{DetailLinks, TrackRow},
+};
 use crate::UiEventSender;
-use crate::ui::build_track_row;
-use crate::ui::grid_page::FavoriteSort;
+
+struct FavoriteTrack {
+    track: Rc<Track>,
+    title: String,
+    artist: String,
+    album: String,
+}
+
+impl From<Track> for FavoriteTrack {
+    fn from(track: Track) -> Self {
+        Self {
+            title: track.title.to_lowercase(),
+            artist: track
+                .artist_name
+                .as_deref()
+                .unwrap_or_default()
+                .to_lowercase(),
+            album: track
+                .album_title
+                .as_deref()
+                .unwrap_or_default()
+                .to_lowercase(),
+            track: Rc::new(track),
+        }
+    }
+}
+
+type LiveRows = Rc<RefCell<HashMap<*mut gtk::ffi::GtkListItem, Rc<TrackRow>>>>;
 
 #[derive(Clone)]
 pub struct FavoriteTracksPage {
     root: gtk::Box,
-    listbox: gtk::ListBox,
+    scroller: gtk::ScrolledWindow,
     empty_label: gtk::Label,
-    controls: Controls,
-    client: Arc<StreamClient>,
-    play_button: gtk::Button,
-    shuffle_button: gtk::Button,
-    original_tracks: Rc<RefCell<Vec<Track>>>,
-    tracks: Rc<RefCell<Vec<Track>>>,
-    owned_playlists: Rc<RefCell<Vec<PlaylistSimple>>>,
+    source: gio::ListStore,
+    ordered: gtk::SortListModel,
+    sorter: gtk::CustomSorter,
+    filter: gtk::CustomFilter,
     query: Rc<RefCell<String>>,
-    sort: Rc<RefCell<FavoriteSort>>,
-    ui_event_sender: UiEventSender,
+    actions: gtk::Box,
+    current: Rc<Cell<Option<u32>>>,
+    rows: LiveRows,
+    playlists: Rc<RefCell<gio::Menu>>,
 }
 
 impl FavoriteTracksPage {
-    pub fn new(
+    pub(super) fn new(
         controls: Controls,
         client: Arc<StreamClient>,
-        ui_event_sender: UiEventSender,
+        events: UiEventSender,
+        links: DetailLinks,
     ) -> Self {
-        let tracks = Rc::new(RefCell::new(Vec::<Track>::new()));
-
-        let title = gtk::Label::builder()
-            .label("Favorite Tracks")
-            .halign(gtk::Align::Start)
-            .css_classes(vec!["title-1".to_string()])
-            .build();
+        let source = gio::ListStore::new::<glib::BoxedAnyObject>();
+        let query = Rc::new(RefCell::new(String::new()));
+        let filter = gtk::CustomFilter::new({
+            let query = query.clone();
+            move |item| {
+                let Some(item) = item.downcast_ref::<glib::BoxedAnyObject>() else {
+                    return false;
+                };
+                let track = item.borrow::<FavoriteTrack>();
+                let query = query.borrow();
+                query.is_empty()
+                    || [&track.title, &track.artist, &track.album]
+                        .into_iter()
+                        .any(|text| text.contains(query.as_str()))
+            }
+        });
+        let filtered = gtk::FilterListModel::new(Some(source.clone()), Some(filter.clone()));
+        let sorter = gtk::CustomSorter::new(|a, b| {
+            let (Some(a), Some(b)) = (
+                a.downcast_ref::<glib::BoxedAnyObject>(),
+                b.downcast_ref::<glib::BoxedAnyObject>(),
+            ) else {
+                return gtk::Ordering::Equal;
+            };
+            let a = a.borrow::<FavoriteTrack>();
+            let b = b.borrow::<FavoriteTrack>();
+            a.title
+                .cmp(&b.title)
+                .then_with(|| a.artist.cmp(&b.artist))
+                .into()
+        });
+        let ordered = gtk::SortListModel::new(Some(filtered), None::<gtk::Sorter>);
 
         let play_button = gtk::Button::builder()
             .label("Play")
-            .icon_name("media-playback-start-symbolic")
             .sensitive(false)
-            .css_classes(vec!["suggested-action".to_string(), "pill".to_string()])
+            .css_classes(["suggested-action", "pill"])
             .build();
-
         let shuffle_button = gtk::Button::builder()
             .label("Shuffle")
-            .icon_name("media-playlist-shuffle-symbolic")
             .sensitive(false)
-            .css_classes(vec!["pill".to_string()])
+            .css_classes(["pill"])
             .build();
-
-        play_button.connect_clicked({
-            let controls = controls.clone();
-            let tracks = tracks.clone();
-
-            move |_| {
-                controls.play_tracks(&tracks.borrow(), false, 0);
-            }
-        });
-
-        shuffle_button.connect_clicked({
-            let controls = controls.clone();
-            let tracks = tracks.clone();
-
-            move |_| {
-                controls.play_tracks(&tracks.borrow(), true, 0);
-            }
-        });
-
+        for (button, shuffle) in [(&play_button, false), (&shuffle_button, true)] {
+            button.connect_clicked({
+                let controls = controls.clone();
+                let ordered = ordered.clone();
+                move |_| play(&controls, &ordered, shuffle, 0)
+            });
+        }
         let actions = gtk::Box::builder()
             .orientation(gtk::Orientation::Horizontal)
-            .spacing(12)
+            .spacing(4)
             .halign(gtk::Align::Start)
             .build();
-
         actions.append(&play_button);
         actions.append(&shuffle_button);
-
-        let header = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(12)
-            .build();
-
-        header.append(&title);
-        header.append(&actions);
 
         let empty_label = gtk::Label::builder()
             .label("No favorite tracks yet")
             .halign(gtk::Align::Center)
             .valign(gtk::Align::Center)
             .vexpand(true)
-            .visible(false)
-            .css_classes(vec!["dim-label".to_string()])
+            .css_classes(["dim-label"])
             .build();
-
-        let listbox = gtk::ListBox::builder()
-            .selection_mode(gtk::SelectionMode::Single)
-            .css_classes(vec!["boxed-list".to_string()])
+        let selection = gtk::SingleSelection::builder()
+            .model(&ordered)
+            .autoselect(false)
+            .can_unselect(true)
+            .build();
+        let playlists = Rc::new(RefCell::new(super::playlist_submenu(&[])));
+        let rows = LiveRows::default();
+        let current = Rc::new(Cell::new(None));
+        let factory = make_factory(
+            controls.clone(),
+            client,
+            events,
+            playlists.clone(),
+            links,
+            rows.clone(),
+            current.clone(),
+        );
+        let list = gtk::ListView::builder()
+            .model(&selection)
+            .factory(&factory)
+            .single_click_activate(true)
+            .css_classes(["boxed-list", "favorite-track-list"])
             .show_separators(true)
-            .activate_on_single_click(true)
             .vexpand(true)
-            .valign(gtk::Align::Start)
             .build();
-
-        listbox.connect_row_activated({
-            let controls = controls.clone();
-            let tracks = tracks.clone();
-
-            move |_lb, row| {
-                let idx = row.index();
-
-                if idx >= 0
-                    && let Ok(idx) = usize::try_from(idx)
-                {
-                    controls.play_tracks(&tracks.borrow(), false, idx);
-                }
+        list.update_property(&[gtk::accessible::Property::Label("Favorite tracks")]);
+        list.connect_activate(move |list, position| {
+            if let Some(model) = list.model() {
+                play(&controls, &model, false, position);
             }
         });
 
         let scrolled = gtk::ScrolledWindow::builder()
+            .css_classes(["glass-scroll"])
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vscrollbar_policy(gtk::PolicyType::Automatic)
             .vexpand(true)
-            .child(&listbox)
+            .visible(false)
+            .child(&list)
             .build();
-
         let root = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
-            .spacing(18)
-            .margin_start(24)
-            .margin_end(24)
-            .margin_top(24)
-            .margin_bottom(24)
+            .margin_start(12)
+            .margin_end(12)
+            .margin_bottom(8)
             .vexpand(true)
             .build();
-
-        root.append(&header);
         root.append(&scrolled);
         root.append(&empty_label);
 
-        let original_tracks = Rc::new(RefCell::new(Vec::new()));
-        let owned_playlists = Rc::new(RefCell::new(Vec::new()));
-        let query = Rc::new(RefCell::new(String::new()));
-        let sort = Rc::new(RefCell::new(FavoriteSort::DateAdded));
+        ordered.connect_items_changed({
+            let scrolled = scrolled.downgrade();
+            let empty_label = empty_label.downgrade();
+            let play = play_button.downgrade();
+            let shuffle = shuffle_button.downgrade();
+            move |model, _, _, _| {
+                let has_tracks = model.n_items() > 0;
+                if let Some(scrolled) = scrolled.upgrade() {
+                    scrolled.set_visible(has_tracks);
+                }
+                if let Some(label) = empty_label.upgrade() {
+                    label.set_visible(!has_tracks);
+                }
+                for button in [&play, &shuffle]
+                    .into_iter()
+                    .filter_map(glib::WeakRef::upgrade)
+                {
+                    button.set_sensitive(has_tracks);
+                }
+            }
+        });
 
         Self {
             root,
-            listbox,
+            scroller: scrolled,
             empty_label,
-            controls,
-            client,
-            play_button,
-            shuffle_button,
-            original_tracks,
-            tracks,
-            owned_playlists,
+            source,
+            ordered,
+            sorter,
+            filter,
             query,
-            sort,
-            ui_event_sender,
+            actions,
+            current,
+            rows,
+            playlists,
         }
+    }
+
+    pub(super) fn actions(&self) -> gtk::Box {
+        self.actions.clone()
     }
 
     pub const fn widget(&self) -> &gtk::Box {
         &self.root
     }
 
-    pub fn load(&self, tracks: Vec<Track>, owned_playlists: &[PlaylistSimple]) {
-        *self.original_tracks.borrow_mut() = tracks;
-        *self.owned_playlists.borrow_mut() = owned_playlists.to_vec();
-        *self.query.borrow_mut() = String::new();
+    pub(super) const fn scroller(&self) -> &gtk::ScrolledWindow {
+        &self.scroller
+    }
 
-        self.rebuild();
+    pub fn load(&self, tracks: Vec<Track>, owned_playlists: &[PlaylistSimple]) {
+        self.playlists
+            .replace(super::playlist_submenu(owned_playlists));
+        let tracks: Vec<_> = tracks
+            .into_iter()
+            .map(|track| glib::BoxedAnyObject::new(FavoriteTrack::from(track)))
+            .collect();
+        self.source.splice(0, self.source.n_items(), &tracks);
     }
 
     pub fn set_sort(&self, sort: FavoriteSort) {
-        if *self.sort.borrow() == sort {
-            return;
-        }
-
-        *self.sort.borrow_mut() = sort;
-        self.rebuild();
+        let sorter = (sort == FavoriteSort::Alphabetical).then_some(&self.sorter);
+        self.ordered.set_sorter(sorter);
     }
 
     pub fn filter(&self, query: &str) {
-        *self.query.borrow_mut() = query.trim().to_lowercase();
-        self.rebuild();
+        let normalized = query.trim().to_lowercase();
+        if *self.query.borrow() == normalized {
+            return;
+        }
+        let label = if normalized.is_empty() {
+            "No favorite tracks yet"
+        } else {
+            "No favorite tracks match this filter"
+        };
+        self.empty_label.set_label(label);
+        self.query.replace(normalized);
+        self.filter.changed(gtk::FilterChange::Different);
     }
 
-    fn rebuild(&self) {
-        self.clear();
-
-        let query = self.query.borrow();
-
-        let mut tracks: Vec<Track> = self
-            .original_tracks
-            .borrow()
-            .iter()
-            .filter(|track| {
-                query.is_empty()
-                    || track.title.to_lowercase().contains(query.as_str())
-                    || track
-                        .artist_name
-                        .as_ref()
-                        .is_some_and(|artist| artist.to_lowercase().contains(query.as_str()))
-            })
-            .cloned()
-            .collect();
-
-        if *self.sort.borrow() == FavoriteSort::Alphabetical {
-            tracks.sort_by(|a, b| {
-                a.title
-                    .to_lowercase()
-                    .cmp(&b.title.to_lowercase())
-                    .then_with(|| {
-                        a.artist_name
-                            .as_deref()
-                            .unwrap_or_default()
-                            .to_lowercase()
-                            .cmp(&b.artist_name.as_deref().unwrap_or_default().to_lowercase())
-                    })
-            });
+    pub(super) fn set_current_track(&self, current: Option<u32>) {
+        if self.current.replace(current) != current {
+            for row in self.rows.borrow().values() {
+                row.set_current(current);
+            }
         }
+    }
+}
 
-        let is_empty = tracks.is_empty();
-        let favorite_track_ids = self
-            .original_tracks
-            .borrow()
-            .iter()
-            .map(|track| track.id)
-            .collect();
+fn play(controls: &Controls, model: &impl IsA<gio::ListModel>, shuffle: bool, position: u32) {
+    let count = model.n_items();
+    if position < count
+        && let Ok(index) = usize::try_from(position)
+        && let Some(tracks) = (0..count)
+            .map(|index| {
+                let item = model.item(index).and_downcast::<glib::BoxedAnyObject>()?;
+                Some((*item.borrow::<FavoriteTrack>().track).clone())
+            })
+            .collect()
+    {
+        controls.send(ControlCommand::Tracks {
+            tracks,
+            shuffle,
+            index,
+        });
+    }
+}
 
-        *self.tracks.borrow_mut() = tracks;
-
-        self.listbox.set_visible(!is_empty);
-        self.empty_label.set_visible(is_empty);
-        self.play_button.set_sensitive(!is_empty);
-        self.shuffle_button.set_sensitive(!is_empty);
-
-        let owned_playlists = self.owned_playlists.borrow();
-
-        for track in self.tracks.borrow().iter() {
-            let row = build_track_row(
-                track,
+fn make_factory(
+    controls: Controls,
+    client: Arc<StreamClient>,
+    events: UiEventSender,
+    playlists: Rc<RefCell<gio::Menu>>,
+    links: DetailLinks,
+    rows: LiveRows,
+    current: Rc<Cell<Option<u32>>>,
+) -> gtk::SignalListItemFactory {
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_setup({
+        let rows = rows.clone();
+        move |_, object| {
+            let Some(item) = object.downcast_ref::<gtk::ListItem>() else {
+                return;
+            };
+            let row = Rc::new(TrackRow::new(
                 true,
                 true,
                 false,
-                self.controls.clone(),
-                self.client.clone(),
-                self.ui_event_sender.clone(),
-                &favorite_track_ids,
-                &owned_playlists,
-            );
+                controls.clone(),
+                client.clone(),
+                events.clone(),
+                playlists.clone(),
+                Some(links.clone()),
+            ));
+            row.widget().add_css_class("media-track-row");
+            item.set_child(Some(row.widget()));
+            rows.borrow_mut().insert(item.as_ptr(), row);
+        }
+    });
+    factory.connect_bind({
+        let rows = rows.clone();
+        move |_, object| {
+            let Some(item) = object.downcast_ref::<gtk::ListItem>() else {
+                return;
+            };
+            let row = rows.borrow().get(&item.as_ptr()).cloned();
+            if let (Some(row), Some(model)) =
+                (row, item.item().and_downcast::<glib::BoxedAnyObject>())
+            {
+                let track = model.borrow::<FavoriteTrack>().track.clone();
+                let label = match &track.artist_name {
+                    Some(artist) => format!("{}, {artist}", track.title),
+                    None => track.title.clone(),
+                };
+                item.set_accessible_label(&label);
+                row.bind(track, true);
+                row.set_current(current.get());
+            }
+        }
+    });
+    factory.connect_unbind({
+        let rows = rows.clone();
+        move |_, object| {
+            let Some(item) = object.downcast_ref::<gtk::ListItem>() else {
+                return;
+            };
+            let row = rows.borrow().get(&item.as_ptr()).cloned();
+            if let Some(row) = row {
+                row.unbind();
+            }
+            item.set_accessible_label("");
+        }
+    });
+    factory.connect_teardown(move |_, object| {
+        let Some(item) = object.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        rows.borrow_mut().remove(&item.as_ptr());
+        item.set_child(None::<&gtk::Widget>);
+    });
+    factory
+}
 
-            self.listbox.append(&row);
+pub(super) fn filter_track_rows(list: &gtk::ListBox, tracks: &[Track], query: &str) -> bool {
+    let mut any = false;
+    for (index, track) in tracks.iter().enumerate() {
+        if let Some(row) = i32::try_from(index)
+            .ok()
+            .and_then(|index| list.row_at_index(index))
+        {
+            let matches = matches_track(track, query);
+            row.set_visible(matches);
+            any |= matches;
         }
     }
+    any
+}
 
-    fn clear(&self) {
-        while let Some(child) = self.listbox.first_child() {
-            self.listbox.remove(&child);
+fn matches_track(track: &Track, query: &str) -> bool {
+    query.is_empty()
+        || [
+            Some(track.title.as_str()),
+            track.artist_name.as_deref(),
+            track.album_title.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        .any(|text| text.to_lowercase().contains(query))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn favorite_track_filter_includes_album_metadata() {
+        let track = Track {
+            title: "Song".into(),
+            artist_name: Some("Artist".into()),
+            album_title: Some("Debüt".into()),
+            ..Track::default()
+        };
+
+        for query in ["", "song", "artist", "debüt"] {
+            assert!(matches_track(&track, query));
         }
+        assert!(!matches_track(&track, "other"));
     }
 }

@@ -34,14 +34,11 @@ async fn start_discovery(
     port: u16,
 ) -> Result<(Discovery, mpsc::Receiver<Handover>), Error> {
     for _ in 1..DISCOVERY_RESTART_ATTEMPTS {
-        match Discovery::start(device, app_id, port).await {
-            Ok(discovery) => return Ok(discovery),
-            Err(err) => {
-                tracing::warn!("Starting Qobuz Connect discovery failed, retrying: {err}");
-
-                tokio::time::sleep(DISCOVERY_RESTART_DELAY).await;
-            }
+        if let Ok(discovery) = Discovery::start(device, app_id, port).await {
+            return Ok(discovery);
         }
+        tracing::warn!("Starting Qobuz Connect discovery failed, retrying");
+        tokio::time::sleep(DISCOVERY_RESTART_DELAY).await;
     }
 
     Discovery::start(device, app_id, port).await
@@ -62,6 +59,7 @@ struct Connect {
     status_receiver: StatusReceiver,
     volume_receiver: VolumeReceiver,
     max_audio_quality: ConnectQuality,
+    quality_receiver: watch::Receiver<Option<AudioQuality>>,
     connected: bool,
     muted: bool,
     volume_before_mute: f32,
@@ -120,6 +118,8 @@ pub async fn run_connect(
     activations: mpsc::UnboundedReceiver<i32>,
     port: u16,
 ) -> AppResult<()> {
+    let quality_receiver = controls.max_quality();
+    let max_audio_quality = quality_receiver.borrow().unwrap_or(max_audio_quality);
     let device = device(connect_name, max_audio_quality);
     let delegated = !client.credentials_is_set()?;
     let app_id = client.app_id().await?;
@@ -135,6 +135,7 @@ pub async fn run_connect(
         status_receiver,
         volume_receiver,
         max_audio_quality: connect_quality(max_audio_quality),
+        quality_receiver,
         connected: true,
         muted: false,
         volume_before_mute: 1.0,
@@ -207,10 +208,7 @@ async fn next_session(connect: &mut Connect, handover: Option<Handover>) -> Resu
     }
     if connect.delegated {
         loop {
-            tracing::info!(
-                "Waiting for a Qobuz app to pick {} on the LAN",
-                connect.device.name
-            );
+            tracing::info!("Waiting for a Qobuz app to connect on the LAN");
             let handover = connect
                 .handovers
                 .recv()
@@ -226,24 +224,18 @@ async fn next_session(connect: &mut Connect, handover: Option<Handover>) -> Resu
 
 /// The handed over session, streamed with the account of the app when there is no login of its own.
 async fn join_handed(connect: &mut Connect, handover: Handover) -> Option<Session> {
-    tracing::info!(
-        "Joining session {} handed over on the LAN",
-        handover.session_id
-    );
+    tracing::info!("Joining a Qobuz Connect session handed over on the LAN");
     if connect.delegated {
         connect
             .delegate(handover.api_jwt, handover.api_expires)
             .await;
     }
-    match Session::join(handover.credentials, connect.device.clone()).await {
-        Ok(session) => {
-            connect.become_active = handover.become_active;
-            Some(session)
-        }
-        Err(err) => {
-            tracing::warn!("Joining the handed over session failed: {err}");
-            None
-        }
+    if let Ok(session) = Session::join(handover.credentials, connect.device.clone()).await {
+        connect.become_active = handover.become_active;
+        Some(session)
+    } else {
+        tracing::warn!("Joining the handed over session failed");
+        None
     }
 }
 
@@ -322,7 +314,6 @@ fn ask_remote_state(session: &Session, active: Option<i32>) -> Result<(), Error>
 }
 
 fn activate(session: &mut Session, id: i32) -> Result<(), Error> {
-    tracing::info!("Making Qobuz Connect renderer {id} active");
     if session.renderer_id() == Some(id) {
         return session.activate();
     }
@@ -394,6 +385,20 @@ impl Connect {
                 Ok(()) = self.volume_receiver.changed() => {
                     self.report_volume(session)?;
                 }
+                Ok(()) = self.quality_receiver.changed() => {
+                    let quality = *self.quality_receiver.borrow_and_update();
+                    if let Some(quality) = quality {
+                        let quality = connect_quality(quality);
+                        if self.max_audio_quality != quality {
+                            self.max_audio_quality = quality;
+                            self.device.max_audio_quality = quality;
+                            session.report(RendererReport::MaxAudioQuality {
+                                quality,
+                                network: NetworkType::Wifi,
+                            })?;
+                        }
+                    }
+                }
                 Some(id) = self.activations.recv() => {
                     activate(session, id)?;
                 }
@@ -412,7 +417,7 @@ impl Connect {
             Event::Command(command) => self.handle_command(session, command),
             Event::Queue(queue) => self.handle_queue(session, queue),
             Event::Registered { renderer_id } => {
-                tracing::info!("Registered as Qobuz Connect renderer {renderer_id}");
+                tracing::info!("Registered as Qobuz Connect renderer");
                 let device = session.device().clone();
                 self.renderer_id = Some(renderer_id);
                 update(
@@ -444,7 +449,6 @@ impl Connect {
                 } = &event
                     && session.renderer_id() != Some(*id)
                 {
-                    tracing::debug!("Renderer {id} reports {state:?}");
                     self.remote = Some(Remote {
                         state: state.clone(),
                         at: Instant::now(),
@@ -474,15 +478,14 @@ impl Connect {
                 self.publish();
                 Ok(())
             }
-            other => {
-                tracing::debug!("Ignoring Qobuz Connect event: {other:?}");
+            _ => {
+                tracing::debug!("Ignoring an unhandled Qobuz Connect event");
                 Ok(())
             }
         }
     }
 
     fn handle_command(&mut self, session: &Session, command: RendererCommand) -> Result<(), Error> {
-        tracing::info!("Qobuz Connect command: {command:?}");
         match command {
             RendererCommand::SetState {
                 playing,
@@ -540,15 +543,17 @@ impl Connect {
                 let Some(new_quality) = audio_quality(quality) else {
                     return Ok(());
                 };
-                self.max_audio_quality = quality;
+                if Some(new_quality) == *self.quality_receiver.borrow() {
+                    return session.report(RendererReport::MaxAudioQuality {
+                        quality: self.max_audio_quality,
+                        network: NetworkType::Wifi,
+                    });
+                }
                 self.controls.set_audio_max_quality(new_quality);
-                session.report(RendererReport::MaxAudioQuality {
-                    quality,
-                    network: NetworkType::Wifi,
-                })
+                Ok(())
             }
-            other => {
-                tracing::info!("Unsupported Qobuz Connect command: {other:?}");
+            _ => {
+                tracing::debug!("Unsupported Qobuz Connect command");
                 Ok(())
             }
         }
@@ -651,10 +656,6 @@ impl Connect {
             .is_some_and(|pending| Some(pending.action.as_slice()) == queue.action_uuid());
         match queue {
             QueueEvent::State(state) => {
-                tracing::info!(
-                    "Qobuz Connect queue state with {} tracks",
-                    state.tracks.len()
-                );
                 let tracks: Vec<(i32, u32)> = state
                     .tracks
                     .iter()
@@ -664,11 +665,6 @@ impl Connect {
                 Ok(())
             }
             QueueEvent::Loaded(loaded) if !own => {
-                tracing::info!(
-                    "Qobuz Connect loaded {} tracks, starting at {}",
-                    loaded.tracks.len(),
-                    loaded.queue_position
-                );
                 self.session_queue = Some(
                     loaded
                         .tracks
@@ -693,8 +689,8 @@ impl Connect {
                 self.adopt(Vec::new(), Vec::new());
                 Ok(())
             }
-            QueueEvent::Error(error) if own => {
-                tracing::warn!("Qobuz Connect refused a queue change: {error:?}");
+            QueueEvent::Error(_) if own => {
+                tracing::warn!("Qobuz Connect refused a queue change");
                 self.refused = true;
                 Ok(())
             }
@@ -737,10 +733,6 @@ impl Connect {
         } else {
             state.position
         };
-        tracing::info!(
-            "Continuing the previous renderer: item {id} at {position:?}, {:?}",
-            state.playing
-        );
         self.set_state(session, Some(state.playing), Some(position), Some(id))
     }
 
@@ -757,27 +749,25 @@ impl Connect {
     /// Streams with the account of the app that handed over, renewing its token before it expires.
     async fn delegate(&mut self, token: String, expires: u64) {
         let credentials = player_module::database::Credentials::delegated(token);
-        match self.client.set_credentials(credentials).await {
-            Ok(()) => self.delegated_until(expires),
-            Err(err) => tracing::warn!("Taking over the account of the app failed: {err}"),
+        if self.client.set_credentials(credentials).await.is_ok() {
+            self.delegated_until(expires);
+        } else {
+            tracing::warn!("Taking over the Qobuz Connect session failed");
         }
     }
 
     /// Retries every minute when Qobuz cannot be reached, until the token is past its expiry.
     async fn refresh(&mut self) {
-        match self.client.refresh_token().await {
-            Ok(expires) => {
-                tracing::info!("Renewed the delegated token");
-                self.delegated_until(expires);
-            }
-            Err(err) => {
-                tracing::warn!("Renewing the delegated token failed: {err}");
-                self.refresh_at = if unix_now() < self.token_expires {
-                    Instant::now().checked_add(REFRESH_RETRY)
-                } else {
-                    None
-                };
-            }
+        if let Ok(expires) = self.client.refresh_token().await {
+            tracing::info!("Renewed the delegated token");
+            self.delegated_until(expires);
+        } else {
+            tracing::warn!("Renewing the delegated token failed");
+            self.refresh_at = if unix_now() < self.token_expires {
+                Instant::now().checked_add(REFRESH_RETRY)
+            } else {
+                None
+            };
         }
     }
 
@@ -886,7 +876,6 @@ impl Connect {
         let Some(command) = delta(session_queue, &local, current) else {
             return Ok(());
         };
-        tracing::info!("Mirroring queue change to Qobuz Connect: {command:?}");
         if local.iter().all(|item| item.1.is_none()) {
             self.take_over(session)?;
         }
@@ -1000,9 +989,9 @@ fn single_move(session_ids: &[i32], known: &[i32]) -> Option<ControllerCommand> 
     })
 }
 
-fn map_err(err: &Error) -> PlayerError {
+fn map_err(_error: &Error) -> PlayerError {
     PlayerError::ConnectError {
-        error: err.to_string(),
+        error: "Qobuz Connect session operation failed".into(),
     }
 }
 
