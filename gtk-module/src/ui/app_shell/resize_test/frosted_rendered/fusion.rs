@@ -116,6 +116,8 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
     let large_screen = std::env::var_os("QOBINE_FUSION_WIDE").is_some();
     for (width, height) in [
         (640, 500),
+        (900, 600),
+        (1024, 768),
         (1280, 720),
         (1536, 864),
         (1920, 1080),
@@ -152,7 +154,7 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
                 assert_mapped_in(&dock, window);
                 if width == 3840 {
                     let dock = dock.compute_bounds(window).unwrap();
-                    let tools = widgets_with_class(window, "fusion-discover-tools").remove(0);
+                    let tools = widgets_with_class(window, "discover-tools").remove(0);
                     let tools = tools.compute_bounds(window).unwrap();
                     assert!(tools.x() - dock.top_right().x() < 150.0);
                 }
@@ -160,7 +162,25 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
                 let console = widgets_with_class(window, "fusion-console").remove(0);
                 assert_mapped_in(&console, window);
                 let timeline = widgets_with_class(window, "player-timeline").remove(0);
-                assert_eq!(timeline.parent().as_ref(), Some(&console));
+                let transport = timeline.parent().unwrap();
+                assert!(transport.has_css_class("player-control-group"));
+                assert_eq!(transport.parent().as_ref(), Some(&console));
+                assert_mapped_in(&timeline, window);
+                assert!(timeline.width() < console.width() / 2);
+                for group in std::iter::successors(console.first_child(), WidgetExt::next_sibling) {
+                    assert_mapped_in(&group, window);
+                }
+                let switcher = tabs.compute_bounds(window).unwrap();
+                let title = tabs.prev_sibling().unwrap().compute_bounds(window).unwrap();
+                if width >= 900 {
+                    let center = |rect: gtk4::graphene::Rect| rect.y() + rect.height() / 2.0;
+                    assert!((center(switcher) - center(title)).abs() <= 2.0);
+                    assert!(switcher.x() > title.top_right().x());
+                    let center_offset = (timeline.compute_bounds(window).unwrap().center().x()
+                        - num_traits::cast::<_, f32>(window.width()).unwrap() / 2.0)
+                        .abs();
+                    assert!(center_offset <= 5.0, "transport offset {center_offset}");
+                }
                 let pane_bounds = pane.compute_bounds(window).unwrap();
                 assert!(
                     command.compute_bounds(window).unwrap().bottom_left().y() > pane_bounds.y()
@@ -174,6 +194,17 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
                 4,
             );
             let album = probe_shelf(window, "discover-album-shelf", profile == FUSION_ID, 160, 6);
+            if profile == FUSION_ID {
+                let headers = widgets_with_class(window, "discover-shelf-heading");
+                assert!(headers.len() >= 2);
+                for title in headers.iter().take(2).filter_map(gtk4::Widget::first_child) {
+                    let arrows = title.next_sibling().unwrap();
+                    assert!(arrows.has_css_class("discover-shelf-controls"));
+                    let title_bounds = title.compute_bounds(window).unwrap();
+                    let arrow_bounds = arrows.compute_bounds(window).unwrap();
+                    assert!(arrow_bounds.x() - title_bounds.top_right().x() <= 12.0);
+                }
+            }
             let compact = !widgets_with_class(window, "navigation-heading")
                 .iter()
                 .any(|widget| widget.is_mapped());

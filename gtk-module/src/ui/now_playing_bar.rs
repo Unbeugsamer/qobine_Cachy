@@ -243,6 +243,8 @@ impl NowPlayingBar {
             #[weak]
             inline_volume,
             #[weak]
+            volume_button,
+            #[weak]
             quality_caption,
             #[weak]
             quality_button,
@@ -251,6 +253,8 @@ impl NowPlayingBar {
                     surface.connect_layout(glib::clone!(
                         #[weak]
                         inline_volume,
+                        #[weak]
+                        volume_button,
                         #[weak]
                         window,
                         #[weak]
@@ -263,6 +267,15 @@ impl NowPlayingBar {
                                 width,
                                 window.has_css_class("glass-family"),
                             );
+                            if window.has_css_class("fusion-style")
+                                && !quality_button.has_css_class("quality-stage")
+                            {
+                                let compact = !quality_button.has_css_class("quality-caption");
+                                let inline =
+                                    super::fusion::player::show_inline_volume(compact, width);
+                                inline_volume.set_visible(inline);
+                                volume_button.set_visible(!inline);
+                            }
                             super::audio_quality::size_caption(
                                 &quality_caption,
                                 width,
@@ -717,7 +730,7 @@ impl NowPlayingBar {
                 } else if fullscreen {
                     (120, 450, 16, 12)
                 } else if fusion {
-                    let cover = if compact { 36 } else { 52 };
+                    let cover = if compact { 38 } else { 54 };
                     (cover, cover, 4, 9)
                 } else if layout.floating && compact {
                     (38, 38, 5, 8)
@@ -790,10 +803,10 @@ impl NowPlayingBar {
                 } else {
                     bar.remove_css_class("fusion-player");
                 }
-                let destination: &gtk::Widget = if fusion {
-                    console.body.upcast_ref()
-                } else if fullscreen {
+                let destination: &gtk::Widget = if fullscreen {
                     full_transport.upcast_ref()
+                } else if fusion {
+                    playback_box.upcast_ref()
                 } else if compact {
                     content.upcast_ref()
                 } else if layout.timeline == TimelinePlacement::Below {
@@ -912,13 +925,16 @@ impl NowPlayingBar {
                 metadata.set_propagate_natural_width(fullscreen && !floating_full);
                 metadata.set_min_content_width(if floating_full {
                     92
+                } else if fusion {
+                    96
                 } else if layout.floating && !fullscreen {
                     if compact { 112 } else { 132 }
                 } else {
                     92
                 });
-                player_clamp.set_maximum_size(if fusion { 1800 } else { i32::MAX });
-                player_clamp.set_tightening_threshold(if fusion { 1580 } else { i32::MAX });
+                let player_width = if fusion { 2720 } else { i32::MAX };
+                player_clamp.set_maximum_size(player_width);
+                player_clamp.set_tightening_threshold(player_width);
                 let balanced = layout.floating && !fullscreen && !compact && !fusion;
                 balance.set_mode(if balanced {
                     gtk::SizeGroupMode::Horizontal
@@ -978,9 +994,14 @@ impl NowPlayingBar {
                 } else {
                     gtk::Align::End
                 });
-                inline_volume.set_visible(!compact && !fullscreen);
+                let inline = if fusion {
+                    super::fusion::player::show_inline_volume(compact, width)
+                } else {
+                    !compact && !fullscreen
+                };
+                inline_volume.set_visible(inline);
                 set_inline_volume_width(&inline_volume, width, layout.floating);
-                volume_button.set_visible(compact);
+                volume_button.set_visible(if fusion { !inline } else { compact });
                 left_box.set_orientation(if fullscreen && !floating_full {
                     gtk::Orientation::Vertical
                 } else {
@@ -1095,8 +1116,14 @@ impl NowPlayingBar {
                 progress_box.set_margin_start(if below { 16 } else { 0 });
                 progress_box.set_margin_end(if below { 16 } else { 0 });
                 progress_box.set_margin_bottom(if below { 6 } else { 0 });
-                playback_spacer
-                    .set_visible(!compact && layout.timeline != TimelinePlacement::WithTransport);
+                playback_box.set_valign(if fusion {
+                    gtk::Align::Center
+                } else {
+                    gtk::Align::Fill
+                });
+                playback_spacer.set_visible(
+                    !fusion && !compact && layout.timeline != TimelinePlacement::WithTransport,
+                );
             }
         };
         apply_layout(false, &layout.borrow());

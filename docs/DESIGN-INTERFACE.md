@@ -180,7 +180,7 @@ Community-Designs können dieselben semantischen Rollen und Aktionen mit
 eigenen typisierten Präsentationsvarianten verwenden.
 [Referenzabgleich und native Grenzen](FROSTED-FUSION-CONSOLIDATION.md)
 
-Fusion 1 (Profil-ID `frosted-fusion`, Revision 2) wählt den
+Fusion 1.1 (Profil-ID `frosted-fusion`, Revision 3) wählt den
 nativen Fensterkopf über `HeaderLayout::Fusion` und den regulären
 Player über `PlayerComposition::Console`. Beide Presenter setzen
 vorhandene Bedienelemente in eigene Layouts ein. Bei der Dockvariante
@@ -206,7 +206,11 @@ Umhängung. Routen, Datenanforderungen und Scrollanpassungen gehören
 weiterhin den vorhandenen Seiten. Aktivierte Glasflächen verwenden
 den Renderer-Fallback und die für beide Profile gespeicherten
 Bewegungs- und Glaspräferenzen.
-[Entwicklungsbericht Fusion 1](FROSTED-FUSION-1.md)
+Beim regulären Player reserviert die Fusion-Komposition eine mittlere
+Spalte für Transport und Zeitleiste. Discover verwendet den adaptiven
+GTK-Layout-Manager für Titel, Tabs und Kontextaktion. Die bestehenden
+Slots für Modelle, Aktionen und Größenpräferenzen bleiben gültig.
+[Entwicklungsbericht Fusion 1.1](FROSTED-FUSION-1.1.md)
 
 ## CSS und Layout-Erweiterungen
 

@@ -47,6 +47,7 @@ fn shelf_heading(
         gtk::Orientation::Horizontal,
         if filter.is_some() { 12 } else { 8 },
     );
+    header.add_css_class("discover-shelf-heading");
     label.set_hexpand(true);
     label.set_ellipsize(gtk::pango::EllipsizeMode::End);
     label.set_tooltip_text(Some(label.label().as_str()));
@@ -70,8 +71,7 @@ fn shelf_heading(
                 else {
                     return;
                 };
-                let adjacent =
-                    window.has_css_class("glass-family") && !window.has_css_class("fusion-style");
+                let adjacent = window.has_css_class("glass-family");
                 let filter = filter.as_ref().and_then(glib::WeakRef::upgrade);
                 let anchor: &gtk::Widget =
                     if let Some(filter) = filter.as_ref().filter(|_| !adjacent) {

@@ -162,13 +162,6 @@ impl DiscoverPage {
         contextual_actions.add_named(&personal_actions, Some("discover-for-you"));
         let tools = super::header::tabbed_tools(&title, &switcher, &contextual_actions);
         header.append(&tools);
-        super::fusion::selection::bind_tools(
-            &header,
-            &tools,
-            &title,
-            &switcher,
-            &contextual_actions,
-        );
         widget.append(&header);
         let viewport = adw::BreakpointBin::builder()
             .width_request(280)

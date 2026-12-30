@@ -480,7 +480,7 @@ fn fusion_profile() -> DesignProfile {
             include_str!("appearance/glass-components.css"),
             include_str!("appearance/fusion.css")
         ))),
-        revision: 2,
+        revision: 3,
         ..FROSTED
     }
 }

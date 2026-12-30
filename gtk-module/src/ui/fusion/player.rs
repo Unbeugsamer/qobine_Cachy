@@ -6,7 +6,6 @@ use libadwaita as adw;
 #[derive(Clone)]
 pub(in crate::ui) struct Console {
     pub body: gtk::Box,
-    row: gtk::CenterBox,
 }
 
 impl Console {
@@ -16,11 +15,8 @@ impl Console {
             .css_classes(["fusion-console"])
             .visible(false)
             .build();
-        let row = gtk::CenterBox::builder()
-            .css_classes(["fusion-console-row"])
-            .build();
-        body.append(&row);
-        Self { body, row }
+        body.set_layout_manager(Some(gtk::glib::Object::new::<ConsoleLayout>()));
+        Self { body }
     }
 
     pub(in crate::ui) fn arrange(
@@ -38,13 +34,13 @@ impl Console {
             for group in [metadata, transport, output] {
                 legacy.remove(group);
             }
-            self.row.set_start_widget(Some(metadata));
-            self.row.set_center_widget(Some(transport));
-            self.row.set_end_widget(Some(output));
+            self.body.append(metadata);
+            self.body.append(transport);
+            self.body.append(output);
         } else {
-            self.row.set_start_widget(gtk::Widget::NONE);
-            self.row.set_center_widget(gtk::Widget::NONE);
-            self.row.set_end_widget(gtk::Widget::NONE);
+            self.body.remove(metadata);
+            self.body.remove(transport);
+            self.body.remove(output);
             legacy.prepend(metadata);
             legacy.insert_child_after(transport, Some(metadata));
             legacy.insert_child_after(output, Some(transport));
@@ -52,4 +48,112 @@ impl Console {
         legacy.set_visible(!enabled);
         self.body.set_visible(enabled);
     }
+}
+
+pub(in crate::ui) fn show_inline_volume(compact: bool, width: i32) -> bool {
+    !compact && width >= 760
+}
+
+mod layout {
+    use gtk4::{self as gtk, glib, graphene, gsk, prelude::*, subclass::prelude::*};
+
+    const GAP: i32 = 8;
+
+    #[derive(Default)]
+    pub struct ConsoleLayout;
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for ConsoleLayout {
+        const NAME: &'static str = "QobineFusionConsoleLayout";
+        type Type = super::ConsoleLayout;
+        type ParentType = gtk::LayoutManager;
+    }
+
+    impl ObjectImpl for ConsoleLayout {}
+
+    impl LayoutManagerImpl for ConsoleLayout {
+        fn request_mode(&self, _: &gtk::Widget) -> gtk::SizeRequestMode {
+            gtk::SizeRequestMode::HeightForWidth
+        }
+
+        fn measure(
+            &self,
+            widget: &gtk::Widget,
+            orientation: gtk::Orientation,
+            for_size: i32,
+        ) -> (i32, i32, i32, i32) {
+            let Some(children) = groups(widget) else {
+                return (0, 0, -1, -1);
+            };
+            let (minimum, natural) = if orientation == gtk::Orientation::Horizontal {
+                children
+                    .iter()
+                    .fold((2 * GAP, 2 * GAP), |(min, nat), child| {
+                        let (child_min, child_nat, _, _) = child.measure(orientation, -1);
+                        (min + child_min, nat + child_nat)
+                    })
+            } else {
+                children.iter().zip(columns(&children, for_size)).fold(
+                    (0, 0),
+                    |(min, nat), (child, width)| {
+                        let (child_min, child_nat, _, _) = child.measure(orientation, width);
+                        (min.max(child_min), nat.max(child_nat))
+                    },
+                )
+            };
+            (minimum, natural, -1, -1)
+        }
+
+        fn allocate(&self, widget: &gtk::Widget, width: i32, height: i32, _: i32) {
+            let Some(children) = groups(widget) else {
+                return;
+            };
+            let widths = columns(&children, width);
+            let mut start = 0;
+            for (child, span) in children.into_iter().zip(widths) {
+                let x = if widget.direction() == gtk::TextDirection::Rtl {
+                    width - start - span
+                } else {
+                    start
+                };
+                let point = graphene::Point::new(num_traits::cast(x).unwrap_or_default(), 0.0);
+                child.allocate(
+                    span,
+                    height,
+                    -1,
+                    Some(gsk::Transform::new().translate(&point)),
+                );
+                start += span + GAP;
+            }
+        }
+    }
+
+    fn groups(widget: &gtk::Widget) -> Option<[gtk::Widget; 3]> {
+        let metadata = widget.first_child()?;
+        let transport = metadata.next_sibling()?;
+        let output = transport.next_sibling()?;
+        Some([metadata, transport, output])
+    }
+
+    fn columns(children: &[gtk::Widget; 3], width: i32) -> [i32; 3] {
+        if width < 0 {
+            return [-1; 3];
+        }
+        let [metadata, transport, output] = children
+            .each_ref()
+            .map(|child| child.measure(gtk::Orientation::Horizontal, -1).0);
+        let width = width - 2 * GAP;
+        // Match the reference grid (1 : 1.3 : 1) until an outer group
+        // needs a little more room. Give the seek row the same allocation
+        // as the transport, with equal outer columns whenever they fit.
+        let usable = width.max(metadata + transport + output);
+        let middle = ((usable * 13) / 33).clamp(transport, usable - metadata - output);
+        let rest = usable - middle;
+        let left = (rest / 2).clamp(metadata, rest - output);
+        [left, middle, rest - left]
+    }
+}
+
+gtk::glib::wrapper! {
+    pub struct ConsoleLayout(ObjectSubclass<layout::ConsoleLayout>) @extends gtk::LayoutManager;
 }

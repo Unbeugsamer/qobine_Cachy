@@ -1,5 +1,12 @@
 # Changelog
 
+## Unveröffentlicht · Frosted Fusion 1.1
+
+- Einzeiliger Discover-Kopf auf Desktopbreite, Reihenpfeile direkt
+  neben der Überschrift und ausgewogenere Fenster- und Dockflächen.
+- Schwebender Player mit drei Spalten, zentraler Zeitleiste und
+  eigenständiger Kompaktdarstellung.
+
 ## Unveröffentlicht · Frosted Fusion 1
 
 - Eigener nativer Fensterkopf mit schwebender Suche sowie getrennten

@@ -292,8 +292,8 @@ impl GlobalHeader {
                 }
                 if editorial && let Some(clamp) = slot.first_child().and_downcast::<adw::Clamp>() {
                     let wide = layout.header == HeaderLayout::Fusion;
-                    clamp.set_maximum_size(if wide { 484 } else { 410 });
-                    clamp.set_tightening_threshold(if wide { 340 } else { 300 });
+                    clamp.set_maximum_size(if wide { 550 } else { 410 });
+                    clamp.set_tightening_threshold(if wide { 385 } else { 300 });
                 }
                 page.set_visible(!editorial);
             });

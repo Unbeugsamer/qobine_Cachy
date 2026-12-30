@@ -504,6 +504,7 @@ impl AppShell {
             let sidebar = sidebar.downgrade();
             let library_header = library_header.downgrade();
             let discover_tools = discover_tools.downgrade();
+            let header_surface = header_surface.downgrade();
             let sort_button = sort_button.downgrade();
             let filter_entry = filter_entry.clone();
             let queries = queries.clone();
@@ -529,6 +530,13 @@ impl AppShell {
                 tools.set_visible(library || name == "queue");
                 if let Some(discover_tools) = discover_tools.upgrade() {
                     discover_tools.set_visible(name == "discover");
+                }
+                if let Some(surface) = header_surface.upgrade() {
+                    if name == "discover" {
+                        surface.add_css_class("discover-header-surface");
+                    } else {
+                        surface.remove_css_class("discover-header-surface");
+                    }
                 }
                 filter_entry.set_visible(library);
                 album_scope.set_visible(name == "albums");
