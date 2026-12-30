@@ -46,3 +46,37 @@ Navigationsspalte. Seine Glastönung nutzt diesen Verlauf direkt.
 Renderer ohne geeigneten Backdrop-Pfad verwenden die normale getönte
 Materialfläche. Winkel, Coverpalette und optionale Rotation stammen
 aus der vorhandenen Hintergrundkomposition.
+
+## Visueller Vergleich
+
+Die gerenderten GTK-Aufnahmen wurden bei allen sechs geforderten
+Fenstergrößen mit HTML 1.2 verglichen. Für 640, 1280, 1536 und 1920
+logische Pixel Breite lagen jeweils auch Aufnahmen von Frosted und
+Fusion 1 mit demselben Testmotiv vor. Der eigenständige Charakter von
+Fusion 1.1 zeigt sich im Raster mit vollständigen Karten, im
+einzeiligen Discover-Kopf mit flachen Reitern und in der auf die
+Transportspalte begrenzten Zeitleiste. Der große Akzentknopf bildet
+einen deutlicheren Schwerpunkt als in den beiden älteren GTK-Varianten.
+In der Scrollaufnahme sind die Farben und Konturen der Cover hinter
+dem Kopf verschwommen erkennbar. Das Raster beginnt unter dessen Kante
+wieder scharf. Bei Glass Off bleiben Aufbau und Hierarchie erkennbar.
+
+| Fenster in logischen Pixeln | Vollständige Albumkarten | Vollständige Playlistbanner |
+| --- | ---: | ---: |
+| 640 × 500 | 3 | 2 |
+| 900 × 600 | 5 | 3 |
+| 1024 × 768 | 5 | 3 |
+| 1280 × 720 | 6 | 4 |
+| 1536 × 864 | 6 | 4 |
+| 1920 × 1080 | 6 | 4 |
+
+Bei 640 × 500 folgen die Tabs in einer zweiten Zeile. Die native
+Fenstersteuerung bleibt auch dort vollständig sichtbar. Die flachen
+Reiter, der kürzere Kopf und die Position der Reihenpfeile kommen
+dem Prototyp nahe. Größere vertikale Abstände zwischen den nativ
+scrollbaren Reihen verschieben den Beginn der dritten Reihe bei
+1280 × 720 etwas nach unten. GTK behält eigene Schriftmetriken,
+Fensteraktionen, Fokusdarstellung und Schieberegler. Die native
+Qualitätsanzeige belegt bei 640 × 500 mehr Platz als die entsprechende
+HTML-Aktion. Bei 1920 × 1080 ist das Suchfeld durch das 550-Pixel-Limit
+schmaler als die prozentuale HTML-Suche.

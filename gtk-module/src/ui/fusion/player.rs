@@ -88,9 +88,9 @@ mod layout {
             let (minimum, natural) = if orientation == gtk::Orientation::Horizontal {
                 children
                     .iter()
-                    .fold((2 * GAP, 2 * GAP), |(min, nat), child| {
+                    .fold((2_i32 * GAP, 2_i32 * GAP), |(min, nat), child| {
                         let (child_min, child_nat, _, _) = child.measure(orientation, -1);
-                        (min + child_min, nat + child_nat)
+                        (min.saturating_add(child_min), nat.saturating_add(child_nat))
                     })
             } else {
                 children.iter().zip(columns(&children, for_size)).fold(
@@ -109,10 +109,10 @@ mod layout {
                 return;
             };
             let widths = columns(&children, width);
-            let mut start = 0;
+            let mut start = 0_i32;
             for (child, span) in children.into_iter().zip(widths) {
                 let x = if widget.direction() == gtk::TextDirection::Rtl {
-                    width - start - span
+                    width.saturating_sub(start).saturating_sub(span)
                 } else {
                     start
                 };
@@ -123,7 +123,7 @@ mod layout {
                     -1,
                     Some(gsk::Transform::new().translate(&point)),
                 );
-                start += span + GAP;
+                start = start.saturating_add(span).saturating_add(GAP);
             }
         }
     }
@@ -142,15 +142,17 @@ mod layout {
         let [metadata, transport, output] = children
             .each_ref()
             .map(|child| child.measure(gtk::Orientation::Horizontal, -1).0);
-        let width = width - 2 * GAP;
+        let width = width.saturating_sub(2 * GAP);
         // Match the reference grid (1 : 1.3 : 1) until an outer group
         // needs a little more room. Give the seek row the same allocation
         // as the transport, with equal outer columns whenever they fit.
-        let usable = width.max(metadata + transport + output);
-        let middle = ((usable * 13) / 33).clamp(transport, usable - metadata - output);
-        let rest = usable - middle;
-        let left = (rest / 2).clamp(metadata, rest - output);
-        [left, middle, rest - left]
+        let usable = width.max(metadata.saturating_add(transport).saturating_add(output));
+        let preferred = i32::try_from(i64::from(usable).saturating_mul(13) / 33).unwrap_or(usable);
+        let middle_limit = usable.saturating_sub(metadata).saturating_sub(output);
+        let middle = preferred.clamp(transport, middle_limit.max(transport));
+        let rest = usable.saturating_sub(middle);
+        let left = (rest / 2).clamp(metadata, rest.saturating_sub(output).max(metadata));
+        [left, middle, rest.saturating_sub(left).max(output)]
     }
 }
 
