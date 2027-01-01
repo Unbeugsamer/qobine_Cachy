@@ -2598,7 +2598,12 @@ fn collection_variants(
 }
 
 fn visible_header(window: &adw::ApplicationWindow) -> gtk4::Widget {
-    widgets_with_class(window, "editorial-header")
+    let style = if window.has_css_class("fusion-style") {
+        "fusion-command-bar"
+    } else {
+        "editorial-header"
+    };
+    widgets_with_class(window, style)
         .into_iter()
         .find(gtk4::prelude::WidgetExt::is_mapped)
         .unwrap()
@@ -2649,6 +2654,7 @@ fn check_lazy_track_menu(window: &adw::ApplicationWindow) {
 
 fn check_header(window: &adw::ApplicationWindow, title: &str, has_tools: bool) {
     wait_for_window_paint(window);
+    let fusion = window.has_css_class("fusion-style");
     let header = visible_header(window);
     let children = descendants(&header);
     let brand = children
@@ -2660,11 +2666,14 @@ fn check_header(window: &adw::ApplicationWindow, title: &str, has_tools: bool) {
         })
         .unwrap();
     assert_mapped_in(brand, window);
-    assert!(!children.iter().any(|widget| {
-        widget
-            .downcast_ref::<gtk4::Button>()
-            .is_some_and(|button| button.action_name().as_deref() == Some("app.account"))
-    }));
+    assert!(
+        fusion
+            || !children.iter().any(|widget| {
+                widget
+                    .downcast_ref::<gtk4::Button>()
+                    .is_some_and(|button| button.action_name().as_deref() == Some("app.account"))
+            })
+    );
     assert_eq!(
         children
             .iter()
@@ -2677,7 +2686,7 @@ fn check_header(window: &adw::ApplicationWindow, title: &str, has_tools: bool) {
         .find(|widget| widget.is::<gtk4::SearchEntry>())
         .unwrap();
     assert_mapped_in(entry, window);
-    assert!(entry.width() <= 410);
+    assert!(entry.width() <= if fusion { 550 } else { 410 });
     assert!(header.width() >= window.width() - 64);
     let brand_bounds = brand.compute_bounds(window).unwrap();
     let entry_bounds = entry.compute_bounds(window).unwrap();
@@ -2931,8 +2940,14 @@ fn detail_views(
                 })
                 .unwrap();
             let row = list.row_at_index(0).unwrap();
-            assert!(cover.width() <= 212 && (cover.width() - cover.height()).abs() <= 1);
-            assert!(player.height() <= 78, "player height {}", player.height());
+            let fusion = window.has_css_class("fusion-style");
+            let maximum_cover = if fusion { 238 } else { 212 };
+            assert!(cover.width() <= maximum_cover && (cover.width() - cover.height()).abs() <= 1);
+            assert!(
+                player.height() <= if fusion { 88 } else { 78 },
+                "player height {}",
+                player.height()
+            );
             assert!(row.height() <= 43, "plain row height {}", row.height());
             eprintln!(
                 "Fusion editorial at {} × {}: dock {} × {}, cover {} × {}, title line {}, player {}, track row {}",

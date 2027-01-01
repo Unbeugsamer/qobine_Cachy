@@ -243,8 +243,6 @@ impl NowPlayingBar {
             #[weak]
             inline_volume,
             #[weak]
-            volume_button,
-            #[weak]
             quality_caption,
             #[weak]
             quality_button,
@@ -253,8 +251,6 @@ impl NowPlayingBar {
                     surface.connect_layout(glib::clone!(
                         #[weak]
                         inline_volume,
-                        #[weak]
-                        volume_button,
                         #[weak]
                         window,
                         #[weak]
@@ -267,15 +263,6 @@ impl NowPlayingBar {
                                 width,
                                 window.has_css_class("glass-family"),
                             );
-                            if window.has_css_class("fusion-style")
-                                && !quality_button.has_css_class("quality-stage")
-                            {
-                                let compact = !quality_button.has_css_class("quality-caption");
-                                let inline =
-                                    super::fusion::player::show_inline_volume(compact, width);
-                                inline_volume.set_visible(inline);
-                                volume_button.set_visible(!inline);
-                            }
                             super::audio_quality::size_caption(
                                 &quality_caption,
                                 width,
@@ -723,8 +710,9 @@ impl NowPlayingBar {
             move |fullscreen: bool, layout: &PlayerLayout| {
                 let compact = layout.size == PlayerSize::Compact && !fullscreen;
                 let floating_full = fullscreen && layout.floating;
-                let fusion =
-                    !fullscreen && layout.composition == super::design::PlayerComposition::Console;
+                let fusion_profile =
+                    layout.composition == super::design::PlayerComposition::Console;
+                let fusion = !fullscreen && fusion_profile;
                 let (cover_min, cover_max, inset, gap) = if floating_full {
                     (120, 486, 12, 24)
                 } else if fullscreen {
@@ -864,7 +852,17 @@ impl NowPlayingBar {
                         output.insert_child_after(&modes_button, Some(&connect_button));
                     }
                 }
-                full_volume.set_width_request(if floating_full { 76 } else { 180 });
+                full_volume.set_width_request(if floating_full {
+                    if fusion_profile { 96 } else { 76 }
+                } else {
+                    180
+                });
+                stage
+                    .footer_clamp
+                    .set_maximum_size(if fusion_profile { 980 } else { 900 });
+                stage
+                    .footer_clamp
+                    .set_tightening_threshold(if fusion_profile { 700 } else { 470 });
                 full_transport.set_hexpand(floating_full);
                 if full_transport.parent().as_ref() != Some(transport_parent.upcast_ref()) {
                     if let Some(parent) = full_transport.parent().and_downcast::<gtk::Box>() {
@@ -994,14 +992,9 @@ impl NowPlayingBar {
                 } else {
                     gtk::Align::End
                 });
-                let inline = if fusion {
-                    super::fusion::player::show_inline_volume(compact, width)
-                } else {
-                    !compact && !fullscreen
-                };
-                inline_volume.set_visible(inline);
+                inline_volume.set_visible(!compact && !fullscreen);
                 set_inline_volume_width(&inline_volume, width, layout.floating);
-                volume_button.set_visible(if fusion { !inline } else { compact });
+                volume_button.set_visible(compact);
                 left_box.set_orientation(if fullscreen && !floating_full {
                     gtk::Orientation::Vertical
                 } else {

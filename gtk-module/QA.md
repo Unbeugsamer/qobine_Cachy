@@ -669,3 +669,23 @@ aus. Für visuelle Prüfungen lässt sich beim manuellen Start zusätzlich
 - Für KDE/KWin denselben Vergleich mit Hardwarebeschleunigung,
   inaktivem Fenster und fraktionaler Skalierung ausführen.
   [Fusion-1.1-Bericht](../docs/FROSTED-FUSION-1.1.md)
+
+### Frosted Fusion · vollständige Präsentation
+
+- Bei 640 × 500 sowie bei 900, 1024, 1280, 1536 und 1920 logischen Pixeln
+  Breite Kartenränder, Standardlautstärke, den Lautstärkeknopf des
+  Kompaktplayers sowie sichtbare Filter und Fokusränder prüfen.
+- Beide Suchbereiche öffnen. Durch Ergebnisse scrollen und die
+  sichtbaren Kategorien mit Tastatur und Maus wechseln. Suchkopf und
+  Bibliothekskopf mit Glass Off und dem deckenden Fallback vergleichen.
+- Auf der Bühne helle, dunkle, einfarbige und kontrastreiche Cover
+  testen. Die Alpha-Probe misst die Überblendung an mehreren Höhen.
+  Fortschrittsupdates und Farbrotation dürfen die Covertextur weder
+  neu erzeugen noch mitdrehen. Beim Verlassen wird sie freigegeben.
+- Die Bühne in kleinem Fenster und Vollbild bedienen. Auf Desktopbreite
+  die Coverposition beim Öffnen der Queue vergleichen. Hover, Anheften,
+  Esc, Zeitleiste, Popover und Tastaturfokus prüfen. Die gesetzte
+  Scrollposition der Queue bei Titelwechseln beobachten.
+- Die installierte Testlaufzeit mit denselben synthetischen Inhalten
+  wie Frosted, Fusion 1.1 und dem HTML-Prototyp vergleichen.
+  [Abschlussbericht](../docs/FROSTED-FUSION-COMPLETION.md)

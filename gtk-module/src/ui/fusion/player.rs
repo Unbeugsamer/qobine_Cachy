@@ -50,10 +50,6 @@ impl Console {
     }
 }
 
-pub(in crate::ui) fn show_inline_volume(compact: bool, width: i32) -> bool {
-    !compact && width >= 760
-}
-
 mod layout {
     use gtk4::{self as gtk, glib, graphene, gsk, prelude::*, subclass::prelude::*};
 

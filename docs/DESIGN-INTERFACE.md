@@ -212,6 +212,24 @@ GTK-Layout-Manager für Titel, Tabs und Kontextaktion. Die bestehenden
 Slots für Modelle, Aktionen und Größenpräferenzen bleiben gültig.
 [Entwicklungsbericht Fusion 1.1](FROSTED-FUSION-1.1.md)
 
+Revision 4 ergänzt gemeinsame Fusion-Rollen für Leseflächen, Fokus,
+Auswahl, Primäraktionen, Menüs und Dialoge. Die intern eingebetteten
+Werte in `fusion-surfaces.css` verwenden dieselben Akzent-, Kontrast-
+und Unschärfeparameter wie Fensterkopf und Player. GTK bindet die
+Suchwerkzeuge in Fusion an den angehefteten Suchkopf. Reiter,
+Filterzustand und vorhandene Ergebnisansichten werden dabei
+wiederverwendet. Playlistbanner behalten ihre Bildproportionen und
+beginnen in Fusion an der Textkante. Standardplayer und Kompaktplayer
+behalten getrennte Lautstärkezugänge.
+
+Die Wiedergabebühne verwendet die bestehende Grundfläche mit ihrem
+Farbwinkel und der optionalen Rotation. Fusion mischt eine weichgezeichnete
+Covertextur seitlich in diese Grundfläche. Die Textur ist unabhängig vom
+Winkel und wird beim Profil- und Coverwechsel neu aufgelöst. Die bestehenden
+Queue-, Fokus- und Ausblendregeln gelten weiterhin. Die Profilkennung und
+die Version des Designvertrags bleiben kompatibel.
+[Ganzheitliche Fertigstellung](FROSTED-FUSION-COMPLETION.md)
+
 ## CSS und Layout-Erweiterungen
 
 Der gemeinsame CSS-Provider lädt `ui/appearance.css` einmal. Der

@@ -462,7 +462,7 @@ fn fusion_profile() -> DesignProfile {
         id: Cow::Borrowed(FUSION_ID),
         name: Cow::Borrowed("Frosted Fusion"),
         description: Cow::Borrowed(
-            "Spacious editorial layout with adaptive shelves and frosted glass",
+            "Editorial library and immersive cover stage with frosted glass",
         ),
         workspace: WorkspaceLayout {
             header: HeaderLayout::Fusion,
@@ -478,9 +478,10 @@ fn fusion_profile() -> DesignProfile {
         stylesheet: Some(Cow::Borrowed(concat!(
             include_str!("appearance/glass-tokens.css"),
             include_str!("appearance/glass-components.css"),
-            include_str!("appearance/fusion.css")
+            include_str!("appearance/fusion.css"),
+            include_str!("appearance/fusion-surfaces.css")
         ))),
-        revision: 3,
+        revision: 4,
         ..FROSTED
     }
 }

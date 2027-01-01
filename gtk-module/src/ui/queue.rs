@@ -40,7 +40,7 @@ impl QueuePage {
     ) -> Rc<Self> {
         let listbox = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::Single)
-            .css_classes(vec!["boxed-list"])
+            .css_classes(["boxed-list", "queue-track-list"])
             .show_separators(true)
             .activate_on_single_click(true)
             .vexpand(false)

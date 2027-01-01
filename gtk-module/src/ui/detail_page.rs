@@ -338,14 +338,24 @@ pub(super) fn build_detail_header(
     let section = header_section.downgrade();
     super::frosted::observe_window(&header_section, move |window| {
         let floating = window.has_css_class("editorial-layout");
+        let fusion = window.has_css_class("fusion-style");
         kicker.set_visible(floating);
-        cover_column.set_maximum_size(if floating {
+        cover_column.set_tightening_threshold(if fusion { 180 } else { 200 });
+        cover_column.set_maximum_size(if fusion {
+            236
+        } else if floating {
             super::frosted::DETAIL_COVER_MAX
         } else {
             200
         });
         if let Some(section) = section.upgrade() {
-            section.set_spacing(if floating { 16 } else { 12 });
+            section.set_spacing(if fusion {
+                22
+            } else if floating {
+                16
+            } else {
+                12
+            });
         }
         for row in &text_rows {
             if let Some(label) = row.downcast_ref::<gtk::Label>() {
@@ -387,6 +397,7 @@ pub(super) fn build_detail_header(
 
 pub struct DetailScaffoldParts {
     pub stack: gtk::Stack,
+    pub scroller: gtk::ScrolledWindow,
     pub content: gtk::Box,
     pub tracks_list: gtk::ListBox,
     pub tracks_section: gtk::Box,
@@ -550,6 +561,7 @@ pub fn build_detail_scaffold(
 
     DetailScaffoldParts {
         stack,
+        scroller,
         content,
         tracks_list,
         tracks_section: tracks,

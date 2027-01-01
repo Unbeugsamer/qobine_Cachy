@@ -116,6 +116,7 @@ pub(in crate::ui) fn exercise(
         window.present();
         frosted_rendered::exercise_fusion(
             &window,
+            &navigation,
             &appearance,
             &shell,
             &player,
@@ -712,6 +713,7 @@ pub(in crate::ui) fn exercise(
     );
     frosted_rendered::exercise_fusion(
         &window,
+        &navigation,
         &appearance,
         &shell,
         &player,

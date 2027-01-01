@@ -169,6 +169,9 @@ impl LibraryState {
 pub struct SearchPage {
     library: Option<LibraryState>,
     root: gtk::Box,
+    scroll: gtk::ScrolledWindow,
+    body: gtk::Box,
+    tools: gtk::Box,
     entry: gtk::SearchEntry,
     category: Cell<Category>,
     #[cfg(test)]
@@ -232,6 +235,7 @@ impl SearchPage {
         let scope = adw::WrapBox::builder()
             .child_spacing(6)
             .line_spacing(4)
+            .css_classes(["search-scope"])
             .build();
         scope
             .upcast_ref::<gtk::Widget>()
@@ -270,6 +274,7 @@ impl SearchPage {
         let categories = adw::WrapBox::builder()
             .child_spacing(4)
             .line_spacing(4)
+            .css_classes(["search-categories"])
             .build();
         categories
             .upcast_ref::<gtk::Widget>()
@@ -326,13 +331,23 @@ impl SearchPage {
             .spacing(6)
             .css_classes(["design-page-tools", "design-control-group", "search-tools"])
             .build();
+        let heading_scope = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        heading_scope.add_css_class("search-heading-line");
         let heading = super::header::section_title(if personal { "My Music" } else { "Search" });
-        search_tools.append(&heading);
-        super::frosted::observe_window(&search_tools, move |window| {
-            heading.set_visible(window.has_css_class("editorial-layout"));
-        });
-        search_tools.append(&scope);
+        heading_scope.append(&heading);
+        heading_scope.append(&scope);
+        search_tools.append(&heading_scope);
         search_tools.append(&description);
+        super::frosted::observe_window(&search_tools, move |window| {
+            let fusion = window.has_css_class("fusion-style");
+            heading.set_visible(window.has_css_class("editorial-layout"));
+            heading_scope.set_orientation(if fusion {
+                gtk::Orientation::Horizontal
+            } else {
+                gtk::Orientation::Vertical
+            });
+            description.set_visible(!fusion);
+        });
         search_tools.append(&categories);
         if let Some(state) = &library {
             state.refresh.set_sensitive(false);
@@ -363,6 +378,9 @@ impl SearchPage {
         let page = Rc::new(Self {
             library,
             root,
+            scroll,
+            body,
+            tools: search_tools,
             entry,
             category: Cell::new(Category::All),
             #[cfg(test)]
@@ -471,6 +489,31 @@ impl SearchPage {
             .build();
         header.pack_start(&close);
         let surface = super::header::surface(&header);
+        surface.add_css_class("search-header-surface");
+        super::header::ScrollHeader::new(&surface).follow(&self.scroll);
+        super::frosted::observe_window(
+            &surface,
+            glib::clone!(
+                #[weak(rename_to = pinned)]
+                surface,
+                #[weak(rename_to = body)]
+                self.body,
+                #[weak(rename_to = tools)]
+                self.tools,
+                move |window| {
+                    let pin = window.has_css_class("fusion-style");
+                    if tools.parent().as_ref() == Some(pinned.upcast_ref()) {
+                        if !pin {
+                            pinned.remove(&tools);
+                            body.prepend(&tools);
+                        }
+                    } else if pin {
+                        body.remove(&tools);
+                        pinned.append(&tools);
+                    }
+                }
+            ),
+        );
         let toolbar = adw::ToolbarView::new();
         toolbar.add_top_bar(&surface);
         toolbar.set_content(Some(self.widget()));

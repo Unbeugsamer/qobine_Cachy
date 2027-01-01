@@ -362,6 +362,14 @@ pub(super) fn check_create_playlist(window: &adw::ApplicationWindow) {
     ));
 }
 
+pub(super) fn editorial_picture(artwork: &gtk4::Widget) -> gtk4::Picture {
+    artwork
+        .last_child()
+        .and_downcast::<gtk4::AspectFrame>()
+        .and_then(|frame| frame.child().and_downcast::<gtk4::Picture>())
+        .expect("the editorial artwork has a proportional picture")
+}
+
 fn check_editorial_artwork(window: &adw::ApplicationWindow) {
     let artwork: Vec<_> = descendants(window.upcast_ref())
         .into_iter()
@@ -373,10 +381,7 @@ fn check_editorial_artwork(window: &adw::ApplicationWindow) {
         .zip(artwork)
         .enumerate()
     {
-        let picture = artwork
-            .last_child()
-            .and_downcast::<gtk4::Picture>()
-            .unwrap();
+        let picture = editorial_picture(&artwork);
         assert_eq!(picture.content_fit(), gtk4::ContentFit::Contain);
         let expected = matches!(index, 0 | 1);
         if width > 0 {

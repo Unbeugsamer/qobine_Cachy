@@ -199,6 +199,8 @@ impl PlaylistDetailPage {
         let toolbar = adw::ToolbarView::new();
         let nav_bar = super::header::detail_bar(&toolbar);
         let header_surface = super::header::surface(&nav_bar);
+        header_surface.add_css_class("detail-header-surface");
+        super::header::ScrollHeader::new(&header_surface).follow(&scaffold.scroller);
         toolbar.add_top_bar(&header_surface);
         toolbar.set_content(Some(&stack));
         super::frosted::underlay_toolbar(&toolbar, &stack, true);
@@ -396,6 +398,10 @@ fn playlist_filter(
         .build();
     super::use_filter_icon(&entry);
     entry.update_property(&[gtk::accessible::Property::Label("Filter playlist tracks")]);
+    let title = super::header::section_title("Playlist");
+    let tools = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+    tools.append(&title);
+    tools.append(&entry);
     let row = adw::Clamp::builder()
         .maximum_size(560)
         .tightening_threshold(440)
@@ -404,8 +410,25 @@ fn playlist_filter(
         .margin_top(4)
         .margin_bottom(4)
         .css_classes(["design-header-tools", "playlist-tools"])
-        .child(&entry)
+        .child(&tools)
         .build();
+    super::frosted::observe_window(
+        &row,
+        gtk::glib::clone!(
+            #[weak]
+            row,
+            #[weak]
+            entry,
+            move |window| {
+                let fusion = window.has_css_class("fusion-style");
+                title.set_visible(fusion);
+                entry.set_hexpand(!fusion);
+                entry.set_max_width_chars(if fusion { 32 } else { 40 });
+                row.set_maximum_size(if fusion { 1180 } else { 560 });
+                row.set_tightening_threshold(if fusion { 1000 } else { 440 });
+            }
+        ),
+    );
     header.append(&row);
 
     let filter = gio::SimpleAction::new("filter", None);

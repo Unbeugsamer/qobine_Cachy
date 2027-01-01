@@ -78,22 +78,6 @@
   font-weight: 620;
 }
 
-.fusion-style .gallery-playlist {
-  background-image: none;
-  background-color: color-mix(in srgb, var(--frost-ink) 7%, var(--frost-material));
-  border-radius: 13px;
-}
-
-.fusion-style .album-facts,
-.fusion-style .search-tools {
-  border-radius: var(--frost-radius-control);
-}
-
-.fusion-style.glass-on.native-glass .library-header-surface.scrolled-tools {
-  background-image: linear-gradient(to bottom,
-    var(--frost-material) 0%, var(--frost-material) 84%, transparent);
-}
-
 .fusion-style .design-detail-cover {
   border-radius: var(--frost-radius-art);
 }
@@ -106,15 +90,6 @@
 .fusion-style .now-playing-footer .player-primary {
   border-radius: 999px;
   font-weight: 650;
-}
-
-.fusion-style .plasma-preferences {
-  --dialog-bg-color: var(--frost-surface);
-  --card-bg-color: color-mix(in srgb, var(--frost-ink) 6%, var(--frost-surface));
-}
-
-.fusion-style popover > contents {
-  border-radius: 13px;
 }
 
 /* The command bar samples the content column and does not introduce a
@@ -270,30 +245,11 @@
   border-bottom-color: var(--accent-bg-color);
   box-shadow: none;
 }
-.fusion-style.glass-on .discover-header-surface.scrolled-tools {
-  background-color: var(--fusion-surface);
-  background-image: none;
-  box-shadow: inset 0 0 0 1px var(--fusion-rule), inset 0 1px var(--fusion-light-edge);
-}
-.fusion-style.glass-on.native-glass .discover-header-surface.scrolled-tools {
-  backdrop-filter: blur(var(--frost-blur-overlay));
-  background-image: linear-gradient(to bottom,
-    color-mix(in srgb, var(--frost-base) 24%, transparent), transparent);
-}
-.fusion-style .discover-filter > button {
-  border-radius: 999px;
-  background-color: var(--fusion-hover);
-  border: 1px solid var(--fusion-rule);
-  box-shadow: none;
-}
 .fusion-style .selection-content .discover-shelf {
   margin-bottom: 0;
 }
 .fusion-style .selection-content .library-tile .dim-label {
   font-weight: 450;
-}
-.fusion-style .selection-content .discover-shelf-controls button {
-  border-radius: 999px;
 }
 .fusion-style .selection-content .discover-shelf .library-cover,
 .fusion-style .selection-content .discover-playlist-artwork {
@@ -332,8 +288,8 @@
   min-height: 18px;
 }
 .fusion-style .fusion-player .player-control-group .player-primary {
-  --control-hover-fill: color-mix(in srgb, var(--accent-bg-color) 86%, var(--accent-fg-color));
-  --control-press-fill: color-mix(in srgb, var(--accent-bg-color) 93%, var(--accent-fg-color));
+  --control-hover-fill: var(--fusion-primary-hover);
+  --control-press-fill: var(--fusion-primary-press);
   color: var(--accent-fg-color);
   background-color: var(--accent-bg-color);
   border-radius: 999px;

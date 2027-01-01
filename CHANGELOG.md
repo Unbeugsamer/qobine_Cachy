@@ -1,5 +1,15 @@
 # Changelog
 
+## Unveröffentlicht · Frosted Fusion · ganzheitliche Fertigstellung
+
+- Gemeinsame Leseflächen, Zustände und Glaswerte für Discover,
+  Bibliothek, Suche, Detailseiten und Dialoge.
+- Größere Reihenpfeile und proportionale Playlistbanner mit gemeinsamer
+  Kante für Bild und Titel. Die Suchreiter bleiben beim Scrollen sichtbar.
+- Fusion-Bühne mit seitlich auslaufendem Coverhintergrund, getöntem
+  Transport und gemeinsamem Queue-Stil. Die Farbrotation bewegt nur
+  die Grundfläche.
+
 ## Unveröffentlicht · Frosted Fusion 1.1
 
 - Einzeiliger Discover-Kopf auf Desktopbreite, Reihenpfeile direkt

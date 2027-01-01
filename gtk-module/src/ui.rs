@@ -160,14 +160,46 @@ fn build_editorial_playlist_tile(playlist: &PlaylistSimple) -> adw::Bin {
         .css_classes(["discover-playlist-artwork"])
         .child(&placeholder)
         .build();
-    artwork.add_overlay(&cover);
-    cover.connect_paintable_notify(move |cover| {
-        let show_cover = cover
-            .paintable()
-            .is_some_and(|image| (0.5..=4.0).contains(&image.intrinsic_aspect_ratio()));
-        placeholder.set_visible(!show_cover);
-        cover.set_visible(show_cover);
-    });
+    let placement = gtk::AspectFrame::builder()
+        .obey_child(false)
+        .visible(false)
+        .child(&cover)
+        .build();
+    artwork.add_overlay(&placement);
+    frosted::observe_window(
+        &placement,
+        gtk::glib::clone!(
+            #[weak]
+            placement,
+            move |window| {
+                placement.set_xalign(if window.has_css_class("fusion-style") {
+                    if placement.direction() == gtk::TextDirection::Rtl {
+                        1.0
+                    } else {
+                        0.0
+                    }
+                } else {
+                    0.5
+                });
+            }
+        ),
+    );
+    cover.connect_paintable_notify(gtk::glib::clone!(
+        #[weak]
+        placement,
+        move |cover| {
+            let ratio = cover
+                .paintable()
+                .map(|image| image.intrinsic_aspect_ratio());
+            let ratio = ratio.filter(|ratio| (0.5..=4.0).contains(ratio));
+            if let Some(ratio) = ratio.and_then(num_traits::cast) {
+                placement.set_ratio(ratio);
+            }
+            placeholder.set_visible(ratio.is_none());
+            placement.set_visible(ratio.is_some());
+            cover.set_visible(ratio.is_some());
+        }
+    ));
     set_picture_from_url(playlist.image.as_deref(), &cover, ArtworkSize::Tile);
     let tile = playlist_tile(playlist, &artwork);
     tile.add_css_class("discover-editorial-tile");

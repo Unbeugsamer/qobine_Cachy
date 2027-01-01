@@ -393,22 +393,22 @@ pub(super) fn blurred_layer(cover: &gtk::Picture) -> gtk::Picture {
             let (Some(cover), Some(layer)) = (cover.upgrade(), layer.upgrade()) else {
                 return;
             };
-            let enabled = layer.is_mapped()
-                && layer
-                    .root()
-                    .and_downcast::<adw::ApplicationWindow>()
-                    .is_some_and(|window| window.has_css_class("glass-on"));
-            let source = if enabled {
-                cover.paintable().and_downcast::<gdk::Texture>()
-            } else {
-                None
-            };
+            let source = layer
+                .root()
+                .and_downcast::<adw::ApplicationWindow>()
+                .filter(|window| layer.is_mapped() && window.has_css_class("glass-on"))
+                .and_then(|window| {
+                    cover
+                        .paintable()
+                        .and_downcast::<gdk::Texture>()
+                        .map(|cover| (cover, window.has_css_class("fusion-style")))
+                });
             if *painted.borrow() == source {
                 return;
             }
             let texture = source
                 .as_ref()
-                .and_then(|source| blurred_cover(&layer, source));
+                .and_then(|(cover, directional)| blurred_cover(&layer, cover, *directional));
             layer.set_paintable(texture.as_ref());
             if texture.is_some() {
                 enter();
@@ -506,14 +506,21 @@ pub(super) fn tint_detail(hero: &gtk::Box, cover: &gtk::Picture) {
     });
 }
 
-fn blurred_cover(layer: &gtk::Picture, cover: &gdk::Texture) -> Option<gdk::Texture> {
+fn blurred_cover(
+    layer: &gtk::Picture,
+    cover: &gdk::Texture,
+    directional: bool,
+) -> Option<gdk::Texture> {
     const WIDTH: f32 = 768.0;
     const HEIGHT: f32 = 432.0;
     let renderer = layer.native()?.renderer()?;
     let bounds = graphene::Rect::new(0.0, 0.0, WIDTH, HEIGHT);
     let width: f32 = num_traits::cast(cover.width())?;
     let height: f32 = num_traits::cast(cover.height())?;
-    let scale = (WIDTH / width).max(HEIGHT / height);
+    // Keep an extra sampling margin under the blur. Otherwise the source's
+    // transparent edge can appear even though the image covers the viewport.
+    let overscan = if directional { 64.0 } else { 0.0 };
+    let scale = ((WIDTH + overscan) / width).max((HEIGHT + overscan) / height);
     let [image_width, image_height] = [width * scale, height * scale];
     let image = graphene::Rect::new(
         (WIDTH - image_width) / 2.0,
@@ -523,7 +530,11 @@ fn blurred_cover(layer: &gtk::Picture, cover: &gdk::Texture) -> Option<gdk::Text
     );
     let snapshot = gtk::Snapshot::new();
     snapshot.push_mask(gsk::MaskMode::Alpha);
-    COVER_FALLOFF.with(|mask| snapshot.append_texture(mask, &bounds));
+    if directional {
+        super::fusion::stage::artwork_mask(&snapshot, &bounds);
+    } else {
+        COVER_FALLOFF.with(|mask| snapshot.append_texture(mask, &bounds));
+    }
     snapshot.pop();
     snapshot.push_blur(12.0);
     snapshot.append_texture(cover, &image);

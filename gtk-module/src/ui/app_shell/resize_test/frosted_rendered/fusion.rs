@@ -6,6 +6,7 @@ use crate::ui::{
 
 pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
     window: &adw::ApplicationWindow,
+    navigation: &adw::NavigationView,
     appearance: &Appearance,
     shell: &AppShell,
     player: &NowPlayingBar,
@@ -84,9 +85,8 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
             .filter(|widget| widget.has_css_class("discover-playlist-artwork"))
             .enumerate()
         {
-            if let Some(picture) = banner.last_child().and_downcast::<gtk4::Picture>() {
-                picture.set_paintable(Some(&fixture_art_sized(index, 255, 100)));
-            }
+            let width = if index == 1 { 180 } else { 255 };
+            editorial_picture(&banner).set_paintable(Some(&fixture_art_sized(index, width, 100)));
         }
     };
     paint();
@@ -167,6 +167,7 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
                 assert_eq!(transport.parent().as_ref(), Some(&console));
                 assert_mapped_in(&timeline, window);
                 assert!(timeline.width() < console.width() / 2);
+                assert!(fixture_inline_volume_width(player) >= 28);
                 for group in std::iter::successors(console.first_child(), WidgetExt::next_sibling) {
                     assert_mapped_in(&group, window);
                 }
@@ -204,6 +205,14 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
                     let arrow_bounds = arrows.compute_bounds(window).unwrap();
                     assert!(arrow_bounds.x() - title_bounds.top_right().x() <= 12.0);
                 }
+                let banner = widgets_with_class(window, "discover-playlist-artwork").remove(1);
+                let image = editorial_picture(&banner);
+                let image_start = image.compute_bounds(&banner).unwrap().x();
+                assert!(
+                    image_start.abs() <= 1.0,
+                    "banner cover starts at {image_start}"
+                );
+                assert!(image.width().abs_diff(image.height() * 18 / 10) <= 2);
             }
             let compact = !widgets_with_class(window, "navigation-heading")
                 .iter()
@@ -324,6 +333,23 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
         window,
     );
     assert!(!window.has_css_class("motion-normal"));
+    assert!(
+        widgets_with_class(window, "fusion-console")
+            .into_iter()
+            .any(|console| {
+                descendants(&console).into_iter().any(|widget| {
+                    widget.is_mapped()
+                        && widget
+                            .downcast_ref::<gtk4::MenuButton>()
+                            .is_some_and(|button| {
+                                button
+                                    .tooltip_text()
+                                    .as_deref()
+                                    .is_some_and(|tip| tip.starts_with("App volume"))
+                            })
+                })
+            })
+    );
     assert_eq!(
         shell.stack.visible_child_name().as_deref(),
         Some("discover")
@@ -373,25 +399,12 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
     wait_for_window_paint(window);
     paint_track_rows(window);
     save("fusion-favorites");
-    if capture_directory("fusion-stage").is_some() {
-        WidgetExt::activate_action(window, "win.player-fullscreen", None).unwrap();
-        wait_for("Fusion Now Playing opens", || !shell.widget().is_mapped());
-        stage_key(window, gdk::Key::Tab);
-        let queue = widgets_with_class(window, "stage-queue-toggle")
-            .remove(0)
-            .downcast::<gtk4::ToggleButton>()
-            .unwrap();
-        queue.grab_focus();
-        queue.emit_clicked();
-        wait_for("Fusion Now Playing queue is open", || {
-            !widgets_with_class(window, "stage-queue").is_empty()
-        });
-        wait_for_window_paint(window);
-        save("fusion-stage");
-        WidgetExt::activate_action(window, "win.leave-player-fullscreen", None).unwrap();
-        wait_for("Fusion returns from Now Playing", || {
-            shell.widget().is_mapped()
-        });
+    check_pinned_search(window, navigation, shell, &save);
+    check_fusion_stage(window, appearance, shell, player, &save);
+    if std::env::var_os("QOBINE_UI_CAPTURE").is_some() {
+        review_pages(
+            window, navigation, appearance, shell, &tracks, &playlists, &save,
+        );
     }
     for (id, css) in [
         (CLASSIC_ID, "plasma-style"),
@@ -405,6 +418,181 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
     select(FROSTED_ID);
     assert!(!window.has_css_class("fusion-style"));
     resize_fixture(window, initial.0, initial.1);
+}
+
+fn check_pinned_search(
+    window: &adw::ApplicationWindow,
+    navigation: &adw::NavigationView,
+    shell: &AppShell,
+    save: &impl Fn(&str),
+) {
+    resize_fixture(window, 640, 500);
+    WidgetExt::activate_action(window, "win.catalog-search", None).unwrap();
+    shell
+        .search_page
+        .fixture_results(controls_module::models::SearchResults {
+            tracks: (0..5).flat_map(|_| fixture_tracks()).collect(),
+            ..Default::default()
+        });
+    wait_for("Fusion search opens", || {
+        shell.search_page.widget().is_mapped()
+    });
+    wait_for_window_paint(window);
+    let panel = widgets_with_class(window, "search-header-surface").remove(0);
+    let categories = widgets_with_class(window, "search-categories").remove(0);
+    wait_for(
+        "Fusion search categories finish entering the viewport",
+        || is_mapped_in(&categories, window),
+    );
+    assert!(categories.is_ancestor(&panel));
+    let scroll = shell
+        .search_page
+        .widget()
+        .first_child()
+        .and_downcast::<gtk4::ScrolledWindow>()
+        .unwrap();
+    let adjustment = scroll.vadjustment();
+    assert!(adjustment.upper() > adjustment.page_size());
+    let before = categories.compute_bounds(window).unwrap();
+    adjustment.set_value((adjustment.upper() - adjustment.page_size()) / 2.0);
+    wait_for_window_paint(window);
+    assert!(panel.has_css_class("scrolled-tools"));
+    assert_eq!(before, categories.compute_bounds(window).unwrap());
+    save("fusion-search");
+    navigation.pop();
+    wait_for("Fusion returns from search", || {
+        shell.header_search.is_mapped()
+    });
+    resize_fixture(window, 1280, 720);
+}
+
+fn check_fusion_stage(
+    window: &adw::ApplicationWindow,
+    appearance: &Appearance,
+    shell: &AppShell,
+    player: &NowPlayingBar,
+    save: &impl Fn(&str),
+) {
+    resize_fixture(window, 1920, 1080);
+    show_windowed_fixture(player);
+    wait_for("Fusion Now Playing opens", || !shell.widget().is_mapped());
+    let layer = artwork_layer(window);
+    wait_for("Fusion stage has a blurred cover", || {
+        layer.paintable().is_some()
+    });
+    let texture = layer.paintable().and_downcast::<gdk::Texture>().unwrap();
+    let (rgba, stride) = rgba_pixels(&texture);
+    let alpha = |x: usize, y: usize| rgba[y * stride + x * 4 + 3];
+    assert_eq!((texture.width(), texture.height()), (768, 432));
+    assert!(alpha(90, 8) > 160 && alpha(90, 424) > 160);
+    assert!(alpha(260, 210) > alpha(475, 210));
+    assert!(alpha(740, 210) < 24);
+    for x in [90, 260, 475, 740] {
+        assert!(alpha(x, 8).abs_diff(alpha(x, 424)) <= 2);
+    }
+    let original = layer.paintable();
+    set_fixture_rotation(appearance, Some(60));
+    player.update_progress(&Duration::from_secs(68));
+    wait_for("Fusion color rotation is active", || {
+        rotation_fixture(appearance).1 > 0.0
+    });
+    assert_eq!(layer.paintable(), original);
+    set_fixture_rotation(appearance, None);
+
+    stage_key(window, gdk::Key::Tab);
+    let queue = widgets_with_class(window, "stage-queue-toggle")
+        .remove(0)
+        .downcast::<gtk4::ToggleButton>()
+        .unwrap();
+    queue.grab_focus();
+    wait_for_window_paint(window);
+    let cover = widgets_with_class(window, "player-cover").remove(0);
+    let before = cover.compute_bounds(window).unwrap();
+    let footer = widgets_with_class(window, "now-playing-footer").remove(0);
+    assert_mapped_in(&footer, window);
+    save("fusion-stage");
+    record_motion(window, "fusion-stage-queue-open", || queue.emit_clicked());
+    let panel = || widgets_with_class(window, "stage-queue").into_iter().next();
+    wait_for("Fusion Now Playing queue is open", || panel().is_some());
+    wait_for_window_paint(window);
+    let text = widgets_with_class(window, "stage-metadata-viewport").remove(0);
+    assert!(
+        text.compute_bounds(window).unwrap().top_right().x()
+            <= panel().unwrap().compute_bounds(window).unwrap().x() + 1.0
+    );
+    assert_eq!(cover.compute_bounds(window).unwrap(), before);
+    save("fusion-stage-queue");
+
+    assert!(stage_escape(window));
+    wait_for("Fusion stage queue closes", || panel().is_none());
+    resize_fixture(window, 640, 500);
+    wait_for_window_paint(window);
+    assert_mapped_in(&cover, window);
+    assert_mapped_in(&footer, window);
+    set_fixture_colors(appearance, ColorMode::Amoled, EffectStrength::Off);
+    assert!(layer.paintable().is_none());
+    save("fusion-stage-minimum");
+    set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Strong);
+    WidgetExt::activate_action(window, "win.leave-player-fullscreen", None).unwrap();
+    wait_for("Fusion returns from Now Playing", || {
+        shell.widget().is_mapped()
+    });
+    assert!(layer.paintable().is_none());
+    resize_fixture(window, 1280, 720);
+}
+
+fn review_pages(
+    window: &adw::ApplicationWindow,
+    navigation: &adw::NavigationView,
+    appearance: &Appearance,
+    shell: &AppShell,
+    tracks: &Tracklist,
+    playlists: &[PlaylistSimple],
+    save: &impl Fn(&str),
+) {
+    shell.artists_page.borrow_mut().load(
+        (0..8)
+            .map(|id| Artist {
+                id,
+                name: format!("Northline Session {id}"),
+                ..Default::default()
+            })
+            .collect(),
+    );
+    shell.playlists_page.borrow_mut().load(playlists.to_vec());
+    for (name, shot) in [
+        ("artists", "fusion-artists"),
+        ("playlists", "fusion-playlists"),
+        ("queue", "fusion-queue"),
+    ] {
+        shell.stack.set_visible_child_name(name);
+        wait_for_window_paint(window);
+        for (index, picture) in widgets_with_class(window, "gallery-portrait")
+            .into_iter()
+            .chain(widgets_with_class(window, "gallery-playlist-cover"))
+            .filter_map(|widget| {
+                descendants(&widget)
+                    .into_iter()
+                    .find_map(|child| child.downcast::<gtk4::Picture>().ok())
+            })
+            .enumerate()
+        {
+            if index != 2 {
+                picture.set_paintable(Some(&fixture_art(index)));
+            }
+        }
+        if name == "queue" {
+            paint_track_rows(window);
+        }
+        wait_for_window_paint(window);
+        save(shot);
+    }
+    detail_views(window, navigation, appearance, shell, tracks, &|name| {
+        save(&name.replace("frosted-", "fusion-"));
+    });
+    check_preferences(window, shell, &|name| {
+        save(&name.replace("frosted-", "fusion-"))
+    });
 }
 
 fn probe_shelf(

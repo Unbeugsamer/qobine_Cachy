@@ -17,7 +17,7 @@ noch ein offizieller Qobuz-Client.
 | 3 · Sicherheit und Datenschutz | Schutzarchitektur und Korrekturen umgesetzt | Offene Wallet-, Rollback- und Anbieterfragen bleiben getrennt |
 | 4A · GTK-Designarchitektur, Player und Bedienung | Implementiert, wesentliche Bedienabläufe praktisch abgenommen | Einzelprüfungen in den Phasenberichten und in Phase 9 |
 | 4B · Discover und Personalisierung | Freigegebener Umfang umgesetzt | Gemeinsame praktische Abnahme mit den Playlist- und Now-Playing-Korrekturen |
-| 5A · Frosted und Frosted Fusion | Frosted als Referenz, Fusion 1.1 als separates optionales Profil | Praktische Abnahme von Fusion 1.1 und separate Freigabe für weitere Fusion-Ansichten. Hardware-, Langzeit-, Sicherheits- und Performance-Prüfungen in Phase 9 |
+| 5A · Frosted und Frosted Fusion | Frosted als Referenz, ganzheitliche Gestaltung des separaten Fusion-Profils | Praktische Abnahme unter KDE Plasma. Hardware-, Langzeit-, Sicherheits- und Performance-Prüfungen in Phase 9 |
 | 5B · Visueller Layout-Editor | Geplant | Stabile Designparameter aus 5A, separate Freigabe |
 | 5C · Mini-Player | Geplant | Gemeinsames Player- und Designmodell, separate Freigabe |
 | 5D · Lokalisierung und Einstellungen | Geplant | Sprachwahl und Begriffe klären, separate Freigabe |
@@ -169,11 +169,12 @@ Freigabe für Fusion gilt unabhängig von früheren Frosted-Abnahmen.
 Fusion 1 setzt die Empfehlung des Architektur-Audits um. Der native
 Fensterkopf, die Discover-Werkzeugzeile und der Player verwenden eigene
 Kompositionen. Die bestehenden Routen und Datenquellen dienen beiden
-Designgenerationen. Eine weitergehende Gestaltung von Now Playing,
-Bibliothek, Detailseiten und Einstellungen braucht eine separate Freigabe.
-Fusion 1.1 gleicht Fensterkopf, Dock, Discover und die beiden
-Playergrößen mit der HTML-Referenz 1.2 ab. Die praktische Abnahme
-unter KDE Plasma steht aus.
+Designgenerationen. Der Nutzer hat Fusion 1.1 unter CachyOS und KDE
+Plasma praktisch erprobt und als gestalterische Grundlage bestätigt.
+Die ganzheitliche Fertigstellung erweitert die gemeinsame Gestaltung auf
+die Wiedergabebühne, alle Discover-Bereiche, Bibliothek, Suche,
+Detailseiten und Dialoge. Die praktische Endabnahme bleibt offen.
+[Ganzheitlicher Entwicklungsbericht](docs/FROSTED-FUSION-COMPLETION.md) ·
 [Entwicklungsbericht Fusion 1.1](docs/FROSTED-FUSION-1.1.md) ·
 [Historischer Stand Fusion 1](docs/FROSTED-FUSION-1.md) ·
 [Historisches Fusion-Profil](docs/FROSTED-FUSION.md)
