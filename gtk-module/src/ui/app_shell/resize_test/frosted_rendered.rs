@@ -1369,7 +1369,7 @@ fn check_live_blur(
             .unwrap()
             .set_paintable(Some(&artwork));
     }
-    pump_for(Duration::from_millis(110));
+    wait_for_window_paint(window);
     let native = window.has_css_class("native-glass");
     if native {
         let filtered = capture_widget(&client);
@@ -1408,7 +1408,7 @@ fn check_live_blur(
             gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION + 2,
         );
         surface.add_css_class("probe-unfiltered");
-        pump_for(Duration::from_millis(100));
+        wait_for_window_paint(window);
         let fallback = capture_widget(&client);
         surface.remove_css_class("probe-unfiltered");
         gtk4::style_context_remove_provider_for_display(&display, &comparison);
@@ -1416,9 +1416,10 @@ fn check_live_blur(
         check_bottom_edge(&before_artwork, &filtered);
         if area == "local title" {
             window.remove_css_class("native-glass");
-            pump_for(Duration::from_millis(100));
-            let opaque = capture_widget(&client);
-            assert!(stripe_contrast(&opaque, regions) < 0.5);
+            wait_for("opaque fallback after its material transition", || {
+                wait_for_window_paint(window);
+                stripe_contrast(&capture_widget(&client), regions) < 0.5
+            });
             window.add_css_class("native-glass");
         }
         let filtered = stripe_contrast(&filtered, regions);

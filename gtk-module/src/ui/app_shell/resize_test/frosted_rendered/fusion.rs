@@ -453,11 +453,14 @@ fn check_pinned_search(
         .unwrap();
     let adjustment = scroll.vadjustment();
     assert!(adjustment.upper() > adjustment.page_size());
-    let before = categories.compute_bounds(window).unwrap();
+    let toolbar = panel.ancestor(adw::ToolbarView::static_type()).unwrap();
+    assert!(scroll.is_ancestor(&toolbar));
+    // Measure inside the toolbar to exclude the whole-page navigation slide.
+    let before = categories.compute_bounds(&toolbar).unwrap();
     adjustment.set_value((adjustment.upper() - adjustment.page_size()) / 2.0);
     wait_for_window_paint(window);
     assert!(panel.has_css_class("scrolled-tools"));
-    assert_eq!(before, categories.compute_bounds(window).unwrap());
+    assert_eq!(before, categories.compute_bounds(&toolbar).unwrap());
     save("fusion-search");
     navigation.pop();
     wait_for("Fusion returns from search", || {

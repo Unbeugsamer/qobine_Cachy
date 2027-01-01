@@ -53,6 +53,10 @@ zeigen Qobuz Selection bei gleichen Fenstermaßen neben Frosted und der
 vorigen Fusion-Revision. Die Bühne, Titellisten, Details und Einstellungen
 wurden zusätzlich als zusammenhängende GTK-Oberfläche betrachtet.
 
+- Gegenüber Frosted machen sich in Fusion vor allem der kompakte
+  Discover-Kopf, die horizontal gegliederten Aktionsgruppen und der
+  dreigeteilte Player bemerkbar. Die gemeinsamen Materialwerte verbinden
+  Reihen, Listen und Detailköpfe bei identischer Akzentfarbe.
 - Discover behält die in Fusion 1.1 bestätigte Geometrie. Die Kopfzeile,
   die Reihenpfeile und die mittlere Playerachse bleiben auch bei kleinen
   Fenstern sichtbar. Schmalere Editorial-Motive enden früher auf der Karte
@@ -67,6 +71,15 @@ wurden zusätzlich als zusammenhängende GTK-Oberfläche betrachtet.
   dekorative Coverhintergrund und die Farbgrundfläche. Das scharfe
   Vordergrundcover bleibt mit den Metadaten und der Steuerung sichtbar.
 
+Die Maße fallen im Browser und in GTK an manchen Stellen unterschiedlich
+aus. Libadwaita richtet Fensteraktionen, Fokusrahmen und Eingabefelder
+nach GTK-Schriftmetriken aus. Bei knapper Breite kann der Seitenkopf
+lokale Werkzeuge auf eine zweite Zeile setzen. Die nativen Einstellungen
+und die Wiedergabebühne bilden die Funktionen ab, die der HTML-Prototyp
+nur beispielhaft zeigt. Die GTK-Bühne ersetzt den Bibliotheksinhalt und
+blendet den Player bei Inaktivität ab. Im HTML bleibt das abgedunkelte
+Fenster hinter der Bühne sichtbar.
+
 ## Ressourcen und praktische Abnahme
 
 Die Bildableitung bleibt 768 × 432 groß und verwendet vorhandene
@@ -76,9 +89,70 @@ Softwarelauf liefert wegen Shader-Caches, unterschiedlicher
 Bildschirminhalte und in einem Prozess gehaltener Renderer-Ressourcen
 eine Stichprobe. Die Hardwaremessung bleibt Teil der KDE-Praxisabnahme.
 
+| Vulkan-Softwaretest bei 1280 × 720 | Frames | Median | CPU-Ticks | PSS |
+| --- | ---: | ---: | ---: | ---: |
+| Fusion 1.1 | 34 | 569 ms | 6.671 | 525.198 KiB |
+| Fusion · Fertigstellung | 33 | 565 ms | 6.514 | 538.758 KiB |
+
+Beide Werte stammen aus der Discover-Scrollfixture mit derselben Strecke
+und Bildgröße. Die Messung von Fusion 1.1 war vor einem Schreibfehler
+beim PNG-Export bereits beendet. Die aufeinanderfolgenden Läufe teilen
+sich das Laufzeit- und Renderer-Setup, wurden jedoch nicht in einem
+isolierten Hardwarebenchmark wiederholt. Der PSS-Abstand von rund 13 MiB
+enthält GTK-, Renderer- und Allocator-Reserven. Die hohen Framezeiten des
+Software-Renderers eignen sich zum direkten Vergleich dieser Läufe.
+
 Bei der praktischen Abnahme den bekannten hellen Hintergrund in
 Now Playing mit und ohne Rotation prüfen. Queue öffnen, anheften,
 einen Titel weiter unten auswählen und den Scrollanker beobachten.
 Standard und Compact bei 640 × 500 sowie in einem großen Fenster
 vergleichen. Fraktionale Skalierung, Hardware-GPU-Zeit und das
 ursprüngliche Arknights-Motiv unter KWin bleiben Praxistests.
+
+## Automatisierte Prüfung
+
+- Workspace lokal mit 73 bestandenen Tests und zwei regulär
+  übersprungenen Tests. Separat bestanden alle 13 Qobuz-Unit-Tests.
+  Formatprüfung und Clippy für GTK sowie den übrigen Workspace bestanden.
+- Die gerenderte Weston-Fixture hat die sechs Sollgrößen und zusätzlich
+  2560 × 1440 erreicht. Geprüft wurden vollständige sichtbare Startkarten,
+  1,8:1-Banner an der Textkante, Regler im Standardplayer, Popover im
+  Kompaktplayer sowie angeheftete Suchreiter beim Scrollen.
+- Die Bühnenprüfung vergleicht die Alpha-Werte am oberen und unteren
+  Rand und über die Breite. Rotation und Fortschrittsänderung lassen die
+  Coverableitung identisch. Bei geöffneter Queue bleibt das Vordergrundcover
+  bei 1920 × 1080 an derselben Position. Glass Off und das Verlassen der
+  Bühne geben die Ableitung frei.
+- Die vollständige GTK-Suite bestand mit je 35 Tests und aktivem AT-SPI
+  unter headless Wayland mit Vulkan, OpenGL und Cairo sowie unter
+  X11/Xvfb mit Vulkan. Unter X11 bestand auch die Discover-Eingabeprobe
+  mit Mausrad und Umschalttaste. Mit OpenGL und zweifacher Skalierung
+  bestand der gezielte Fusion-Lauf. Der vollständige Lauf in dieser
+  Konfiguration hatte zuvor beim Schließen der Queue im bisherigen
+  Frosted-Profil seine Wartezeit überschritten.
+- Der visuelle Rundgang hält dieselben synthetischen Testdaten in einem
+  Vergleichsarchiv fest. Der kurze Clip zeigt GTK-Frames vom Scrollen und
+  vom Öffnen der Queue. Seine Abtastrate dient der Sichtprüfung.
+
+Die nachgelagerte Stabilisierung betrifft zwei Prüfabschnitte. Die
+X11-Kontrastmessung wartet auf einen tatsächlich gezeichneten Frame und
+auf den Abschluss des Materialwechsels. Die Suchprobe misst die Reiter
+relativ zur Toolbar, damit der Seitenwechsel die Scrollprüfung nicht
+verfälscht. Die Kontrastschwelle bleibt unverändert. Das verlinkte Paket
+enthält denselben Anwendungscode wie der dokumentierte Stand.
+
+## Test-Flatpak und Aufnahmen
+
+Alle fünf Jobs der GitHub-Actions-Matrix für den Produktstand
+`e935f19` bestanden. CI installierte das x86_64-Testpaket, prüfte die
+gebündelte SQLite-Version und die Renderer-Wiederherstellung und
+erzeugte 17 PNG-Aufnahmen mit der GTK-Fixture in der installierten
+Laufzeit. Der nachgelagerte Artefaktspeicher verweigerte dem
+Cloud-Workspace den Download des Pakets und der PNGs. Der lokale
+Sichtvergleich und der Clip verwenden die GTK-Aufnahmen aus dem
+GNOME-50-SDK.
+
+- [Geprüfter Produktstand e935f19](https://github.com/Unbeugsamer/qobine_Cachy/commit/e935f19d2ba4c9b6233603989adb5c33b8cbcf80)
+- [Erfolgreicher CI-Lauf für x86_64 und aarch64](https://github.com/Unbeugsamer/qobine_Cachy/actions/runs/53171429458)
+- [Installierbares x86_64-Test-Flatpak](https://github.com/Unbeugsamer/qobine_Cachy/actions/runs/53171429458/artifacts/18413783695)
+- [Aufnahmen aus der installierten Testlaufzeit](https://github.com/Unbeugsamer/qobine_Cachy/actions/runs/53171429458/artifacts/18414632554)
