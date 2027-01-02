@@ -320,9 +320,11 @@ jobs:
             test -s "$output/motion/fusion-detail-scroll-12.png"
             if command -v ffmpeg >/dev/null && ffmpeg -hide_banner -loglevel error \
                 -framerate 5 -i "$output/motion/fusion-detail-scroll-%02d.png" \
-                -vf 'pad=ceil(iw/2)*2:ceil(ih/2)*2' -an -c:v libx264 -pix_fmt yuv420p \
-                -movflags +faststart "$output/fusion-detail-scroll.mp4"; then
+                -vf 'pad=ceil(iw/2)*2:ceil(ih/2)*2' -an -c:v libvpx-vp9 -b:v 0 -crf 34 \
+                -pix_fmt yuv420p "$output/fusion-detail-scroll.webm"; then
               rm "$output"/motion/fusion-detail-scroll-*.png
+            else
+              rm -f "$output/fusion-detail-scroll.webm"
             fi
             echo "captured=true" >>"$GITHUB_OUTPUT"
           fi
