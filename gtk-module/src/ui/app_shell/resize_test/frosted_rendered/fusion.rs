@@ -750,6 +750,12 @@ pub(super) fn check_sticky_detail(
     });
     if kind == "playlist" {
         let more = bar.last_child().and_downcast::<gtk4::MenuButton>().unwrap();
+        // Headless Wayland has no input serial for the implicit popup grab.
+        let synthetic_open = more.connect_popover_notify(|button| {
+            if let Some(popover) = button.popover() {
+                popover.set_autohide(false);
+            }
+        });
         more.popup();
         wait_for("compact playlist menu opens", || {
             more.popover().is_some_and(|popover| popover.is_mapped())
@@ -760,6 +766,7 @@ pub(super) fn check_sticky_detail(
             ControlCommand::Playlist { shuffle: true, .. }
         ));
         more.popdown();
+        more.disconnect(synthetic_open);
     }
 
     if kind == "album" {

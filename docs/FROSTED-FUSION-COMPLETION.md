@@ -192,6 +192,8 @@ Titelidentität. Die Playlist-Aufnahmen zeigen den aktiven Filter mit
 dem synthetischen Begriff `Harbor`. Bei 640 × 500 kürzt der kompakte
 Kopf einen langen Namen und hält Cover, Play, Favorit und Menü im
 Fenster. Die Titel werden vollständig im Tooltip angeboten.
+Die Glasleiste schließt bündig an den Fensterkopf an. Der schmale
+Zwischenraum aus der ersten Sichtprobe entfällt.
 
 Auf der Bühne wurden helle, dunkle und gesättigte Testcover mit
 25°, 135° und 295° aufgenommen. In diesen Aufnahmen war kein
@@ -199,3 +201,11 @@ künstlicher Lichtkern sichtbar. Die Pixelprobe bestätigt den
 seitlichen Alpha-Verlauf und die Wiederverwendung der Coverableitung
 beim Winkelwechsel. Die Bühnenimplementierung verwendet weiterhin
 die Korrektur des vorherigen Stands.
+
+Die vollständigen GTK-Regressionsläufe während der Implementierung
+bestanden unter Wayland und X11 mit Vulkan und aktivem AT-SPI mit je
+35 Tests. Der gezielte OpenGL-Lauf prüfte danach die bündige Kante, den
+Rückweg zum großen Detailkopf und das Menü im kompakten Playlistkopf.
+Die synthetische Menüprobe deaktiviert den impliziten Wayland-Grab am
+Test-Popover, weil der programmatische Aufruf keinen Eingabeserial
+vom Compositor erhält. Reguläre Menüs behalten den GTK-Standard.
