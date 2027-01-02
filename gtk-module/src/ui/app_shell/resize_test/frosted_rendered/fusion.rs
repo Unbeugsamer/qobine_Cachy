@@ -716,6 +716,9 @@ pub(super) fn check_sticky_detail(
         bar_bounds.y() >= global_bounds.bottom_left().y() - 1.0,
         "{kind}: {bar_bounds:?} over {global_bounds:?}"
     );
+    if kind != "playlist" {
+        assert!((bar_bounds.y() - global_bounds.bottom_left().y()).abs() <= 1.0);
+    }
     if kind == "playlist" {
         let entry = descendants()
             .into_iter()

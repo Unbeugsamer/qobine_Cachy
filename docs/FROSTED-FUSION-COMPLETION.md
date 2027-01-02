@@ -173,7 +173,7 @@ oberhalb des kompakten Kopfs erreichbar.
 Die Scrollfläche behält den Platz des großen Kopfs. Die fixierte
 Leiste liegt darüber und ändert den Bereich der Scrollpositionen
 beim Umschalten nicht. Die Schwellen für das Ein- und Ausblenden
-liegen acht logische Pixel auseinander. Das GTK-Stack blendet den
+liegen acht logische Pixel auseinander. Der GTK-Stack blendet den
 großen Kopf einschließlich seiner Fokusziele aus. Wiedergabe und
 Favorit verwenden die vorhandenen Aktionen. Das kompakte Menü
 übernimmt auch Zusatzaktionen wie Albuminformationen und Shuffle.

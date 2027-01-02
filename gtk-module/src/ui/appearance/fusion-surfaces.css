@@ -182,14 +182,15 @@
 }
 
 .fusion-style .fusion-detail-pinned {
-  margin-top: calc(4px + var(--fusion-command-inset, 0px));
+  margin-top: var(--fusion-command-inset, 0px);
 }
 
 .fusion-style .playlist-detail .fusion-detail-pinned {
-  margin-top: calc(4px + var(--glass-scroll-top, 0px));
+  margin-top: var(--glass-scroll-top, 0px);
 }
 
-.fusion-style .fusion-detail-sticky {
+.fusion-style .fusion-detail-sticky.detail-actions {
+  margin-top: 0;
   padding: 5px 10px 5px 6px;
   border-radius: var(--frost-radius-surface);
   background-color: var(--fusion-reading-sheet);
