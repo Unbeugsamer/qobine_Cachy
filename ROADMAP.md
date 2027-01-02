@@ -174,6 +174,8 @@ Plasma praktisch erprobt und als gestalterische Grundlage bestätigt.
 Die ganzheitliche Fertigstellung erweitert die gemeinsame Gestaltung auf
 die Wiedergabebühne, alle Discover-Bereiche, Bibliothek, Suche,
 Detailseiten und Dialoge. Die praktische Endabnahme bleibt offen.
+[Der Abschlusskandidat](docs/FROSTED-FUSION-COMPLETION.md#abschlusskandidat-mit-angeheftetem-detailkopf)
+ergänzt den mitlaufenden Detailkopf für Album, Künstler und Playlist.
 [Ganzheitlicher Entwicklungsbericht](docs/FROSTED-FUSION-COMPLETION.md) ·
 [Entwicklungsbericht Fusion 1.1](docs/FROSTED-FUSION-1.1.md) ·
 [Historischer Stand Fusion 1](docs/FROSTED-FUSION-1.md) ·

@@ -51,6 +51,7 @@ pub struct AlbumDetailPage {
     cover: gtk::Picture,
     title: gtk::Label,
     artist_box: gtk::Box,
+    sticky_artist: Option<gtk::Label>,
     meta: gtk::Label,
     album_info: gtk::Box,
     actions: DetailActions,
@@ -119,11 +120,8 @@ impl AlbumDetailPage {
             client.clone(),
             controls.clone(),
             ui_event_sender.clone(),
-            vec![
-                title.clone().upcast(),
-                artist_box.clone().upcast(),
-                meta.clone().upcast(),
-            ],
+            &title,
+            vec![artist_box.clone().upcast(), meta.clone().upcast()],
             vec![play_button, info_button.clone()],
             DetailType::Album(album_id.clone()),
         );
@@ -144,16 +142,12 @@ impl AlbumDetailPage {
             }
         });
 
-        let cover = header.cover;
-        let stack = scaffold.stack;
-        let tracks_list = scaffold.tracks_list;
-
         let toolbar = adw::ToolbarView::new();
         let nav_bar = super::header::detail_bar(&toolbar);
         toolbar.add_css_class("bare-detail-toolbar");
         toolbar.add_top_bar(&nav_bar);
-        toolbar.set_content(Some(&stack));
-        super::frosted::underlay_toolbar(&toolbar, &stack, true);
+        let sticky_artist = header.sticky.subtitle.clone();
+        scaffold.edge_toolbar(&toolbar, header.sticky);
 
         let page = adw::NavigationPage::builder()
             .title("Album")
@@ -168,13 +162,14 @@ impl AlbumDetailPage {
             content: scaffold.content,
             album_id,
             song_query: None,
-            stack,
-            cover,
+            stack: scaffold.stack,
+            cover: header.cover,
             title,
             artist_box,
+            sticky_artist,
             meta,
             album_info,
-            tracks_list,
+            tracks_list: scaffold.tracks_list,
             load: DetailLoad::default(),
             track_rows: Rc::new(RefCell::new(HashMap::new())),
             current_selected_id: Rc::new(RefCell::new(None)),
@@ -198,6 +193,9 @@ impl AlbumDetailPage {
         );
         self.artist_box
             .append(&gtk::Label::new(Some("Northern Lights")));
+        if let Some(artist) = &self.sticky_artist {
+            artist.set_label("Northern Lights");
+        }
         self.meta.set_label("2026 · 48 min · Hi-res");
         self.cover.set_paintable(Some(artwork));
         self.stack.set_visible_child_name("content");
@@ -225,6 +223,7 @@ impl AlbumDetailPage {
         let cover = self.cover.clone();
         let title = self.title.clone();
         let artist_box = self.artist_box.clone();
+        let sticky_artist = self.sticky_artist.clone();
         let meta = self.meta.clone();
         let album_info = self.album_info.clone();
         let tracks_list = self.tracks_list.clone();
@@ -273,6 +272,9 @@ impl AlbumDetailPage {
                     });
 
                     artist_box.append(&button);
+                    if let Some(artist) = &sticky_artist {
+                        artist.set_label(&album.artist.name);
+                    }
 
                     let year_string = album.release_year.map_or_default(|year| year.to_string());
 

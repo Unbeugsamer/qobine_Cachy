@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht · Frosted Fusion · ganzheitliche Fertigstellung
 
+- Kompakter mitlaufender Kopf für Album-, Künstler- und Playlistdetails
+  mit identischer Scrollposition beim Wechsel der Darstellung.
 - Gemeinsame Leseflächen, Zustände und Glaswerte für Discover,
   Bibliothek, Suche, Detailseiten und Dialoge.
 - Größere Reihenpfeile und proportionale Playlistbanner mit gemeinsamer

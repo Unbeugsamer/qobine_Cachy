@@ -401,10 +401,11 @@ pub(in crate::ui::app_shell::resize_test) fn exercise_fusion(
     save("fusion-favorites");
     check_pinned_search(window, navigation, shell, &save);
     check_fusion_stage(window, appearance, shell, player, &save);
+    detail_views(window, navigation, appearance, shell, &tracks, &|name| {
+        save(&name.replace("frosted-", "fusion-"));
+    });
     if std::env::var_os("QOBINE_UI_CAPTURE").is_some() {
-        review_pages(
-            window, navigation, appearance, shell, &tracks, &playlists, &save,
-        );
+        review_pages(window, shell, &playlists, &save);
     }
     for (id, css) in [
         (CLASSIC_ID, "plasma-style"),
@@ -502,6 +503,37 @@ fn check_fusion_stage(
     assert_eq!(layer.paintable(), original);
     set_fixture_rotation(appearance, None);
 
+    for (sample, angle, rgba) in [
+        ("light", 25, [228, 216, 205, 255]),
+        ("dark", 135, [26, 34, 48, 255]),
+        ("saturated", 295, [238, 35, 91, 255]),
+    ] {
+        let artwork = gdk::MemoryTexture::new(
+            32,
+            32,
+            gdk::MemoryFormat::R8g8b8a8,
+            &glib::Bytes::from_owned(rgba.repeat(32 * 32)),
+            32 * 4,
+        );
+        let previous = layer.paintable();
+        set_fixture_cover(player, &artwork);
+        wait_for("new Fusion artwork is derived", || {
+            layer.paintable() != previous
+        });
+        let derived = layer.paintable().and_downcast::<gdk::Texture>().unwrap();
+        let (rgba, stride) = rgba_pixels(&derived);
+        let alpha = |x: usize, y: usize| rgba[y * stride + x * 4 + 3];
+        assert!(alpha(90, 8).abs_diff(alpha(90, 424)) <= 2);
+        assert!(alpha(90, 210) > alpha(470, 210) && alpha(740, 210) < 24);
+        set_fixture_background_angle(appearance, angle);
+        wait_for_window_paint(window);
+        assert_eq!(layer.paintable().as_ref(), Some(derived.upcast_ref()));
+        save(&format!("fusion-stage-{sample}"));
+    }
+    set_fixture_background_angle(appearance, 90);
+    set_fixture_cover(player, &fixture_art(0));
+    wait_for_window_paint(window);
+
     stage_key(window, gdk::Key::Tab);
     let queue = widgets_with_class(window, "stage-queue-toggle")
         .remove(0)
@@ -546,10 +578,7 @@ fn check_fusion_stage(
 
 fn review_pages(
     window: &adw::ApplicationWindow,
-    navigation: &adw::NavigationView,
-    appearance: &Appearance,
     shell: &AppShell,
-    tracks: &Tracklist,
     playlists: &[PlaylistSimple],
     save: &impl Fn(&str),
 ) {
@@ -590,11 +619,221 @@ fn review_pages(
         wait_for_window_paint(window);
         save(shot);
     }
-    detail_views(window, navigation, appearance, shell, tracks, &|name| {
-        save(&name.replace("frosted-", "fusion-"));
-    });
     check_preferences(window, shell, &|name| {
         save(&name.replace("frosted-", "fusion-"))
+    });
+}
+
+pub(super) fn check_sticky_detail(
+    window: &adw::ApplicationWindow,
+    navigation: &adw::NavigationView,
+    appearance: &Appearance,
+    page: &adw::NavigationPage,
+    list: &gtk4::ListBox,
+    controls: &Controls,
+    save: &impl Fn(&str),
+) {
+    use controls_module::controls::ControlCommand;
+
+    let kind = page.title().to_ascii_lowercase();
+    let scroller = list
+        .ancestor(gtk4::ScrolledWindow::static_type())
+        .and_downcast::<gtk4::ScrolledWindow>()
+        .unwrap();
+    let scroll = scroller.vadjustment();
+    resize_fixture(window, 1536, 864);
+    scroll.set_value(scroll.lower());
+    wait_for_window_paint(window);
+    let descendants = || super::descendants(page.upcast_ref());
+    let widget = |class| {
+        descendants()
+            .into_iter()
+            .find(|widget| widget.has_css_class(class))
+            .unwrap_or_else(|| panic!("missing mapped {kind} widget {class}"))
+    };
+    let hero = widget("design-detail-hero");
+    let full_title = descendants()
+        .into_iter()
+        .find(|widget| widget.has_css_class("title-1"))
+        .and_downcast::<gtk4::Label>()
+        .unwrap();
+
+    assert!(hero.is_mapped());
+    assert!(
+        descendants()
+            .iter()
+            .all(|widget| !widget.has_css_class("fusion-detail-sticky"))
+    );
+    if kind == "playlist" {
+        let entry = descendants()
+            .into_iter()
+            .find(|widget| widget.is::<gtk4::SearchEntry>())
+            .and_downcast::<gtk4::SearchEntry>()
+            .unwrap();
+        assert!(entry.grab_focus());
+        entry.set_text("Harbor");
+        wait_for("playlist filter applies", || {
+            !list.row_at_index(4).unwrap().is_visible()
+        });
+    }
+    wait_for_window_paint(window);
+    save(&format!("fusion-{kind}-expanded"));
+
+    let maximum = scroll.upper() - scroll.page_size();
+    let target = maximum.min(420.0);
+    let upper = scroll.upper();
+    scroll.set_value(target);
+    wait_for("Fusion compact detail heading", || {
+        descendants()
+            .iter()
+            .any(|widget| widget.has_css_class("fusion-detail-sticky"))
+    });
+    let bar = widget("fusion-detail-sticky");
+    let title = widget("sticky-detail-title")
+        .downcast::<gtk4::Label>()
+        .unwrap();
+    wait_for_window_paint(window);
+    assert!((scroll.value() - target).abs() <= 1.0);
+    assert!((scroll.upper() - upper).abs() <= 1.0);
+    assert!(!hero.is_mapped());
+    assert_eq!(title.label(), full_title.label());
+    assert_eq!(title.tooltip_text().as_deref(), Some(title.text().as_str()));
+    if kind == "album" {
+        assert_eq!(
+            widget("sticky-detail-artist")
+                .downcast::<gtk4::Label>()
+                .unwrap()
+                .label(),
+            "Northern Lights"
+        );
+    }
+    let bar_bounds = bar.compute_bounds(window).unwrap();
+    let global_bounds = widgets_with_class(window, "fusion-command-bar")
+        .remove(0)
+        .compute_bounds(window)
+        .unwrap();
+    assert!(
+        bar_bounds.y() >= global_bounds.bottom_left().y() - 1.0,
+        "{kind}: {bar_bounds:?} over {global_bounds:?}"
+    );
+    if kind == "playlist" {
+        let entry = descendants()
+            .into_iter()
+            .find(|widget| widget.is::<gtk4::SearchEntry>())
+            .and_downcast::<gtk4::SearchEntry>()
+            .unwrap();
+        assert_eq!(entry.text(), "Harbor");
+        assert!(
+            gtk4::prelude::GtkWindowExt::focus(window)
+                .is_some_and(|focus| focus.is_ancestor(&entry) || focus == entry)
+        );
+        assert!(entry.compute_bounds(window).unwrap().bottom_left().y() <= bar_bounds.y());
+    }
+    save(&format!("fusion-{kind}-scrolled"));
+
+    let play = super::descendants(&bar)
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk4::Button>().ok())
+        .find(|button| button.label().as_deref() == Some("Play"))
+        .unwrap();
+    assert!(play.grab_focus());
+    let mut commands = controls.subscribe();
+    play.emit_clicked();
+    let command = commands.try_recv().unwrap();
+    assert!(match kind.as_str() {
+        "album" => matches!(command, ControlCommand::Album { index: 0, .. }),
+        "artist" => matches!(command, ControlCommand::ArtistTopTracks { index: 0, .. }),
+        _ => matches!(command, ControlCommand::Playlist { index: 0, .. }),
+    });
+
+    if kind == "album" {
+        let return_page = adw::NavigationPage::new(&gtk4::Label::new(Some("Fixture")), "Fixture");
+        navigation.push(&return_page);
+        wait_for("secondary page covers compact detail", || !bar.is_mapped());
+        navigation.pop();
+        wait_for("return to compact detail", || bar.is_mapped());
+        assert!((scroll.value() - target).abs() <= 1.0);
+    }
+    scroll.set_value(scroll.upper() - scroll.page_size());
+    wait_for_window_paint(window);
+    let last = super::descendants(list.upcast_ref())
+        .into_iter()
+        .rev()
+        .filter_map(|widget| widget.downcast::<gtk4::ListBoxRow>().ok())
+        .find(WidgetExt::is_visible)
+        .unwrap();
+    let bottom = widgets_with_class(window, "player-bar")
+        .remove(0)
+        .compute_bounds(window)
+        .unwrap()
+        .y();
+    assert!(last.compute_bounds(window).unwrap().bottom_left().y() <= bottom + 1.0);
+
+    if kind == "playlist" {
+        set_fixture_layout(
+            appearance,
+            FUSION_ID,
+            NavigationMode::Compact,
+            PlayerSize::Compact,
+            false,
+        );
+        resize_fixture(window, 640, 500);
+        let long = "Sea Glass Sessions from the North Sea Coast and Beyond the Highland Harbors";
+        full_title.set_label(long);
+        scroll.set_value(scroll.lower());
+        wait_for_window_paint(window);
+        let end = scroll.upper() - scroll.page_size();
+        record_motion_steps(window, "fusion-detail-scroll", |step| {
+            let fraction = 1.0 - (f64::from(step) / 6.0 - 1.0).abs();
+            scroll.set_value(scroll.lower() + end * fraction);
+            wait_for_window_paint(window);
+        });
+        scroll.set_value(end);
+        wait_for("compact heading at 640 pixels", || {
+            is_mapped_in(&bar, window)
+        });
+        assert_eq!(title.label(), long);
+        for control in bar
+            .observe_children()
+            .into_iter()
+            .flatten()
+            .filter_map(|object| object.downcast::<gtk4::Widget>().ok())
+        {
+            assert_mapped_in(&control, window);
+        }
+        save("fusion-playlist-sticky-640");
+        set_fixture_layout(
+            appearance,
+            FUSION_ID,
+            NavigationMode::Compact,
+            PlayerSize::Standard,
+            false,
+        );
+        set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Off);
+        set_fixture_material(appearance, 48, Motion::Off);
+        scroll.set_value(scroll.upper() - scroll.page_size());
+        wait_for("opaque compact heading", || is_mapped_in(&bar, window));
+        set_fixture_layout(
+            appearance,
+            FROSTED_ID,
+            NavigationMode::Standard,
+            PlayerSize::Standard,
+            false,
+        );
+        wait_for("original Frosted detail layout", || !bar.is_mapped());
+        set_fixture_layout(
+            appearance,
+            FUSION_ID,
+            NavigationMode::Standard,
+            PlayerSize::Standard,
+            false,
+        );
+        set_fixture_colors(appearance, ColorMode::Dark, EffectStrength::Strong);
+        set_fixture_material(appearance, 48, Motion::Normal);
+    }
+    scroll.set_value(scroll.lower());
+    wait_for("expanded detail restores", || {
+        hero.is_mapped() && !bar.is_mapped()
     });
 }
 

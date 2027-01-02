@@ -109,6 +109,7 @@ impl PlaylistDetailPage {
         let delete_button = gtk::Button::builder()
             .label("Delete")
             .icon_name("user-trash-symbolic")
+            .tooltip_text("Delete playlist")
             .css_classes(vec!["destructive-action", "pill"])
             .visible(false)
             .build();
@@ -172,11 +173,8 @@ impl PlaylistDetailPage {
             client.clone(),
             controls.clone(),
             ui_event_sender.clone(),
-            vec![
-                title.clone().upcast(),
-                owner.clone().upcast(),
-                meta.clone().upcast(),
-            ],
+            &title,
+            vec![owner.clone().upcast(), meta.clone().upcast()],
             vec![
                 play_button.upcast(),
                 shuffle_button.upcast(),
@@ -192,21 +190,16 @@ impl PlaylistDetailPage {
             }
         });
 
-        let cover = header.cover;
-        let stack = scaffold.stack;
-        let tracks_list = scaffold.tracks_list;
-
         let toolbar = adw::ToolbarView::new();
         let nav_bar = super::header::detail_bar(&toolbar);
         let header_surface = super::header::surface(&nav_bar);
         header_surface.add_css_class("detail-header-surface");
         super::header::ScrollHeader::new(&header_surface).follow(&scaffold.scroller);
         toolbar.add_top_bar(&header_surface);
-        toolbar.set_content(Some(&stack));
-        super::frosted::underlay_toolbar(&toolbar, &stack, true);
+        scaffold.edge_toolbar(&toolbar, header.sticky);
         let tracks = Rc::default();
         let (filter_entry, filter_actions) =
-            playlist_filter(&header_surface, &tracks_list, &tracks);
+            playlist_filter(&header_surface, &scaffold.tracks_list, &tracks);
 
         let page = adw::NavigationPage::builder()
             .title("Playlist")
@@ -221,12 +214,12 @@ impl PlaylistDetailPage {
             controls,
             tracklist_receiver,
             playlist_id,
-            stack,
-            cover,
+            stack: scaffold.stack,
+            cover: header.cover,
             title,
             meta,
             actions: header.actions,
-            tracks_list,
+            tracks_list: scaffold.tracks_list,
             filter_entry,
             load: DetailLoad::default(),
             current_selected_index: Rc::new(RefCell::new(None)),
@@ -244,6 +237,11 @@ impl PlaylistDetailPage {
         self.meta.set_label("12 tracks · 48 min");
         self.cover.set_paintable(Some(artwork));
         self.stack.set_visible_child_name("content");
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fixture_tracks(&self, tracks: Vec<Track>) {
+        self.tracks.replace(tracks);
     }
 
     pub(crate) fn load_playlist(&self) {
@@ -398,9 +396,7 @@ fn playlist_filter(
         .build();
     super::use_filter_icon(&entry);
     entry.update_property(&[gtk::accessible::Property::Label("Filter playlist tracks")]);
-    let title = super::header::section_title("Playlist");
     let tools = gtk::Box::new(gtk::Orientation::Horizontal, 14);
-    tools.append(&title);
     tools.append(&entry);
     let row = adw::Clamp::builder()
         .maximum_size(560)
@@ -421,7 +417,6 @@ fn playlist_filter(
             entry,
             move |window| {
                 let fusion = window.has_css_class("fusion-style");
-                title.set_visible(fusion);
                 entry.set_hexpand(!fusion);
                 entry.set_max_width_chars(if fusion { 32 } else { 40 });
                 row.set_maximum_size(if fusion { 1180 } else { 560 });

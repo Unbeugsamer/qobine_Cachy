@@ -88,7 +88,8 @@ impl ArtistDetailPage {
             client.clone(),
             controls.clone(),
             ui_event_sender.clone(),
-            vec![name.clone().upcast()],
+            &name,
+            Vec::new(),
             vec![play_button],
             DetailType::Artist(artist_id),
         );
@@ -100,9 +101,12 @@ impl ArtistDetailPage {
             }
         });
 
-        let cover = header.cover;
-        let stack = scaffold.stack;
-        let content = scaffold.content;
+        let toolbar = adw::ToolbarView::new();
+        let nav_bar = super::header::detail_bar(&toolbar);
+        toolbar.add_css_class("bare-detail-toolbar");
+        toolbar.add_top_bar(&nav_bar);
+        scaffold.edge_toolbar(&toolbar, header.sticky);
+
         let top_tracks = TopTracks::new(
             scaffold.tracks_list,
             scaffold.tracks_section,
@@ -110,13 +114,6 @@ impl ArtistDetailPage {
             client.clone(),
             ui_event_sender,
         );
-
-        let toolbar = adw::ToolbarView::new();
-        let nav_bar = super::header::detail_bar(&toolbar);
-        toolbar.add_css_class("bare-detail-toolbar");
-        toolbar.add_top_bar(&nav_bar);
-        toolbar.set_content(Some(&stack));
-        super::frosted::underlay_toolbar(&toolbar, &stack, true);
 
         let page = adw::NavigationPage::builder()
             .title("Artist")
@@ -128,11 +125,11 @@ impl ArtistDetailPage {
             client,
             tracklist_receiver,
             artist_id,
-            stack,
+            stack: scaffold.stack,
             on_open_album,
             on_open_artist,
-            content,
-            cover,
+            content: scaffold.content,
+            cover: header.cover,
             name,
             actions: header.actions,
             top_tracks,

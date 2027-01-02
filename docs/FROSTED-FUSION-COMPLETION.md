@@ -156,3 +156,46 @@ GNOME-50-SDK.
 - [Erfolgreicher CI-Lauf für x86_64 und aarch64](https://github.com/Unbeugsamer/qobine_Cachy/actions/runs/53171429458)
 - [Installierbares x86_64-Test-Flatpak](https://github.com/Unbeugsamer/qobine_Cachy/actions/runs/53171429458/artifacts/18413783695)
 - [Aufnahmen aus der installierten Testlaufzeit](https://github.com/Unbeugsamer/qobine_Cachy/actions/runs/53171429458/artifacts/18414632554)
+
+## Abschlusskandidat mit angeheftetem Detailkopf
+
+Die Praxisaufnahme vom 1. Januar um 23:58 zeigt den bisherigen
+großen Kopf und den Verlust der Identität beim Scrollen durch
+Titel und Diskografien. Die zweite Nutzerskizze zeigt die gewünschte
+Reihenfolge der Elemente im kompakten Kopf. In Fusion teilen sich
+Album, Künstler und Playlist jetzt denselben nativen Detailkopf.
+Der große Kopf bleibt am Anfang der Ansicht. Beim Scrollen erscheint
+kleines Bild, Name und Aktionsgruppe in einer begrenzten Glasleiste.
+Der kompakte Albumkopf zeigt auch den Interpreten. Die Playlist-Suche
+bleibt als eigene Werkzeugzeile mit demselben Textfeld und Fokus
+oberhalb des kompakten Kopfs erreichbar.
+
+Die Scrollfläche behält den Platz des großen Kopfs. Die fixierte
+Leiste liegt darüber und ändert den Bereich der Scrollpositionen
+beim Umschalten nicht. Die Schwellen für das Ein- und Ausblenden
+liegen acht logische Pixel auseinander. Das GTK-Stack blendet den
+großen Kopf einschließlich seiner Fokusziele aus. Wiedergabe und
+Favorit verwenden die vorhandenen Aktionen. Das kompakte Menü
+übernimmt auch Zusatzaktionen wie Albuminformationen und Shuffle.
+Das Menü wird beim Öffnen erzeugt. Das kleine Bild verwendet die
+vorhandene Textur. Der Kopf hat keinen eigenen Animationstimer.
+
+Die gemeinsame Detailseite bleibt für Daten, Navigation und Aktionen
+zuständig. `detail_page/sticky.rs` bindet diese an die kompakte
+Darstellung. Andere Designs können einen eigenen Presenter verwenden.
+Der reguläre Player bleibt an seinen Toolbar-Slot und Now Playing an
+seine gesonderte native Komposition gebunden. Die Playerlogik bleibt
+von der Anordnung des Detailkopfs unabhängig.
+
+Im gerenderten Vergleich behalten alle drei Seiten ihre Cover- und
+Titelidentität. Die Playlist-Aufnahmen zeigen den aktiven Filter mit
+dem synthetischen Begriff `Harbor`. Bei 640 × 500 kürzt der kompakte
+Kopf einen langen Namen und hält Cover, Play, Favorit und Menü im
+Fenster. Die Titel werden vollständig im Tooltip angeboten.
+
+Auf der Bühne wurden helle, dunkle und gesättigte Testcover mit
+25°, 135° und 295° aufgenommen. In diesen Aufnahmen war kein
+künstlicher Lichtkern sichtbar. Die Pixelprobe bestätigt den
+seitlichen Alpha-Verlauf und die Wiederverwendung der Coverableitung
+beim Winkelwechsel. Die Bühnenimplementierung verwendet weiterhin
+die Korrektur des vorherigen Stands.

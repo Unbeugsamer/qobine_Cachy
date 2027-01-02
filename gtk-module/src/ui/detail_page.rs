@@ -18,10 +18,13 @@ use player_module::{AppResult, client::StreamClient};
 
 use crate::{UiEvent, UiEventSender};
 
+mod sticky;
+
 pub(super) struct DetailHeaderParts {
     pub header_section: gtk::Box,
     pub cover: gtk::Picture,
     pub(super) actions: DetailActions,
+    pub sticky: sticky::DetailHeading,
 }
 
 /// Owned by the detail page while it belongs to the navigation stack.
@@ -112,6 +115,7 @@ pub(super) fn build_detail_header(
     client: Arc<StreamClient>,
     controls: Controls,
     ui_event_sender: UiEventSender,
+    title: &gtk::Label,
     text_rows: Vec<gtk::Widget>,
     buttons: Vec<gtk::Button>,
     favorite_button_type: DetailType,
@@ -163,6 +167,7 @@ pub(super) fn build_detail_header(
         .css_classes(["detail-kind"])
         .build();
     header_text.append(&kicker);
+    header_text.append(title);
     for row in &text_rows {
         header_text.append(row);
     }
@@ -173,8 +178,8 @@ pub(super) fn build_detail_header(
         .line_spacing(6)
         .build();
 
-    for button in buttons {
-        button_box.append(&button);
+    for button in &buttons {
+        button_box.append(button);
     }
     let (favorite_button, is_favorite) = new_favorite_button(
         client.clone(),
@@ -324,18 +329,16 @@ pub(super) fn build_detail_header(
     header_section.append(&cover_column);
     header_section.append(&header_text);
     super::frosted::tint_detail(&header_section, &cover);
-    for row in &text_rows {
-        if row.has_css_class("title-1")
-            && let Some(title) = row.downcast_ref::<gtk::Label>()
-        {
-            title.connect_label_notify(|title| {
-                if title.tooltip_text().is_some() {
-                    title.set_tooltip_text(Some(title.text().as_str()));
-                }
-            });
+    title.connect_label_notify(|title| {
+        if title.tooltip_text().is_some() {
+            title.set_tooltip_text(Some(title.text().as_str()));
         }
-    }
+    });
     let section = header_section.downgrade();
+    let rows = [title.clone().upcast()]
+        .into_iter()
+        .chain(text_rows)
+        .collect::<Vec<_>>();
     super::frosted::observe_window(&header_section, move |window| {
         let floating = window.has_css_class("editorial-layout");
         let fusion = window.has_css_class("fusion-style");
@@ -357,7 +360,7 @@ pub(super) fn build_detail_header(
                 12
             });
         }
-        for row in &text_rows {
+        for row in &rows {
             if let Some(label) = row.downcast_ref::<gtk::Label>() {
                 label.set_xalign(if floating { 0.0 } else { 0.5 });
                 if label.has_css_class("title-1") {
@@ -383,9 +386,19 @@ pub(super) fn build_detail_header(
         }
     });
 
+    let sticky = sticky::DetailHeading::new(
+        title,
+        &cover,
+        &favorite_button_type,
+        &buttons,
+        &favorite_button,
+        &actions_button,
+        (&menu, &action_group),
+    );
     DetailHeaderParts {
         header_section,
         cover,
+        sticky,
         actions: DetailActions {
             playlist_menu: playlist_section,
             favorite_button,
@@ -401,10 +414,11 @@ pub struct DetailScaffoldParts {
     pub content: gtk::Box,
     pub tracks_list: gtk::ListBox,
     pub tracks_section: gtk::Box,
+    hero_slot: gtk::Stack,
 }
 
 pub fn build_detail_scaffold(
-    header_section: &impl IsA<gtk::Widget>,
+    header_section: &gtk::Box,
     album_info: Option<&gtk::Box>,
     tracks_heading: Option<&str>,
     on_track_activated: impl Fn(usize) + 'static,
@@ -447,7 +461,17 @@ pub fn build_detail_scaffold(
         .valign(gtk::Align::Start)
         .build();
 
-    content.append(header_section);
+    let hero_slot = gtk::Stack::builder()
+        .vhomogeneous(true)
+        .hhomogeneous(true)
+        .build();
+    hero_slot.add_named(header_section, Some("expanded"));
+    hero_slot.add_named(
+        &gtk::Box::new(gtk::Orientation::Horizontal, 0),
+        Some("compact"),
+    );
+    hero_slot.set_visible_child_name("expanded");
+    content.append(&hero_slot);
     let tracks_title = gtk::Label::builder()
         .label(tracks_heading.unwrap_or("Tracks"))
         .xalign(0.0)
@@ -565,6 +589,15 @@ pub fn build_detail_scaffold(
         content,
         tracks_list,
         tracks_section: tracks,
+        hero_slot,
+    }
+}
+
+impl DetailScaffoldParts {
+    pub(super) fn edge_toolbar(&self, toolbar: &adw::ToolbarView, heading: sticky::DetailHeading) {
+        let overlay = heading.follow(&self.stack, &self.hero_slot, &self.scroller);
+        toolbar.set_content(Some(&overlay));
+        super::frosted::underlay_toolbar(toolbar, &overlay, true);
     }
 }
 

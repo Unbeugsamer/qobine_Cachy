@@ -2205,15 +2205,21 @@ fn paint_track_rows(window: &adw::ApplicationWindow) {
         .unwrap();
     list.vadjustment().set_value(list.vadjustment().lower());
     pump_for(Duration::from_millis(100));
-    for (index, artwork) in widgets_with_class(window, "track-list-cover")
-        .iter()
+    paint_track_covers(&list);
+}
+
+fn paint_track_covers(list: &impl IsA<gtk4::Widget>) {
+    let artwork = (0..8).map(fixture_art).collect::<Vec<_>>();
+    for (index, frame) in descendants(list.upcast_ref())
+        .into_iter()
+        .filter(|widget| widget.has_css_class("track-list-cover"))
         .enumerate()
     {
-        artwork
+        frame
             .last_child()
             .and_downcast::<gtk4::Picture>()
             .unwrap()
-            .set_paintable(Some(&fixture_art(index)));
+            .set_paintable(Some(&artwork[index % artwork.len()]));
     }
 }
 
@@ -2907,7 +2913,22 @@ fn detail_views(
                 save,
             );
         } else {
-            for (index, mut track) in fixture_tracks().into_iter().take(6).enumerate() {
+            let mut rows = fixture_tracks();
+            if name == "playlist" && window.has_css_class("fusion-style") {
+                rows = (0..5)
+                    .flat_map(|group| {
+                        rows.iter().cloned().map(move |mut track| {
+                            track.id += group * 100;
+                            track.title = format!("{} · {}", track.title, group + 1);
+                            track
+                        })
+                    })
+                    .collect();
+                playlist.fixture_tracks(rows.clone());
+            } else {
+                rows.truncate(6);
+            }
+            for (index, mut track) in rows.into_iter().enumerate() {
                 track.number = u32::try_from(index + 1).unwrap();
                 list.append(&crate::ui::build_track_row(
                     &track,
@@ -2971,16 +2992,43 @@ fn detail_views(
             resize_fixture(window, 1120, 710);
 
             use crate::ui::album_detail_page::{mark_matching_track, reveal_matching_track};
-            for _ in 0..28 {
-                let row = gtk4::ListBoxRow::new();
-                row.set_child(Some(&gtk4::Label::new(Some("Interlude"))));
-                row.set_height_request(40);
-                assert!(!mark_matching_track(&row, "Interlude", Some("solstice")));
+            let songs = fixture_tracks();
+            let make_row = |track: &Track| {
+                if fusion {
+                    crate::ui::build_track_row(
+                        track,
+                        false,
+                        true,
+                        false,
+                        controls.clone(),
+                        shell.client.clone(),
+                        events_tx.clone(),
+                        &Default::default(),
+                        &crate::ui::playlist_submenu(&[]),
+                    )
+                } else {
+                    let row = gtk4::ListBoxRow::new();
+                    row.set_child(Some(&gtk4::Label::new(Some(&track.title))));
+                    row.set_height_request(40);
+                    row
+                }
+            };
+            for index in 0..28 {
+                let mut track = songs[index % songs.len()].clone();
+                track.number = u32::try_from(index + 7).unwrap();
+                track.id += track.number * 100;
+                let row = make_row(&track);
+                assert!(!mark_matching_track(&row, &track.title, Some("solstice")));
                 list.append(&row);
             }
-            let hit = gtk4::ListBoxRow::new();
-            hit.set_child(Some(&gtk4::Label::new(Some("Solstice Signal"))));
-            hit.set_height_request(40);
+            let hit = make_row(&Track {
+                id: 9300,
+                number: 35,
+                title: "Solstice Signal".into(),
+                available: true,
+                duration_seconds: 236,
+                ..Default::default()
+            });
             assert!(mark_matching_track(
                 &hit,
                 "Solstice Signal",
@@ -3053,6 +3101,36 @@ fn detail_views(
                 navigation.visible_page().as_ref() == Some(page)
             });
             pump_for(Duration::from_millis(350));
+        }
+        if window.has_css_class("fusion-style") {
+            if name == "artist" {
+                widgets_with_class(window, "artist-top-tracks-more")
+                    .remove(0)
+                    .downcast::<gtk4::Button>()
+                    .unwrap()
+                    .emit_clicked();
+            }
+            if name == "playlist" {
+                let viewport = list
+                    .ancestor(gtk4::Viewport::static_type())
+                    .and_downcast::<gtk4::Viewport>()
+                    .unwrap();
+                let scroll = viewport.vadjustment().unwrap();
+                scroll.set_value(scroll.lower());
+                wait_for_window_paint(window);
+                descendants(metadata)
+                    .into_iter()
+                    .find(|widget| widget.has_css_class("title-1"))
+                    .and_downcast::<gtk4::Label>()
+                    .unwrap()
+                    .set_label("Sea Glass Sessions");
+            }
+            if std::env::var_os("QOBINE_UI_CAPTURE").is_some() {
+                paint_track_covers(&list);
+            }
+            fusion::check_sticky_detail(
+                window, navigation, appearance, page, &list, &controls, save,
+            );
         }
         let back = widgets_with_class(window, "editorial-back")
             .remove(0)

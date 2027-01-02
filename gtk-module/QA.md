@@ -689,3 +689,16 @@ aus. Für visuelle Prüfungen lässt sich beim manuellen Start zusätzlich
 - Die installierte Testlaufzeit mit denselben synthetischen Inhalten
   wie Frosted, Fusion 1.1 und dem HTML-Prototyp vergleichen.
   [Abschlussbericht](../docs/FROSTED-FUSION-COMPLETION.md)
+
+### Frosted Fusion · angehefteter Detailkopf
+
+- Album, Künstler und Playlist im großen Kopf öffnen. Am Übergang vor und
+  zurück scrollen. Nur eine Darstellung und ihre Fokusziele sollen sichtbar
+  sein. Den letzten Titel vollständig über den Player scrollen.
+- Weiter unten eine weitere Seite öffnen und zurückkehren. Scrollposition
+  und kompakter Kopf sollen erhalten bleiben. Play, Favorit und Menü mit
+  der Tastatur erreichen. Bei Playlist die lokale Suche fokussieren und
+  beim Scrollen Text, Filterwirkung und Tastaturfokus prüfen.
+- Die Prüfung bei 1536 × 864 und 640 × 500 logischen Pixeln mit unabhängig
+  gewählter Navigation und Playergröße durchführen. Lange Namen, fehlende
+  Bilder, Glass Off und reduzierte Bewegung berücksichtigen.

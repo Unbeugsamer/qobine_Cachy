@@ -291,15 +291,15 @@ jobs:
           done
           test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
           phase='rendering the GTK fixture in the installed app runtime'
-          views=(frosted-selection-1280 frosted-fusion-selection-640
-            frosted-fusion-selection-1280 fusion-home fusion-for-you fusion-compact
-            fusion-favorites fusion-artists fusion-playlists fusion-queue fusion-search
-            fusion-album-detail fusion-playlist-detail fusion-preferences
-            fusion-stage fusion-stage-queue fusion-stage-minimum)
+          views=(frosted-fusion-selection-1280 fusion-home fusion-for-you
+            fusion-favorites fusion-preferences fusion-stage fusion-stage-queue
+            fusion-album-expanded fusion-album-scrolled fusion-artist-expanded
+            fusion-artist-scrolled fusion-playlist-expanded fusion-playlist-scrolled
+            fusion-playlist-sticky-640)
           capture_options=()
           if [[ "$CAPTURE_VISUALS" != false ]]; then
             mkdir -p "$output"
-            capture=$(IFS=,; echo "${views[*]}")
+            capture=$(IFS=,; echo "${views[*]},fusion-detail-scroll")
             capture_options=(--env=QOBINE_UI_CAPTURE="$capture" --env=QOBINE_UI_SCREENSHOTS="$output"
               --env=QOBINE_FUSION_WIDE=1)
           fi
@@ -317,6 +317,13 @@ jobs:
             for view in "${views[@]}"; do
               test -s "$output/$view.png"
             done
+            test -s "$output/motion/fusion-detail-scroll-12.png"
+            if command -v ffmpeg >/dev/null && ffmpeg -hide_banner -loglevel error \
+                -framerate 5 -i "$output/motion/fusion-detail-scroll-%02d.png" \
+                -vf 'pad=ceil(iw/2)*2:ceil(ih/2)*2' -an -c:v libx264 -pix_fmt yuv420p \
+                -movflags +faststart "$output/fusion-detail-scroll.mp4"; then
+              rm "$output"/motion/fusion-detail-scroll-*.png
+            fi
             echo "captured=true" >>"$GITHUB_OUTPUT"
           fi
 

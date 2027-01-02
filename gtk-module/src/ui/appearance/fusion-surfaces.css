@@ -181,6 +181,53 @@
     color-mix(in srgb, var(--detail-cover-tone, transparent) 17%, transparent), transparent 78%);
 }
 
+.fusion-style .fusion-detail-pinned {
+  margin-top: calc(4px + var(--fusion-command-inset, 0px));
+}
+
+.fusion-style .playlist-detail .fusion-detail-pinned {
+  margin-top: calc(4px + var(--glass-scroll-top, 0px));
+}
+
+.fusion-style .fusion-detail-sticky {
+  padding: 5px 10px 5px 6px;
+  border-radius: var(--frost-radius-surface);
+  background-color: var(--fusion-reading-sheet);
+  box-shadow: var(--fusion-material-edge);
+}
+
+.fusion-style.glass-on.native-glass .fusion-detail-sticky {
+  backdrop-filter: blur(var(--frost-blur-overlay));
+  background-color: color-mix(in srgb, var(--frost-base) 28%, var(--fusion-reading-sheet));
+}
+
+.fusion-style .fusion-detail-sticky .detail-thumbnail {
+  border-radius: var(--frost-radius-control);
+  background-color: var(--fusion-recess);
+}
+
+.fusion-style .fusion-detail-sticky .detail-thumbnail-portrait {
+  border-radius: 999px;
+}
+
+.fusion-style .fusion-detail-sticky .sticky-detail-title {
+  font-size: 1.28em;
+  font-weight: 740;
+  letter-spacing: -0.02em;
+}
+
+.fusion-style .fusion-detail-sticky .sticky-detail-artist {
+  color: var(--frost-muted);
+  font-size: 0.88em;
+}
+
+.fusion-style .fusion-detail-sticky button {
+  min-width: 24px;
+  min-height: 28px;
+  padding: 2px 8px;
+  border-radius: var(--frost-radius-control);
+}
+
 .fusion-style .album-facts {
   border: none;
   border-radius: var(--frost-radius-control);
