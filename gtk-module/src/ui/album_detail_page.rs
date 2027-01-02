@@ -122,7 +122,7 @@ impl AlbumDetailPage {
             ui_event_sender.clone(),
             &title,
             vec![artist_box.clone().upcast(), meta.clone().upcast()],
-            vec![play_button, info_button.clone()],
+            &[play_button, info_button.clone()],
             DetailType::Album(album_id.clone()),
         );
 

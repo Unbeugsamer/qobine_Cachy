@@ -745,6 +745,19 @@ pub(super) fn check_sticky_detail(
         "artist" => matches!(command, ControlCommand::ArtistTopTracks { index: 0, .. }),
         _ => matches!(command, ControlCommand::Playlist { index: 0, .. }),
     });
+    if kind == "playlist" {
+        let more = bar.last_child().and_downcast::<gtk4::MenuButton>().unwrap();
+        more.popup();
+        wait_for("compact playlist menu opens", || {
+            more.popover().is_some_and(|popover| popover.is_mapped())
+        });
+        WidgetExt::activate_action(&more, "detail.extra-1", None).unwrap();
+        assert!(matches!(
+            commands.try_recv().unwrap(),
+            ControlCommand::Playlist { shuffle: true, .. }
+        ));
+        more.popdown();
+    }
 
     if kind == "album" {
         let return_page = adw::NavigationPage::new(&gtk4::Label::new(Some("Fixture")), "Fixture");
@@ -756,7 +769,7 @@ pub(super) fn check_sticky_detail(
     }
     scroll.set_value(scroll.upper() - scroll.page_size());
     wait_for_window_paint(window);
-    let last = super::descendants(list.upcast_ref())
+    let last_row = super::descendants(list.upcast_ref())
         .into_iter()
         .rev()
         .filter_map(|widget| widget.downcast::<gtk4::ListBoxRow>().ok())
@@ -767,7 +780,7 @@ pub(super) fn check_sticky_detail(
         .compute_bounds(window)
         .unwrap()
         .y();
-    assert!(last.compute_bounds(window).unwrap().bottom_left().y() <= bottom + 1.0);
+    assert!(last_row.compute_bounds(window).unwrap().bottom_left().y() <= bottom + 1.0);
 
     if kind == "playlist" {
         set_fixture_layout(

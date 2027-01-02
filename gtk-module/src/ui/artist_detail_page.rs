@@ -90,7 +90,7 @@ impl ArtistDetailPage {
             ui_event_sender.clone(),
             &name,
             Vec::new(),
-            vec![play_button],
+            &[play_button],
             DetailType::Artist(artist_id),
         );
 

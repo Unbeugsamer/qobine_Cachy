@@ -175,7 +175,7 @@ impl PlaylistDetailPage {
             ui_event_sender.clone(),
             &title,
             vec![owner.clone().upcast(), meta.clone().upcast()],
-            vec![
+            &[
                 play_button.upcast(),
                 shuffle_button.upcast(),
                 delete_button.clone().upcast(),

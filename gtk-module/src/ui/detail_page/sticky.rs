@@ -214,7 +214,7 @@ impl DetailHeading {
                     .is_some_and(|root| root.has_css_class("fusion-style"));
                 // The hero slot keeps measuring its expanded child after the swap.
                 // Separate enter and exit thresholds avoid oscillation during layout.
-                let threshold = f64::from((hero.height() - 62).max(24));
+                let threshold = f64::from(hero.height().saturating_sub(62).max(24));
                 let offset = adjustment.value() - adjustment.lower();
                 let pin = fusion
                     && scroller.is_mapped()

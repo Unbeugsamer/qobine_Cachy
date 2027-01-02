@@ -117,7 +117,7 @@ pub(super) fn build_detail_header(
     ui_event_sender: UiEventSender,
     title: &gtk::Label,
     text_rows: Vec<gtk::Widget>,
-    buttons: Vec<gtk::Button>,
+    buttons: &[gtk::Button],
     favorite_button_type: DetailType,
 ) -> DetailHeaderParts {
     let cover = gtk::Picture::builder()
@@ -178,7 +178,7 @@ pub(super) fn build_detail_header(
         .line_spacing(6)
         .build();
 
-    for button in &buttons {
+    for button in buttons {
         button_box.append(button);
     }
     let (favorite_button, is_favorite) = new_favorite_button(
@@ -390,7 +390,7 @@ pub(super) fn build_detail_header(
         title,
         &cover,
         &favorite_button_type,
-        &buttons,
+        buttons,
         &favorite_button,
         &actions_button,
         (&menu, &action_group),
