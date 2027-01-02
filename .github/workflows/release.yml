@@ -1,15 +1,20 @@
-name: Create release, build and upload artifacts
+name: Publish an approved release
 
 permissions:
   contents: write
 
 on:
-  push:
-    tags:
-      - v*
+  workflow_dispatch:
+    inputs:
+      confirm_release:
+        description: Publish the approved version tag
+        required: true
+        type: boolean
+        default: false
 
 jobs:
   build-and-upload:
+    if: inputs.confirm_release && startsWith(github.ref, 'refs/tags/v')
     strategy:
       fail-fast: false
       matrix:
@@ -85,11 +90,12 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
 
   flatpak:
+    if: inputs.confirm_release && startsWith(github.ref, 'refs/tags/v')
     name: "Flatpak ${{ matrix.variant.arch }}"
     runs-on: ${{ matrix.variant.runner }}
 
     container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
       options: --privileged
 
     strategy:
@@ -103,13 +109,14 @@ jobs:
 
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
-          bundle: qobine-${{ matrix.variant.arch }}.flatpak
-          manifest-path: io.github.sofusa.qobine.json
+          bundle: qobine-plasma-${{ matrix.variant.arch }}.flatpak
+          manifest-path: io.github.unbeugsamer.QobinePlasma.json
           cache-key: flatpak-builder-${{ matrix.variant.arch }}-${{ github.sha }}
           arch: ${{ matrix.variant.arch }}
+          run-tests: true
 
       - name: Upload Flatpak
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
-          files: qobine-${{ matrix.variant.arch }}.flatpak
+          files: qobine-plasma-${{ matrix.variant.arch }}.flatpak

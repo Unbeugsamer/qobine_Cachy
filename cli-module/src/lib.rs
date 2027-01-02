@@ -81,36 +81,62 @@ pub struct DelayArgs {
     pub sample_rate_change_delay_ms: Option<u64>,
 }
 
-#[derive(Args, Debug)]
+#[derive(Args)]
 #[allow(clippy::struct_field_names)]
 pub struct DisconnectArgs {
     /// Disconnect device name
     #[clap(long)]
     disconnect_device_name: Option<String>,
 
-    /// Disconnect password
+    /// Disconnect v2 access key. Prefer --disconnect-password-file to keep it out of the command line.
     #[clap(long)]
     disconnect_password: Option<String>,
 
-    /// Disconnect server url
+    /// Read a Disconnect v2 access key from a private file.
+    #[clap(long, conflicts_with = "disconnect_password")]
+    disconnect_password_file: Option<std::path::PathBuf>,
+
+    /// HTTPS Disconnect server URL
     #[clap(long)]
     disconnect_server_url: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+impl std::fmt::Debug for DisconnectArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DisconnectArgs").finish_non_exhaustive()
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ParsedDisconnect {
     pub device_name: String,
     pub password: String,
     pub server_url: String,
 }
 
+impl std::fmt::Debug for ParsedDisconnect {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ParsedDisconnect").finish_non_exhaustive()
+    }
+}
+
 impl TryFrom<DisconnectArgs> for Option<ParsedDisconnect> {
     type Error = &'static str;
 
     fn try_from(args: DisconnectArgs) -> Result<Self, Self::Error> {
+        let password = if let Some(path) = args.disconnect_password_file {
+            use std::io::Read;
+            let mut contents = String::new();
+            std::fs::File::open(path)
+                .and_then(|file| file.take(256).read_to_string(&mut contents))
+                .map_err(|_| "Could not read the Disconnect access key file")?;
+            Some(contents)
+        } else {
+            args.disconnect_password
+        };
         match (
             args.disconnect_device_name,
-            args.disconnect_password,
+            password,
             args.disconnect_server_url,
         ) {
             (None, None, None) => Ok(None),
@@ -121,9 +147,7 @@ impl TryFrom<DisconnectArgs> for Option<ParsedDisconnect> {
                 server_url,
             })),
 
-            _ => Err(
-                "disconnect-device-name, disconnect-password and disconnect-server-url must all be provided",
-            ),
+            _ => Err("Disconnect requires a device name, v2 access key and HTTPS server URL"),
         }
     }
 }
@@ -279,8 +303,8 @@ pub fn spawn_clean_up_mut(
                             }
                         }
 
-                        Err(err) => {
-                            tracing::error!("Failed to clean up cache entries: {err:?}");
+                        Err(_) => {
+                            tracing::error!("Failed to clean up media cache entries");
                         }
                     }
                 }
@@ -352,4 +376,40 @@ pub struct SharedPlaybackDevice {
     pub name: String,
     pub active: bool,
     pub is_self: bool,
+}
+
+/// Limit console diagnostics to application targets with reviewed log messages.
+#[must_use]
+pub fn application_log_target(target: &str) -> bool {
+    let target = target.split("::").next().unwrap_or_default();
+    matches!(
+        target,
+        "cli_module"
+            | "connect_module"
+            | "disconnect_module"
+            | "gpio_module"
+            | "gtk_module"
+            | "mpris_module"
+            | "player_module"
+            | "qobine_connect"
+            | "qobine_plasma"
+            | "qobine_web"
+            | "qobuz_client"
+            | "shared_playback_module"
+            | "web_module"
+    )
+}
+
+#[cfg(test)]
+mod log_tests {
+    use super::application_log_target;
+
+    #[test]
+    fn external_targets_cannot_log_private_payloads() {
+        assert!(application_log_target("qobuz_client::client"));
+        assert!(application_log_target("qobine_plasma"));
+        assert!(!application_log_target("qobuz_connect::transport"));
+        assert!(!application_log_target("stream_download::http"));
+        assert!(!application_log_target("sqlx::query"));
+    }
 }

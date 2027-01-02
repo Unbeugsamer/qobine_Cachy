@@ -1,0 +1,308 @@
+/* Fusion roles used across native pages, menus and the playback stage. */
+.fusion-style {
+  --fusion-dialog: color-mix(in srgb, var(--frost-surface) 86%, var(--frost-base));
+  --fusion-recess: color-mix(in srgb, var(--frost-ink) 6%, transparent);
+  --fusion-focus: color-mix(in srgb, var(--accent-bg-color) 45%, var(--frost-ink));
+  --fusion-active: color-mix(in srgb, var(--accent-bg-color) 18%, transparent);
+  --fusion-selected: color-mix(in srgb, var(--accent-bg-color) 24%, transparent);
+  --fusion-soft-keyline: inset 0 0 0 1px var(--fusion-rule);
+  --fusion-material-edge: inset 0 1px var(--fusion-light-edge), var(--fusion-soft-keyline);
+  --fusion-reading-sheet: color-mix(in srgb, var(--frost-surface) 80%, var(--frost-base));
+  --fusion-primary-hover: color-mix(in srgb, var(--accent-bg-color) 86%, var(--accent-fg-color));
+  --fusion-primary-press: color-mix(in srgb, var(--accent-bg-color) 93%, var(--accent-fg-color));
+}
+
+.fusion-style.glass-on.native-glass {
+  /* Do not let body text resolve sharply through the toolbar tint. */
+  --fusion-reading-sheet: color-mix(in srgb, var(--frost-surface) var(--glass-tint, 65%), transparent);
+}
+
+.fusion-style .library-heading-bar,
+.fusion-style .library-tools {
+  min-height: 45px;
+}
+
+.fusion-style .library-heading-bar > .library-tools {
+  margin-top: 4px;
+  margin-bottom: 4px;
+}
+
+.fusion-style .library-header-surface.scrolled-tools,
+.fusion-style .search-header-surface.scrolled-tools,
+.fusion-style .detail-header-surface.scrolled-tools {
+  background-color: var(--fusion-reading-sheet);
+  background-image: none;
+  border-radius: var(--frost-radius-surface);
+  box-shadow: var(--fusion-material-edge);
+}
+
+.fusion-style.glass-on.native-glass .library-header-surface.scrolled-tools,
+.fusion-style.glass-on.native-glass .search-header-surface.scrolled-tools,
+.fusion-style.glass-on.native-glass .detail-header-surface.scrolled-tools {
+  backdrop-filter: blur(var(--frost-blur-overlay));
+  background-image: linear-gradient(to bottom,
+    color-mix(in srgb, var(--frost-base) 24%, transparent), transparent);
+}
+
+.fusion-style .search-header-surface:not(.scrolled-tools) {
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.fusion-style .search-tools {
+  min-height: 0;
+  padding: 6px 12px 8px;
+}
+
+.fusion-style .search-heading-line > .design-page-title {
+  margin-right: 16px;
+}
+
+.fusion-style .search-scope > button,
+.fusion-style .search-categories > button,
+.fusion-style .discover-filter > button,
+.fusion-style .library-tools menubutton > button,
+.fusion-style .playlist-tools menubutton > button {
+  border-radius: var(--frost-radius-control);
+  background-color: var(--fusion-recess);
+  box-shadow: var(--fusion-soft-keyline);
+}
+
+.fusion-style .search-scope > button.suggested-action,
+.fusion-style .search-categories > button:checked {
+  background-color: var(--fusion-selected);
+  color: var(--fusion-focus);
+  box-shadow: inset 0 -2px var(--accent-bg-color);
+}
+
+.fusion-style .search-scope > button:hover,
+.fusion-style .search-categories > button:hover,
+.fusion-style .library-tools menubutton > button:hover,
+.fusion-style .playlist-tools menubutton > button:hover {
+  background-color: var(--fusion-hover);
+}
+
+.fusion-style .design-control-group button:focus-visible,
+.fusion-style .design-control-group entry:focus-within,
+.fusion-style .stage-queue-list listview > row:focus-visible {
+  outline: 2px solid var(--fusion-focus);
+  outline-offset: -2px;
+}
+
+.fusion-style .discover-shelf-controls > button {
+  color: var(--frost-ink);
+  opacity: 1;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: var(--frost-radius-control);
+}
+
+.fusion-style .discover-shelf-controls > button image { -gtk-icon-size: 19px; }
+.fusion-style .discover-shelf-controls > button:disabled { opacity: 0.43; }
+.fusion-style .discover-shelf-controls > button:hover:not(:disabled) { background: var(--fusion-hover); }
+.fusion-style .discover-shelf-controls > button:active:not(:disabled) { background: var(--fusion-active); }
+
+.fusion-style .gallery-artist > label,
+.fusion-style .discover-editorial-tile label {
+  color: var(--frost-ink);
+  font-weight: 600;
+}
+
+.fusion-style .gallery-playlist {
+  border: none;
+  padding: 8px 10px 8px 8px;
+  background-color: var(--fusion-recess);
+  box-shadow: var(--fusion-soft-keyline);
+}
+
+.fusion-style .queue-track-list,
+.fusion-style .favorite-track-list {
+  background: transparent;
+  box-shadow: none;
+}
+
+.fusion-style list > row.media-track-row,
+.fusion-style .favorite-track-list > row,
+.fusion-style .stage-queue-list .stage-queue-row {
+  border-radius: var(--frost-radius-control);
+  border: none;
+  box-shadow: none;
+}
+
+.fusion-style list > row.media-track-row:hover,
+.fusion-style .favorite-track-list > row:hover,
+.fusion-style .stage-queue-list row:hover .stage-queue-row {
+  background-color: var(--fusion-hover);
+}
+
+.fusion-style list > row.media-track-row.current-track,
+.fusion-style .favorite-track-list .media-track-row.current-track,
+.fusion-style .stage-queue-list .stage-queue-row.current-track {
+  color: var(--frost-ink);
+  background-color: var(--fusion-active);
+  box-shadow: inset 2px 0 var(--accent-bg-color);
+}
+
+.fusion-style list > row.media-track-row:selected,
+.fusion-style .favorite-track-list > row:selected,
+.fusion-style .stage-queue-list row:selected .stage-queue-row {
+  background-color: var(--fusion-selected);
+}
+
+.fusion-style .glass-scroll scrollbar slider,
+.fusion-style .stage-queue-list scrollbar slider {
+  background-color: color-mix(in srgb, var(--frost-ink) 26%, transparent);
+}
+
+.fusion-style .glass-scroll scrollbar slider:hover,
+.fusion-style .stage-queue-list scrollbar slider:hover {
+  background-color: color-mix(in srgb, var(--frost-ink) 48%, transparent);
+}
+
+.fusion-style .design-detail-hero {
+  border-radius: var(--frost-radius-surface);
+}
+
+.fusion-style .design-detail-hero .title-1 {
+  font-weight: 740;
+  letter-spacing: -0.035em;
+}
+
+.fusion-style .design-detail-metadata .detail-kind {
+  color: var(--fusion-focus);
+  font-weight: 670;
+  letter-spacing: 0.065em;
+}
+
+.fusion-style.glass-on .design-detail-hero.has-detail-tint {
+  background-image: linear-gradient(106deg,
+    color-mix(in srgb, var(--detail-cover-tone, transparent) 17%, transparent), transparent 78%);
+}
+
+.fusion-style .fusion-detail-pinned {
+  margin-top: var(--fusion-command-inset, 0px);
+}
+
+.fusion-style .playlist-detail .fusion-detail-pinned {
+  margin-top: var(--glass-scroll-top, 0px);
+}
+
+.fusion-style .fusion-detail-sticky.detail-actions {
+  margin-top: 0;
+  padding: 5px 10px 5px 6px;
+  border-radius: var(--frost-radius-surface);
+  background-color: var(--fusion-reading-sheet);
+  box-shadow: var(--fusion-material-edge);
+}
+
+.fusion-style.glass-on.native-glass .fusion-detail-sticky {
+  backdrop-filter: blur(var(--frost-blur-overlay));
+  background-color: color-mix(in srgb, var(--frost-base) 28%, var(--fusion-reading-sheet));
+}
+
+.fusion-style .fusion-detail-sticky .detail-thumbnail {
+  border-radius: var(--frost-radius-control);
+  background-color: var(--fusion-recess);
+}
+
+.fusion-style .fusion-detail-sticky .detail-thumbnail-portrait {
+  border-radius: 999px;
+}
+
+.fusion-style .fusion-detail-sticky .sticky-detail-title {
+  font-size: 1.28em;
+  font-weight: 740;
+  letter-spacing: -0.02em;
+}
+
+.fusion-style .fusion-detail-sticky .sticky-detail-artist {
+  color: var(--frost-muted);
+  font-size: 0.88em;
+}
+
+.fusion-style .fusion-detail-sticky button {
+  min-width: 24px;
+  min-height: 28px;
+  padding: 2px 8px;
+  border-radius: var(--frost-radius-control);
+}
+
+.fusion-style .album-facts {
+  border: none;
+  border-radius: var(--frost-radius-control);
+  background: var(--fusion-recess);
+  box-shadow: var(--fusion-soft-keyline);
+}
+
+.fusion-style .now-playing-view .player-cover {
+  border-radius: var(--frost-radius-surface);
+  box-shadow: 0 8px 24px rgb(3 8 20 / 0.24);
+}
+
+.fusion-style .now-playing-view .title-1 {
+  font-weight: 760;
+  padding-bottom: 4px;
+}
+.fusion-style.wide-dock .now-playing-view {
+  --frost-type-stage: 3.2em;
+}
+.fusion-style .now-playing-view .player-quality { color: var(--frost-muted); }
+
+.fusion-style .now-playing-view .stage-queue,
+.fusion-style .stage-player-shell .stage-player-material {
+  background-color: var(--fusion-reading-sheet);
+  box-shadow: var(--fusion-material-edge), var(--frost-elevation);
+  border-radius: var(--frost-radius-surface);
+  border-color: transparent;
+}
+
+.fusion-style .now-playing-view .stage-queue { padding: 9px; }
+
+.fusion-style.glass-on.native-glass .now-playing-view .stage-queue {
+  background-color: var(--fusion-reading-sheet);
+}
+
+.fusion-style.glass-on.native-glass .stage-player-shell.stage-player-active .stage-player-material {
+  backdrop-filter: blur(var(--frost-blur-chrome));
+}
+
+.fusion-style .stage-player-shell .now-playing-footer { padding: 5px 12px; }
+.fusion-style .stage-player-shell .now-playing-footer .player-primary {
+  --control-hover-fill: var(--fusion-primary-hover);
+  --control-press-fill: var(--fusion-primary-press);
+  color: var(--accent-fg-color);
+  background-color: var(--accent-bg-color);
+  min-width: 48px;
+  min-height: 33px;
+  box-shadow: inset 0 1px rgb(255 255 255 / 0.26);
+}
+
+.fusion-style dialog,
+.fusion-style .plasma-preferences {
+  --dialog-bg-color: var(--fusion-dialog);
+  --dialog-fg-color: var(--frost-ink);
+  --card-bg-color: color-mix(in srgb, var(--frost-ink) 6%, var(--fusion-dialog));
+}
+
+.fusion-style .plasma-preferences preferencesgroup list.boxed-list {
+  border-radius: var(--frost-radius-control);
+  box-shadow: var(--fusion-soft-keyline);
+}
+
+.fusion-style popover > contents {
+  color: var(--frost-ink);
+  background-color: var(--fusion-dialog);
+  border-radius: var(--frost-radius-surface);
+  box-shadow: var(--fusion-material-edge), var(--frost-elevation);
+}
+
+.fusion-style popover > arrow {
+  background-color: var(--fusion-dialog);
+  color: var(--frost-ink);
+}
+
+.fusion-style statuspage {
+  color: var(--frost-muted);
+}

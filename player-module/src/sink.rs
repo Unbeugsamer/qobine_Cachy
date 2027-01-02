@@ -102,7 +102,7 @@ impl Sink {
                     *self.duration_played.lock() = Duration::default();
                 }
                 Err(err) => {
-                    tracing::warn!("rodio seek error: {err:?}");
+                    tracing::warn!("Could not seek in the audio sink");
                     return Err(err.into());
                 }
             }
@@ -124,12 +124,10 @@ impl Sink {
         }
     }
 
-    pub fn clear_queue(&mut self) {
-        tracing::info!("Clearing sink queue");
-
-        if let Some(playback) = self.playback.as_ref() {
-            playback.sender.clear();
-        }
+    pub fn clear_queue(&mut self) -> usize {
+        self.playback
+            .as_ref()
+            .map_or(0, |playback| playback.sender.clear())
     }
 
     pub const fn is_empty(&self) -> bool {
@@ -137,10 +135,8 @@ impl Sink {
     }
 
     pub fn query_track(&mut self, track_path: &Path) -> AppResult<QueryTrackResult> {
-        tracing::info!("Sink query track: {}", track_path.to_string_lossy());
-
         let file = fs::File::open(track_path).map_err(|err| PlayerError::StreamError {
-            message: format!("Failed to read file: {}: {err}", track_path.display()),
+            message: format!("Failed to open cached audio: {}", err.kind()),
         })?;
 
         let source = Decoder::try_from(file)?;
@@ -216,14 +212,18 @@ impl Sink {
 
         let track_handle = tokio::spawn(async move {
             loop {
-                if signal.try_recv().is_ok() {
-                    {
-                        let mut duration_played = duration_played.lock();
-                        *duration_played = duration_played.saturating_add(track_duration);
-                    }
+                match signal.try_recv() {
+                    Ok(()) => {
+                        {
+                            let mut duration_played = duration_played.lock();
+                            *duration_played = duration_played.saturating_add(track_duration);
+                        }
 
-                    let _ = track_finished.send(());
-                    break;
+                        let _ = track_finished.send(());
+                        break;
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => break,
+                    Err(std::sync::mpsc::TryRecvError::Empty) => (),
                 }
 
                 sleep(Duration::from_millis(200)).await;
@@ -251,7 +251,7 @@ fn open_default_stream(sample_rate: NonZero<u32>) -> AppResult<rodio::MixerDevic
     rodio::DeviceSinkBuilder::from_default_device()
         .and_then(|x| {
             x.with_sample_rate(sample_rate)
-                .with_error_callback(|err| tracing::warn!("Audio stream error: {err}"))
+                .with_error_callback(|_| tracing::warn!("Audio output stream error"))
                 .open_stream()
         })
         .or_else(|original_err| {
@@ -262,8 +262,8 @@ fn open_default_stream(sample_rate: NonZero<u32>) -> AppResult<rodio::MixerDevic
                     rodio::DeviceSinkBuilder::from_device(d)
                         .and_then(|x| {
                             x.with_sample_rate(sample_rate)
-                                .with_error_callback(|err| {
-                                    tracing::warn!("Audio stream error: {err}");
+                                .with_error_callback(|_| {
+                                    tracing::warn!("Audio output stream error");
                                 })
                                 .open_sink_or_fallback()
                         })
@@ -285,7 +285,7 @@ fn open_preferred_stream(
         {
             let Ok(stream) = rodio::DeviceSinkBuilder::from_device(device).and_then(|x| {
                 x.with_sample_rate(sample_rate)
-                    .with_error_callback(|err| tracing::warn!("Audio stream error: {err}"))
+                    .with_error_callback(|_| tracing::warn!("Audio output stream error"))
                     .open_sink_or_fallback()
             }) else {
                 break;

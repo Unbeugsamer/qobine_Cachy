@@ -123,8 +123,8 @@ fn create_router(
         let templates_clone = templates_rx.clone();
         let watcher_sender = tx.clone();
         if let Ok(watcher) = filesentry::Watcher::new() {
-            if let Err(err) = watcher.add_root(&template_path, true, |_| ()) {
-                tracing::error!("Error adding root to watcher: {err}");
+            if watcher.add_root(&template_path, true, |_| ()).is_err() {
+                tracing::error!("Could not watch Web UI assets");
             }
 
             watcher.add_handler(move |events| {
@@ -285,7 +285,6 @@ async fn background_task(
             },
 
             notification = receiver.recv() => {
-                tracing::info!("notification: {:?}", notification);
                 if let Ok(message) = notification {
                         let (message_string, severity) = match &message {
                             Notification::Error(message) => (message, 1),

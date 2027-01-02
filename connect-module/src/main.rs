@@ -9,7 +9,12 @@ use player_module::{
 };
 use std::sync::Arc;
 use tokio::sync::broadcast;
-use tracing_subscriber::{EnvFilter, filter::LevelFilter};
+use tracing_subscriber::{
+    EnvFilter, Layer,
+    filter::{LevelFilter, filter_fn},
+    layer::SubscriberExt,
+    util::SubscriberInitExt,
+};
 
 use clap::Parser;
 
@@ -48,11 +53,16 @@ async fn main() {
 }
 
 pub async fn run() -> AppResult<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
+    tracing_subscriber::registry()
+        .with(
             EnvFilter::builder()
                 .with_default_directive(LevelFilter::INFO.into())
                 .from_env_lossy(),
+        )
+        .with(
+            tracing_subscriber::fmt::layer().with_filter(filter_fn(|metadata| {
+                cli_module::application_log_target(metadata.target())
+            })),
         )
         .init();
 

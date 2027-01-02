@@ -312,14 +312,44 @@ pub fn parse_playlist_simple(
     playlist: qobuz_models::playlist::PlaylistSimple,
     user_id: i64,
 ) -> PlaylistSimple {
+    let image = playlist
+        .image
+        .rectangle
+        .into_iter()
+        .chain(playlist.image.covers)
+        .find(|url| !url.trim().is_empty());
     PlaylistSimple {
         id: playlist.id,
         is_owned: user_id == playlist.owner.id,
         title: playlist.name,
         duration_seconds: playlist.duration,
         tracks_count: playlist.tracks_count,
-        image: playlist.image.rectangle,
+        image,
         owner: playlist.owner,
+    }
+}
+
+#[test]
+fn simple_playlist_uses_rectangular_then_square_artwork() {
+    let banner = "https://example.invalid/banner.png";
+    let square = "https://example.invalid/square.png";
+    for (rectangle, covers, expected) in [
+        (Some(banner), vec![square], Some(banner)),
+        (Some(""), vec!["", square], Some(square)),
+        (None, vec![square], Some(square)),
+        (None, vec![], None),
+    ] {
+        let playlist = qobuz_models::playlist::PlaylistSimple {
+            image: qobuz_models::playlist::PlaylistSimpleImage {
+                rectangle: rectangle.map(str::to_owned),
+                covers: covers.into_iter().map(str::to_owned).collect(),
+            },
+            ..Default::default()
+        };
+        assert_eq!(
+            parse_playlist_simple(playlist, 0).image.as_deref(),
+            expected
+        );
     }
 }
 

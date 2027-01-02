@@ -21,7 +21,7 @@ resolver = "2"
 version = "1.0.0"
 edition = "2024"
 license-file = "LICENSE"
-repository = "https://github.com/sofusa/qobine"
+repository = "https://github.com/Unbeugsamer/qobine_Cachy"
 description = "Music player for Qobuz"
 
 [workspace.dependencies]
@@ -43,7 +43,7 @@ reqwest = { version = "0.12", features = ["rustls-tls", "cookies", "json", "stre
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 snafu = "0.9"
-sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "sqlite", "migrate", "macros"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite-bundled", "migrate", "macros", "json"] }
 tokio = { version = "1", features = ["full"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
 tracing = "0.1"
