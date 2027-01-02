@@ -209,3 +209,41 @@ Rückweg zum großen Detailkopf und das Menü im kompakten Playlistkopf.
 Die synthetische Menüprobe deaktiviert den impliziten Wayland-Grab am
 Test-Popover, weil der programmatische Aufruf keinen Eingabeserial
 vom Compositor erhält. Reguläre Menüs behalten den GTK-Standard.
+
+Die abschließenden Läufe mit Cairo unter Wayland und Vulkan unter X11
+bestanden mit je 35 Tests und aktivem AT-SPI. Unter X11 wurden senkrechte
+Mausradereignisse und Umschalt-Mausrad über einer Discover-Reihe mit
+unverändertem Mauszeiger auch nativ ausgelöst. Der gemeinsame
+Discover-Controller ordnete sie dem richtigen Scrollbereich zu.
+73 Workspace-Tests und
+13 separate Qobuz-Unit-Tests bestanden. Zwei regulär übersprungene
+Workspace-Tests blieben übersprungen. Die Formatprüfung sowie Clippy
+mit `-D warnings` für Produktionsziele bestanden. Der zusätzliche
+strenge Lauf mit `--tests` meldete im Testcode unter anderem erwartete
+Abbrüche bei verletzten Fixture-Annahmen durch `unwrap` und `panic`.
+
+Die Praxisabnahme unter CachyOS mit KDE Plasma bleibt offen. Dazu
+gehören Hardwarebeschleunigung, fraktionale Skalierung, echte
+Kontodaten und die Darstellung mit dem ursprünglich aufgefallenen
+Cover unter KWin. Classic bleibt Standard, PR #1 bleibt Draft.
+
+### Testpaket und visuelle Nachweise des Abschlusskandidaten
+
+Alle fünf CI-Jobs für `3c05065` bestanden. Der x86_64-Job prüfte im
+installierten Test-Flatpak die gebündelte SQLite-Version, den
+Renderer-Rückfall und die gerenderte GTK-Fixture. Die Vergleichsserie
+enthält 14 PNG-Aufnahmen einschließlich der drei Detailseiten oben
+und gescrollt sowie der gefilterten Playlist bei 640 × 500. Der
+Artefaktschritt sammelt auch den kurzen Scrollclip. Die WebM-Kodierung
+mit VP9 wurde im gleichen Flathub-Build-Image geprüft.
+
+Der Cloud-Workspace konnte beide GitHub-Artefakte wegen HTTP 403 am
+nachgelagerten Speicher `productionresultssa7.blob.core.windows.net`
+nicht erneut herunterladen. Die persönliche Sichtprüfung der
+Vergleichsbilder und des Scrollclips erfolgte lokal mit demselben
+Anwendungscode und synthetischen Testdaten.
+
+- [Build-Commit 3c05065](https://github.com/Unbeugsamer/qobine_Cachy/commit/3c050656fe90505b41d561dc4dc593d04dbdba07)
+- [Vollständiger CI-Lauf für x86_64 und aarch64](https://github.com/Unbeugsamer/qobine_Cachy/actions/runs/53222320307)
+- [Installierbares x86_64-Test-Flatpak](https://github.com/Unbeugsamer/qobine_Cachy/actions/runs/53222320307/artifacts/18434263716)
+- [GTK-Aufnahmen und Scrollsequenz aus dem installierten Test-Flatpak](https://github.com/Unbeugsamer/qobine_Cachy/actions/runs/53222320307/artifacts/18435296389)
